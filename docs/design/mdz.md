@@ -1,11 +1,12 @@
-# Design: `.mdz`, a whole project in one file (draft 1, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2 (27 December 2026). Nothing of it is built.
+# Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Nothing of it is built.
 
 ## 1. Current truth (one screen)
 - `pdfmd x.mdz` is refused with a message that it is a ZIP archive and no text; Colophon does not claim the type.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
-- The parts of pdfmd that can be used again: finding the files a build uses, the path checks of `--restore`, the replacing of a file in one step, the folder of a text without a place.
+- An `.mdz` is two things that exist already, put together: the project's folder as an ordinary ZIP, and, for a copy to share, the files that `--attach-source` finds. The path checks of `--restore`,
+  the replacing of a file in one step and the folder of a text without a place are used again as well.
 - New: reading and checking the container, the manifest, the choice of the first file, saving back.
 - Before Colophon opens a file from somebody else, one thing of [security.md](security.md) has to exist: code that came with it does not run unasked (section 6).
 
@@ -18,6 +19,14 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2 (27 December
 - Also a format to export to and to import from, once the converter exists.
 - Old PDF builds go into a `.tar.xz` inside, stored and not deflated again. Measured with 40 PDFs that Typst made from 40 versions of one file: 6.98 MB as they are, 1.14 MB as `.tar.xz`, 0.19 MB
   when their streams are unpacked first. An unpacked copy is not byte for byte the PDF that was sent out, so builds that must stay exact keep their bytes.
+- **It is a plain ZIP of the project's folder.** Unzipping it gives the folder back.
+- **Everything stays inside by default**, the history too. A separate command, "Save .mdz for sharing", makes a copy without what is private.
+- Finding what a document uses follows `--attach-source`. The person's own LaTeX packages are packed when `bundle-packages` asks for it, as there; no package is named in pdfmd's code.
+- Other MDZip programs get a page of contents as the first file of a report in parts.
+- A file from somebody else opens protected, as Word does it: to read. Editing it and running its code are steps the person takes, never automatic.
+- Only Command-S and closing write the `.mdz`; saving by itself stays in the unpacked folder.
+- The preview shows the newest PDF inside; without one, a PDF put together for the purpose.
+- `.mdz` opens pdfmd 3.36 and Colophon 0.6.
 - On hold: `.kitz`, a whole kit in one file. Its icons are drawn; opening one must ask before it runs any code.
 
 ## 3. Reading
@@ -55,43 +64,55 @@ refuses names that Windows cannot hold (`CON.md`, a trailing dot), which the spe
 ## 4. Writing
 
 ### How a pdfmd project is stored
-Not built; a proposal. Files stay what and where they are, so that unzipping gives the project back:
+Not built. The folder as it is, and one folder of ours beside it for what does not lie in the project:
 
 ```
 report.mdz
 ├── manifest.json      # MDZip's fields, `pandoc` for its other tools, `pdfmd` for us
-├── index.md           # a page of contents, made by pdfmd; see below
-├── report.md  metadata.yaml  report.bib
-├── parts/  images/  data/
-└── pdfmd/             # not part of the project's folder: tex/ (a house style), history.bundle, builds.tar.xz
+├── index.md           # a page of contents, made by pdfmd; only for a text in parts
+├── report.md  metadata.yaml  report.bib  report.pdf
+├── parts/  images/  data/  .pdfmd/  .backups/report.hst
+└── pdfmd/             # not part of the project's folder: above/, used/, tex/, history.bundle, builds.tar.xz
 ```
 
-- **The page of contents answers the empty look.** The specification has no inclusion, so a report whose text sits in `parts/` opens nearly empty elsewhere. `index.md` with the title and a link to each
-  part in order is readable in every MDZip program, and by its documentation mdzip-pandoc's `+combine` then builds the whole text in the right order (not tried). No text is stored twice.
-- It is also needed for another reason: `entryPoint` must be a `.md` or `.markdown` file, so a project whose main file is `.tex`, `.typ` or `.qmd` has none without it.
-- A document in one Markdown file needs no such page and is the entry point itself. Where `index.md` is taken, the page is `contents.md`. It is not unpacked into the project, and it is written anew
-  only while its recorded hash still fits: if somebody edited it, it is theirs.
-- **`pdfmd` in the manifest** holds what files cannot say: the layout's version, the main file, the generated files with their hashes, and the versions of pdfmd and the engine. Settings stay in the
-  front matter and the metadata files; the settings of this computer that took part are copied only when the person wants the same result elsewhere, since they may name folders of this computer.
-- The specification has an open proposal for declaring extensions (`profiles`, its issue 25). Until it is accepted a field of our own is the way, as `pandoc` is; then a line there as well.
-- A report that uses `../schemes/x.tex` cannot stay as it is with the document at the top, since no name may contain `..`, and links may not be rewritten unasked. The archive's top is then the
-  folder that holds both, two folders up at most, as `--bundle` counts already, and the main file is `report/report.md`.
-- A symbolic link is never stored as one: its content is, when it lies inside the project, with a note.
+- **Files are stored byte for byte**, hidden ones too: `.pdfmd/` holds settings, `.backups/report.hst` the build history. Left out: `.DS_Store`, what LaTeX leaves behind, `node_modules` and the like,
+  and `.git/`, which travels as `pdfmd/history.bundle`.
+- **A link is stored as what it points to**, under the link's own name, wherever the target lies: nearly all links of real reports led out of the project, and the build needs them. `layout_path()` does this
+  for the source in a PDF. A dead link is named and the rest is saved: a save that refuses loses work. The link itself is remembered in the manifest, so that on the same computer it can be put back.
+- **`pdfmd/above/`: settings from folders above the project** (`.pdfmd/` of a course, say), which some reports have as their only settings. They are read as the lowest folder layer when the file is open
+  elsewhere.
+- **`pdfmd/used/`: the citation style and the bibliography** when they were found on this computer (Pandoc's data folder) or on the net. Without them hardly any report builds elsewhere.
+- **`pdfmd/tex/`: the person's own packages**, only when `bundle-packages` asks. On TeX's search path after the project, never beside the document: a packed file must not win against the project's own of
+  the same name.
+- **The manifest's `pdfmd` field** says what files cannot: the layout's version, the main document and the other documents of the folder, the generated files with their hashes, the versions of pdfmd and
+  the engine, the names of fonts, packages and kits, and which settings of this computer took part.
+- **The main document is always written down** (`entryPoint`): one folder in four had more than one document (a pre-lab, a short version, a statement).
+- **The page of contents**: the specification has no inclusion, so a report whose text sits in `parts/` opens nearly empty elsewhere. `index.md` has the title and a link to each part in order; where that name
+  is taken, `contents.md`. It is also needed where the main file is `.tex`, `.typ` or `.qmd`, since `entryPoint` must be Markdown. A document in one file has none. It is not unpacked into the project, and
+  is written anew only while its recorded hash still fits: if somebody edited it, it is theirs.
+- **A document that reads a sibling folder** (`../schemes/x.tex`) cannot stay at the top, since no name may contain `..`. The archive's top is then the folder that holds both, two up at most (`bundle_reach`),
+  with only what the document uses from outside its own folder: the folder above can hold a whole course.
+- The specification has an open proposal for declaring extensions (`profiles`, its issue 25). Until it is accepted a field of our own is the way, as `pandoc` is.
 
 ### What goes in
-Not built; proposals, each held against the specification and the code:
+Not built. Two commands, because the trials (section 5) showed two needs:
 
-| Proposal | Result |
-|---|---|
-| What the build uses, "whole folder" as the second choice | Fits: the specification asks for used files only, so that nothing private travels by accident. `bundle_files()` finds them. Its known hole stays: a name that a macro puts together (`data\i.csv` in a loop); the list of files is shown before it is written |
-| The person's own LaTeX package when a report uses it | `--bundle-packages` finds it. Under `pdfmd/tex/` and on TeX's search path, not beside the document, or it is packed as the project's own file the next time. Its licence is the person's to know: said once |
-| A joined copy for other programs only when sending | Mostly unnecessary with the page of contents; as an option it is the text of `--assemble-only` |
-| History and old PDFs later, with room left | Room is `pdfmd/history.bundle` (one file of `git bundle`) and `pdfmd/builds.tar.xz`. A history holds deleted text and the names and addresses of who wrote it: never in a copy to send unless asked |
+| | Save | Save for sharing |
+|---|---|---|
+| Files | the whole folder | what the documents use: the selection of `--bundle referenced`, written as files, not as one joined text |
+| Pictures, data | as they are | as they are, those of a sibling folder too |
+| History, old builds, notes, backups | inside | outside |
+| Newest PDF | inside | inside |
+| Own packages | with `bundle-packages` | the same; its licence is the person's to know, said once |
+| Before writing | nothing asked | the list of files with sizes, each can be taken out or put in |
+| After writing | read again and compared | also built once from the copy, away from the project, and compared with the original |
 
-`assembled.md` and the source attached to a PDF stay as they are. Old versions shrink only in one solid archive (`xz`, `zstd --long`): gzip looks back 32 KB, and a small edit changes a PDF's
-compressed streams as a whole.
-
-The author's address goes into the manifest only when asked. Comments and hidden text follow the rules of `--attach-source`.
+- The last row is the important one: in the trials figures and labels were lost while the build said it was fine. What the finder cannot see is a name that a macro puts together, or a file a macro reads by
+  convention (`gel_labels.csv` beside `gel.png`). TeX's own list of files read (`-recorder`, used today for plots) may close that hole; not tried.
+- Names that never go into a shared copy unless put in by hand are a setting, with the common ones as its default: marked work, similarity reports, notes, backups, folders of an assistant.
+- A lab report with its photographs was 35 to 250 MB, a tenth of it or less without them. By default they stay, as everything does; a setting names folders that a save leaves out, and the size is shown.
+- Old versions shrink only in one solid archive (`xz`, `zstd --long`): gzip looks back 32 KB, and a small edit changes a PDF's compressed streams as a whole. So old builds go into `pdfmd/builds.tar.xz`.
+- The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
 
 ## 5. Saving
 
@@ -103,18 +124,33 @@ was not unpacked and why, and the archive's own hash.
 - The manifest is changed as JSON, unknown fields at every depth included; line ends stay as they are in files nobody edited.
 - Written beside the old file, read again and checked, then put in its place in one step. 100 MB of pictures and text: 0.08 s to write with pictures stored, 1.9 s with everything deflated, 0.02 s to
   check. So a save can wait for it, and pictures are stored, not deflated.
-- **Command-S writes into the `.mdz`** (proposal): fits. Saving by itself after a pause goes on in the folder only, or a cloud would send the whole file at every pause. Until the next
+- **Command-S writes into the `.mdz`.** Saving by itself after a pause goes on in the folder only, or a cloud would send the whole file at every pause. Until the next
   Command-S the window counts as not saved; closing asks, as everywhere. After a crash the folder is still there and is offered, as with a text that has no place.
-- **Changed since it was opened** (proposal): fits; by its hash, not its time, which clouds change. The second copy is `report (from this Mac, 14.30).mdz` beside it, and Colophon says so. Two
+- **Changed since it was opened** (proposal): seen by its hash, not its time, which clouds change. The second copy is `report (from this Mac, 14.30).mdz` beside it, and Colophon says so. Two
   histories inside allow a merge later.
 - An archive without a manifest gets one at its first save, naming the file that opened before.
 
 ### What `--attach-source` and `--restore` give
-Not built. They solve a neighbouring task, a source inside a finished PDF, and make one Markdown text of it.
+Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of
+pages and the same words.
 
-| Used again | Not usable | New |
-|---|---|---|
-| finding files (`bundle_files`, `bundle_reach`, `tex_tree_dependencies`), refusing links that lead outside, the size setting, safe names and places (`check_portable_parts`, `confined_destination`), the folder and the crash offer of `pdfmd_serve/unsaved.py`, replacing a ZIP in one step (`pdfmd_office/archive.py`) | the assembled text, front matter that may be written anew, a pruned bibliography, pictures taken out of a PDF: an `.mdz` keeps the files byte for byte | reading and checking the container, the manifest, the first file, the record, saving back, the page of contents |
+| | Attached, restored, built here | Folder zipped, unpacked, built here | The zip built elsewhere |
+|---|---|---|---|
+| Report with settings files of its own | a page more, one table differs | equal | no: citation style |
+| Report with settings in the folder above | does not build | equal but for two line breaks | no: citation style |
+| Notes whose figures a macro places | all figures missing, no error | equal | equal |
+| Text that reads a sibling folder | a figure missing, no error | a figure missing, no error | the same |
+| Report with a kit | labels of one figure missing, no error | equal | no: the kit |
+
+- So a save is the zip of the folder, and the zip alone does not travel: `above/`, `used/` and `tex/` are what the last column lacks.
+- `--attach-source` keeps one joined Markdown text, settings, preamble, filters, a pruned bibliography and the data files; it does not keep photographs (drawn pictures are cut out of the PDF again). With
+  `bundle-packages` also the person's own `.sty` files and logos. By `--bundle referenced` it stores the pictures as well and puts a sibling folder back in its place (tried).
+- Its faults, listed in [routes.md](routes.md), are repaired before the shared copy is built on it.
+- Old layouts travel as they are: nothing is converted to a newer form of a package or a kit on the way.
+
+| Used again | New |
+|---|---|
+| finding files (`source_attachments`, `bundle_files`, `bundle_reach`, `tex_tree_dependencies`, `kit_carried_files`), the folder settings above (`folder_walk`), names of linked files (`layout_path`), safe names and places (`check_portable_parts`, `confined_destination`), the size setting, the folder and the crash offer of `pdfmd_serve/unsaved.py`, replacing a ZIP in one step (`pdfmd_office/archive.py`) | reading and checking the container, the manifest, the first file, the record, saving back, the page of contents, the check of a shared copy |
 
 mdzip-core-python (Apache-2.0, no dependencies, about 60 KB with links and writing) covers the container, but needs Python 3.10 where pdfmd promises 3.9, and rebuilds rather than works with a
 folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixtures.
@@ -122,11 +158,16 @@ folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixt
 ## 6. Files from somebody else
 
 ### Opening a foreign file safely
-Not built. An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is.
+Not built. An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is, and
+it goes as there, in two steps that are kept apart:
+- **Protected at first.** The text shows, to read; one line at the top says so, with a button Enable Editing. Nothing is built and nothing runs. **Running its code is a second question**, when a build needs it.
+  Both answers are remembered for this file; nothing is trusted by itself.
+- **Which files are foreign**: those with the system's mark (`com.apple.quarantine` on a Mac, the mark of the web on Windows). A file that came through a shared cloud folder has no mark, so a file that this
+  computer has never saved counts as foreign too.
 - **Filters.** A Lua filter named like the document runs today with a NOTE; `--strict` leaves out a new one, but the build then counts as failed, and after one ordinary run the filter is no longer new. For
   a foreign archive no code runs until the person allows it, for this file and this code (its hash): filters, code-running kits, `.qmd` chunks. The text shows without them, with one line that says so and a
   button. That is the first-use prompt of [security.md](security.md), which this makes urgent.
-- An archive saved by this computer is known by a list kept here, never by what the file says of itself.
+- What this computer saved is known by a list kept here, never by what the file says of itself.
 - **Raw TeX** can read files of the computer. The page (HTML) view comes first for a foreign file; a PDF is built when asked.
 - **Paths.** Absolute names, `..`, reserved characters, equal names after NFC, a file that is also a folder: refused as a whole, with the name. On a Mac and on Windows also names that differ only in case:
   reported, not overwritten. A symbolic link is never made.
@@ -145,7 +186,7 @@ Not built. By size against each other, not in days:
 |---|---|---|
 | 1. pdfmd reads | medium | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4 |
-| 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, the page of contents, the list before writing, the package |
+| 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check, after the faults of `--restore` |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |
@@ -154,10 +195,6 @@ Not built. By size against each other, not in days:
 Steps 1 and 3 are of use without Colophon.
 
 ## 8. Decisions pending
-Each with a recommendation; only the author can answer.
-1. What do other programs show first for a report in parts: the page of contents (recommended), or the nearly empty main file?
-2. Does a foreign file show its text at once with its code held back (recommended), or ask before anything is shown?
-3. Does saving by itself also write the `.mdz`, or only Command-S and closing (recommended)?
-4. Does a copy to send leave history and old PDFs out unless asked (recommended)?
-5. Is the person's own LaTeX package packed by itself, with a line that says so (recommended), or only when asked?
-6. Does `.mdz` open pdfmd 3.36 and Colophon 0.6? The author's guess, not a decision.
+The first six are answered (section 2). Left, each with a recommendation:
+1. The shared copy is built once from itself and compared before it is handed over: always (recommended; it takes as long as a build), or only when asked?
+2. Settings of this computer that took part in a build (a citation style, a paper size in the global metadata): written into the manifest and used when the file is opened elsewhere (recommended), or only named?

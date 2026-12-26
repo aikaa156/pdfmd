@@ -443,6 +443,14 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
 - `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
 - `--restore` of a document made with `--attach-source` writes its front matter anew; a PDF with small PNG pictures "could
   not be taken out".
+- `--attach-source`: a picture outside the document's folder is named as not stored, but not when its caption holds a `]`, a
+  citation for example (`IMAGE_REF_RE`; tried on 27 December).
+- A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
+  word that it is a link (tried).
+- Seen on real reports on 27 December, not made small yet: a file of the personal TeX folder that came with `bundle-packages`
+  is restored beside the document and wins against the project's own of the same name in a subfolder; a report with a kit and
+  a preamble of its own is restored with the preamble before the kit's package, so it does not build; a citation style is
+  restored where the build does not look; a table that a macro reads beside a picture is not stored, and nothing says so.
 
 ### Pandoc's warnings with the build cache
 Built (3.35.176). With `--cache` Pandoc only writes the `.tex`, and what it said while it did (an unknown citation, a div that
