@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.35.224j — 2026-12-27
+
+Pre-edit state: commit `e319b874`.
+
+**The Windows check of the built PDF waits for the page.** The page says that a build is
+done, then asks the server when the PDF was made, and only then gives it to its frame. The
+check looked in between and failed twice; it now waits for up to ten seconds. The window
+and the page are as they were. On the Windows PC, with this page: `--selftest` 38 of 38,
+`--smoke` 56 of 56.
+
 ## v3.35.224i — 2026-12-27 — Colophon 0.5.124
 
 Pre-edit state: commit `6047678b`.

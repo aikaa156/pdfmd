@@ -224,8 +224,8 @@ internal static class Smoke
             checks.Check("Build writes a PDF next to the source",
                 File.Exists(Path.Combine(folder, "sample.pdf")), "no sample.pdf");
             checks.Check("the page shows that PDF in its own PDF tab",
-                await EvalBool(window, "(function(){var f=document.getElementById('pdfFrame');" +
-                    "return !document.getElementById('pdfView').hidden && f.src.indexOf('/api/raw?path=sample.pdf') >= 0})()") == true,
+                await WaitUntilBool(window, "(function(){var f=document.getElementById('pdfFrame');" +
+                    "return !document.getElementById('pdfView').hidden && f.src.indexOf('/api/raw?path=sample.pdf') >= 0})()", true, 10),
                 "pdfView hidden or frame on " + await EvalString(window, "document.getElementById('pdfFrame').src"));
             var pageLog = await EvalString(window, "document.getElementById('log').textContent") ?? "";
             checks.Check("the log is in the page's Log tab, with pdfmd's own OK line",
