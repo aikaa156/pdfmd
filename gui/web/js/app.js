@@ -282,8 +282,10 @@
   }
   const waits = p => !!(S.files[p]?.conflict || S.files[p]?.lost || outsideOf(p).both);      // something about this file is left to the person
   const hostTabs = () => !!(window.__colophonHost && window.__colophonHost.tabs === true);     // the window draws the tabs (Windows, in its title bar); the list stays here
+  // whether there are tabs out of sight before and after those that are shown
+  function tabsBeyond() { const box = $("#tabs"); box.classList.toggle("before", box.scrollLeft > 1); box.classList.toggle("after", box.scrollWidth - box.clientWidth - box.scrollLeft > 1); }
   function renderTabs() {
-    const box = $("#tabs"), at = box.scrollLeft, least = num("tabNameMin"); box.textContent = ""; box.hidden = $("#newTabBtn").hidden = hostTabs();
+    const box = $("#tabs"), at = box.scrollLeft, least = num("tabNameMin"); box.textContent = ""; box.hidden = $("#newTabBtn").hidden = hostTabs(); document.body.classList.toggle("tabs-here", !box.hidden);
     document.body.classList.toggle("first-tab", !box.hidden && $("#menus").hidden && !!S.cur && S.tabs[0] === S.cur);
     box.style.setProperty("--least", `calc(${least} * .85ch + 22px)`);          // .85: most letters are narrower than the figure that `ch` measures
     for (const p of S.tabs) {
@@ -293,8 +295,8 @@
       box.append(tab);
     }
     box.scrollLeft = at; const front = box.querySelector(".on");
-    if (front && front.dataset.path !== renderTabs.front) { const b = box.getBoundingClientRect(), t = front.getBoundingClientRect(); box.scrollLeft += t.left < b.left ? t.left - b.left : Math.max(0, t.right - b.right + parseFloat(getComputedStyle(box).paddingRight)); }      // the tab that came to the front is seen
-    renderTabs.front = front?.dataset.path;
+    if (front && front.dataset.path !== renderTabs.front) { const b = box.getBoundingClientRect(), t = front.getBoundingClientRect(); const fade = parseFloat(getComputedStyle(box).getPropertyValue("--fade")); box.scrollLeft += t.left < b.left + fade ? t.left - b.left - fade : Math.max(0, t.right - b.right + fade); }      // the tab that came to the front is seen
+    renderTabs.front = front?.dataset.path; tabsBeyond();
     renderNotice();
     reportState();
     showEnds();
@@ -1497,6 +1499,7 @@
     $("#chooseMain").onclick = chooseMain;
     $$("#menus .menu").forEach(b => { b.onclick = () => showAt(b, menuItems(b.dataset.menu)); b.onmouseenter = () => { if (opener && opener !== b && opener.dataset.menu) b.onclick(); }; });
     $("#sideBtn").onclick = COMMANDS["view.sidePanel"]; $("#resultBtn").onclick = COMMANDS["view.preview"]; $("#buildFirst").onclick = () => runBuild();
+    $("#tabs").addEventListener("scroll", tabsBeyond); new ResizeObserver(tabsBeyond).observe($("#tabs"));
     $("#newTabBtn").onclick = () => COMMANDS["file.newTab"]();
     $("#menuBtn").onclick = e => showAt(e.currentTarget, $$("#menus .menu").map(b => ({ label: b.textContent, sub: menuItems(b.dataset.menu) })));
     $("#insertBtn").onclick = e => showAt(e.currentTarget, menuItems("insert"));

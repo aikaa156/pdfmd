@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.35.224i — 2026-12-27 — Colophon 0.5.124
+
+Pre-edit state: commit `6047678b`.
+
+**Tabs that do not fit fade out.** A name was cut off right against the + or the last
+menu. The row now fades out at an end where there are more tabs, and the tab in front is
+scrolled clear of the fade. A tab whose name is wider than the row is cut, so that
+something of its neighbours stays in sight. In a browser the menus become one menu, Menu,
+up to 1300 px of width instead of 1100, because the tabs had no room beside them; where
+the window draws the tabs (Windows) it stays 1100.
+
+Found while looking at the page in Firefox 162 on a Mac: with that, the page's self-test
+has passed there, in Edge and in WebKit. Tests: the self-test (the fade at the end and in
+the middle of many tabs).
+
 ## v3.35.224h — 2026-12-27 — Colophon 0.5.123
 
 Pre-edit state: commit `1505e095`.
