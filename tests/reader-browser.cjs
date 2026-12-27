@@ -30,6 +30,8 @@ console.log("Project sidebar visible",await page.locator('#sidebar').isVisible()
 assert.deepEqual(scope,[403,403,403]);
 assert.equal(await page.locator('#sidebar').isVisible(),false);
 assert.equal(await page.locator('#buildBtn').isVisible(),false);
+assert.equal((await page.locator('.pdfBar').boundingBox()).height,46,'Toolbar height');
+assert.equal((await page.locator('.seg button').first().boundingBox()).width,36);
 await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByText('Reagents',{exact:true}).first().waitFor();
 await page.getByRole("button",{name:"Contents",exact:true}).click();
@@ -43,16 +45,19 @@ await page.getByTitle('Larger',{exact:true}).click();
 await page.reload();
 await page.locator('.readerSpread canvas').first().waitFor();
 assert.equal(await zoom.innerText(), '110 %', 'Remember manual zoom on reopen');
+await page.getByRole('button',{name:'Reader settings'}).click();
 await page.getByRole('button',{name:'Page layout'}).click({timeout:5000});
 const fit=page.getByLabel('Page fitting',{exact:true}),flow=page.getByLabel('Scrolling',{exact:true}),spread=page.getByLabel('Pages per view',{exact:true});
 await fit.selectOption('page'); await spread.selectOption('2'); await flow.selectOption('paged');
 assert.equal(await page.locator('.pdfPage:visible').count(),2);
-await page.getByRole('button',{name:'Page layout'}).click();
+await page.keyboard.press('Escape');
 await page.keyboard.press('PageDown'); await page.waitForTimeout(350);
-assert.equal(await page.locator('.pageNo').innerText(),'3 / 5');
+assert.equal(await page.locator('.pageNo b').innerText(),'3');
 await page.keyboard.press('PageDown');assert.equal(await page.locator('.pdfPage:visible').count(),1);
+await page.getByRole('button',{name:'Reader settings'}).click();
 await page.getByRole('button',{name:'Rotate clockwise',exact:true}).click();
 const rect=await page.locator('.pdfPage:visible').boundingBox();assert.ok(rect.width>rect.height);
+await page.getByRole('button',{name:'Reader settings'}).click();
 await page.getByRole('button',{name:'Page layout'}).click();
 await flow.selectOption('horizontal'); await spread.selectOption('1');
 await page.waitForTimeout(400);
@@ -61,8 +66,27 @@ console.log('Paging, spread, rotation, fitting and horizontal scrolling passed')
 return;
 }
 await page.locator('button[title="Pen"]').click();
+assert.equal(await page.locator('.readerQuick .dot').count(),4);
+assert.equal(await page.locator('.readerQuick .wid').count(),3);
+for (const width of [1252, 1200, 1000, 900, 720, 1440]) {
+  await page.setViewportSize({width, height:900});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const collision = await page.locator('.pdfBar').evaluate(bar => {
+    const items = [...bar.children].filter(n => n.offsetWidth);
+    return items.some((a, i) => items.slice(i+1).some(b => {
+      const x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
+      return x.left < y.right && x.right > y.left;
+    }));
+  });
+  assert.equal(collision, false, 'Toolbar overlap at ' + width);
+}
+await page.getByTitle('Pen 4.4 pt').click();
+await page.getByTitle('Pen 2.6 pt').click();
+await page.locator('.readerQuick .dot[aria-pressed=true]').click();
 await page.getByLabel('Pen colour',{exact:true}).fill('#a632c9');
 await page.getByLabel('Pen opacity',{exact:true}).fill('65');
+assert.equal(await page.locator('.readerQuick .dot[aria-pressed=true]').getAttribute('title'), '#a632c9');
+assert.equal(await page.locator('.readerQuick .dot').count(),5,'Keep preset colours alongside the custom colour');
 await page.keyboard.press('Escape');
 const r=await page.locator('.pdfPage canvas').first().boundingBox();
 await page.mouse.move(r.x+131,r.y+194);await page.mouse.down();await page.mouse.move(r.x+244,r.y+199,{steps:14});await page.mouse.up();
@@ -72,6 +96,7 @@ await page.keyboard.press('Control+y');assert.equal(await page.evaluate(()=>wind
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
 assert.ok(fs.statSync(pdf).size>fs.statSync(path.join(project,'neighbour.pdf')).size);
 await page.getByRole('button',{name:'Text box',exact:true}).click({timeout:2000});
+await page.locator('.readerQuick .dot[aria-pressed=true]').click();
 await page.getByLabel('Text colour',{exact:true}).fill('#bf203a');
 await page.getByLabel('Text opacity',{exact:true}).fill('75');
 await page.getByLabel('Font family',{exact:true}).selectOption('Georgia');
@@ -85,6 +110,7 @@ await page.getByRole('button',{name:'Print',exact:true}).click();
 await page.waitForFunction(()=>document.querySelector('#readerPrint')?.src);
 assert.ok(prior.equals(fs.readFileSync(pdf)),'Print changed the original');
 assert.ok(await page.evaluate(()=>window.appDirty()),'Print cleared pending edits');
+await page.getByTitle('Save menu').click();
 const copied=page.waitForEvent('download',{timeout:6000}); await page.getByRole('button',{name:'Save a copy'}).click();
 const copy=await copied;assert.ok(prior.equals(fs.readFileSync(pdf)),'Save a copy changed the original');assert.ok(fs.statSync(await copy.path()).size>prior.length);
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
@@ -98,10 +124,11 @@ await page.getByRole('button',{name:'Bookmarks'}).click();
 await page.setViewportSize({width:900,height:740});
 const height=await page.locator('.pdfBar').evaluate(b=>b.offsetHeight);
 await page.locator('button[title^="Highlighter"]').click();
+await page.getByTitle('Tool options').click();
 await page.getByLabel("Highlighter colour",{exact:true}).fill("#55cc33");await page.getByLabel("Highlighter opacity",{exact:true}).fill("28");
 assert.equal(await page.locator('.pdfBar').evaluate(b=>b.offsetHeight),height);
-await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(450);
 await page.keyboard.press('Escape');
+await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(450);
 const word=await page.evaluate(()=>{let s=[...document.querySelectorAll('.pdfPage .textLayer span')].find(s=>s.textContent.includes('pseudo-first-order'));const r=document.createRange(),a=s.textContent.indexOf('pseudo-');r.setStart(s.firstChild,a);r.setEnd(s.firstChild,a+'pseudo-first-order kinetics'.length);return r.getBoundingClientRect().toJSON()});
 await page.mouse.move(word.left+1,word.top+word.height/2);await page.mouse.down();await page.mouse.move(word.right-1,word.top+word.height/2,{steps:12});await page.mouse.up();await page.waitForFunction(()=>window.appDirty());
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
@@ -110,11 +137,17 @@ await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.waitForTimeout(500);if(out)await page.screenshot({path:path.join(out,'Reader-saved.png')});
 
 cp.execFileSync(py,['-c',"import sys;from pypdf import PdfReader;d=PdfReader(sys.argv[1]);marks=[m.get_object() for m in d.pages[0]['/Annots']];assert [a.get('/Subtype') for a in marks]==['/Ink','/FreeText','/Highlight']; assert marks[1]['/ColophonFont']=='Cambria';assert abs(marks[-1]['/CA']-.28)<.01",pdf]);
-await page.locator('[title="Text box"]').click();await page.keyboard.press('Escape');
+await page.locator('[title="Text box"]').click();
 const after=await page.locator('.pdfPage canvas').first().boundingBox();
 await page.mouse.click(after.x+112*after.width/r.width,after.y+112*after.height/r.height);
 assert.equal(await page.getByLabel('Annotation text').inputValue(),'Қазақша мәтін\nТест')
 if(out)fs.copyFileSync(pdf,path.join(out,'Reader-annotations.pdf'));
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select');
+await page.getByTitle('Pen',{exact:true}).click();
+await page.getByTitle('Pen',{exact:true}).click();
+assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select');
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }

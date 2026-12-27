@@ -35,7 +35,7 @@
     const wasBtn = button("left", "Back", () => travel(-1)), wasSays = el("span", {}), onwardBtn = button("right", "Forward", () => travel(1)), way_ = el("div", { className: "pdfWay", hidden: true }, wasBtn, onwardBtn); wasBtn.append(wasSays);
     function button(name, title, run) { const b = el("button", { type: "button", title, onclick: run }, icon(name)); b.setAttribute("aria-label", title); return b; }
     const tools = o.editText ? [...TOOLS, ["text", "Text box", "text"]] : TOOLS;
-    const seg = el("span", { className: "seg" }, ...tools.map(([id, title, name]) => { const b = buttons[id] = button(name, title, () => setTool(id)); return b; }));
+    const seg = el("span", { className: "seg" }, ...tools.map(([id, title, name]) => { const b = buttons[id] = button(name, title, () => setTool(o.reader && tool === id ? "select" : id)); return b; }));
     bar.append(seg, swatches, undoBtn, el("span", { className: "zooms" }, pageSays, button("minus", "Smaller", () => step(-1)), zoomSays, button("plus", "Larger", () => step(1))));
     const palette = t => colours(o.setting(t === "pen" ? "pdfPenColors" : "pdfHighlightColors"));
     const colourOf = t => { if (o.colour) return o.colour(t); const all = palette(t), kept = o.store.get("pdf.colour." + t, ""); return all.includes(kept) ? kept : all[0] || "#ffd60a"; };
@@ -145,6 +145,8 @@
       const at = begins ? null : pages[current()], was = at ? (list.scrollTop - at.box.offsetTop) / (at.box.offsetHeight || 1) : 0;
       const under = hold && (pages.find(p => p.box.getBoundingClientRect().bottom >= hold.y) || at), r = under?.box.getBoundingClientRect(), x = r && (hold.x - r.left) / r.width, y = r && (hold.y - r.top) / r.height;
       pages.forEach(size);
+        if (o.reader) list.style.setProperty("--scroll-center",
+          (list.scrollWidth <= list.clientWidth ? (list.offsetWidth - list.clientWidth) / 2 : 0) + "px");
       if (r) { const n = under.box.getBoundingClientRect(); list.scrollTop += n.top + y * n.height - hold.y; list.scrollLeft += n.left + x * n.width - hold.x; }
       else if (at) list.scrollTop = at.box.offsetTop + was * at.box.offsetHeight;
       showBar(); clearTimeout(resize.t); resize.t = setTimeout(nearby, 120);
@@ -165,7 +167,13 @@
         const group = spreads.find(row => row.offsetLeft + row.offsetWidth >= x) || spreads.at(-1);
         return +group.firstChild.dataset.page;
       } const mid = list.scrollTop + list.clientHeight / 2; let a = 0, b = pages.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (pages[m].box.offsetTop <= mid) a = m; else b = m - 1; } return columns === 2 ? +spreads[rowIndex(a)].firstChild.dataset.page : a; }
-    const showPage = () => { pageSays.textContent = pages.length ? `${current() + 1} / ${pages.length}` : ""; };
+    const showPage = () => {
+      if (o.reader && pages.length) {
+        const page = el("b", {textContent:String(current() + 1)});
+        const of = {ru:"из", kk:"/"}[navigator.language.split("-")[0]] || "of";
+        pageSays.replaceChildren(page, el("span", {textContent:of + " " + pages.length}));
+      } else pageSays.textContent = pages.length ? (current() + 1) + " / " + pages.length : "";
+    };
     // The page's number becomes a field: Enter goes there, Esc or a click elsewhere leaves it.
     function askPage() {
       if (!pages.length || !pageSays.isConnected) return;
@@ -402,7 +410,7 @@
       if (!chosen || way || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape") { e.stopPropagation(); choose(null); } else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); change([], [chosen]); }
     });
-    list.addEventListener("keydown", e => { if (e.key === "Escape" && tool !== "select") { e.stopPropagation(); setTool("select"); } });
+    list.addEventListener("keydown", e => { if (e.key === "Escape" && tool !== "select") { e.stopPropagation(); setTool("select"); o.toolChanged?.(tool); } });
     list.addEventListener("scroll", () => { showPage(); nearby(); }, { passive: true });
     list.addEventListener("wheel", e => { if (e.ctrlKey) { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 30) { step(-wheel, { x: e.clientX, y: e.clientY }); wheel = 0; } } }, { passive: false }); let wheel = 0;
 

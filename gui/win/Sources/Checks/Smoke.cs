@@ -40,6 +40,8 @@ internal static class Smoke
             }
             if (first.ServePid == second.ServePid || first.CurrentFile != Path.GetFileName(file) || second.CurrentFile != "second.pdf") return 2;
             log?.WriteLine("Two independent readers passed");
+            if (!await WaitUntilBool(first, "document.body.classList.contains('framed') && document.querySelector('.readerTabs').offsetHeight === 40 && document.querySelector('.pdfBar').offsetHeight === 46", true, 3)) return 14;
+            log?.WriteLine("Integrated 40 px tabs and 46 px toolbar passed");
             var original = first.WindowState;
             first.ReaderFullscreen(true);
             if (first.WindowState != System.Windows.WindowState.Maximized || first.TitleBar.IsVisible) return 12;

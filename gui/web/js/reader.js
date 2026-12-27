@@ -2,56 +2,80 @@
 window.openReader = async function (path) {
   "use strict";
   const api = window.api, store = api.store;
+  // The reader's 16 px glyphs. Only the marker stripe and pen tip are tinted.
   const icons = {
-    "save": "M3.5 3.5h13L21 8v12.5H3.5zM7 3.5V10h9V3.5M7.5 20.5V14h9v6.5",
-    "saveas": "M9 20H3V3h13l4 4v3M7 3v7h8V3M11 21.5l1-3.8 7-7a1.2 1.2 0 0 1 1.8 0l1 1a1.2 1.2 0 0 1 0 1.8l-7 7z",
-    "print": "M6 8V3h12v5M6 17H3V9a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v8h-3M6 14h12v7H6zM17 11h1",
-    "expand": "M3 10V3h7M14 3h7v7M21 14v7h-7M10 21H3v-7",
-    "find": "M17 10A7 7 0 1 0 3 10a7 7 0 1 0 14 0zM15 15l6 6",
-    "contents": "M4 5h16v14H4z M10 5v14 M6.5 8h1 M6.5 11h1 M6.5 14h1",
-    "redo": "M16 4l5 5-5 5M21 9H10a5.5 5.5 0 0 0 0 11h4",
-    "gear": "M9.8 3.7 10.4 2h3.2l.6 1.7 2 .9 1.8-.8 2.2 2.3-.8 1.8.9 1.9 1.7.6v3.2l-1.7.6-.9 2 .8 1.8-2.2 2.2-1.8-.8-2 .9-.6 1.7h-3.2l-.6-1.7-2-.9-1.8.8L3.8 18l.8-1.8-.9-2-1.7-.6v-3.2l1.7-.6.9-2-.8-1.8L6 3.8l1.8.8zM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0",
-    "fit": "M3 5h18v14H3z M6 12h12M8.8 9.3 6 12l2.8 2.7M15.2 9.3 18 12l-2.8 2.7",
-    "down": "M5.5 9 12 15.5 18.5 9",
-    "rot": "M17.5 6A8.25 8.25 0 1 0 20 14M18 2v5h-5M8.5 9h6.5v8H8.5z",
-    "layout": "M2 4.5h8.5v15H2zM13.5 4.5H22v15h-8.5z",
-    "close": "M5.5 5.5 18.5 18.5M18.5 5.5 5.5 18.5",
-    "one": "M6 3h12v18H6z",
-    "page": "M5 2h10l4 4v16H5zM14 2v5h5"
-};
+    sidebar: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></svg>',
+    cursor: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5l8.5 5-3.8 1L6.7 12z"/></svg>',
+    highlighter: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.75l3.75 3.75-5.5 5.5H5v-2.75zM7.25 5l3.75 3.75"/><path d="M2.5 14.2h11" stroke="var(--highlight)" stroke-width="2.6"/></svg>',
+    pen: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.25L2.5 13.5 5.75 13z" fill="var(--pen)" stroke="var(--pen)"/><path d="M10.75 2.5l2.75 2.75L5.75 13 2.5 13.5 3 10.25zM9 4.25L11.75 7"/></svg>',
+    text: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.25 5V3h9.5v2M8 3v10M6.25 13h3.5"/></svg>',
+    eraser: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8.75 2.75l4.5 4.5-5.5 5.5H5.5l-2.75-2.75zM5.75 5.75l4.5 4.5M7.75 12.75h5.5"/></svg>',
+    undo: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3L3 6l3 3M3 6h6.25a3.5 3.5 0 010 7H6"/></svg>',
+    redo: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3l3 3-3 3M13 6H6.75a3.5 3.5 0 000 7H10"/></svg>',
+    plus: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9M8 3.5v9"/></svg>',
+    minus: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9"/></svg>',
+    search: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="M10.2 10.2L14 14"/></svg>',
+    print: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.75v-3.5h7v3.5M4.5 11.25H3.25a1.5 1.5 0 01-1.5-1.5v-2.5a1.5 1.5 0 011.5-1.5h9.5a1.5 1.5 0 011.5 1.5v2.5a1.5 1.5 0 01-1.5 1.5H11.5M4.5 9.5h7v4.25h-7z"/></svg>',
+    save: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 2.25h7.1l2.9 2.9v7.1a1.5 1.5 0 01-1.5 1.5h-8.5a1.5 1.5 0 01-1.5-1.5v-8.5a1.5 1.5 0 011.5-1.5zM5 2.25V5.5h5V2.25M4.75 13.75V9h6.5v4.75"/></svg>',
+    down: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>',
+    more: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2"/></svg>',
+    close: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>'
+  };
   const el = (tag, cls, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const button = (label, name, run) => {
     const b = el("button", "readerButton");
     b.title = label; b.setAttribute("aria-label", label);
-    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[name] + '"/></svg>';
+    b.innerHTML = icons[name] || "";
     b.onclick = run; return b;
   };
   const body = document.body, side = el("div", "readerSide"), status = el("span", "readerStatus");
   body.className = "reader"; body.replaceChildren();
-  const title = el("div", "readerTitle", path), surface = el("div", "readerSurface");
-  if (!window.NATIVE) body.append(title);
+  const surface = el("div", "readerSurface");
   const send = (command, extra = {}) => window.NATIVE?.post({type: "command", command, ...extra});
   const tabs = el("div", "readerTabs"), preferences = el("div", "readerLayout");
   preferences.hidden = true;
   const useTabs = el("input", ""); useTabs.type = "checkbox"; useTabs.id = "readerTabs";
   useTabs.onchange = () => send("preference", { tabs: useTabs.checked });
   const check = el("label", "", "Open PDFs in tabs"); check.append(useTabs);
-  if (window.__colophonHost) { body.append(tabs); preferences.append(check); }
+  const native = !!window.__colophonHost;
+  const detach = el("button", "", "Move tab to a new window");
+  detach.title = detach.textContent;
+  detach.onclick = () => { preferences.hidden = true; send("detach"); };
+  if (native) {
+    preferences.append(check, detach);
+    tabs.id = "topbar";
+    window.appFrame = frame => tabs.style.paddingRight = frame.right + "px";
+    window.appFrame(window.__colophonFrame || {right: 138});
+    body.classList.add("framed");
+    tabs.onmousedown = e => {
+      if (e.button || e.target.closest("button")) return;
+      e.preventDefault(); window.NATIVE.post({type:"bar", twice:e.detail === 2});
+    };
+  }
+  body.append(tabs);
   let tabState;
   window.readerTabs = state => {
     tabState = state; useTabs.checked = state.preferTabs;
+    detach.hidden = state.tabs.length < 2;
     tabs.replaceChildren();
     state.tabs.forEach((item, index) => {
-      const tab = el("button", "readerTab", item.name + (item.dirty ? " *" : ""));
-      tab.setAttribute("aria-pressed", String(index === state.active));
+      const active = index === state.active;
+      const wrap = el("div", "readerSlot" + (active ? " active" : ""));
+      const tab = el("button", "readerTab", item.name.replace(/\.pdf$/i, ""));
+      tab.setAttribute("aria-pressed", String(active));
       tab.onclick = () => send("switch", {index}); tab.title = item.name;
-      tabs.append(tab);
+      wrap.append(tab);
+      if (native && (active || item.dirty)) {
+        const close = button("Close tab", "close", () => send("closeTab", {index}));
+        close.classList.toggle("dirty", item.dirty);
+        wrap.append(close);
+      }
+      tabs.append(wrap);
     });
-    const add = el("button", "readerButton", "+"); add.title = "Open PDF in a new tab";
-    add.onclick = () => send("add"); tabs.append(add);
-    if (state.tabs.length > 1) tabs.append(button("Move tab to a new window", "expand", () => send("detach")));
-    tabs.append(button("Close current tab", "close", () => send("closeWindow")));
+    if (native) tabs.append(button("Open PDF in a new tab", "plus", () => send("add")));
+    tabs.querySelector(".active")?.scrollIntoView({block:"nearest",inline:"nearest"});
   };
+  window.readerTabs({tabs:[{name:path}], active:0, preferTabs:true});
   document.addEventListener("keydown", e => {
     if (!tabState || !e.ctrlKey) return;
     if (e.key === "Tab") {
@@ -61,8 +85,8 @@ window.openReader = async function (path) {
     if (e.key.toLowerCase() === "w") { e.preventDefault(); send("closeWindow"); }
   });
   body.append(surface); document.title = path + " — Colophon";
-  const defaults = { pdfPenColors: "#1769da", pdfHighlightColors: "#ffdc38", pdfPenWidth: 2,
-    pdfTextColors: "#212832", pdfTextOpacity: 100, pdfTextFont: "Arial", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 40,
+  const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
+    pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "Arial", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
   const setting = k => store.get("reader." + k, defaults[k]);
   const put = (k, value) => store.set("reader." + k, value);
@@ -73,7 +97,7 @@ window.openReader = async function (path) {
     if (local) setTimeout(() => URL.revokeObjectURL(local), 60000);
   };
   const colour = tool => setting(tool === "pen" ? "pdfPenColors" : "pdfHighlightColors");
-  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, download, editText, changed: report,
+  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, toolChanged: controls, download, editText, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => {
       const r = await fetch(url, { cache: "no-store" });
@@ -84,7 +108,7 @@ window.openReader = async function (path) {
   const box = viewer.box, bar = box.querySelector(".pdfBar"), bodyArea = box.querySelector(".pdfBody");
   const undo = bar.querySelector('button[title="Undo the last mark"]');
   const redo = button("Redo", "redo", viewer.redo), save = button("Save", "save", viewer.save);
-  const showSide = button("Contents", "contents", () => {
+  const showSide = button("Contents", "sidebar", () => {
     side.hidden = !side.hidden; showSide.setAttribute("aria-pressed", String(!side.hidden));
   });
   side.hidden = true; bodyArea.before(side); const pages = el("div", "readerPages");
@@ -94,13 +118,17 @@ window.openReader = async function (path) {
   bar.querySelector(".swatches").remove();
   box.append(params); params.hidden = true;
   const tools = bar.querySelector(".seg");
+  const quick = el("div", "readerQuick");
+  redo.after(quick);
   const arrow = button("Tool options", "down", () => { params.hidden = !params.hidden; });
   arrow.hidden = true; tools.after(arrow);
   document.addEventListener("pointerdown", e => {
-    if (!params.contains(e.target) && !tools.contains(e.target) && !arrow.contains(e.target)) params.hidden = true;
+    if (!params.contains(e.target) && !quick.contains(e.target) && !arrow.contains(e.target)) params.hidden = true;
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape") { params.hidden = true; if (viewer.tool === "select") arrow.hidden = true; }
+    if (e.key !== "Escape" || e.target.closest("dialog")) return;
+    if (!params.hidden) { params.hidden = true; return; }
+    if (preferences.hidden && menu.hidden && saveMenu.hidden) { viewer.setTool("select"); controls("select"); }
   });
   const zoom = bar.querySelector(".zooms");
   zoom.append(zoom.querySelector(".pageNo"));
@@ -121,9 +149,11 @@ window.openReader = async function (path) {
     viewer.layout({ flow: flow.value, columns: spread.value === "1" ? 1 : 2,
       cover: spread.value === "cover", fit: fit.value, rotate, restore });
   }
-  const layout = button("Page layout", "layout", () => { menu.hidden = !menu.hidden; });
-  const rotate = button("Rotate clockwise", "rot", e => arrange(e.shiftKey ? -90 : 90));
-  zoom.append(rotate, layout);
+  const layout = el("button", "", "Page layout");
+  layout.onclick = () => { preferences.hidden = true; menu.hidden = !menu.hidden; };
+  const rotate = el("button", "", "Rotate clockwise");
+  rotate.onclick = e => { preferences.hidden = true; arrange(e.shiftKey ? -90 : 90); };
+  preferences.append(layout, rotate);
   document.addEventListener("pointerdown", e => {
     if (!menu.contains(e.target) && !layout.contains(e.target)) menu.hidden = true;
   });
@@ -145,14 +175,26 @@ window.openReader = async function (path) {
     frame.src = printUrl || url + "&v=" + Date.now(); body.append(frame);
   });
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-  end.append(status, button("Find", "find", () => viewer.find()), button("Print", "print", print),
-    save, button("Save a copy", "saveas", viewer.copy),
-    button("Full screen", "expand", full));
+  const saveMenu = el("div", "readerLayout readerSave");
+  const saveArrow = button("Save menu", "down", () => { saveMenu.hidden = !saveMenu.hidden; });
+  const saveCurrent = el("button", "", "Save"), saveCopy = el("button", "", "Save a copy");
+  saveCurrent.onclick = () => { saveMenu.hidden = true; viewer.save(); };
+  saveCopy.onclick = () => { saveMenu.hidden = true; viewer.copy(); };
+  saveMenu.hidden = true; saveMenu.append(saveCurrent, saveCopy); box.append(saveMenu);
+  document.addEventListener("pointerdown", e => {
+    if (!saveMenu.contains(e.target) && !saveArrow.contains(e.target)) saveMenu.hidden = true;
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") saveMenu.hidden = true; });
+  const expand = el("button", "", "Full screen");
+  expand.onclick = () => { preferences.hidden = true; full(); };
+  preferences.append(expand);
+  end.append(button("Find", "search", () => viewer.find()), button("Print", "print", print), save, saveArrow);
+  box.append(status);
   const auto = el("label", "", "Automatically save marks"), autosave = el("input", "");
   autosave.type = "checkbox"; autosave.checked = setting("autosaveDelayMs") > 0;
   autosave.onchange = () => put("autosaveDelayMs", autosave.checked ? 1500 : 0);
   auto.append(autosave); preferences.append(auto);
-  const settings = button("Reader settings", "gear", () => { preferences.hidden = !preferences.hidden; });
+  const settings = button("Reader settings", "more", () => { preferences.hidden = !preferences.hidden; });
   document.addEventListener("pointerdown", e => {
     if (!preferences.contains(e.target) && !settings.contains(e.target)) preferences.hidden = true;
   });
@@ -161,8 +203,9 @@ window.openReader = async function (path) {
   box.append(preferences); bar.append(end); surface.append(box);
   function report() {
     const dirty = viewer.dirty();
-    save.disabled = !dirty; redo.disabled = !viewer.canRedo();
-    status.textContent = dirty ? "Unsaved" : "";
+    saveCurrent.disabled = save.disabled = !dirty; redo.disabled = !viewer.canRedo();
+    status.textContent = "";
+    if (!native) tabs.querySelector(".readerSlot")?.classList.toggle("unsaved", dirty);
     window.NATIVE?.post({ type: "state", project: "", main: null, cur: path, tabs: 1, dirty, building: false, checked: [] });
   }
   window.appDirty = viewer.dirty;
@@ -217,26 +260,71 @@ window.openReader = async function (path) {
   }
   function controls(tool) {
     params.replaceChildren();
-    arrow.hidden = params.hidden = tool === "select";
+    quick.replaceChildren(); params.hidden = true;
+    arrow.hidden = tool === "select"; bar.dataset.tool = tool;
+    tintTools();
     if (tool === "select") return;
     const kind = tool === "text" ? "Text" : tool === "pen" ? "Pen" : tool === "highlight" ? "Highlighter" : "Eraser";
     const prefix = "pdf" + (tool === "highlight" ? "Highlight" : kind);
     const head = el("div", "readerHeading", kind);
     head.append(button("Close options", "close", () => params.hidden = true)); params.append(head);
-    const tint = () => { arrow.style.borderBottom = tool === "eraser" ? "" : "3px solid " + setting(prefix + "Colors"); };
+    const tint = () => {
+      tintTools();
+      for (const dot of quick.querySelectorAll(".dot"))
+        dot.setAttribute("aria-pressed", String(dot.title === setting(prefix + "Colors")));
+      for (const b of quick.querySelectorAll(".wid"))
+        b.setAttribute("aria-pressed", String(+b.value === setting("pdfPenWidth")));
+    };
+    function colourDots() {
+      quick.querySelectorAll(".dot").forEach(dot => dot.remove());
+      if (!quick.firstChild) quick.append(el("span", "readerSep"));
+      const colours = tool === "highlight" ? ["#ffd60a","#7ee08a","#7cc4ff","#ff9ccb"]
+        : ["#1d1d1f","#d92d20","#1668dc","#1b8a3a"];
+      const custom = setting(prefix + "Custom");
+      const current = setting(prefix + "Colors");
+      if (!colours.includes(current)) colours.push(current);
+      else if (custom && !colours.includes(custom)) colours.push(custom);
+      let after = quick.firstChild;
+      for (const colour of colours) {
+        const dot = el("button", "dot");
+        dot.title = colour; dot.setAttribute("aria-label", kind + " " + colour);
+        const chip = el("i", ""); chip.style.background = colour; dot.append(chip);
+        dot.onclick = () => {
+          if (setting(prefix + "Colors") === colour) { params.hidden = !params.hidden; return; }
+          put(prefix + "Colors", colour); controls(tool);
+        };
+        after.after(dot); after = dot;
+      }
+    }
+    if (tool !== "eraser") colourDots();
+    if (tool === "pen") {
+      quick.append(el("span", "readerSep"));
+      for (const width of [1.4, 2.6, 4.4]) {
+        const b = el("button", "wid"); b.title = "Pen " + width + " pt"; b.value = width;
+        b.innerHTML = '<svg width="20" height="12" viewBox="0 0 20 12"><path d="M2 8c4-7 6 5 9 0s4-5 7-2" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round"/></svg>';
+        b.onclick = () => { put("pdfPenWidth", width); controls(tool); };
+        quick.append(b);
+      }
+    }
     tint();
     function add(label, key, type, min, max) {
       const input = el("input", ""); input.type = type; input.title = kind + " " + label;
       input.setAttribute("aria-label", input.title);
-      if (type === "range") { input.min = min; input.max = max; }
+      if (type === "range") { if (key === "pdfPenWidth") input.step = .1; input.min = min; input.max = max; }
       input.value = setting(key); const val = el("span", "readerValue");
       const update = () => { val.textContent = input.value + (label === "opacity" ? "%" : " pt"); };
-      input.oninput = () => { put(key, type === "color" ? input.value : +input.value); update(); tint(); };
+      input.oninput = () => { put(key, type === "color" ? input.value : +input.value); update();
+        if (type === "color") {
+          put(prefix + "Custom", input.value);
+          colourDots();
+        }
+        tint();
+      };
       const row = el("label", "", label[0].toUpperCase() + label.slice(1));
       row.append(input); params.append(row);
       if (type !== "color") { update(); row.append(val); }
       else {
-        for (const c of ["#ffd749", "#92e69b", "#2684ee", "#ff99ba", "#252731"]) {
+        for (const c of [...quick.querySelectorAll(".dot")].map(dot => dot.title)) {
           const swatch = el("button", "readerTint"); swatch.title = c; swatch.style.background = c;
           swatch.onclick = () => { input.value = c; input.oninput(); };
           row.insertBefore(swatch, input);
@@ -249,11 +337,11 @@ window.openReader = async function (path) {
       for (const family of new Set([setting("pdfTextFont"), "Arial", "Georgia", "Times New Roman", "Verdana",
         "Courier New", "Segoe UI", "Noto Sans", "DejaVu Sans"])) fonts.add(new Option(family, family));
       fonts.onchange = () => put("pdfTextFont", fonts.value);
-      const size = el("input", ""); size.type = "number"; size.min = 6; size.max = 144; size.value = setting("pdfTextSize");
+      const size = el("input", ""); size.type = "number"; size.min = 10; size.max = 36; size.value = setting("pdfTextSize");
       size.setAttribute("aria-label", "Font size");
-      size.onchange = () => { size.value = Math.max(6, Math.min(144, Number(size.value))); put("pdfTextSize", +size.value); };
+      size.onchange = () => { size.value = Math.max(10, Math.min(36, Number(size.value))); put("pdfTextSize", +size.value); compactSize.value = size.value; };
       const fontRow = el("label", "", "Font");
-      fontRow.append(fonts, size);
+      fontRow.append(fonts); quick.append(size);
       const other = el("input", "");
       other.type = "text"; other.maxLength = 128; other.placeholder = "Other installed font";
       other.setAttribute("aria-label", other.placeholder);
@@ -265,12 +353,50 @@ window.openReader = async function (path) {
         }
         other.value = "";
       };
-      params.append(fontRow, other); return;
+      params.append(fontRow, other);
+      const compactSize = size.cloneNode();
+      compactSize.setAttribute("aria-label", "Compact font size");
+      compactSize.onchange = () => { size.value = compactSize.value; size.onchange(); compactSize.value = size.value; };
+      params.append(compactSize); return;
     }
     add("width", prefix + (tool === "eraser" ? "Size" : "Width"), "range", 1, 60);
   }
-  bar.querySelector('[title="Text box"]').textContent = "T";
-  bar.querySelector(".seg").addEventListener("click", () => controls(viewer.tool));
+  function fitToolbar() {
+    bar.classList.remove("tight", "compact");
+    const crowded = () => {
+      const middle = zoom.getBoundingClientRect();
+      const left = quick.offsetWidth ? quick : redo;
+      return left.getBoundingClientRect().right + 6 > middle.left ||
+        middle.right + 6 > end.getBoundingClientRect().left;
+    };
+    if (bar.clientWidth <= 1080 || crowded()) bar.classList.add("tight");
+    if (bar.clientWidth <= 1000 || crowded()) bar.classList.add("compact");
+  }
+  const measure = new ResizeObserver(fitToolbar);
+  measure.observe(bar);
+  measure.observe(zoom.querySelector(".pageNo"));
+  new MutationObserver(fitToolbar).observe(quick, {childList:true});
+  function tintTools() {
+    tools.style.setProperty("--highlight", setting("pdfHighlightColors"));
+    tools.style.setProperty("--pen", setting("pdfPenColors"));
+  }
+  const toolButtons = [...tools.children];
+  tools.insertBefore(toolButtons[4], toolButtons[3]);
+  [...tools.children].forEach((b, n) => {
+    b.innerHTML = icons[["cursor","highlighter","pen","text","eraser"][n]];
+    if (n) b.setAttribute("aria-description", "Right-click for tool options");
+    b.oncontextmenu = e => {
+      e.preventDefault(); if (b.disabled || !n) return;
+      if (!b.classList.contains("on")) b.click();
+      params.hidden = false;
+    };
+  });
+  undo.innerHTML = icons.undo; undo.title = "Undo the last mark";
+  zoom.querySelector('[title="Smaller"]').innerHTML = icons.minus;
+  zoom.querySelector('[title="Larger"]').innerHTML = icons.plus;
+  tools.addEventListener("click", () => controls(viewer.tool));
+  controls("select");
+  window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
   report(); window.NATIVE?.post({ type: "ready", live: true });
   await viewer.ready; arrange(0, true);
   const heading = el("div", "readerHeading");

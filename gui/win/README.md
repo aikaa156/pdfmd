@@ -23,6 +23,11 @@ the reader profile and temporary files. Saved edits still go to the chosen docum
 Use Open PDF or pass a PDF path to `colophon-win.exe`. Reader settings controls whether
 the next document joins the active group. Ctrl+O opens a file, Ctrl+Tab switches tabs
 and Ctrl+W closes one. Move tab to a new window keeps the live document with its edits.
+Select a drawing tool to show its colours. Click the selected colour or right-click the
+tool to adjust colour and opacity. On a narrow bar use the arrow beside the tools.
+Press the same tool again or Escape to return to Select. The menu at the right has
+the page layout, rotation, full screen, tab preference and detach command.
+
 Each tab has a WebView and server. Run `--smoke-reader` in an isolated test profile.
 
 The installer offers Open with for this user. Windows keeps the existing default.

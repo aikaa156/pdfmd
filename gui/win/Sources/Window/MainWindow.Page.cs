@@ -195,7 +195,8 @@ public partial class MainWindow
       var css = getComputedStyle(root), of = function (name) { return css.getPropertyValue('--' + name).trim(); };
       var message = {
         type: 'frame', framed: body.classList.contains('framed'),
-        look: { dark: root.dataset.look === 'dark', back: of(body.dataset.layout === 'focus' ? 'ed-bg' : 'bg2'), text: of('fg') }
+        look: { dark: root.dataset.look === 'dark', back: body.classList.contains('reader') ? '#e9e9ec' : of(body.dataset.layout === 'focus' ? 'ed-bg' : 'bg2'),
+              text: body.classList.contains('reader') ? '#1d1d1f' : of('fg') }
       };
       var now = JSON.stringify(message);
       if (now !== last) window.chrome.webview.postMessage(message);

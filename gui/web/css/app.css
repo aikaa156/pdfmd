@@ -260,21 +260,89 @@ dialog input[aria-invalid=true] { border-color: var(--bad); } dialog .buttons { 
 pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); } pre.diff div { padding: 0 8px; white-space: pre-wrap; } pre.diff .a { background: var(--add); } pre.diff .d { background: var(--del); } pre.diff .h { color: var(--accent); }
 
 /* A PDF opened directly, outside the project editor. */
-.reader { display:flex; flex-direction:column; font:14px system-ui,sans-serif; }
-.readerTitle { padding:8px 16px; font-weight:500; }
-.readerSurface,.readerPages { display:flex; flex:1; min-height:0; }
-.reader .pdfBar { padding:6px 10px; min-height:48px; gap:6px; background:var(--bg); }
-.reader .pdfBar .zooms,.readerActions,.readerParams { display:flex; align-items:center; gap:4px; }
-.reader .pdfBar .zooms { margin:auto; }
-.reader .pdfBar .seg { background:none; gap:2px; }
-.reader .pdfBar button,.readerButton { min-width:32px; height:32px; border-radius:5px; color:var(--fg); display:grid; place-items:center; padding:5px; }
-.reader .pdfBar .zoom { min-width:58px; }
-.reader .pdfBar .pageNo { min-width:62px; border:1px solid var(--line); font-size:13px; }
-.readerButton svg,.reader .pdfBar .i { width:19px; height:19px; }
+.reader {
+  --bg:#fbfbfc; --bg2:#e9e9ec; --fg:#1d1d1f; --muted:#6a6a70; --line:#d9d9de;
+  --accent:#0a64d8; --hover:rgba(0,0,0,.055); --chosen:rgba(0,0,0,.075);
+  display:flex; flex-direction:column; background:var(--bg); color:var(--fg); color-scheme:light;
+  font:13px/18px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+}
+.reader button { color:inherit; font:inherit; padding:0; border:0; margin:0; background:none; }
 .reader button:hover { background:var(--hover); }
-.reader button[aria-pressed=true] { color:var(--accent,#166bc2); background:color-mix(in srgb,currentColor 12%,transparent); }
-.reader .pdfPages { background:color-mix(in srgb,var(--fg) 10%,var(--bg)); padding:20px 24px; }
-.reader .pdfPage { box-shadow:0 1px 5px #0002; }
+.reader button[aria-pressed=true] { background:var(--chosen); }
+.reader button:disabled { opacity:.34; }
+.reader :is(.pdfBar,.readerTabs,.readerHeading) svg { display:block; flex:none; }
+.readerButton,.reader .pdfBar button {
+  display:flex; align-items:center; justify-content:center; width:32px; min-width:0; flex:none;
+  height:32px; border-radius:7px; color:var(--fg); padding:0;
+}
+.readerTabs,.reader #topbar.readerTabs {
+  height:40px; display:flex; align-items:flex-end; flex:none; position:relative; padding-left:12px;
+  background:var(--bg2); overflow:auto hidden; scrollbar-width:none; user-select:none;
+}
+.readerSlot {
+  display:flex; position:relative; align-items:center; height:28px; margin:0 2px 3px;
+  padding:0 12px; border-radius:8px; color:var(--muted); min-width:78px;
+}
+.readerSlot:not(.active):hover { background:var(--hover); }
+.readerSlot.active { height:34px; margin:0; padding:0 8px 2px 14px; border-radius:11px 11px 0 0; background:var(--bg); color:var(--fg); }
+.readerSlot.active::before,.readerSlot.active::after { content:""; position:absolute; bottom:0; width:10px; height:10px; pointer-events:none; }
+.readerSlot.active::before { right:100%; background:radial-gradient(circle at 0 0,transparent 9.5px,var(--bg) 10px); }
+.readerSlot.active::after { left:100%; background:radial-gradient(circle at 100% 0,transparent 9.5px,var(--bg) 10px); }
+.reader .readerTab,.reader .readerTab:is(:hover,[aria-pressed=true]) {
+  background:none; letter-spacing:-.22px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:220px; height:100%; text-align:left;
+}
+.readerSlot .readerButton { color:var(--muted); width:20px; height:20px; margin-left:8px; border-radius:5px; }
+.readerSlot .dirty:not(:hover) svg { display:none; }
+.readerSlot .dirty:not(:hover)::after,.readerSlot.unsaved::after { content:""; width:6px; height:6px; background:var(--muted); border-radius:50%; }
+.readerTabs > .readerButton { align-self:center; color:var(--muted); margin-top:3px; }
+.readerSurface,.readerPages { display:flex; flex:1; min-height:0; }
+.reader .pdfBar {
+  height:46px; min-height:46px; flex-wrap:nowrap; gap:4px; padding:0 10px; background:var(--bg);
+  position:relative; border:0; box-shadow:0 1px 0 var(--line); z-index:2; color:var(--fg);
+}
+.reader .pdfBar .seg { display:flex; flex:none; gap:1px; padding:2px; margin:0 6px 0 8px; border:0; border-radius:9px; background:var(--chosen); }
+.reader .pdfBar .seg button { width:36px; height:28px; border:0; border-radius:7px; padding:0; }
+.reader .pdfBar .seg button.on { background:white; color:var(--fg); box-shadow:0 .5px 1.5px rgba(0,0,0,.24); }
+.reader .pdfBar .zooms,.readerActions,.readerQuick { display:flex; align-items:center; gap:4px; }
+.reader .pdfBar .zooms { position:absolute; left:calc(50% + 48px); transform:translateX(-50%); margin:0; gap:2px; }
+.reader .pdfBar .zoom { width:44px; min-width:44px; font:inherit; }
+.reader .pdfBar .pageNo { letter-spacing:-.15px; margin:0 0 0 16px; width:auto; font:inherit; font-variant-numeric:tabular-nums; color:var(--muted); }
+.reader .pdfBar .pageNo b,.reader .pdfBar input.pageNo {
+  font-weight:400; display:inline-block; min-width:30px; height:26px; line-height:24px; text-align:center;
+  color:var(--fg); border:1px solid var(--line); border-radius:6px; background:white; margin-right:7px;
+}
+.reader .pdfBar input.pageNo { width:50px; }
+.readerSep { width:1px; height:20px; background:var(--line); margin:0 8px; }
+.reader .pdfBar .dot { width:26px; height:26px; background:none; }
+.reader .dot i { width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.16); }
+.reader .dot[aria-pressed=true] i { outline:2px solid var(--accent); outline-offset:2px; }
+.reader .pdfBar .wid { width:30px; height:28px; }
+.readerQuick input { width:56px; height:28px; border-radius:7px; border:1px solid var(--line); background:white; padding-left:8px; }
+.reader .pdfBar .readerActions { margin-left:auto; }
+.reader .pdfBar button[title="Save menu"] { width:16px; margin-left:-4px; }
+.reader .pdfBar button[title="Tool options"] { display:none; }
+.reader .pdfBar[data-tool=eraser] button[title="Tool options"] { display:flex; width:20px; }
+.readerLayout button { display:block; width:100%; padding:7px; text-align:left; border-radius:6px; }
+.reader .readerSave { right:46px; width:210px; padding:6px; }
+.readerStatus { position:absolute; bottom:12px; left:12px; z-index:10; background:var(--bg); }
+.reader .pdfPages { background:#e3e3e7; padding:20px 24px; overflow:auto; }
+.reader .pdfPages::-webkit-scrollbar { width:12px; height:12px; }
+.reader .pdfPages::-webkit-scrollbar-thumb { background:#9a9aa2bf; border:3px solid transparent; border-radius:12px; background-clip:padding-box; }
+.reader .pdfPages[data-flow=vertical] .readerSpread { position:relative; left:var(--scroll-center,0); }
+.reader .pdfPage { box-shadow:0 0 0 1px rgba(20,20,40,.07),0 1px 2px rgba(20,20,40,.08),0 8px 26px rgba(20,20,40,.10); }
+.reader .readerParams > input[type=number] { display:none; }
+/* Measure against the actual count of pages and visible colour swatches. */
+.reader .pdfBar.tight .zooms button:is([title=Smaller],[title=Larger]) { display:none; }
+.reader .pdfBar.compact .readerQuick { display:none; }
+.reader .pdfBar.compact button[title="Tool options"] { display:flex; width:20px; }
+.reader .pdfBox:has(.pdfBar.compact) .readerParams > input[type=number] { display:block; }
+@media (max-width:820px) {
+  .reader .pdfBar { padding:0 4px; gap:2px; }
+  .reader .pdfBar .seg button,.reader .pdfBar .readerActions button:not([title="Save menu"]) { width:27px; }
+  .reader .pdfBar .seg { margin:0; }
+  .reader .pdfBar .zooms { position:static; transform:none; margin-left:auto; }
+  .reader .pdfBar .pageNo { margin-left:4px; }
+}
 .readerSide { width:min(260px,35vw); overflow:auto; border-right:1px solid var(--line); padding:8px; }
 .readerHeading { display:flex; align-items:center; justify-content:space-between; font-weight:600; padding:0 6px 6px; }
 .readerSub { padding-left:16px; }
@@ -300,9 +368,6 @@ pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: au
 .readerLayout label { display:flex; gap:16px; padding:6px; align-items:center; justify-content:space-between; }
 .readerLayout select { min-width:138px; }
 
-.readerTabs { display:flex; background:var(--bg2); padding:3px 7px 0; align-items:center; overflow:auto; gap:4px; }
-.readerTab { max-width:240px; min-width:95px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; padding:7px 14px; }
-.reader .readerTab[aria-pressed=true] { background:var(--bg); color:var(--fg); border-radius:6px 6px 0 0; }
 .readerSettings { right:10px; }
 
 .reader .readerParams { z-index:14; position:absolute; display:block; top:46px; left:54px; padding:10px; width:278px;
@@ -313,14 +378,3 @@ pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: au
 .readerParams select { max-width:136px; }
 .readerThumb { width:100%; min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; }
 .readerThumb canvas { max-height:160px; max-width:90%; box-shadow:0 1px 4px #0003; }
-.reader .pdfBar .seg button:hover,.readerButton:hover { background:var(--hover); }
-.reader .pdfBar .seg button[aria-pressed=true] { background:color-mix(in srgb,#2585df 15%,transparent); }
-.reader .pdfBar .seg button { min-width:34px; }
-.reader .pdfBar .readerButton[title="Tool options"] { min-width:24px; }
-.reader .pdfBar .readerButton[title="Tool options"] svg { width:14px; }
-@media (max-width:960px) {
-  .reader .pdfBar { padding:5px; column-gap:2px; }
-  .reader .pdfBar button,.reader .pdfBar .seg button { min-width:28px; padding:3px; }
-  .reader .readerActions,.reader .zooms { gap:1px; }
-  .readerStatus { display:none; }
-}

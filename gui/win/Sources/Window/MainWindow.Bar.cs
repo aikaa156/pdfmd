@@ -42,7 +42,7 @@ public partial class MainWindow
     private void ShowBar()
     {
         TitleText.Visibility = _pageHasBar ? Visibility.Collapsed : Visibility.Visible;
-        TitleBar.Height = _pageHasBar ? Math.Max(PageBar * Zoom, LeastBar) : OwnBar;
+        TitleBar.Height = _pageHasBar ? Math.Max((_readers == null ? PageBar : 40) * Zoom, LeastBar) : OwnBar;
         Grid.SetRow(Web, _pageHasBar ? 0 : 1);
         Grid.SetRowSpan(Web, _pageHasBar ? 2 : 1);
         ShapePage();

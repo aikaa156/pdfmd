@@ -126,6 +126,13 @@ public partial class MainWindow
         }
         else if (command == "switch" && data.TryGetProperty("index", out var i) && i.ValueKind == JsonValueKind.Number &&
                  i.TryGetInt32(out var index) && index >= 0 && index < _readers.Count) SwitchReader(_readers[index]);
+        else if (command == "closeTab" && data.TryGetProperty("index", out var id) &&
+                 id.ValueKind == JsonValueKind.Number && id.TryGetInt32(out var tab) && tab >= 0 && tab < _readers.Count)
+        {
+            var target = _readers[tab];
+            if (target != this) SwitchReader(target);
+            target.Close();
+        }
         else if (command == "detach" && _readers.Count > 1) LeaveReaders(true);
         else if (command == "closeWindow") Close();
         else if (command == "preference")

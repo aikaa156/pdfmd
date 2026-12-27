@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.1c — 2026-12-28 — Colophon 0.6.5
+
+Pre-edit state: commit `5d6f968f`.
+
+**The tabs are the window's title bar.** The reader puts the active tool's
+colours and line weights beside Undo and Redo. Press the selected colour or
+right-click the tool to choose a custom colour and opacity. The preset colours
+stay available. A narrow window keeps the options under the tool's arrow.
+
+The page number stays beside the zoom. The menu at the right keeps page layout,
+rotation, full screen and detaching a tab within reach. A dot marks pending edits
+until the pointer reaches the close button.
+
 ## v3.36.1b — 2026-12-28 — Colophon 0.6.4
 
 Pre-edit state: commit `45876ad4`.
