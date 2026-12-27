@@ -1136,6 +1136,24 @@ its settings apart from the real ones. Add a line here whenever a batch leaves a
 Not built. Choosing the main file reads each candidate whole. Stream or bound that read, as long as ranking and the
 detection of assembled documents keep giving the same answers.
 
+### Standalone PDF reader (Checkpoints 1 and 2)
+Partly built (Windows and web in Colophon 0.6.1–0.6.9 / pdfmd 3.36.1–3.36.3; Mac native parity and remaining acceptance not built yet). Opening a `.pdf` directly launches `?reader=1` backed by a restricted server (`PDFMD_READER_FILE`, `403` on every route except `GET`/`PUT /api/pdf` and only for that exact file). Built:
+- **Checkpoint 1 (reading & drawing):** 40 px tab row, 46 px toolbar, outline and thumbnails, vertical/horizontal/paged navigation independent of single/spread/cover layouts, rotation, automatic/width/whole/actual fitting with per-file manual zoom, Select/highlighter/pen/text/eraser/undo/redo, custom colours and opacity.
+- **Checkpoint 2 (Unicode notes & safe saving):** inline FreeText editing, drag/resize handles, embedded `DejaVuSans.ttf` with `/ToUnicode` for Russian and Kazakh (`ә ғ қ ң ө ұ ү һ і`) with compressed font-stream reuse (`lib/pdfmd_serve/reader_text.py`), 1-bit raster fallback for locally installed faces, dirty dot + close confirmation (English/Russian/Kazakh), and atomic Windows `Save As` (`MainWindow.SaveAs.cs`).
+- **Windows host (.NET Framework 4.8):** approved for `gui/win/` so the Windows build avoids bundling a private .NET Desktop runtime.
+- **Portable Windows build (`gui/portable/`):** kept for development and testing without installing unfinished software; public releases stay on the single lean installer (`install.md`).
+- **Open follow-ups:**
+  - **Reader tab process optimisation:** `MainWindow.Reader.cs` currently spawns one hidden WPF window, one WebView2 instance and one `pdfmd --serve` Python process per open PDF tab. Consolidate or share processes/WebView instances so opening many PDFs does not exhaust RAM on modest machines.
+  - **Large-PDF Save As streaming:** avoid base64-encoding entire large PDFs twice across JSON and `ExecuteScriptAsync` (`marks.py` / `MainWindow.SaveAs.cs`).
+  - **Decouple `reader_text.py` from `pdfmd_inkmd`:** `reader_text.py` currently imports `DejaVuSans.ttf` and `cidfont` from `pdfmd_inkmd`, which leaves the wheel at 4.0 (`container.md`).
+  - **Mac parity and full acceptance:** standalone PDF opening/tabs/Save As in `gui/mac/`, plus cross-viewer interoperability checks (Edge, Acrobat, Preview), mixed page sizes/rotation, dark mode, high-DPI, stylus/touch and native Kazakh label review.
+
+### Print preview and output (Checkpoint 3)
+Not built (proposal folded from the temporary reader supplement). Replaces browser-delegated printing with a shared cross-platform print window (`960 × 664` panel, live sheet preview on the left, settings on the right, English/Russian/Kazakh labels) over a non-destructive document snapshot (including pending marks by default, without saving or clearing dirty state):
+- **Page selection:** all, current, marked pages, or 1-based ranges (e.g. `1-3, 5`), validated before output and applied before imposition.
+- **Imposition layouts:** Normal (1 per side), 2 or 4 per sheet, Booklet (pad to multiple of 4 with blanks, duplex, outer pages paired first: e.g. 8 pages → Sheet 1 front `8|1`, back `2|7`; Sheet 2 front `6|3`, back `4|5`), Cut up (2/3/4 copies per sheet with dashed cut lines), Poster (`2 × 2` tiling with 10 mm overlap and dashed guides). Generate one temporary imposed PDF for both preview and printing/Save PDF (avoiding double driver imposition) and clean up on finish/cancel/error.
+- **Device bridge & manual duplex:** query real printers, paper sizes and duplex support on Windows without the browser dialog (offer Save PDF when no printer exists); for manual duplex, calibrate orientation once per printer with a test sheet, print fronts, prompt for stack reinsertion, then print backs (cancel stops backs). Exclude GPL/AGPL dependencies from the reader distribution.
+
 ## 7. The three GUI plans that overlap
 Colophon (this file), irspec's `irspec gui` (decided: the SAME pattern, Python serving a local web UI with thin native
 shells, Swift on the Mac and .NET on Windows, a Python backend for analysis) and nulabreport's "spectroscopy package with
