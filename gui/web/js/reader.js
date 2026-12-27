@@ -89,7 +89,8 @@ window.openReader = async function (path) {
     pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
   const setting = k => store.get("reader." + k, defaults[k]);
-  const put = (k, value) => store.set("reader." + k, value);
+  const notes = readerNotes(setting, report, text => status.textContent = text);
+  const put = (k, value) => { store.set("reader." + k, value); notes.change(k, value); };
   const url = await api.rawUrl(path);
   const download = blob => {
     const a = el("a", ""), local = blob instanceof Blob ? URL.createObjectURL(blob) : null;
@@ -97,7 +98,7 @@ window.openReader = async function (path) {
     if (local) setTimeout(() => URL.revokeObjectURL(local), 60000);
   };
   const colour = tool => setting(tool === "pen" ? "pdfPenColors" : "pdfHighlightColors");
-  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, toolChanged: controls, download, editText, changed: report,
+  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => {
       const r = await fetch(url, { cache: "no-store" });
@@ -126,7 +127,7 @@ window.openReader = async function (path) {
     if (!params.contains(e.target) && !quick.contains(e.target) && !arrow.contains(e.target)) params.hidden = true;
   });
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || e.target.closest("dialog")) return;
+    if (e.key !== "Escape" || e.target.closest(".textEditor")) return;
     if (!params.hidden) { params.hidden = true; return; }
     if (preferences.hidden && menu.hidden && saveMenu.hidden) { viewer.setTool("select"); controls("select"); }
   });
@@ -202,16 +203,16 @@ window.openReader = async function (path) {
   end.append(settings); preferences.classList.add("readerSettings");
   box.append(preferences); bar.append(end); surface.append(box);
   function report() {
-    const dirty = viewer.dirty();
+    const dirty = viewer.dirty() || notes.dirty();
     saveCurrent.disabled = save.disabled = !dirty; redo.disabled = !viewer.canRedo();
     status.textContent = "";
     if (!native) tabs.querySelector(".readerSlot")?.classList.toggle("unsaved", dirty);
     window.NATIVE?.post({ type: "state", project: "", main: null, cur: path, tabs: 1, dirty, building: false, checked: [] });
   }
-  window.appDirty = viewer.dirty;
-  window.appSettle = async () => viewer.dirty();
-  window.appSave = window.appSaveAll = async () => ({ saved: await viewer.save(), dirty: viewer.dirty() });
-  window.addEventListener("beforeunload", e => { if (!window.NATIVE && viewer.dirty()) e.preventDefault(); });
+  window.appDirty = () => viewer.dirty() || notes.dirty();
+  window.appSettle = async () => window.appDirty();
+  window.appSave = window.appSaveAll = async () => ({ saved: await viewer.save(), dirty: window.appDirty() });
+  window.addEventListener("beforeunload", e => { if (!window.NATIVE && window.appDirty()) e.preventDefault(); });
   const commands = { "edit.findNext": () => viewer.next(1), "edit.findPrevious": () => viewer.next(-1),
     "edit.find": () => viewer.find(), "file.save": viewer.save, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
   window.appCommand = id => { if (!commands[id]) return false; commands[id](); return true; };
@@ -225,39 +226,6 @@ window.openReader = async function (path) {
       "=": () => viewer.zoom(1), "-": () => viewer.zoom(-1) }[key];
     if (run) { e.preventDefault(); run(); }
   });
-  function editText(page, at, old, apply) {
-    const dialog = el("dialog", "textEditor"), input = el("textarea", ""), row = el("div", "readerActions");
-    input.setAttribute("aria-label", "Annotation text"); input.maxLength = 4000;
-    const font = old?.font || setting("pdfTextFont"), size = old?.size || setting("pdfTextSize");
-    const color = old?.color || setting("pdfTextColors"), opacity = old?.opacity ?? setting("pdfTextOpacity") / 100;
-    input.style.font = size + 'pt "' + font + '"'; input.style.color = color; input.value = old?.text || "";
-    const cancel = el("button", "btn", "Cancel"), ok = el("button", "btn primary", "Apply text");
-    cancel.onclick = () => dialog.close();
-    const error = el("span", "");
-    ok.onclick = () => {
-      const text = input.value;
-      if (!text.trim()) return;
-      const lines = text.split("\n"), canvas = el("canvas", ""), ctx = canvas.getContext("2d");
-      const face = size * 4 + 'px "' + font + '"', line = Math.ceil(size * 5.4);
-      ctx.font = face;
-      const w = Math.ceil(Math.max(...lines.map(l => ctx.measureText(l).width))) + 12, h = lines.length * line + 8;
-      if (w > 8192 || h > 8192 || w * h > 16000000) { error.textContent = "Use a smaller box or add line breaks."; return; }
-      canvas.width = w; canvas.height = h; ctx.font = face; ctx.fillStyle = color;
-      lines.forEach((l, i) => ctx.fillText(l, 5, 4 + size * 4 + i * line));
-      const pixels = ctx.getImageData(0, 0, w, h).data, stride = Math.ceil(w / 8);
-      const bits = new Uint8Array(stride * h).fill(255);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
-        if (pixels[4 * (y * w + x) + 3] >= 100) bits[y * stride + (x >> 3)] &= ~(128 >> (x % 8));
-      let binary = "";
-      for (let i = 0; i < bits.length; i += 32768) binary += String.fromCharCode(...bits.subarray(i, i + 32768));
-      const x = old?.quads[0][0] ?? at[0], y = old?.quads[0][3] ?? at[1];
-      apply({ page, kind: "text", quads: [[x, y-h/4, x+w/4, y]], color, opacity, size, font, text,
-        pixels: [w,h], image: canvas.toDataURL(), mask: btoa(binary) });
-      dialog.close();
-    };
-    row.append(error, cancel, ok); dialog.append(input, row); body.append(dialog);
-    dialog.onclose = () => dialog.remove(); dialog.showModal(); input.focus();
-  }
   function controls(tool) {
     params.replaceChildren();
     quick.replaceChildren(); params.hidden = true;

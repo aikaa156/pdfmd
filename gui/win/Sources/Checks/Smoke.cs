@@ -59,7 +59,7 @@ internal static class Smoke
             {
                 await third.StartAsync();
                 if (!await WaitUntilBool(third, "document.querySelectorAll('.readerTab').length === 2 && !!document.querySelector('.pdfPage canvas') && !document.querySelector('[title=\"Pen\"]').disabled", true, 20)) return 5;
-                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:300,clientY:200}));document.querySelector('.textEditor textarea').value='Test';document.querySelector('.textEditor .primary').click();0");
+                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:300,clientY:200}));document.querySelector('.textEditor textarea').value='Test';document.querySelector('.textEditor textarea').dispatchEvent(new Event('input'));document.querySelector('.textEditor textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));0");
                 if (!await WaitUntil(() => third.Dirtied, 3)) return 9;
                 await third.EvalAsync("document.querySelector('[title=\"Pen\"]').click();0");
                 await third.EvalAsync("document.querySelector('[title=\"Move tab to a new window\"]').click();0");

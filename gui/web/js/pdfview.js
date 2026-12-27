@@ -186,15 +186,19 @@
     // drawing (or the saving) starts, so it holds only what that one is to know.
     function tell(entries) { const s = doc.annotationStorage; for (const [k] of [...s]) s.remove(k); entries.forEach((e, i) => s.setValue(ENTRY + i, e)); }
     const deletions = page => [...gone.values()].filter(m => page == null || m.page === page).map(m => ({ deleted: true, id: m.file, pageIndex: m.page, popupRef: m.popup }));
+    let editing = null;
     async function draw(p) {
       if (!near.has(p) || !box.isConnected || closed) return;
-      const want = scale * (root.devicePixelRatio || 1), key = want + "/" + deletions(p.index).length; if (p.drawn === key) return;
+      const want = scale * (root.devicePixelRatio || 1), key = want + "/" + deletions(p.index).length + "/" + (editing?.file || ""); if (p.drawn === key) return;
       p.drawn = key; p.task?.cancel();
       try {
         if (!p.page) { p.page = await doc.getPage(p.index + 1); p.view = viewport(p.page, 1); size(p); overlay(p); }
         if (p.drawn !== key) return;
         const v = viewport(p.page, scale), k = Math.min(want / scale, Math.sqrt(MOST_PIXELS / (v.width * v.height))), canvas = el("canvas", { width: Math.floor(v.width * k), height: Math.floor(v.height * k) });
-        tell(deletions(p.index));
+        const hidden = deletions(p.index);
+        if (editing?.file && editing.page === p.index)
+          hidden.push({deleted:true, id:editing.file, pageIndex:p.index, popupRef:editing.popup});
+        tell(hidden);
         const task = p.task = p.page.render({ canvas, viewport: v, transform: k === 1 ? null : [k, 0, 0, k, 0, 0], annotationMode: root.pdfjs.AnnotationMode.ENABLE_STORAGE });
         await task.promise; if (p.drawn !== key) return;
         p.canvas?.remove(); p.canvas = canvas; p.box.prepend(canvas); p.shown = new Set(gone.keys()); overlay(p);
@@ -308,8 +312,22 @@
     function overlay(p) {
       if (!p.view) return;
       p.over.setAttribute("viewBox", `0 0 ${p.view.width} ${p.view.height}`); p.group.setAttribute("transform", `matrix(${p.view.transform})`);
-      p.group.replaceChildren(...[...marks.values()].filter(m => m.page === p.index).flatMap(shape));
-      if (chosen && chosen.page === p.index && !way?.moves) { const [x0, y0, x1, y1] = frame(chosen); p.group.append(svg("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: "chosen", "vector-effect": "non-scaling-stroke" })); }
+      p.group.replaceChildren(...[...marks.values()].filter(m => m.page === p.index && m !== editing).flatMap(shape));
+      if (chosen && chosen.page === p.index && !way?.moves) {
+        const note = o.editText && chosen.kind === "text";
+        const [x0, y0, x1, y1] = note ? chosen.quads[0] : frame(chosen);
+        p.group.append(svg("rect", { x:x0, y:y0, width:x1-x0, height:y1-y0, rx:note ? 3 : 0,
+          class:note ? "noteFrame" : "chosen", "vector-effect":"non-scaling-stroke" }));
+        if (note) for (const [edge,x] of [["left",x0],["right",x1]]) {
+          const grip = svg("circle", {class:"noteGrip", cx:x, cy:(y0+y1)/2, r:5/scale, "vector-effect":"non-scaling-stroke"});
+          grip.onpointerdown = e => {
+            e.preventDefault(); e.stopPropagation();
+            startNote(p, [x0,y1], chosen);
+            p.box.querySelector(".noteHandle." + edge).onpointerdown(e);
+          };
+          p.group.append(grip);
+        }
+      }
     }
     // The mark a click with the arrow has chosen: a frame round it, to drag it by; Delete takes it away.
     let chosen = null; const near_ = () => num("pdfEraserSize") / 4, frame = m => { const b = root.AppMarks.bounds(m), k = near_(); return [b[0] - k, b[1] - k, b[2] + k, b[3] + k]; };
@@ -330,13 +348,29 @@
     // ---- the tools ----
     const pageOf = e => { const n = e.target.closest?.(".pdfPage"); return n && list.contains(n) ? pages[+n.dataset.page] : null; };
     const point = (p, e) => { const r = p.box.getBoundingClientRect(); return p.view.convertToPdfPoint((e.clientX - r.left) / r.width * p.view.width, (e.clientY - r.top) / r.height * p.view.height); };
+    function startNote(p, at, old) {
+      choose(null); editing = old || null; overlay(p);
+      if (old?.file) draw(p);
+      o.editText(p, at, old, (mark, remove) => {
+        editing = null;
+        if (mark || remove) change(mark ? [mark] : [], old ? [old] : []);
+        else { overlay(p); draw(p); }
+      });
+    }
+    list.addEventListener("dblclick", e => {
+      if (!o.editText || !canMark() || tool !== "select") return;
+      const p = pageOf(e) || pages[chosen?.page];
+      if (!p?.view) return;
+      const at = point(p,e), old = there(p).find(m => m.kind === "text" && root.AppMarks.touches(m,at,at,0));
+      if (old) { e.preventDefault(); startNote(p,at,old); }
+    });
     list.addEventListener("pointerdown", e => {
       if (e.button || !e.isPrimary) return;
       const p = pageOf(e); if (!p || !p.view) { choose(null); return; }
       if (tool === "text" && o.editText && canMark()) {
         e.preventDefault();
         const at = point(p, e), old = there(p).find(m => m.kind === "text" && root.AppMarks.touches(m, at, at, 0));
-        o.editText(p.index, at, old, mark => change([mark], old ? [old] : []));
+        startNote(p, at, old);
         return;
       }
       if (tool === "select") {
@@ -363,7 +397,12 @@
     function shift(w, at) {
       const m = w.moves, by = [at[0] - w.from[0], at[1] - w.from[1]]; if (!w.next && Math.hypot(...by) * scale < 3) return;          // 3 pixels: a click that trembles moves nothing
       if (!w.next) { if (m.file) { gone.set(m.file, m); draw(w.p); } else marks.delete(m.id); }
-      w.next = root.AppMarks.moved(m, by, w.p.view.viewBox); overlay(w.p); w.p.group.append(...shape(w.next));
+      w.next = root.AppMarks.moved(m, by, w.p.view.viewBox);
+      if (m.kind === "text" && m.file) {
+        w.next = o.notes.render(w.next);
+        if (!w.next) { gone.delete(m.file); draw(w.p); return; }
+      }
+      overlay(w.p); w.p.group.append(...shape(w.next));
     }
     // The marks an eraser touches go at once from the view and as one step from the PDF.
     function rub(at) {
@@ -421,12 +460,14 @@
     // ---- saving ----
     function soon(ms = num("autosaveDelayMs")) { clearTimeout(timer); if (num("autosaveDelayMs") > 0 && ms > 0 && dirty()) timer = setTimeout(() => (way ? soon(ms) : save()), ms); }          // not while a mark is in the hand: it is in neither place then
     async function save() {
+      if (o.notes && !o.notes.finish()) return false;
       clearTimeout(timer); if (saving) { await saving; if (!dirty()) return true; }
       if (!dirty() || !canMark()) return !dirty();
       saving = write(); showBar();
       try { return await saving; } finally { saving = null; showBar(); o.changed(); if (!failed) soon(); }
     }
     async function copy(output) {
+      if (o.notes && !o.notes.finish()) return false;
       if (saving) await saving;
       const deliver = typeof output === "function" ? output : o.download;
       if (!dirty()) return deliver();

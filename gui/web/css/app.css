@@ -353,9 +353,16 @@ pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: au
 .readerValue,.readerStatus { font-size:12px; color:var(--muted); }
 .readerValue { width:38px; }
 
-.reader .textEditor { padding:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:10px; }
-.reader .textEditor textarea { width:min(440px,75vw); min-height:132px; background:white; padding:10px; }
-.reader .textEditor .readerActions { justify-content:flex-end; margin-top:8px; }
+.reader .pdfPage > svg:has(.noteGrip) { z-index:5; }
+.reader .noteFrame { fill:none; stroke:var(--accent); stroke-width:1.5; }
+.reader .noteGrip { fill:white; stroke:var(--accent); stroke-width:1.5; pointer-events:all; cursor:ew-resize; touch-action:none; }
+.reader .textEditor { position:absolute; z-index:9; transform-origin:0 0; cursor:text; outline:1.5px solid var(--accent); border-radius:4px; }
+.reader .textEditor .noteHandle { position:absolute; top:50%; width:12px; height:12px; background:#fff;
+  border:1.5px solid var(--accent); border-radius:50%; transform:translate(-50%,-50%); cursor:ew-resize; touch-action:none; }
+.reader .noteHandle.left { left:0; }
+.reader .noteHandle.right { left:100%; }
+.reader .textEditor textarea { display:block; width:100%; height:100%; resize:none; border:0; background:transparent;
+  outline:none; padding:4px; line-height:1.35; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 .readerParams input[type=number] { width:60px; }
 .reader .pdfPages[data-tool=text] { cursor:text; }
 .reader .pdfBar button[title="Text box"] { font:600 18px Georgia,serif; }

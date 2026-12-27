@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.2a — 2026-12-28 — Colophon 0.6.7
+
+Pre-edit state: commit `46efd804`.
+
+**Write directly on the page.** A text box follows its page as the reader
+zooms. Drag either handle to wrap a line, double-click a saved note to edit
+it, or select and delete it. Escape cancels a draft. Ctrl+Enter finishes it
+and Ctrl+S includes the words still being typed. Moving, deleting and
+replacing a note use the reader's undo history.
+
 ## v3.36.2 — 2026-12-28 — Colophon 0.6.6
 
 Pre-edit state: commit `a498ca78`.
