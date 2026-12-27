@@ -30,7 +30,7 @@
 
     // ---- the bar ----
     const buttons = {}, swatches = el("span", { className: "swatches" }), undoBtn = button("undo", "Undo the last mark", () => undo());
-    const zoomSays = el("button", { type: "button", className: "zoom", title: "Fit the width", onclick: () => { fit = true; whole = false; resize(); } }), pageSays = el("button", { type: "button", className: "dim small pageNo", title: "Go to a page", onclick: () => askPage() });
+    const zoomSays = el("button", { type: "button", className: "zoom", title: "Fit the width", onclick: () => { automatic = false; fit = true; whole = false; rememberZoom(undefined); resize(); } }), pageSays = el("button", { type: "button", className: "dim small pageNo", title: "Go to a page", onclick: () => askPage() });
     // Back and Forward, there once a link was followed: over the pages, for in the bar they would push it into a second line.
     const wasBtn = button("left", "Back", () => travel(-1)), wasSays = el("span", {}), onwardBtn = button("right", "Forward", () => travel(1)), way_ = el("div", { className: "pdfWay", hidden: true }, wasBtn, onwardBtn); wasBtn.append(wasSays);
     function button(name, title, run) { const b = el("button", { type: "button", title, onclick: run }, icon(name)); b.setAttribute("aria-label", title); return b; }
@@ -57,7 +57,11 @@
     // ---- the pages ----
     // The pages in the window, and one window's height above and below it, are drawn; the others only have their size.
     let near = new Set(), flow = "vertical", columns = 1, cover = false, turnPage = 0, whole = false, active = 0;
-    let spreads = [];
+    let spreads = [], automatic = !!o.reader;
+    const zoomKey = () => "reader.zoom." + doc.fingerprints[0] + "." + o.path;
+    function rememberZoom(value) {
+      if (o.reader && doc) o.store.set(zoomKey(), value);
+    }
     const rowIndex = i => columns === 1 ? i : Math.floor((i + (cover ? 1 : 0)) / 2);
     const viewport = (page, scale) => page.getViewport({ scale, rotation: (page.rotate + turnPage) % 360 });
     function showSpread(i) {
@@ -70,7 +74,11 @@
       flow = options.flow; columns = options.columns; cover = options.cover;
       turnPage = (turnPage + (options.rotate || 0) + 360) % 360;
       whole = options.fit === "page"; fit = options.fit !== "actual";
+      automatic = options.fit === "auto";
       if (!fit) scale = UNIT;
+      const prior = options.restore && o.store.get(zoomKey(), 0);
+      if (prior && ZOOMS.includes(prior)) { fit = false; scale = prior * UNIT; }
+      if (!options.restore) rememberZoom(undefined);
       if (turnPage !== oldTurn) {
         first = viewport(firstPage, 1);
 
@@ -83,7 +91,7 @@
         (spreads[row] ||= el("div", { className: "readerSpread" })).append(p.box);
       }
       list.replaceChildren(...spreads); showSpread(i);
-      resize(); jump(i, pages[i].box.offsetTop - 12);
+      resize(); jump(i, i === 0 ? 0 : pages[i].box.offsetTop - 20);
     }
     function advance(by) {
       const row = spreads[rowIndex(current()) + by];
@@ -126,6 +134,12 @@
       if (fit) { const s = getComputedStyle(list); scale = Math.max(.1, (list.clientWidth - 1 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / (columns * widest()));
         if (columns > 1) scale *= Math.max(.5, 1 - 16 / list.clientWidth);
         if (whole) scale = Math.min(scale, (list.clientHeight - 40) / Math.max(...pages.map(p => (p.view || first).height)));
+        if (automatic && columns === 1) {
+          const {width, height} = first, w = list.clientWidth, h = list.clientHeight;
+          scale = Math.min(UNIT, width > height
+            ? Math.min((w - 96) / width, (h - 40) / height)
+            : Math.max(.75 * w, Math.min(800, w - 48)) / width);
+        }
         scale = Math.max(.05, scale);
       }      // clientWidth is rounded, up as well: a part of a pixel too much would bring a scroll bar
       const at = begins ? null : pages[current()], was = at ? (list.scrollTop - at.box.offsetTop) / (at.box.offsetHeight || 1) : 0;
@@ -135,7 +149,7 @@
       else if (at) list.scrollTop = at.box.offsetTop + was * at.box.offsetHeight;
       showBar(); clearTimeout(resize.t); resize.t = setTimeout(nearby, 120);
     }
-    function step(by, hold) { if (!by) { fit = false; scale = UNIT; resize(); return; } const now = scale / UNIT, next = by > 0 ? ZOOMS.find(z => z > now * 1.01) : [...ZOOMS].reverse().find(z => z < now * .99); if (next) { fit = false; scale = next * UNIT; resize(hold); } }
+    function step(by, hold) { if (!by) { fit = false; rememberZoom(1); scale = UNIT; resize(); return; } const now = scale / UNIT, next = by > 0 ? ZOOMS.find(z => z > now * 1.01) : [...ZOOMS].reverse().find(z => z < now * .99); if (next) { fit = false; scale = next * UNIT; rememberZoom(next); resize(hold); } }
     // The page in the middle of the window. After a jump it is the page that was asked for, though less of it may be seen than of the next one, until the pages are moved.
     let jumped = null;
     const jump = (i, top) => {

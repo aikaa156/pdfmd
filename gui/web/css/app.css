@@ -273,7 +273,7 @@ pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: au
 .readerButton svg,.reader .pdfBar .i { width:19px; height:19px; }
 .reader button:hover { background:var(--hover); }
 .reader button[aria-pressed=true] { color:var(--accent,#166bc2); background:color-mix(in srgb,currentColor 12%,transparent); }
-.reader .pdfPages { background:color-mix(in srgb,var(--fg) 10%,var(--bg)); padding:18px; }
+.reader .pdfPages { background:color-mix(in srgb,var(--fg) 10%,var(--bg)); padding:20px 24px; }
 .reader .pdfPage { box-shadow:0 1px 5px #0002; }
 .readerSide { width:min(260px,35vw); overflow:auto; border-right:1px solid var(--line); padding:8px; }
 .readerHeading { display:flex; align-items:center; justify-content:space-between; font-weight:600; padding:0 6px 6px; }

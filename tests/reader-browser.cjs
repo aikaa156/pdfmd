@@ -34,7 +34,15 @@ await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByText('Reagents',{exact:true}).first().waitFor();
 await page.getByRole("button",{name:"Contents",exact:true}).click();
 if(layout){
-
+const zoom = page.locator('.zooms .zoom');
+assert.equal(await zoom.innerText(), '100 %', 'Open at natural size on a wide screen');
+const desk = page.locator('.pdfPages');
+const sheet = page.locator('.pdfPage').first();
+assert.equal(Math.round((await sheet.boundingBox()).y - (await desk.boundingBox()).y), 20);
+await page.getByTitle('Larger',{exact:true}).click();
+await page.reload();
+await page.locator('.readerSpread canvas').first().waitFor();
+assert.equal(await zoom.innerText(), '110 %', 'Remember manual zoom on reopen');
 await page.getByRole('button',{name:'Page layout'}).click({timeout:5000});
 const fit=page.getByLabel('Page fitting',{exact:true}),flow=page.getByLabel('Scrolling',{exact:true}),spread=page.getByLabel('Pages per view',{exact:true});
 await fit.selectOption('page'); await spread.selectOption('2'); await flow.selectOption('paged');
@@ -104,7 +112,7 @@ await page.waitForTimeout(500);if(out)await page.screenshot({path:path.join(out,
 cp.execFileSync(py,['-c',"import sys;from pypdf import PdfReader;d=PdfReader(sys.argv[1]);marks=[m.get_object() for m in d.pages[0]['/Annots']];assert [a.get('/Subtype') for a in marks]==['/Ink','/FreeText','/Highlight']; assert marks[1]['/ColophonFont']=='Cambria';assert abs(marks[-1]['/CA']-.28)<.01",pdf]);
 await page.locator('[title="Text box"]').click();await page.keyboard.press('Escape');
 const after=await page.locator('.pdfPage canvas').first().boundingBox();
-await page.mouse.click(after.x+112,after.y+86);
+await page.mouse.click(after.x+112*after.width/r.width,after.y+112*after.height/r.height);
 assert.equal(await page.getByLabel('Annotation text').inputValue(),'Қазақша мәтін\nТест')
 if(out)fs.copyFileSync(pdf,path.join(out,'Reader-annotations.pdf'));
 console.log('Reader controls passed');

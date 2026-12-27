@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.1b — 2026-12-28 — Colophon 0.6.4
+
+Pre-edit state: commit `45876ad4`.
+
+**Open at reading size.** Automatic fitting keeps a portrait page at or below
+its natural size and fits a landscape page inside the window. A manual zoom
+belongs to that document and returns when it opens again. Choosing a layout
+restores its fitting rule.
+
 ## v3.36.1a — 2026-12-28 — Colophon 0.6.3
 
 Pre-edit state: commit `1cd5f0f9`.

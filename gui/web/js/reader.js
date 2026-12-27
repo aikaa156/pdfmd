@@ -116,10 +116,10 @@ window.openReader = async function (path) {
   }
   const flow = choice("Scrolling", "flow", [["vertical","Vertical"],["horizontal","Horizontal"],["paged","Page by page"]]);
   const spread = choice("Pages per view", "spread", [["1","One"],["2","Two"],["cover","Two with cover"]]);
-  const fit = choice("Page fitting", "fit", [["width","Fit width"],["page","Whole page"],["actual","Actual size"]]);
-  function arrange(rotate = 0) {
+  const fit = choice("Page fitting", "fit", [["auto","Automatic"],["width","Fit width"],["page","Whole page"],["actual","Actual size"]]);
+  function arrange(rotate = 0, restore = false) {
     viewer.layout({ flow: flow.value, columns: spread.value === "1" ? 1 : 2,
-      cover: spread.value === "cover", fit: fit.value, rotate });
+      cover: spread.value === "cover", fit: fit.value, rotate, restore });
   }
   const layout = button("Page layout", "layout", () => { menu.hidden = !menu.hidden; });
   const rotate = button("Rotate clockwise", "rot", e => arrange(e.shiftKey ? -90 : 90));
@@ -272,7 +272,7 @@ window.openReader = async function (path) {
   bar.querySelector('[title="Text box"]').textContent = "T";
   bar.querySelector(".seg").addEventListener("click", () => controls(viewer.tool));
   report(); window.NATIVE?.post({ type: "ready", live: true });
-  await viewer.ready; arrange();
+  await viewer.ready; arrange(0, true);
   const heading = el("div", "readerHeading");
   const outlineTree = el("div", ""), previews = el("div", "");
   const bookmarks = el("button", "", "Bookmarks"), thumbs = el("button", "", "Pages");
