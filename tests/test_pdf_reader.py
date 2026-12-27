@@ -47,8 +47,11 @@ class Reader(unittest.TestCase):
         text = "Әә Ғғ Ққ Ңң Өө Ұұ Үү Һһ Іі ёЯ"
         box = dict(page=0, text=text, font="DejaVu Sans", size=14, opacity=.75, color="#1668dc",
                    pixels=[8, 8], mask=base64.b64encode(bytes(8)).decode(), quads=[[24, 24, 380, 52]])
-        doc = PdfReader(BytesIO(append_text(self.source, [box, box])))
-        notes = [a.get_object() for a in doc.pages[0]["/Annots"][-2:]]
+        first = append_text(self.source, [box, box])
+        second = append_text(first, [dict(box, text="Another note №2")])
+        self.assertLess(len(second) - len(first), 32000, "Do not embed the same font program twice")
+        doc = PdfReader(BytesIO(second))
+        notes = [a.get_object() for a in doc.pages[0]["/Annots"][:2]]
         appearance = notes[0]["/AP"]["/N"]
         self.assertIn(b"Tj", appearance.get_data())
         font = appearance["/Resources"]["/Font"]["/Note"]
@@ -56,6 +59,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(notes[1]["/AP"]["/N"]["/Resources"]["/Font"]["/Note"].indirect_reference,
                          font.indirect_reference)
         descriptor = font["/DescendantFonts"][0].get_object()["/FontDescriptor"]
+        latest = doc.pages[0]["/Annots"][-1].get_object()["/AP"]["/N"]["/Resources"]["/Font"]["/Note"]
+        self.assertEqual(latest["/DescendantFonts"][0].get_object()["/FontDescriptor"]["/FontFile2"].indirect_reference,
+                         descriptor["/FontFile2"].indirect_reference)
         self.assertTrue(descriptor["/FontFile2"].get_data().startswith(b"\x00\x01"))
         for char in text.replace(" ", ""):
             self.assertIn(f"<{ord(char):04X}>".encode(), font["/ToUnicode"].get_data())

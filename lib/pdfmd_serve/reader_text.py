@@ -14,7 +14,23 @@ def font_file():
     return Path(pdfmd_inkmd.__file__).parent / "assets/fonts/DejaVuSans.ttf"
 
 
-def note_font(writer, boxes):
+def existing_program(reader, data, program):
+    """Reuse a prior font stream only when the indexed bytes match our own compressed font."""
+    position = data.find(program._data)
+    if position < 0:
+        return None
+    # The object can outlive the last note using it, e.g. after an edit and deletion.
+    for number, offset in reader.xref.get(0, {}).items():
+        if number and 0 < position - offset < 512:
+            candidate = reader.get_object(number)
+            if (getattr(candidate, "_data", None) == program._data and
+                    candidate.get("/Filter") == "/FlateDecode" and "/DecodeParms" not in candidate and
+                    candidate.get("/Length1") == program["/Length1"]):
+                return number
+    return None
+
+
+def note_font(writer, boxes, data):
     """Adapt the inkmd font writer's five PDF objects to this incremental revision."""
     from pdfmd_inkmd.cidfont import emit_embedded_font
     from pdfmd_inkmd.truetype import TrueTypeFont
@@ -22,7 +38,12 @@ def note_font(writer, boxes):
 
     class Objects:
         def add_object(self, body):
-            return writer._add_object(read_object(BytesIO(body), writer)).idnum
+            obj = read_object(BytesIO(body), writer)
+            if "/Length1" in obj:
+                found = existing_program(writer._reader, data, obj)
+                if found:
+                    return found
+            return writer._add_object(obj).idnum
 
     raw = font_file().read_bytes()
     font = TrueTypeFont(raw)
@@ -88,7 +109,7 @@ def append_text(data: bytes, boxes: list) -> bytes:
             raise ValueError()
         writer = PdfWriter(BytesIO(data), incremental=True)
         from pdfmd_inkmd.cidfont import show_text_cid_hex
-        font_data, reference = note_font(writer, boxes)
+        font_data, reference = note_font(writer, boxes, data)
         for box in boxes:
             page = box["page"]
             text, font = box["text"], box["font"]

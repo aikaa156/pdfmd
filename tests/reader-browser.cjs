@@ -97,6 +97,12 @@ await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.ap
 assert.ok(fs.statSync(pdf).size>fs.statSync(path.join(project,'neighbour.pdf')).size);
 await page.getByRole('button',{name:'Text box',exact:true}).click({timeout:2000});
 await page.locator('.readerQuick .dot[aria-pressed=true]').click();
+const sizes = page.getByRole('combobox',{name:'Font size',exact:true});
+assert.equal(await sizes.count(),1,'Inline text size dropdown');
+assert.equal(await sizes.locator('option').count(),27);
+assert.notEqual(await sizes.evaluate(e=>getComputedStyle(e).backgroundImage),'none','Size dropdown shows the chevron');
+await sizes.selectOption('16');
+await sizes.selectOption('14');
 await page.getByLabel('Text colour',{exact:true}).fill('#bf203a');
 await page.getByLabel('Text opacity',{exact:true}).fill('75');
 await page.getByLabel('Font family',{exact:true}).selectOption('Georgia');

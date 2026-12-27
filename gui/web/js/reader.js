@@ -88,7 +88,10 @@ window.openReader = async function (path) {
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
     pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
-  const setting = k => store.get("reader." + k, defaults[k]);
+  const setting = k => {
+    const value = store.get("reader." + k, defaults[k]);
+    return k === "pdfTextSize" ? Math.max(10, Math.min(36, Math.round(value) || 14)) : value;
+  };
   const notes = readerNotes(setting, report, text => status.textContent = text);
   const put = (k, value) => { store.set("reader." + k, value); notes.change(k, value); };
   const url = await api.rawUrl(path);
@@ -354,7 +357,9 @@ window.openReader = async function (path) {
       for (const family of new Set([setting("pdfTextFont"), "Arial", "Georgia", "Times New Roman", "Verdana",
         "Courier New", "Segoe UI", "Noto Sans", "DejaVu Sans"])) fonts.add(new Option(family, family));
       fonts.onchange = () => put("pdfTextFont", fonts.value);
-      const size = el("input", ""); size.type = "number"; size.min = 10; size.max = 36; size.value = setting("pdfTextSize");
+      const size = el("select", "noteSize");
+      for (let n = 10; n <= 36; n++) size.add(new Option(n,n));
+      size.value = setting("pdfTextSize");
       size.setAttribute("aria-label", "Font size");
       size.onchange = () => { size.value = Math.max(10, Math.min(36, Number(size.value))); put("pdfTextSize", +size.value); compactSize.value = size.value; };
       const fontRow = el("label", "", "Font");
@@ -371,7 +376,7 @@ window.openReader = async function (path) {
         other.value = "";
       };
       params.append(fontRow, other);
-      const compactSize = size.cloneNode();
+      const compactSize = size.cloneNode(true); compactSize.value = size.value;
       compactSize.setAttribute("aria-label", "Compact font size");
       compactSize.onchange = () => { size.value = compactSize.value; size.onchange(); compactSize.value = size.value; };
       params.append(compactSize); return;

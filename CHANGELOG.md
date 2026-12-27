@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.3 — 2026-12-28 — Colophon 0.6.9
+
+Pre-edit state: commit `b89a3f0a`.
+
+**Reuse the embedded font on later saves.** When another note needs a new
+Unicode map the PDF keeps its existing copy of DejaVu Sans. The reader checks
+the compressed bytes before reusing the font program. The text size menu
+offers every size from 10 to 36, including in compact windows.
+
 ## v3.36.2b — 2026-12-28 — Colophon 0.6.8
 
 Pre-edit state: commit `72a566f7`.

@@ -40,7 +40,7 @@ window.readerNotes = function (setting, report, message) {
     const w = Math.round((right-x)*4), h = Math.round((top-y)*4);
     if (w < 1 || h < 1 || w > 8192 || h > 8192 || w*h > 16000000) return null;
     const face = size*4 + 'px "' + font + '"';
-    const lines = wrap(text, face, w-24);
+    const lines = wrap(text, face, w-30);
     const canvas = document.createElement("canvas");
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext("2d");
@@ -78,7 +78,7 @@ window.readerNotes = function (setting, report, message) {
       input.style.fontSize = values.size*unit + "px";
       input.style.color = values.color;
       input.style.opacity = values.opacity;
-      const lines = wrap(input.value, values.size*4 + 'px "' + values.font + '"', width*4-24);
+      const lines = wrap(input.value, values.size*4 + 'px "' + values.font + '"', width*4-30);
       height = Math.ceil(8+lines.length*values.size*1.35);
       frame.style.height = height*unit + "px";
     }
