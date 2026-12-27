@@ -582,6 +582,14 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         status = core.cache_command(args)                        # --cache-info, --clear-cache WHAT (pdfmd_cache.manage)
         if status is not None:
             raise SystemExit(status)
+    if any(path.suffix.casefold() == ".mdz" for path in args.path or []):
+        if agent:
+            profiles.require_markdown(args.path, args.from_format)
+        routed = core.load_package("pdfmd_mdz.route").route(args)      # after it the run is one on the unpacked first file
+        if routed is not None:
+            raise SystemExit(routed)
+    elif args.entry or args.mdz_lenient:
+        raise UsageError("--entry and --mdz-lenient go with an .mdz: pdfmd project.mdz --entry NAME.md")
     pdf_input = any(path.suffix.casefold() == ".pdf" for path in args.path or [])
     if agent and pdf_input:
         profiles.require_markdown(args.path or [], args.from_format)

@@ -80,7 +80,7 @@ FLAGS: dict[str, str | Omitted] = {
     "pdf_title": PDF_INFO, "pdf_subject": PDF_INFO, "pdf_author": PDF_INFO, "pdf_keywords": PDF_INFO,
     "extract": CMD, "restore": CMD, "list_only": CMD,
     "self_contained": "options.html.self-contained",
-    "unpack": CMD, "slim": RUN,
+    "unpack": CMD, "slim": RUN, "entry": RUN, "mdz_lenient": RUN,
     "trust_embedded": Omitted("trust", "the filters embedded in one file, for one run"),
     "allow_document_limits": Omitted("run", "permits selected limit increases for this invocation only"),
     "read_cap": Omitted("run", "overrides an optional read cap for this invocation only. The corresponding setup rows persist values"),
@@ -268,6 +268,12 @@ OPTIONS: dict[str, str | Omitted] = {
     "serve-max-files": "options.serve-max-files", "serve-max-file-mb": "options.serve-max-file-mb",
     "engine-card-timeout": "options.engine-card-timeout",
     "engine-error-scan-kib": "options.engine-error-scan-kib",
+    "mdz-max-files": "options.mdz-max-files",
+    "mdz-max-file-mb": "options.mdz-max-file-mb",
+    "mdz-max-total-mb": "options.mdz-max-total-mb",
+    "mdz-max-ratio": "options.mdz-max-ratio",
+    "mdz-ratio-from-mb": "options.mdz-ratio-from-mb",
+    "mdz-max-manifest-mb": "options.mdz-max-manifest-mb",
     "pandoc-defaults-attribution-max-files": "options.pandoc-defaults-attribution-max-files",
     "pandoc-defaults-attribution-max-bytes": "options.pandoc-defaults-attribution-max-bytes",
     "rst-defaults-max-files": "options.rst-defaults-max-files",
@@ -369,7 +375,7 @@ ROW_TOPICS = {
     "options.retained-global-metadata-max-bytes": "debug",
     "options.office-profile-fallback": "office", "options.office.": "office", "options.gfm.": "markdown", "options.txt.": "markdown", "options.ascii.": "markdown",
     "options.csv.": "tables", "options.table-keep": "tables", "options.table-caption": "tables", "options.calc.": "markdown", "options.smiles.": "markdown", "options.pager": "view", "options.stamp.": "history", "options.backup.": "history", "options.line-number-step": "code",
-    "options.bundle-max-mb": "source", "options.cache.": "cache", "options.unicode": "fonts",
+    "options.mdz-": "source", "options.bundle-max-mb": "source", "options.cache.": "cache", "options.unicode": "fonts",
 }
 
 

@@ -30,7 +30,8 @@ PREFIX = "allow-document-"
 RETAINED_METADATA_CAP = "retained-global-metadata-max-bytes"
 RETAINED_METADATA_DEFAULT = 1048576
 USER_ONLY = ("outside-project-bibliography", "tex-safe-cache-dir", "project-template-symlink",
-             "engine-error-scan-kib", "office-profile-fallback", RETAINED_METADATA_CAP)
+             "engine-error-scan-kib", "office-profile-fallback", RETAINED_METADATA_CAP,
+             "mdz-max-files", "mdz-max-file-mb", "mdz-max-total-mb", "mdz-max-ratio", "mdz-ratio-from-mb", "mdz-max-manifest-mb")
 MISSING = object()
 _REPORTED: ContextVar[set | None] = ContextVar("document_limit_warnings", default=None)
 _HINT_DIRECTORY = "PDFMD_COMMAND_HINT_DIRECTORY"
@@ -242,15 +243,25 @@ def user_option(name: str, default=None):
     return default if value is MISSING else value
 
 
+def held_archive() -> bool:
+    """The run is on an .mdz that the person has not trusted: a lasting permission for tool paths was given to their own folders, not to it."""
+    from pdfmd_mdz import HELD
+
+    return bool(os.environ.get(HELD))
+
+
 def granted(name: str) -> bool:
-    return (any(name in group for group in core.ALLOW_DOCUMENT_LIMITS_CLI)
-            or core.option_flag(user_option(permission(name))) is True)
+    if any(name in group for group in core.ALLOW_DOCUMENT_LIMITS_CLI):
+        return True
+    return not (name == TOOL_PATHS and held_archive()) and core.option_flag(user_option(permission(name))) is True
 
 
 
 def trusted_roots(document: Path):
     from .trust import FOLDERS, trusted_folder_entries
 
+    if held_archive():
+        return []
     return [folder for folder, store in trusted_folder_entries()
             if store.name == FOLDERS and _in_folder(document, folder)]
 
@@ -262,6 +273,11 @@ def trusted_source(path: Path, roots) -> bool:
 def permission_advice(document: Path, source: Path, name: str, *, setting: str = "",
                       once_only: bool = False, preserve_command: bool = False) -> str:
     quote = subprocess.list2cmdline if os.name == "nt" else shlex.join
+    if held_archive():                              # its folder is a scratch copy, which no path or trusted folder can name
+        archive = str(core.DISPLAY_ALIAS.get(document, document))
+        if name == TOOL_PATHS:
+            return f"Read it first (`{quote(['pdfmd', '--unpack', archive])}`), then add --trust-embedded."
+        return f"Allow this time with `{quote(['pdfmd', '--allow-document-limits', name, archive])}`, or {setting}set {permission(name)} in the user config."
     original = os.environ.get("PDFMD_COMMAND_LINE") if preserve_command else None
     try:
         arguments = shlex.split(original) if original else [str(document.resolve())]

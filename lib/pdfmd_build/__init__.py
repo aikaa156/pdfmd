@@ -232,7 +232,8 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         no_auto = core.effective_no_auto(md_path, cli_no_auto, kit_kinds)
     # the style sheets of the document (v3.28.41): linked for an HTML-family build, read for settings with css-scope: all
     for layer_path, _ in core.folder_layer_files(str(md_path.resolve().parent)):        # the folder settings in force (v3.29.10)
-        core.AUTO_LOG.record_file("SETTINGS", Path(layer_path), verbose)
+        if Path(layer_path) not in core.DISPLAY_ALIAS:                                # (not the one written over an unpacked .mdz)
+            core.AUTO_LOG.record_file("SETTINGS", Path(layer_path), verbose)
     html_family = (target_format in core.HTML_TARGETS or target_format.startswith("epub")
                    or (target_format == "pdf" and any(item in core.ENGINE_GROUPS["html"] or item == "calibre" or item in core.BROWSER_ENGINES for item in engines)))
     css_options, css_variables = core.css_additions(md_path, metadata_files, variables, no_auto, html_family, note, pandoc_options)

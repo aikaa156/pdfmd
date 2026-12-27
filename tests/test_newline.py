@@ -49,7 +49,7 @@ class Base(unittest.TestCase):
 class Mode(Base):
     def test_the_presets_say_obsidian_breaks_and_the_rest_do_not(self):
         self.assertEqual({name: row.newline for name, row in PRESETS.items()},
-                         {"pandoc": "soft", "gfm": "soft", "commonmark": "soft", "mkdocs": "soft", "pdfmd": "soft",
+                         {"pandoc": "soft", "gfm": "soft", "commonmark": "soft", "mkdocs": "soft", "mdzip": "soft", "pdfmd": "soft",
                           "obsidian": "hard"})
 
     def test_in_a_vault_the_flavours_default_and_the_vaults_own_setting_decide(self):

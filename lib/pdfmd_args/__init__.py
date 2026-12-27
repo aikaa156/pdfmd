@@ -675,7 +675,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "The total bytes of all restored files are capped by pdfmd-options.bundle-max-mb. "
                              "With --list, only show what it carries")
     parser.add_argument("--list", dest="list_only", action="store_true",
-                        help="with --restore: show what the PDF carries, write nothing")
+                        help="with --restore: show what the PDF carries, write nothing. With an .mdz: "
+                             "its files, and which one opens first")
     parser.add_argument("--self-contained", dest="self_contained", action="store_true", default=None,
                         help="for an HTML target: one file with everything inlined (images, CSS; "
                              "--standalone --embed-resources, MathML for math). A document sets it "
@@ -685,7 +686,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--unpack", action="store_true",
                         help="write what an assembled file embeds (Lua filters, preamble, merged "
                              "metadata) back out as files into NAME.unpacked/ (or -o DIR), checking "
-                             "each filter's hash; never overwrites, never edits the file")
+                             "each filter's hash; never overwrites, never edits the file. With an .mdz: "
+                             "its folder, as NAME/ (or -o DIR)")
     parser.add_argument("--slim", action="store_true",
                         help="with --unpack: after writing the files, rewrite the assembled file "
                              "without what was unpacked, leaving the document plus its NAME.unpacked/ "
@@ -693,7 +695,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--trust-embedded", action="store_true",
                         help="run Lua filters embedded in a document even if this pdfmd did not "
                              "write them (a filter can run any command; by default only ones this "
-                             "machine's pdfmd embedded itself run)")
+                             "machine's pdfmd embedded itself run), and the code that came in an .mdz")
+    parser.add_argument("--entry", metavar="NAME",
+                        help="with an .mdz: build this file of it (a path inside the archive), not the one that opens first")
+    parser.add_argument("--mdz-lenient", action="store_true",
+                        help="with an .mdz: open it although its manifest cannot be read (as if it had none) or a file name in it is "
+                             "not allowed (that file is left out). Each case is named")
     parser.add_argument("--read-cap", type=core.deferred("pdfmd_config.limits", "cli_read_cap"), action="append",
                         metavar="NAME=COUNT",
                         help="set an optional read cap for this run, overriding every file layer. Repeat for more "
@@ -1029,7 +1036,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "(64 MiB across note embeds), ^block ids anchored with a span-capable reader, "
                              "#tags visible, foldable callouts and extra task statuses), pdfmd "
                              "(%%%%comments%%%% hidden; the rest of pdfmd's own syntax follows), pandoc (strict "
-                             "Pandoc: nothing added), gfm, commonmark, mkdocs (GFM and !!! / ??? admonitions), "
+                             "Pandoc: nothing added), gfm, commonmark, mkdocs (GFM and !!! / ??? admonitions), mdzip (what other programs put into an .mdz), "
                              "or auto (the default: obsidian inside a vault, a folder with "
                              ".obsidian/ above the document, pdfmd elsewhere). A Pandoc reader such as gfm+smart is taken as the reader "
                              "with the flavour on auto, like --from. Also pdfmd-options.flavour (or reader) and pdfmd --setup. "

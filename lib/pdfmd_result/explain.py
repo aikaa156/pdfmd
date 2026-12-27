@@ -684,6 +684,36 @@ def catalogue():
     add("tex-bin-no-engine",
         "PDFMD_TEX_BIN names a folder without lualatex, xelatex, pdflatex or latexmk, so pdfmd looks for TeX elsewhere.",
         "Name the folder that holds the programs themselves (for example /usr/local/texlive/2026/bin/x86_64-linux), or unset it.")
+    add("mdz-refused",
+        "The .mdz is not opened: it is no ZIP, is damaged or over a limit, has a name that is not allowed, or does not say which file is first.",
+        "Follow the line itself: --entry NAME, --mdz-lenient, or a limit (mdz-max-...) in your own config.")
+    add("mdz-read",
+        "The system could not read the .mdz or write its scratch copy.",
+        "Check the file's permissions and the free space in the temporary folder.")
+    add("mdz-irregular",
+        "Something in the .mdz is not as MDZip's specification asks, or two of its names differ only in upper and lower case.",
+        "Tell whoever made the archive. pdfmd reads it as the line says.")
+    add("mdz-left-out",
+        "A name in the .mdz is not allowed, and --mdz-lenient left that file out.",
+        "Have the file renamed in the archive if it is needed.")
+    add("mdz-not-unpacked",
+        "This system cannot hold a file of the .mdz under its name, so it stays inside.",
+        "Rename it in the archive on a system that can hold it.")
+    add("mdz-code-held",
+        "Code that came in the .mdz (a filter, or a file that a tool runs by itself) was not run.",
+        "Read it with pdfmd --unpack FILE.mdz, then add --trust-embedded to run it.")
+    add("mdz-project",
+        "The .mdz holds separate documents, and a build makes one of them.",
+        "Name another one with --entry; --list shows them.")
+    add("mdz-pictures-stay",
+        "The output names its pictures, which lie in the .mdz and not beside it.",
+        "Unpack the archive with --unpack and build in that folder.")
+    add("mdz-unpack-exists",
+        "The folder that --unpack would write is there already and holds something.",
+        "Name another folder with -o.")
+    add("mdz-limit-invalid",
+        "A limit for .mdz files in your config is not a number of 0 or more, so the default is used.",
+        "Correct the mdz-max-... option; 0 is no limit.")
     add("tool-path-unusable",
         "A PATH entry for a tool exists but cannot be run (for example a link without .exe on Windows).",
         "Remove or rename the entry, or name the real tool with the tool-path setting or flag.")

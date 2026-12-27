@@ -1,13 +1,13 @@
 # Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Nothing of it is built.
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 of section 7, reading, is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`); checked against 3.36.0.
 
 ## 1. Current truth (one screen)
-- `pdfmd x.mdz` is refused with a message that it is a ZIP archive and no text; Colophon does not claim the type.
+- `pdfmd x.mdz` builds the first file, `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). pdfmd writes none yet; Colophon does not claim the type.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
-- New: reading and checking the container, the manifest, the choice of the first file, saving back.
+- New and open: writing one, and saving back into it.
 - Before Colophon opens a file from somebody else, one thing of [security.md](security.md) has to exist: code that came with it does not run unasked (section 6).
 
 ## 2. Decided by the author
@@ -35,9 +35,10 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 ## 3. Reading
 
 ### Reading MDZip files as they are
-Not built. What "superset" asks for, by the specification's own rules:
+Partly built (3.36.0): the container, the manifest and the first file by the specification's rules, with its names for the reasons (`ERR_...`). Not built: the rule for links, the join of
+linked files, and what concerns saving. `container.py` and `manifest.py` of the package know nothing of pdfmd, `route.py` is the seam. What "superset" asks for, and what pdfmd did before:
 
-| Matter | Rule | pdfmd today, tried on folders of the same shape |
+| Matter | Rule | Before 3.36, tried on folders of the same shape; what is still open |
 |---|---|---|
 | First file | `entryPoint` of the manifest; else `index.md` at the top; else the only Markdown file there, `README`, `AGENTS`, `LICENSE`, `CHANGELOG`, `CONTRIBUTING` set aside; else ask | a bare `pdfmd` takes the newest: `decisions.md` before `index.md` in one folder; right by chance in another. An `.mdz` needs the rule of its own, never the ranking |
 | `entryPoint` names nothing | an error, or another file with a visible warning; never silently | new |
@@ -52,8 +53,11 @@ Not built. What "superset" asks for, by the specification's own rules:
 - A join of the linked files is offered, not done by itself (mdzip-pandoc's `+combine`: the first file, then each linked one in the order of the links; for a project each stays a section of its own).
 - `pandoc` in the manifest is mdzip-pandoc's own field, not the specification's: `bibliography`, `csl`, `referenceDoc`, paths from the top of the archive. pdfmd reads them as its lowest layer of
   metadata, under the front matter, as mdzip-pandoc does; `title`, `author`, `language`, `description` and `keywords` likewise.
-- Dialect: MDZip's tools read CommonMark with Pandoc's extensions. A file that pdfmd did not write is read by the flavour nearest to that, a list right after a paragraph being a list; one with a
-  `pdfmd` field by its project's own settings.
+- Dialect: MDZip's tools read CommonMark with Pandoc's extensions. A file that pdfmd did not write is read by the flavour `mdzip`, a list right after a paragraph being a list; one with a
+  `pdfmd` field by its project's own settings. The reader is Pandoc's Markdown with those habits: Pandoc's CommonMark readers know no citations.
+- What the manifest says is written into a `.pdfmd/` folder above the unpacked one, so the project's own settings lie over it, and the search for settings ends there.
+- `--mdz-lenient` is the way past a manifest that cannot be read and names that are not allowed; the limits are the person's settings (0 for none). An encrypted or damaged archive is not opened.
+- Other packing methods that Python reads (bzip2, LZMA) are accepted in reading; the specification asks only for stored and deflated files.
 - The extension is shared: at least one other format has a ZIP with `index.md` and `manifest.json`, others are 7z. Only a ZIP is MDZip; in doubt it is opened as MDZip.
 - Python's `zipfile` leaves four things to do by hand (tried on 3.14): a UTF-8 name without its flag comes out garbled (`caf├⌐.md`; encode as cp437, decode as UTF-8); a name written twice gives the
   last one and says nothing; a name that differs between the directory and the file's own header is an error, where the specification takes the directory's; and `json` turns `1e400` into
@@ -187,7 +191,12 @@ folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixt
 ## 6. Files from somebody else
 
 ### Opening a foreign file safely
-Not built. An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is, and
+Partly built (3.36.0). Every `.mdz` given to the command is treated as foreign: Lua filters and readers, Word profiles and `.qmd` files do not run without `--trust-embedded`, and files that a tool
+would run by itself (latexmk's Perl settings, the JavaScript settings of Mermaid's browser, Windows programs, which Windows looks for in the working folder first) are left out of the build. Permissions
+that were given for good (`allow-document-tool-paths`, a trusted folder) do not reach an archive. Processes that the run starts are told by an environment variable. Names, sizes and the lone
+folder below are built. Not built: the question at first use, remembering an answer, the marks of the system, the list of files that this computer saved, and everything in Colophon.
+
+An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is, and
 it goes as there, in two steps that are kept apart:
 - **Protected at first.** The text shows, to read; one line at the top says so, with a button Enable Editing. Nothing is built and nothing runs. **Running its code is a second question**, when a build needs it.
   Both answers are remembered for this file; nothing is trusted by itself.
@@ -209,12 +218,12 @@ it goes as there, in two steps that are kept apart:
 ## 7. Steps and their size
 
 ### Order of the work
-Not built. By size against each other, not in days:
+Partly built: step 1, without the fixtures. By size against each other, not in days:
 
 | Step | Size | Holds |
 |---|---|---|
-| 1. pdfmd reads | medium | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
-| 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4 |
+| 1. pdfmd reads | built (3.36.0), the fixtures left | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
+| 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4. In 3.36.0 nothing runs without `--trust-embedded`; the question and its memory are left |
 | 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |

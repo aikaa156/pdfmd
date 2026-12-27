@@ -4,6 +4,7 @@ state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base),
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -123,6 +124,15 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
     ``strict`` a new or edited one outside a trusted folder is skipped, with a WARN."""
     if not filters:
         return filters
+    if os.environ.get("PDFMD_MDZ_HELD"):
+        from pdfmd_mdz import holds
+
+        held = [path for path in filters if holds(path)]
+        if held:
+            emit("warning", "mdz-code-held", f"WARN  {core.display_path(md_path)}: the Lua {role} {', '.join(path.name for path in held)} came in the .mdz "
+                 "and was not run: it can run any command. Read it first (--unpack), then add --trust-embedded",
+                 file=sys.stderr, source=md_path, degraded="code-not-run")
+            filters = [path for path in filters if path not in held]
     known, folders = known_lua(), trusted_lua_folders()
     keep: list[Path] = []
     fresh: list[tuple[str, str]] = []

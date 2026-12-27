@@ -51,6 +51,9 @@ PRESETS: dict[str, Preset] = {
     "gfm": Preset("gfm", False, "keep"),
     "commonmark": Preset("commonmark", False, "keep"),
     "mkdocs": Preset("gfm+fenced_divs", False, "keep", markup="callouts"),
+    # MDZip's tools read CommonMark with Pandoc's extensions. This is Pandoc's Markdown with CommonMark's habits, since only that reader knows citations.
+    "mdzip": Preset("markdown-blank_before_header-blank_before_blockquote+lists_without_preceding_blankline+autolink_bare_uris+emoji"
+                    "+gfm_auto_identifiers", False, "keep", markup="callouts"),
     "pdfmd": Preset("auto", True, "keep", "+smart+implicit_figures", "+autolink_bare_uris+emoji", OWN_SYNTAX, "all", True, True, "soft", numbered_references=True),
     "obsidian": Preset("auto", True, "hide", "+smart+implicit_figures", "+autolink_bare_uris+emoji", OWN_SYNTAX, "all", True, True, "hard", numbered_references=True),
 }

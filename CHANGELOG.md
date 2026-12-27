@@ -1,5 +1,45 @@
 # Changelog — pdfmd.py
 
+## v3.36.0 — 2026-12-27 — an .mdz can be read [mdz]
+
+Pre-edit state: commit `c3052728`.
+
+**An `.mdz` can be read.** An `.mdz` is a whole project in one file: a ZIP with Markdown files,
+what they use and an optional `manifest.json`, after MDZip's specification 1.2.2. Until now
+`pdfmd x.mdz` said that the file is a ZIP archive and no text. This opens the 3.36 line; writing
+one, and Colophon's part, follow (`docs/design/mdz.md`, section 7).
+
+- `pdfmd project.mdz` unpacks it into a scratch folder and builds its first file, to
+  `project.pdf` beside the archive. Which file is first follows the specification's four rules
+  and is never guessed; `--entry NAME` names another. `--list`, `--check` and `--unpack` show
+  what is in it, say what is not as the specification asks, and write its folder.
+- The manifest's title, author, language, description and keywords, and the bibliography, citation
+  style and Word template that mdzip-pandoc names there, are the lowest layer of metadata.
+- New flavour `mdzip`, by which an `.mdz` of another program is read: Pandoc's Markdown with the
+  habits of CommonMark (a list needs no empty line before it). Pandoc's own CommonMark readers
+  know no citations.
+- **Code that came in an archive does not run** without `--trust-embedded`: Lua filters and
+  readers, Word profiles, `.qmd` files. Files that a tool of the build would run by itself
+  (latexmk's Perl settings, the JavaScript settings of Mermaid's browser, Windows programs, which
+  Windows looks for in the working folder first) are left out of the build. A permission given for
+  good (`allow-document-tool-paths`, a trusted folder) does not reach an archive. Raw LaTeX is
+  read as in any document.
+- Names that lead out of the folder, are there twice or are a file and a folder at once refuse the
+  archive; links are never made; what comes out is counted, since a stated size can lie. The
+  limits are settings of the user's own config (`mdz-max-files`, `mdz-max-file-mb`,
+  `mdz-max-total-mb`, `mdz-max-ratio`, `mdz-ratio-from-mb`, `mdz-max-manifest-mb`; 0 is none), and
+  `--mdz-lenient` is the way past a broken manifest or a bad name.
+- An HTML page made from an archive is self-contained. LaTeX, Typst and Markdown output names
+  pictures that stay in the archive; a NOTE says so.
+
+The package is `lib/pdfmd_mdz`: `container.py` and `manifest.py` know nothing of pdfmd,
+`route.py` is the seam. `pdfmd.py` is unchanged but for its number.
+
+Tests: `tests/test_mdz.py`, 35 of them, with and without Pandoc; each kind of code leaves a file
+behind when it runs, and none did until asked. By hand: HTML, PDF with LuaLaTeX, latexmk and
+Typst, Word, LaTeX, several formats at once, `--json`, `--dry-run`, `--view`. Not tried: Windows,
+the specification's own fixtures, and archives made by other programs.
+
 ## v3.35.227d — 2026-12-27
 
 Pre-edit state: commit `6be4fcf7`.

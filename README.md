@@ -488,6 +488,23 @@ its `\ce` and siunitx, as a Word file's pictures are (needs a LaTeX engine and P
 superscripts and the rest as TeX, with one `WARN` that counts them, and so does a picture target on a machine with no LaTeX.
 `epub` and `htmlz` keep the MathML. A `--mathml` or `--math-method` of your own is kept.
 
+A whole project in one file, an `.mdz` ([MDZip](https://github.com/mdzip-project/mdzip-spec): a ZIP with Markdown files, their
+pictures and an optional `manifest.json`), can be the input (v3.36):
+
+```bash
+pdfmd project.mdz                     # project.pdf beside it, from the file that opens first
+pdfmd project.mdz --entry notes.md    # another file of it
+pdfmd project.mdz --list              # what is in it, and which file opens first
+pdfmd --check project.mdz             # what is not as the specification asks
+pdfmd --unpack project.mdz            # its folder, as project/ (or -o FOLDER)
+```
+
+Which file is first is what the archive says, never a guess: with several and no word about it, pdfmd lists them and stops. The
+archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
+Mermaid's tools would run) is not run, and named; read it, then add `--trust-embedded`. An archive that would unpack to very
+much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
+programs do (the flavour `mdzip`), unless the project says otherwise. pdfmd does not write `.mdz` files yet.
+
 An ebook can be the input too (v3.29): `pdfmd book.epub` builds `book.pdf` beside it, `pdfmd book.mobi -o book.md` writes its
 Markdown (with its pictures in `media/`) for you to edit, `pdfmd book.azw3 --to docx` a Word file. An EPUB is read by Pandoc;
 `mobi`, `azw`, `azw3`, `azw4`, `kepub`, `lit`, `lrf`, `pdb`, `prc`, `chm`, `snb`, `tcr`, `rb`, `pmlz`, `htmlz` and `txtz` first go
@@ -3484,6 +3501,7 @@ folder's settings or the config file, `--flavour obsidian` (`--flavor`) for one 
 | `pdfmd` | pdfmd's own pick of reader | `%%comments%%` hidden |
 | `pandoc` | Pandoc's own default reader for the file, as `pandoc` would | none: strict Pandoc |
 | `gfm`, `commonmark` | that reader, as it stands | none |
+| `mdzip` | Pandoc's Markdown with CommonMark's habits: a list, a heading or a quotation needs no empty line before it. What an `.mdz` by another program is read as | GitHub's and Obsidian's callouts |
 | `mkdocs` | GFM with fenced divs | MkDocs `!!!`, `???` and `???+` admonitions |
 
 A name in the user config's `flavour-presets` selects a preset built from one of the presets above.

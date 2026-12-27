@@ -94,6 +94,8 @@ UNSET = {
     "options.engine-fallback": "auto: the whole chain for a new PDF; for an existing one, its engine first, and an error in the document keeps it",
     "options.engine-card-timeout": "300 seconds",
     "options.engine-error-scan-kib": "64 KiB at each end",
+    "options.mdz-max-files": "100000", "options.mdz-max-file-mb": "1024 MB", "options.mdz-max-total-mb": "4096 MB",
+    "options.mdz-max-ratio": "1000", "options.mdz-ratio-from-mb": "1 MB", "options.mdz-max-manifest-mb": "16 MB",
     "options.tex-repair": "auto: a broken TeX installation is mended for the run, with a NOTE",
     "options.html.self-contained": "off", "options.html.math": "MathML", "options.css-scope": "html", "options.css": "none",
     "options.odt.engine": "auto",
@@ -150,7 +152,9 @@ MACHINE = frozenset({*(f"options.{key}" for key in INSTALL_DIRS),
                      *(f"options.{permission(name)}" for name in PERMISSIONS),"setup-ui", "translit", "disabled", "user-path", "kits", "options.cache.max-mb",
                      "options.version-check", "options.version-check-cache-hours", "options.outside-project-bibliography",
                      "options.tex-safe-cache-dir", "options.download-tls-fallback", "options.project-template-symlink", "options.engine-error-scan-kib",
-                     "options.office-profile-fallback", f"options.{RETAINED_METADATA_CAP}"})
+                     "options.office-profile-fallback", f"options.{RETAINED_METADATA_CAP}",
+                     "options.mdz-max-files", "options.mdz-max-file-mb", "options.mdz-max-total-mb", "options.mdz-max-ratio",
+                     "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb"})
 
 # What `pdfmd --setup DIR` offers (v3.29.29), by the key of the row: the `options:` a document's build reads through its folder
 # layers (first_pdfmd_option / option_sources, or config_options(document)), and the metadata rows below. A row that is not here
@@ -1111,6 +1115,19 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.engine-error-scan-kib", "Engine card stderr scan limit per end (KiB)",
              "A positive integer, default 64. Regex rules match the first and last parts of long stderr separately. "
              "The whole stderr remains available for diagnostics.", "Checks and limits", "config", "number"),
+        text("options.mdz-max-files", "Most files in an .mdz",
+             "A number, default 100000; 0 is no limit. An archive over one of these limits is not opened, so a small file cannot fill the disk.",
+             "Checks and limits", "config", "number"),
+        text("options.mdz-max-file-mb", "Largest file in an .mdz, unpacked (MB)", "A number, default 1024; 0 is no limit.",
+             "Checks and limits", "config", "number"),
+        text("options.mdz-max-total-mb", "All files of an .mdz together, unpacked (MB)", "A number, default 4096; 0 is no limit.",
+             "Checks and limits", "config", "number"),
+        text("options.mdz-max-ratio", "How many times a file of an .mdz may grow when it is unpacked",
+             "A number, default 1000; 0 is no limit. It counts for files above the size in the next row.", "Checks and limits", "config", "number"),
+        text("options.mdz-ratio-from-mb", "Size from which that growth counts (MB)", "A number, default 1; 0 counts it for every file.",
+             "Checks and limits", "config", "number"),
+        text("options.mdz-max-manifest-mb", "Largest manifest.json of an .mdz (MB)", "A number, default 16; 0 is no limit.",
+             "Checks and limits", "config", "number"),
         text("options.image-dpi", "Raster image resolution (pixels per inch)",
              "A number above 0 and up to 2400. SVG images and raster diagrams default to 192 (the existing diagram resolution); "
              "exported pages (--to png, jpg, tiff, webp) default to 300. Per run: --image-dpi. "

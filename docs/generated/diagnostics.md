@@ -319,6 +319,16 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `md-macro-defined` | [lib/pdfmd_filters/__init__.py](../../lib/pdfmd_filters/__init__.py) |
 | `md2pdf-ignored` | [lib/pdfmd_compat/__init__.py](../../lib/pdfmd_compat/__init__.py) |
 | `mdpdf-ignored` | [lib/pdfmd_compat/__init__.py](../../lib/pdfmd_compat/__init__.py) |
+| `mdz-code-held` | [lib/pdfmd_filters/lua.py](../../lib/pdfmd_filters/lua.py), [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-irregular` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-left-out` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-limit-invalid` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-not-unpacked` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-pictures-stay` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-project` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-read` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-refused` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-unpack-exists` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `metadata-alias` | [lib/pdfmd_args/metadata.py](../../lib/pdfmd_args/metadata.py) |
 | `metadata-read` | [lib/pdfmd_metadata/__init__.py](../../lib/pdfmd_metadata/__init__.py) |
 | `mono-font-missing` | [lib/pdfmd_unicode/fonts_choice.py](../../lib/pdfmd_unicode/fonts_choice.py) |

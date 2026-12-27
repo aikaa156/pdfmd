@@ -931,6 +931,28 @@ The math: a target that can show pictures gets each formula drawn by LaTeX (the 
 EPUB's MathML is not drawn by a Kindle or a Kobo), a plain-text one gets the formulas as text with one WARN
 (pdfmd_lua/ebook.lua); epub and htmlz keep MathML.
 
+An `.mdz` as input (v3.36.0): a ZIP of a whole project, after MDZip's specification 1.2.2. One at a time, not with `-b`
+or `-r`. It is unpacked into a scratch folder and its first file is built as any file is, to `project.pdf` beside the archive.
+
+- The first file: `entryPoint` of `manifest.json`; else `index.md` at the top; else the only Markdown file there, with
+  README, AGENTS, LICENSE, CHANGELOG and CONTRIBUTING set aside; else pdfmd lists them and stops. `--entry NAME` names one.
+- From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
+  mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
+- The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
+- Not run without `--trust-embedded`: Lua filters and readers, Word profiles, `.qmd` files, and files that a tool of the
+  build would run by itself (`.latexmkrc`, `.puppeteerrc*`, `puppeteer.config.*`, Windows programs and scripts), which are left out of the
+  build. A lasting permission for tool paths and a trusted folder do not count for an archive. Raw LaTeX and Typst are
+  read as in any document, so a PDF of a stranger's file can take in text files of this computer.
+- `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
+  `--unpack` writes every file, the code too.
+- `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
+  allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
+  followed; a name that this system cannot hold stays inside and is named.
+- Limits, in the user's own config or `--setup`, 0 for none: `mdz-max-files` 100000, `mdz-max-file-mb` 1024,
+  `mdz-max-total-mb` 4096, `mdz-max-ratio` 1000 for files over `mdz-ratio-from-mb` 1, `mdz-max-manifest-mb` 16.
+- An HTML page is self-contained. LaTeX, Typst and Markdown output names pictures that stay in the archive (a NOTE says so).
+- `--history`, `--watch`, `--split`, `--edit` and other commands that write into a document ask for it to be unpacked first.
+
 An ebook as input (v3.29.1): `pdfmd book.epub` (or .mobi, .azw3, .kepub ...) reads the book as Markdown in a scratch folder
 (Pandoc for an EPUB; Calibre's ebook-convert to an EPUB first for the others) and builds it as any file is, to
 `book.pdf` beside the book; `-o book.md` keeps the Markdown.
@@ -1297,7 +1319,7 @@ would find them again stays off. A Lua filter can run any command, so
 an embedded one runs only if this machine's pdfmd wrote it (its SHA-256
 is in `~/.config/pdfmd/trusted-filters.txt`); a file from elsewhere, or one
 whose filter was edited, has the filter skipped with a warning (the
-build still completes) unless --trust-embedded. Not carried: the
+build still completes) unless --trust-embedded, which also runs the code that came in an `.mdz`. Not carried: the
 defaults pdfmd derives per machine (fonts, margins), re-derived on
 build, and -V/command-line options. A document with no front matter and
 a bare leading `# Title` keeps its preamble out of the file (a new
@@ -2205,6 +2227,12 @@ after trimming surrounding whitespace.
 metadata uses the build working folder. If a different file exists beside the
 global metadata, `global-lua-reader-relative` names both paths and shows how to
 select the settings-side file with an absolute `--from` argument.
+
+#### MDZip
+
+`--flavour mdzip` (v3.36.0) is Pandoc's Markdown with the habits of CommonMark, which MDZip's tools read: a list, a heading or a
+quotation may follow a paragraph without an empty line, bare addresses are links, `:name:` is an emoji, headings have
+GitHub's anchors, and callouts work. An `.mdz` that pdfmd did not write is read so.
 
 #### MkDocs admonitions
 
