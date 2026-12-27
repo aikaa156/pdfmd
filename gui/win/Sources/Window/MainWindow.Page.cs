@@ -48,10 +48,13 @@ public partial class MainWindow
             if (type == "command")
             {
                 var command = root.TryGetProperty("command", out var c) ? c.GetString() : null;
+                if (_readers != null) { await ReaderCommand(command, root); return; }
                 if (command == "openFolder") await ChooseFolderAsync();
                 else if (command == "closeWindow") Close();      // asks about unsaved text and a running build, as the window's own button does
                 return;
             }
+            if (type == "ready" && _readers != null) { ReportReaders(); return; }
+            if (_readers != null && type == "openFile") return;
             if (type == "openFile")
             {
                 OpenInOwnApp(root.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null);
@@ -65,6 +68,7 @@ public partial class MainWindow
                 ? project.GetString() : _project;
             _building = root.TryGetProperty("building", out var b) && b.ValueKind == JsonValueKind.True;
             UpdateTitle();
+            if (_readers != null) (_readers.FirstOrDefault(w => w.IsVisible) ?? this).ReportReaders();
         }
         catch (JsonException)
         {

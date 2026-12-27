@@ -54,11 +54,13 @@ public sealed class ServeSession : IDisposable
     }
 
     public static async Task<ServeSession> StartAsync(string folder, int timeoutSeconds, CancellationToken cancellation,
-                                                      int errorCharacters = 20000)
+                                                      int errorCharacters = 20000, string? readerFile = null)
     {
         var command = PdfmdLocator.Find();
         var arguments = new[] { "--serve", folder };
         var start = PdfmdLocator.StartInfo(command, folder, arguments);
+        if (readerFile != null) start.Environment["PDFMD_READER_FILE"] = readerFile;
+        else start.Environment.Remove("PDFMD_READER_FILE");
         using var parent = Process.GetCurrentProcess();
         start.Environment["PDFMD_SERVE_PARENT"] = parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };

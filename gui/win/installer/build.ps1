@@ -3,6 +3,7 @@ param(
     [string]$Iscc = "ISCC.exe",                       # Inno Setup's compiler
     [string]$Python = "python",                       # any Python 3.9 or newer with pip: it only packs pdfmd
     [string]$TypstFolder = "",                        # an unpacked Typst, for a trial build without its archive
+    [switch]$ReaderOnly,
     [switch]$Quick                                    # compresses less, for a trial build
 )
 
@@ -87,15 +88,17 @@ $packed = (Get-ChildItem -LiteralPath $wheels -Filter *.whl).FullName
 Invoke-Checked "installing pdfmd" { & $Python -m pip install --quiet --disable-pip-version-check --no-deps --no-index --no-compile --target $site $packed }
 $scripts = Join-Path $site "bin"      # programs that start the Python of this build PC
 if (Test-Path -LiteralPath $scripts) { Remove-Item -LiteralPath $scripts -Recurse -Force }
-Invoke-Checked "compiling pdfmd" { & (Join-Path $pythonTo "python.exe") -m compileall -q --invalidation-mode unchecked-hash $site }
+if (!$ReaderOnly) {
+    Invoke-Checked "compiling pdfmd" { & (Join-Path $pythonTo "python.exe") -m compileall -q --invalidation-mode unchecked-hash $site }
 
-# 4 Pandoc and Typst
-$pandoc = (Get-ChildItem -LiteralPath (Expand-Part $parts.pandoc "pandoc") -Recurse -Filter pandoc.exe).DirectoryName
-$typst = if ($TypstFolder) { Write-Host "TRIAL BUILD: Typst comes from $TypstFolder, not from its archive."; [IO.Path]::GetFullPath($TypstFolder) }
-         else { (Get-ChildItem -LiteralPath (Expand-Part $parts.typst "typst") -Recurse -Filter typst.exe).DirectoryName }
-foreach ($tool in @(@("pandoc", $pandoc), @("typst", $typst))) {
-    New-Item -ItemType Directory -Force (Join-Path $stage "tools\$($tool[0])") | Out-Null
-    Copy-Item -LiteralPath (Join-Path $tool[1] "$($tool[0]).exe") (Join-Path $stage "tools\$($tool[0])")
+    # 4 Pandoc and Typst
+    $pandoc = (Get-ChildItem -LiteralPath (Expand-Part $parts.pandoc "pandoc") -Recurse -Filter pandoc.exe).DirectoryName
+    $typst = if ($TypstFolder) { Write-Host "TRIAL BUILD: Typst comes from $TypstFolder, not from its archive."; [IO.Path]::GetFullPath($TypstFolder) }
+             else { (Get-ChildItem -LiteralPath (Expand-Part $parts.typst "typst") -Recurse -Filter typst.exe).DirectoryName }
+    foreach ($tool in @(@("pandoc", $pandoc), @("typst", $typst))) {
+        New-Item -ItemType Directory -Force (Join-Path $stage "tools\$($tool[0])") | Out-Null
+        Copy-Item -LiteralPath (Join-Path $tool[1] "$($tool[0]).exe") (Join-Path $stage "tools\$($tool[0])")
+    }
 }
 
 # 5 The licences
@@ -103,20 +106,27 @@ $dotnet = Split-Path (Get-Command dotnet).Source
 $webview = Join-Path ((& dotnet nuget locals global-packages --list) -replace "^.*?global-packages:\s*", "") "microsoft.web.webview2"
 $webview = (Get-ChildItem -LiteralPath $webview -Directory | Where-Object { (Get-Content (Join-Path $here "..\ColophonWin.csproj") -Raw) -match [regex]::Escape("Version=`"$($_.Name)`"") }).FullName
 Copy-Licence "Colophon and pdfmd" @("LICENSE-MIT", "LICENSE-APACHE" | ForEach-Object { Join-Path $root $_ })
-Copy-Licence "Pandoc" @((Join-Path $pandoc "COPYING.rtf"), (Join-Path $pandoc "COPYRIGHT.txt"))
-Copy-Licence "Typst" @((Join-Path $typst "LICENSE"), (Join-Path $typst "NOTICE"))
+if (!$ReaderOnly) {
+    Copy-Licence "Pandoc" @((Join-Path $pandoc "COPYING.rtf"), (Join-Path $pandoc "COPYRIGHT.txt"))
+    Copy-Licence "Typst" @((Join-Path $typst "LICENSE"), (Join-Path $typst "NOTICE"))
+}
+
 Copy-Licence "Python" @(Join-Path $pythonFrom "LICENSE.txt")
 Copy-Licence "pypdf" @((Get-ChildItem -LiteralPath $site -Recurse -File | Where-Object { $_.FullName -match "pypdf-.*dist-info.*LICENSE" }).FullName)
 Copy-Licence "NET" @((Join-Path $dotnet "LICENSE.txt"), (Join-Path $dotnet "ThirdPartyNotices.txt"))
 Copy-Licence "WebView2" @((Join-Path $webview "LICENSE.txt"), (Join-Path $webview "NOTICE.txt"))
 $about = (Get-Content -LiteralPath (Join-Path $here "licences.txt") -Raw -Encoding UTF8)
+if ($ReaderOnly) { $about = $about -replace '(?s)Pandoc \{pandoc\}.*?(?=Python \{python\})', '' }
 foreach ($name in "python", "pypdf", "pandoc", "typst") { $about = $about.Replace("{$name}", $parts.$name.version) }
 $about = $about.Replace("{pandoc-source}", $parts.pandoc.source).Replace("{typst-source}", $parts.typst.source)
 [IO.File]::WriteAllText((Join-Path $stage "licences\README.txt"), $about)
 
 # 6 The installer
 $compression = if ($Quick) { "lzma2/fast" } else { "lzma2/max" }
-Invoke-Checked "Inno Setup" { & $Iscc /Qp "/DStage=$stage" "/DVersion=$version" "/DCompression=$compression" "/O$(Join-Path $Work 'out')" (Join-Path $here "colophon.iss") }
-$setup = Get-Item (Join-Path $Work "out\ColophonSetup-$version.exe")
+$extra = @()
+$filename = "ColophonSetup-$version.exe"
+if ($ReaderOnly) { $extra = @("/DReaderOnly=1"); $filename = "ColophonReader-$version-x64.exe" }
+Invoke-Checked "Inno Setup" { & $Iscc /Qp @extra "/DStage=$stage" "/DVersion=$version" "/DCompression=$compression" "/O$(Join-Path $Work 'out')" (Join-Path $here "colophon.iss") }
+$setup = Get-Item (Join-Path $Work "out\$filename")
 Write-Host ("{0}`nInstalled: {1:N0} MB   Installer: {2:N1} MB   SHA-256: {3}" -f $setup.FullName,
     ((Get-ChildItem -LiteralPath $stage -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), ($setup.Length / 1MB), (Get-FileHash $setup.FullName).Hash.ToLower())

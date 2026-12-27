@@ -1,0 +1,113 @@
+// From the repository root, node tests/reader-browser.cjs PYTHON [SCREENSHOT_FOLDER].
+// Needs Playwright and a Python with pypdf. EDGE_EXE may name an installed browser.
+const {chromium}=require('playwright'), fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),rl=require('node:readline'),assert=require('node:assert/strict');
+async function test(layout){
+const py=process.argv[2]||'python',out=process.argv[3];
+const scratch=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reader-'));
+const project=path.join(scratch,'project');fs.mkdirSync(project);
+const file='Сынақ & 1.PDF', pdf=path.join(project,file);
+if(layout) cp.execFileSync(py,['-c',"from pypdf import PdfReader,PdfWriter;import sys;d=PdfReader('gui/web/fixtures/report.pdf');w=PdfWriter();[w.append(d) for _ in range(5)];w.write(sys.argv[1])",pdf]);
+else fs.copyFileSync('gui/web/fixtures/report.pdf',pdf);
+fs.copyFileSync(pdf,path.join(project,'neighbour.pdf'));
+fs.writeFileSync(path.join(project,'Other notes.md'),'# Other notes\n\nA separate document.');
+const server=cp.spawn(py,['-B','-X','utf8',path.resolve('pdfmd.py'),'--serve',project],{windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...process.env,TMP:scratch,TEMP:scratch,APPDATA:scratch,LOCALAPPDATA:scratch,XDG_CACHE_HOME:scratch,XDG_CONFIG_HOME:scratch,XDG_DATA_HOME:scratch,XDG_STATE_HOME:scratch,PDFMD_READER_FILE:file,PDFMD_SERVE_PARENT:String(process.pid)}});
+let browser;
+try{
+const u=new URL(await Promise.race([new Promise((resolve,reject)=>{
+const lines=rl.createInterface({input:server.stdout});lines.on('line',s=>{if(s.startsWith('{'))resolve(JSON.parse(s).url)});server.on('exit',()=>reject(new Error('server stopped')));
+}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('server startup timed out')),25000).unref())]));
+if(u.hostname!=='127.0.0.1'&&u.hostname!=='localhost')throw Error('unexpected host');
+browser=await chromium.launch({executablePath:process.env.EDGE_EXE,headless:true,args:['--no-first-run','--disable-background-networking']});
+const page=await browser.newPage({viewport:{width:1440,height:900},colorScheme:'light'});
+page.setDefaultTimeout(12000);
+await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
+u.searchParams.set('open',file);u.searchParams.set('reader','1');
+await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+const scope=await page.evaluate(async()=>Promise.all(['/api/project','/api/raw?path=neighbour.pdf','/api/pdf?path=neighbour.pdf'].map(async p=>(await fetch(p)).status)));
+console.log("Project and sibling access",scope);
+await page.locator('.pdfPage canvas').first().waitFor();
+console.log("Project sidebar visible",await page.locator('#sidebar').isVisible(),"Build visible",await page.locator('#buildBtn').isVisible());
+assert.deepEqual(scope,[403,403,403]);
+assert.equal(await page.locator('#sidebar').isVisible(),false);
+assert.equal(await page.locator('#buildBtn').isVisible(),false);
+await page.getByRole("button",{name:"Contents",exact:true}).click();
+await page.getByText('Reagents',{exact:true}).first().waitFor();
+await page.getByRole("button",{name:"Contents",exact:true}).click();
+if(layout){
+
+await page.getByRole('button',{name:'Page layout'}).click({timeout:5000});
+const fit=page.getByLabel('Page fitting',{exact:true}),flow=page.getByLabel('Scrolling',{exact:true}),spread=page.getByLabel('Pages per view',{exact:true});
+await fit.selectOption('page'); await spread.selectOption('2'); await flow.selectOption('paged');
+assert.equal(await page.locator('.pdfPage:visible').count(),2);
+await page.getByRole('button',{name:'Page layout'}).click();
+await page.keyboard.press('PageDown'); await page.waitForTimeout(350);
+assert.equal(await page.locator('.pageNo').innerText(),'3 / 5');
+await page.keyboard.press('PageDown');assert.equal(await page.locator('.pdfPage:visible').count(),1);
+await page.getByRole('button',{name:'Rotate clockwise',exact:true}).click();
+const rect=await page.locator('.pdfPage:visible').boundingBox();assert.ok(rect.width>rect.height);
+await page.getByRole('button',{name:'Page layout'}).click();
+await flow.selectOption('horizontal'); await spread.selectOption('1');
+await page.waitForTimeout(400);
+assert.ok(await page.locator('.pdfPages').evaluate(el=>el.scrollLeft>0));
+console.log('Paging, spread, rotation, fitting and horizontal scrolling passed');
+return;
+}
+await page.locator('button[title="Pen"]').click();
+await page.getByLabel('Pen colour',{exact:true}).fill('#a632c9');
+await page.getByLabel('Pen opacity',{exact:true}).fill('65');
+await page.keyboard.press('Escape');
+const r=await page.locator('.pdfPage canvas').first().boundingBox();
+await page.mouse.move(r.x+131,r.y+194);await page.mouse.down();await page.mouse.move(r.x+244,r.y+199,{steps:14});await page.mouse.up();
+await page.waitForFunction(()=>window.appDirty());
+await page.keyboard.press('Control+z');assert.equal(await page.evaluate(()=>window.appDirty()),false);
+await page.keyboard.press('Control+y');assert.equal(await page.evaluate(()=>window.appDirty()),true);
+await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
+assert.ok(fs.statSync(pdf).size>fs.statSync(path.join(project,'neighbour.pdf')).size);
+await page.getByRole('button',{name:'Text box',exact:true}).click({timeout:2000});
+await page.getByLabel('Text colour',{exact:true}).fill('#bf203a');
+await page.getByLabel('Text opacity',{exact:true}).fill('75');
+await page.getByLabel('Font family',{exact:true}).selectOption('Georgia');
+await page.getByLabel('Other installed font').fill('Cambria');
+await page.getByLabel('Other installed font').press('Tab');
+await page.keyboard.press('Escape');await page.mouse.click(r.x+94,r.y+98);
+await page.getByLabel('Annotation text').fill('Қазақша мәтін\nТест');
+await page.getByRole('button',{name:'Apply text'}).click();
+const prior=fs.readFileSync(pdf);
+await page.getByRole('button',{name:'Print',exact:true}).click();
+await page.waitForFunction(()=>document.querySelector('#readerPrint')?.src);
+assert.ok(prior.equals(fs.readFileSync(pdf)),'Print changed the original');
+assert.ok(await page.evaluate(()=>window.appDirty()),'Print cleared pending edits');
+const copied=page.waitForEvent('download',{timeout:6000}); await page.getByRole('button',{name:'Save a copy'}).click();
+const copy=await copied;assert.ok(prior.equals(fs.readFileSync(pdf)),'Save a copy changed the original');assert.ok(fs.statSync(await copy.path()).size>prior.length);
+await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
+await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
+await page.keyboard.press('Control+f');await page.locator('.pdfFind input').fill('acid');
+await page.waitForFunction(()=>document.querySelector('.pdfFind').textContent.includes('1 of 4'));
+await page.keyboard.press('Escape');await page.getByRole("button",{name:"Contents",exact:true}).click();
+await page.getByRole('button',{name:'Pages',exact:true}).click({timeout:5000});
+await page.locator('.readerSide canvas').first().waitFor({timeout:3000});
+await page.getByRole('button',{name:'Bookmarks'}).click();
+await page.setViewportSize({width:900,height:740});
+const height=await page.locator('.pdfBar').evaluate(b=>b.offsetHeight);
+await page.locator('button[title^="Highlighter"]').click();
+await page.getByLabel("Highlighter colour",{exact:true}).fill("#55cc33");await page.getByLabel("Highlighter opacity",{exact:true}).fill("28");
+assert.equal(await page.locator('.pdfBar').evaluate(b=>b.offsetHeight),height);
+await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(450);
+await page.keyboard.press('Escape');
+const word=await page.evaluate(()=>{let s=[...document.querySelectorAll('.pdfPage .textLayer span')].find(s=>s.textContent.includes('pseudo-first-order'));const r=document.createRange(),a=s.textContent.indexOf('pseudo-');r.setStart(s.firstChild,a);r.setEnd(s.firstChild,a+'pseudo-first-order kinetics'.length);return r.getBoundingClientRect().toJSON()});
+await page.mouse.move(word.left+1,word.top+word.height/2);await page.mouse.down();await page.mouse.move(word.right-1,word.top+word.height/2,{steps:12});await page.mouse.up();await page.waitForFunction(()=>window.appDirty());
+await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
+await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
+await page.getByRole("button",{name:"Contents",exact:true}).click();
+await page.waitForTimeout(500);if(out)await page.screenshot({path:path.join(out,'Reader-saved.png')});
+
+cp.execFileSync(py,['-c',"import sys;from pypdf import PdfReader;d=PdfReader(sys.argv[1]);marks=[m.get_object() for m in d.pages[0]['/Annots']];assert [a.get('/Subtype') for a in marks]==['/Ink','/FreeText','/Highlight']; assert marks[1]['/ColophonFont']=='Cambria';assert abs(marks[-1]['/CA']-.28)<.01",pdf]);
+await page.locator('[title="Text box"]').click();await page.keyboard.press('Escape');
+const after=await page.locator('.pdfPage canvas').first().boundingBox();
+await page.mouse.click(after.x+112,after.y+86);
+assert.equal(await page.getByLabel('Annotation text').inputValue(),'Қазақша мәтін\nТест')
+if(out)fs.copyFileSync(pdf,path.join(out,'Reader-annotations.pdf'));
+console.log('Reader controls passed');
+}finally{if(browser)await browser.close();server.kill()}
+}
+test(false).then(()=>test(true)).catch(e=>{console.error(e.message.split('http')[0].slice(0,500));process.exitCode=1})

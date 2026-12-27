@@ -1,5 +1,10 @@
 # The web UI (`gui/web/`)
 
+Direct PDF windows use `js/reader.js` with the shared viewer and marks. The host sets
+`PDFMD_READER_FILE` to the selected filename under the server root and opens the page
+with `reader=1` and `open`. The server enforces the file boundary independently.
+Run `node tests/reader-browser.cjs python` from the root with Playwright and pypdf.
+
 A prototype of the window that `pdfmd --serve` will show in any browser and that the Mac app will frame with native panels (queue entry 3do, Colophon 0.3.0).
 It is **UI only**: every piece of data comes through `js/api.js`, and every editor through `js/editor.js`, so the core (S1-S3) and the native editor can be put
 behind them later without touching the page. The page holds no pdfmd logic: what you can do here is a pdfmd command (the Export dialog shows it).

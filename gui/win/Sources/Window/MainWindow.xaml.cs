@@ -98,9 +98,24 @@ public partial class MainWindow : Window
         core.NavigationStarting += OnNavigationStarting;
         core.NavigationCompleted += (_, _) => FocusPage();
         core.NewWindowRequested += OnNewWindow;
+        core.DownloadStarting += (_, e) =>
+        {
+            if (_readers == null) return;
+            e.Handled = true;
+            var pick = new Microsoft.Win32.SaveFileDialog { Filter = "PDF documents|*.pdf", DefaultExt = ".pdf",
+                FileName = Path.GetFileNameWithoutExtension(_target.File) + "-copy.pdf", OverwritePrompt = true };
+            if (pick.ShowDialog(this) == true &&
+                !string.Equals(pick.FileName, Path.Combine(_target.Folder!, _target.File!), StringComparison.OrdinalIgnoreCase))
+                e.ResultFilePath = pick.FileName;
+            else e.Cancel = true;
+        };
         core.ProcessFailed += OnProcessFailed;
         core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; e.Handled = true; };
-        core.ContainsFullScreenElementChanged += (_, _) => ShapePage();
+        core.ContainsFullScreenElementChanged += (_, _) =>
+        {
+            if (_readers != null) ReaderFullscreen(core.ContainsFullScreenElement);
+            else ShapePage();
+        };
         Web.SizeChanged += (_, _) => ShapePage();
         Web.ZoomFactorChanged += (_, _) => ShowBar();
         ApplyWebTheme();
@@ -195,8 +210,11 @@ public partial class MainWindow : Window
 
     private async void OpenFolder_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();
 
+    private async void OpenPdf_Click(object sender, RoutedEventArgs e) => await PickReader(false);
+
     private async Task ChooseFolderAsync()
     {
+        if (_readers != null) { await PickReader(false); return; }
         using var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Open a folder in Colophon" };
         if (_folder is not null && Directory.Exists(_folder)) dialog.SelectedPath = _folder;
         if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
@@ -224,8 +242,9 @@ public partial class MainWindow : Window
 
         try
         {
+            var reader = file?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
             _serve = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
-                                                   Math.Max(1000, _settings.ServerErrorCharacters));
+                                                   Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null);
             if (_closed) { StopServe(); return; }
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
@@ -233,7 +252,7 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(file))
             {
                 var relative = file!.Replace('\\', '/').TrimStart('/');
-                url += (url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(relative);
+                url += (url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(relative) + (reader ? "&reader=1" : "");
             }
             _pageGone = false;
             await GiveNativeScriptAsync(Web.CoreWebView2);
@@ -302,10 +321,10 @@ public partial class MainWindow : Window
         if (!_webReady) return;
         Web.CoreWebView2.NavigateToString(Page(
             "Colophon",
-            "<p>Open a folder to work on its Markdown with the web studio.</p>" +
+            "<p>Open a PDF to read and annotate it, or a folder to work in Studio.</p>" +
             "<p><b>" + System.Net.WebUtility.HtmlEncode(_settings.OpenFolderChord.Label) + "</b> opens a folder; so does File, Open Folder… inside the studio.</p>" +
             "<p class='dim'>The page is served by <code>pdfmd --serve</code> on 127.0.0.1. Its server stops with this window.</p>"));
-        Status("No folder open.", openButton: true);
+        Status("Open a PDF or a folder.", openButton: true);
     }
 
     private void ShowError(string title, string detail)

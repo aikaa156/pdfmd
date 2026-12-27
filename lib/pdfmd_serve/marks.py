@@ -67,6 +67,11 @@ def save(studio, query: dict, body: dict) -> tuple[int, dict]:
         data = old[:keep] + new
         if new and not new.rstrip(b"\r\n \t\0").endswith(b"%%EOF"):
             raise ApiError(400, "tail", "`tail` must be an incremental update that ends with %%EOF")
+        if body.get("textBoxes"):
+            from .reader_text import append_text
+            data = append_text(data, body["textBoxes"])
+        if body.get("exportOnly") is True:
+            return 200, {"copy": base64.b64encode(data).decode("ascii")}
         if data != old:
             studio.write_bytes(path, data)
         return 200, _answer(path, name, data)

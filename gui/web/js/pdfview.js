@@ -21,7 +21,7 @@
 
   // `o`: {path, bytes(): Promise<Uint8Array>, api, store, setting, toast, changed(): the tab's dot and the like, openCopy(path)}
   function open(o) {
-    const num = k => +o.setting(k), pages = [], done = [], marks = new Map(), gone = new Map(), known = new Map();
+    const num = k => +o.setting(k), pages = [], done = [], undone = [], marks = new Map(), gone = new Map(), known = new Map();
     let doc = null, first = null, state = null, scale = 0, fit = true, tool = "select", saved = null, saving = null, timer = 0, count = 0, closed = false, failed = "";
     const list = el("div", { className: "pdfPages", tabIndex: 0 }), wait = el("div", { className: "empty", textContent: "Opening " + o.path + "…" }), says = el("div", { className: "pdfSays" });
     says.hidden = true;
@@ -30,14 +30,15 @@
 
     // ---- the bar ----
     const buttons = {}, swatches = el("span", { className: "swatches" }), undoBtn = button("undo", "Undo the last mark", () => undo());
-    const zoomSays = el("button", { type: "button", className: "zoom", title: "Fit the width", onclick: () => { fit = true; resize(); } }), pageSays = el("button", { type: "button", className: "dim small pageNo", title: "Go to a page", onclick: () => askPage() });
+    const zoomSays = el("button", { type: "button", className: "zoom", title: "Fit the width", onclick: () => { fit = true; whole = false; resize(); } }), pageSays = el("button", { type: "button", className: "dim small pageNo", title: "Go to a page", onclick: () => askPage() });
     // Back and Forward, there once a link was followed: over the pages, for in the bar they would push it into a second line.
     const wasBtn = button("left", "Back", () => travel(-1)), wasSays = el("span", {}), onwardBtn = button("right", "Forward", () => travel(1)), way_ = el("div", { className: "pdfWay", hidden: true }, wasBtn, onwardBtn); wasBtn.append(wasSays);
     function button(name, title, run) { const b = el("button", { type: "button", title, onclick: run }, icon(name)); b.setAttribute("aria-label", title); return b; }
-    const seg = el("span", { className: "seg" }, ...TOOLS.map(([id, title, name]) => { const b = buttons[id] = button(name, title, () => setTool(id)); return b; }));
+    const tools = o.editText ? [...TOOLS, ["text", "Text box", "text"]] : TOOLS;
+    const seg = el("span", { className: "seg" }, ...tools.map(([id, title, name]) => { const b = buttons[id] = button(name, title, () => setTool(id)); return b; }));
     bar.append(seg, swatches, undoBtn, el("span", { className: "zooms" }, pageSays, button("minus", "Smaller", () => step(-1)), zoomSays, button("plus", "Larger", () => step(1))));
     const palette = t => colours(o.setting(t === "pen" ? "pdfPenColors" : "pdfHighlightColors"));
-    const colourOf = t => { const all = palette(t), kept = o.store.get("pdf.colour." + t, ""); return all.includes(kept) ? kept : all[0] || "#ffd60a"; };
+    const colourOf = t => { if (o.colour) return o.colour(t); const all = palette(t), kept = o.store.get("pdf.colour." + t, ""); return all.includes(kept) ? kept : all[0] || "#ffd60a"; };
     function showBar() {
       const paints = tool === "highlight" || tool === "pen", t = tool === "pen" ? "pen" : "highlight";
       for (const id in buttons) { buttons[id].classList.toggle("on", id === tool); buttons[id].setAttribute("aria-pressed", id === tool); buttons[id].disabled = id !== "select" && !canMark(); }
@@ -49,14 +50,68 @@
     function say(words, ...more) { says.hidden = !words; says.replaceChildren(...(words ? [el("span", {}, words), ...more] : [])); }
     const act = (label, run) => el("button", { type: "button", className: "btn", textContent: label, onclick: run });
     function explain() {
-      if (state && state.madeFrom) say(`${state.madeFrom} makes this PDF, and its next build would take your marks away.`, act("Mark Up a Copy", async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
+      if (state && state.madeFrom && o.reader) say("This PDF is a build result. Save a copy before marking it.", act("Save a copy", o.download));
+      else if (state && state.madeFrom) say(`${state.madeFrom} makes this PDF, and its next build would take your marks away.`, act("Mark Up a Copy", async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
     }
 
     // ---- the pages ----
     // The pages in the window, and one window's height above and below it, are drawn; the others only have their size.
-    let near = new Set();
+    let near = new Set(), flow = "vertical", columns = 1, cover = false, turnPage = 0, whole = false, active = 0;
+    let spreads = [];
+    const rowIndex = i => columns === 1 ? i : Math.floor((i + (cover ? 1 : 0)) / 2);
+    const viewport = (page, scale) => page.getViewport({ scale, rotation: (page.rotate + turnPage) % 360 });
+    function showSpread(i) {
+      active = i;
+      if (flow === "paged") spreads.forEach((row, n) => row.hidden = n !== rowIndex(i));
+    }
+    function layout(options) {
+      if (!doc || !pages.length) return;
+      const i = current(), oldTurn = turnPage;
+      flow = options.flow; columns = options.columns; cover = options.cover;
+      turnPage = (turnPage + (options.rotate || 0) + 360) % 360;
+      whole = options.fit === "page"; fit = options.fit !== "actual";
+      if (!fit) scale = UNIT;
+      if (turnPage !== oldTurn) {
+        first = viewport(firstPage, 1);
+
+        for (const p of pages) if (p.page) { drop(p); p.view = viewport(p.page, 1); }
+      }
+      list.dataset.flow = flow;
+      spreads = [];
+      for (const p of pages) {
+        const row = rowIndex(p.index);
+        (spreads[row] ||= el("div", { className: "readerSpread" })).append(p.box);
+      }
+      list.replaceChildren(...spreads); showSpread(i);
+      resize(); jump(i, pages[i].box.offsetTop - 12);
+    }
+    function advance(by) {
+      const row = spreads[rowIndex(current()) + by];
+      if (!row) return;
+      const i = +row.firstChild.dataset.page; jump(i, pages[i].box.offsetTop - 12);
+    }
+    let originalPrefix, firstPage;
+    list.addEventListener("wheel", e => {
+      if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+      const edge = e.deltaY > 0 ? list.scrollTop + list.clientHeight >= list.scrollHeight - 2 : list.scrollTop < 2;
+      if (flow === "horizontal" && edge && !e.deltaX) { list.scrollLeft += e.deltaY; e.preventDefault(); }
+      if (flow === "paged" && edge) {
+        e.preventDefault();
+        if (!advance.last || performance.now() - advance.last > 250) advance(Math.sign(e.deltaY));
+        advance.last = performance.now();
+      }
+    }, { passive: false });
     function nearby() {
       if (!pages.length || closed) return;
+      if (flow !== "vertical") {
+        const now = new Set(), i = rowIndex(current());
+        for (let row = Math.max(0, i - 2); row <= i + 2; row++) {
+          const group = spreads[row];
+          if (group && !group.hidden) for (const child of group.children) now.add(pages[+child.dataset.page]);
+        }
+        for (const p of near) if (!now.has(p)) drop(p);
+        near = now; near.forEach(draw); return;
+      }
       const h = list.clientHeight, from = list.scrollTop - h, to = list.scrollTop + 2 * h, i = current(), now = new Set([pages[i]]);
       for (let k = i - 1; k >= 0 && pages[k].box.offsetTop + pages[k].box.offsetHeight > from; k--) now.add(pages[k]);
       for (let k = i + 1; k < pages.length && pages[k].box.offsetTop < to; k++) now.add(pages[k]);
@@ -68,7 +123,11 @@
     function resize(hold) {
       if (!doc || !list.clientWidth) return;
       const begins = !scale;                               // no page has a size yet, so there is no place to keep
-      if (fit) { const s = getComputedStyle(list); scale = Math.max(.1, (list.clientWidth - 1 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / widest()); }      // clientWidth is rounded, up as well: a part of a pixel too much would bring a scroll bar
+      if (fit) { const s = getComputedStyle(list); scale = Math.max(.1, (list.clientWidth - 1 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / (columns * widest()));
+        if (columns > 1) scale *= Math.max(.5, 1 - 16 / list.clientWidth);
+        if (whole) scale = Math.min(scale, (list.clientHeight - 40) / Math.max(...pages.map(p => (p.view || first).height)));
+        scale = Math.max(.05, scale);
+      }      // clientWidth is rounded, up as well: a part of a pixel too much would bring a scroll bar
       const at = begins ? null : pages[current()], was = at ? (list.scrollTop - at.box.offsetTop) / (at.box.offsetHeight || 1) : 0;
       const under = hold && (pages.find(p => p.box.getBoundingClientRect().bottom >= hold.y) || at), r = under?.box.getBoundingClientRect(), x = r && (hold.x - r.left) / r.width, y = r && (hold.y - r.top) / r.height;
       pages.forEach(size);
@@ -78,8 +137,20 @@
     }
     function step(by, hold) { if (!by) { fit = false; scale = UNIT; resize(); return; } const now = scale / UNIT, next = by > 0 ? ZOOMS.find(z => z > now * 1.01) : [...ZOOMS].reverse().find(z => z < now * .99); if (next) { fit = false; scale = next * UNIT; resize(hold); } }
     // The page in the middle of the window. After a jump it is the page that was asked for, though less of it may be seen than of the next one, until the pages are moved.
-    let jumped = null; const jump = (i, top) => { list.scrollTop = top; jumped = { i, top: list.scrollTop }; showPage(); };
-    function current() { if (jumped && jumped.top === list.scrollTop && pages[jumped.i]) return jumped.i; const mid = list.scrollTop + list.clientHeight / 2; let a = 0, b = pages.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (pages[m].box.offsetTop <= mid) a = m; else b = m - 1; } return a; }
+    let jumped = null;
+    const jump = (i, top) => {
+      if (flow === "paged") { showSpread(i); top = 0; }
+      if (flow === "horizontal") list.scrollLeft = Math.max(0, spreads[rowIndex(i)].offsetLeft - 18);
+      list.scrollTop = top; jumped = { i, top: list.scrollTop, left: list.scrollLeft }; showPage(); nearby();
+    };
+    function current() {
+      if (flow === "paged") return active;
+      if (jumped && jumped.left === list.scrollLeft && jumped.top === list.scrollTop && pages[jumped.i]) return jumped.i;
+      if (flow === "horizontal") {
+        const x = list.scrollLeft + list.clientWidth / 2;
+        const group = spreads.find(row => row.offsetLeft + row.offsetWidth >= x) || spreads.at(-1);
+        return +group.firstChild.dataset.page;
+      } const mid = list.scrollTop + list.clientHeight / 2; let a = 0, b = pages.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (pages[m].box.offsetTop <= mid) a = m; else b = m - 1; } return columns === 2 ? +spreads[rowIndex(a)].firstChild.dataset.page : a; }
     const showPage = () => { pageSays.textContent = pages.length ? `${current() + 1} / ${pages.length}` : ""; };
     // The page's number becomes a field: Enter goes there, Esc or a click elsewhere leaves it.
     function askPage() {
@@ -98,14 +169,14 @@
       const want = scale * (root.devicePixelRatio || 1), key = want + "/" + deletions(p.index).length; if (p.drawn === key) return;
       p.drawn = key; p.task?.cancel();
       try {
-        if (!p.page) { p.page = await doc.getPage(p.index + 1); p.view = p.page.getViewport({ scale: 1 }); size(p); overlay(p); }
+        if (!p.page) { p.page = await doc.getPage(p.index + 1); p.view = viewport(p.page, 1); size(p); overlay(p); }
         if (p.drawn !== key) return;
-        const v = p.page.getViewport({ scale }), k = Math.min(want / scale, Math.sqrt(MOST_PIXELS / (v.width * v.height))), canvas = el("canvas", { width: Math.floor(v.width * k), height: Math.floor(v.height * k) });
+        const v = viewport(p.page, scale), k = Math.min(want / scale, Math.sqrt(MOST_PIXELS / (v.width * v.height))), canvas = el("canvas", { width: Math.floor(v.width * k), height: Math.floor(v.height * k) });
         tell(deletions(p.index));
         const task = p.task = p.page.render({ canvas, viewport: v, transform: k === 1 ? null : [k, 0, 0, k, 0, 0], annotationMode: root.pdfjs.AnnotationMode.ENABLE_STORAGE });
         await task.promise; if (p.drawn !== key) return;
         p.canvas?.remove(); p.canvas = canvas; p.box.prepend(canvas); p.shown = new Set(gone.keys()); overlay(p);
-        if (!p.words) { p.words = new root.pdfjs.TextLayer({ textContentSource: p.page.streamTextContent(), container: p.text, viewport: p.page.getViewport({ scale: 1 }) }); await p.words.render(); p.text.append(p.blank = el("div", { className: "blank" })); showFound(p); await own(p); }
+        if (!p.words) { p.words = new root.pdfjs.TextLayer({ textContentSource: p.page.streamTextContent(), container: p.text, viewport: viewport(p.page, 1) }); await p.words.render(); p.text.append(p.blank = el("div", { className: "blank" })); showFound(p); await own(p); }
       } catch (e) { if (p.drawn === key) p.drawn = 0; if (!/Cancel|Abort/.test(e.name || "")) console.warn(e); }
     }
     // What the file has on this page already: its marks, for the eraser, and its links.
@@ -161,7 +232,8 @@
     function next(by) { if (search.hidden) { find(); return; } if (!hits.length) return; at = (at + by + hits.length) % hits.length; reveal(); near.forEach(showFound); sayFound(); }
     // The match that is on: in the window already, or its line a third below the window's upper edge.
     async function reveal() {
-      const h = hits[at], p = pages[h.page]; if (!p.view) { p.page = await doc.getPage(h.page + 1); p.view = p.page.getViewport({ scale: 1 }); size(p); overlay(p); if (hits[at] !== h || closed) return; }
+      const h = hits[at], p = pages[h.page]; if (!p.view) { p.page = await doc.getPage(h.page + 1); p.view = viewport(p.page, 1); size(p); overlay(p); if (hits[at] !== h || closed) return; }
+      if (flow === "paged") { showSpread(h.page); nearby(); showPage(); }
       const n = texts[h.page][h.m[0]], [x, y] = p.view.convertToViewportPoint(n.x, n.y), top = p.box.offsetTop + y * scale, left = p.box.offsetLeft + x * scale;
       if (top < list.scrollTop + 40 || top > list.scrollTop + list.clientHeight - 24) list.scrollTop = top - list.clientHeight / 3;
       if (left < list.scrollLeft || left > list.scrollLeft + list.clientWidth - 40) list.scrollLeft = left - list.clientWidth / 3;
@@ -199,6 +271,10 @@
     // ---- the marks over a page ----
     let way = null;
     function shape(m) {
+      if (m.kind === "text" && m.image) {
+        const [x, y, right, top] = m.quads[0];
+        return [svg("image", { x, y: -top, width: right - x, height: top - y, href: m.image, opacity: m.opacity, transform: "scale(1 -1)" })];
+      }
       if (m.quads) return m.quads.map(([x0, y0, x1, y1]) => svg("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: m.color, "fill-opacity": m.opacity, class: "over" }));
       const [s] = m.strokes, d = "M" + s[0] + (s.length === 1 ? "l0 0" : m.kind === "pen" ? root.AppMarks.curve(s).map(c => "C" + c).join("") : s.slice(1).map(q => "L" + q).join(""));
       return [svg("path", { d, fill: "none", stroke: m.color, "stroke-width": m.width, "stroke-opacity": m.opacity, "stroke-linecap": "round", "stroke-linejoin": "round", ...(m.kind === "marker" ? { class: "over" } : {}) })];
@@ -218,11 +294,12 @@
       if (drop_.includes(chosen)) choose(null);
       for (const m of drop_) if (m.file) gone.set(m.file, m); else marks.delete(m.id);
       for (const m of add) if (m.file) gone.delete(m.file); else marks.set(m.id ||= ++count, m);
-      if (!back) done.push({ add, drop: drop_ });
+      if (!back) { undone.length = 0; done.push({ add, drop: drop_ }); }
       for (const i of new Set([...add, ...drop_].map(m => m.page))) { overlay(pages[i]); draw(pages[i]); }
       showBar(); o.changed(); soon();
     }
-    function undo() { const last = done.pop(); if (last) change(last.drop, last.add, true); }
+    function undo() { const last = done.pop(); if (last) { undone.push(last); change(last.drop, last.add, true); } }
+    function redo() { const last = undone.pop(); if (last) { done.push(last); change(last.add, last.drop, true); } }
 
     // ---- the tools ----
     const pageOf = e => { const n = e.target.closest?.(".pdfPage"); return n && list.contains(n) ? pages[+n.dataset.page] : null; };
@@ -230,6 +307,12 @@
     list.addEventListener("pointerdown", e => {
       if (e.button || !e.isPrimary) return;
       const p = pageOf(e); if (!p || !p.view) { choose(null); return; }
+      if (tool === "text" && o.editText && canMark()) {
+        e.preventDefault();
+        const at = point(p, e), old = there(p).find(m => m.kind === "text" && root.AppMarks.touches(m, at, at, 0));
+        o.editText(p.index, at, old, mark => change([mark], old ? [old] : []));
+        return;
+      }
       if (tool === "select") {
         if (!canMark()) return; const at = point(p, e);
         if (inside(p, at) && root.AppMarks.movable(chosen)) { e.preventDefault(); root.getSelection()?.removeAllRanges(); list.focus({ preventScroll: true }); try { list.setPointerCapture(e.pointerId); } catch { /* gone already */ } way = { p, moves: chosen, from: at }; }
@@ -240,7 +323,7 @@
       e.preventDefault(); root.getSelection()?.removeAllRanges(); list.focus({ preventScroll: true }); try { list.setPointerCapture(e.pointerId); } catch { /* a pointer that is gone already */ }
       const at = point(p, e);
       if (tool === "eraser") { way = { p, last: at, taken: new Set() }; rub(at); return; }
-      const pen = tool === "pen"; way = { p, mark: { page: p.index, kind: pen ? "pen" : "marker", color: colourOf(tool), opacity: pen ? 1 : num("pdfHighlightOpacity") / 100, width: num(pen ? "pdfPenWidth" : "pdfHighlightWidth"), strokes: [[at]] } };
+      const pen = tool === "pen"; way = { p, mark: { page: p.index, kind: pen ? "pen" : "marker", color: colourOf(tool), opacity: pen ? (o.setting("pdfPenOpacity") ?? 100) / 100 : num("pdfHighlightOpacity") / 100, width: num(pen ? "pdfPenWidth" : "pdfHighlightWidth"), strokes: [[at]] } };
       way.shape = shape(way.mark)[0]; p.group.append(way.shape);
     });
     list.addEventListener("pointermove", e => {
@@ -317,18 +400,29 @@
       saving = write(); showBar();
       try { return await saving; } finally { saving = null; showBar(); o.changed(); if (!failed) soon(); }
     }
-    async function write() {
-      const now = top(), entries = [...deletions(), ...[...marks.values()].map(root.AppMarks.toSaved)];
+    async function copy(output) {
+      if (saving) await saving;
+      const deliver = typeof output === "function" ? output : o.download;
+      if (!dirty()) return deliver();
+      return write(deliver);
+    }
+    async function write(exportOnly) {
+      const now = top(), currentMarks = [...marks.values()];
+      const textBoxes = currentMarks.filter(m => m.kind === "text").map(({ image, ...properties }) => properties);
+      const entries = [...deletions(), ...currentMarks.filter(m => m.kind !== "text").map(root.AppMarks.toSaved)];
       try {
         let tail = "";
         if (entries.length) {
           tell(entries); const all = await doc.saveDocument();
-          if (all.length <= state.keep || first.start.some((b, i) => all[i] !== b)) throw Object.assign(new Error("this PDF is built in a way that marks cannot be added to"), { code: "odd" });
+          if (all.length <= state.keep || originalPrefix.some((b, i) => all[i] !== b)) throw Object.assign(new Error("this PDF is built in a way that marks cannot be added to"), { code: "odd" });
           tail = base64(all.subarray(state.keep));
         }
-        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail); state.hash = r.hash; saved = now; failed = ""; if (!says.hidden) explain(); return true;
+        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail, textBoxes, !!exportOnly);
+        if (exportOnly) return exportOnly(new Blob([Uint8Array.from(atob(r.copy), c => c.charCodeAt(0))], {type:"application/pdf"}));
+        state.hash = r.hash; saved = now; failed = ""; if (!says.hidden) explain(); return true;
       } catch (e) {
         failed = e.message || "no answer";
+        if (exportOnly) { say("The copy was not saved: " + failed); return false; }
         if (e.code === "conflict") say(o.path + " was changed by another program. Your last marks are only here.", act("Open the New Version", () => { if (root.confirm("Open the new version of " + o.path + "? The marks that are not saved are lost.")) o.reopen(); }));
         else { say("The marks are not saved: " + failed, act("Try Again", save)); if (e.code !== "odd" && !e.status) { const again = num("autosaveRetryMs"); if (again > 0) timer = setTimeout(save, again); } }
         return false;
@@ -341,10 +435,13 @@
       try {
         const lib = await load(), bytes = await o.bytes(); if (closed) return;
         const begins = bytes.slice(0, 1024), length = bytes.length;
+        const digest = o.reader ? await crypto.subtle.digest("SHA-256", bytes) : null;
         const task = lib.getDocument({ data: bytes, useWasm: false, wasmUrl: new URL("vendor/pdfjs/", document.baseURI).href, isEvalSupported: false, enableXfa: false });
         let locked = false; task.onPassword = () => { locked = true; task.destroy(); };
         doc = await task.promise.catch(e => { throw locked ? new Error("it needs a password") : e; }); const page = await doc.getPage(1); if (closed) { doc.destroy(); return; }
-        first = page.getViewport({ scale: 1 }); first.start = begins; const s = await o.api.pdfState(o.path).catch(() => null);
+        firstPage = page; first = viewport(page, 1); originalPrefix = begins; const s = await o.api.pdfState(o.path).catch(() => null);
+        if (digest && (!s || s.hash !== Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")))
+          throw new Error("The file changed while opening. Reopen it to continue.");
         state = s && s.size === length ? { ...s, keep: length } : null;
         for (let i = 0; i < doc.numPages; i++) {
           const p = { index: i, box: el("div", { className: "pdfPage" }), over: svg("svg", { class: "over" }), group: svg("g", {}), text: el("div", { className: "textLayer" }), links: el("div", { className: "pdfLinks" }), found: el("div", { className: "pdfFound" }) };
@@ -357,7 +454,18 @@
     }
     showBar(); const ready = start();
     return {
-      box, ready, dirty, save, undo, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
+      box, ready, dirty, save, copy, undo, redo, canRedo: () => !!undone.length,
+      outline: () => doc?.getOutline(), go, layout, advance,
+      async thumbnail(i, node) {
+        const canvas = el("canvas", {}); node.prepend(canvas);
+        try {
+          const page = await doc.getPage(i + 1), base = viewport(page, 1);
+          if (!canvas.isConnected) return;
+          const view = viewport(page, 320 / Math.max(base.width, base.height));
+          canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
+          await page.render({ canvas, viewport: view }).promise;
+        } catch { canvas.remove(); }
+      }, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
       shown() { if (doc) { resize(); nearby(); } },
       close() { closed = true; clearTimeout(timer); clearTimeout(resize.t); document.removeEventListener("pointerup", outside); document.removeEventListener("selectionchange", selecting); document.removeEventListener("pointerup", restful); document.removeEventListener("pointercancel", restful); watch.disconnect(); pages.forEach(drop); doc?.destroy(); box.remove(); },
     };

@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.1 — 2026-12-27 — Colophon 0.6.2
+
+Pre-edit state: commit `e07e1500`.
+
+**Open a PDF on its own.** From Open PDF or Windows Open with, the reader shows
+the document, its contents and page thumbnails. Choose one page or a pair, fit
+the width or the sheet, scroll either way or turn a page at a time. Find, rotate,
+print and full screen sit beside the drawing tools. A reader server only serves
+the chosen PDF and the page that displays it.
+
+Pick a colour and opacity for each tool, a stroke width for ink and highlighting,
+and a font and size for text. Text boxes carry Unicode and a printable image of
+the letters. Save a copy leaves the original alone. Move a tab into its own window
+without losing pending marks, or turn off tabs in Reader settings.
+
+The Windows installer can offer Open with. A reader build omits Pandoc and Typst.
+The browser checks cover saving and reopening marks, editing text and turning an
+odd number of pages in pairs. The Windows smoke check exercises separate windows,
+tab handoff and detachment. Explorer and a physical printer still need a trial.
+
 ## v3.36.0c — 2026-12-27 — Colophon 0.6.1
 
 Pre-edit state: commit `f00c7317`.

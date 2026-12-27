@@ -346,6 +346,7 @@ class Core:
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None):
         self.root = Path(root).resolve()
+        self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
         self.discover = discover or (lambda root, main: [])
         self.write_bytes = write_bytes or self._write_bytes
@@ -385,6 +386,8 @@ class Core:
         query = {key: values[-1] for key, values in parse_qs(parts.query, keep_blank_values=True).items()}
         route = (method.upper(), parts.path.rstrip("/") or "/")
         try:
+            if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
+                raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
             job = JOB_ROUTE.fullmatch(route[1])
             handler = JOB_METHODS.get(route[0]) if job else ROUTES.get(route)
             if job:
@@ -420,6 +423,9 @@ class Core:
         """A path below the project folder: resolved on both sides (a symlink out of the folder, `..` and an absolute name are refused)."""
         if not isinstance(name, str) or not name or "\0" in name:
             raise ApiError(400, "path", "a `path` (a file of the project) is needed")
+        if self.reader_file is not None:
+            if name != self.reader_file or (self.root / name).resolve() != self.root / name:
+                raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
         return project_path(self.root, name)
 
     def tree(self) -> tuple[list[dict], bool]:

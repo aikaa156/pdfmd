@@ -151,6 +151,7 @@
   // Decided once: a page served over http that finds the core's /api/project is live; a selftest never is (it is written for the demo).
   const probe = (async () => {
     if (!/^https?:$/.test(location.protocol) || location.hash.startsWith("#selftest")) return false;
+    if (location.search && new URLSearchParams(location.search).get("reader") === "1") return true;
     try { const r = await fetch("/api/project", { credentials: "same-origin" }); return r.ok && (await r.json()).api === 1; } catch { return false; }
   })();
   // `limit`: after so many milliseconds without an answer it fails as if there were no server (0 = it waits). Whether a write arrived is not known then.
@@ -202,7 +203,7 @@
     hints: async () => (await call("GET", "/api/hints")).seen,
     seeHint: id => call("PUT", "/api/hints", { seen: id }),             // null: none was read
     pdfState: p => call("GET", "/api/pdf?path=" + encodeURIComponent(p)),               // {size, hash, madeFrom}: madeFrom, the document whose build replaces it
-    savePdf: (p, hash, keep, tail) => call("PUT", "/api/pdf", { path: p, hash, keep, tail }),        // the first `keep` bytes stay, `tail` (base64) follows them
+    savePdf: (p, hash, keep, tail, textBoxes, exportOnly) => call("PUT", "/api/pdf", { path: p, hash, keep, tail, textBoxes, exportOnly }),        // the first `keep` bytes stay, `tail` (base64) follows them
     copyPdf: p => call("POST", "/api/pdf", { path: p }),                // a copy that no build replaces
     attach: r => call("POST", "/api/attach", r),                                                          // {path, link, home, copied}: a file that a person chose for a text
     built: p => call("GET", "/api/built?path=" + encodeURIComponent(p)),                                  // {pdf, made, older}: the PDF beside a document

@@ -266,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.refuse(error.status, error.code, error.message)
             return self.send_file(200, answer, mime)
         stream = re.fullmatch(r"/api/job/([0-9a-f]+)/events", parts.path)
-        if stream and self.command == "GET":
+        if stream and self.command == "GET" and self.server.core.reader_file is None:
             return self.events(stream[1])
         if parts.path.startswith("/api/") or parts.path == "/api":
             return self.api(parts)
@@ -323,6 +323,11 @@ class Handler(BaseHTTPRequestHandler):
 def run(core: Core, web_root: Path, announce=None, max_body: int | None = None) -> int:
     """Serve until interrupted, or until the process named by PDFMD_SERVE_PARENT is gone (POSIX). `announce(info)` is called once with
     `{api, url, port, token, root}`, for an unsaved text also `folder` (default: one JSON line on stdout); `max_body` is the largest request body in bytes (None: no limit; 0: no body is taken)."""
+    reader = os.environ.get("PDFMD_READER_FILE")
+    if reader is not None:
+        if Path(reader).name != reader or Path(reader).suffix.lower() != ".pdf":
+            raise ValueError("The reader needs one PDF file name")
+        core.reader_file = reader
     token = secrets.token_urlsafe(24)
     server = Server(core, web_root, token, max_body)
     port = server.server_address[1]

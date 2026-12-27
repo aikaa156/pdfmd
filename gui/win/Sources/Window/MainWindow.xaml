@@ -50,6 +50,7 @@
     <Border x:Name="StatusBar" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,6">
       <DockPanel>
+        <Button x:Name="OpenPdfButton" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Open PDF…" Click="OpenPdf_Click" />
         <Button x:Name="OpenButton" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Open Folder…"
                 Click="OpenFolder_Click" />
         <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

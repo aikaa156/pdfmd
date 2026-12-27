@@ -639,6 +639,17 @@ Partly built.
   them (agreed on 2026-12-26, until the documentation site exists).
 - Built: each kind of window has its own menus (editor, PDF, HTML, studio; Colophon 0.4.38).
 
+### Opening one PDF in the web reader
+
+From 0.6.2 the Windows shell opens a PDF directly. The shared web reader owns the
+toolbar, annotation palettes, search, outline, thumbnails, fit and page arrangement.
+The host owns file dialogs, grouping, detaching and the preference for new documents.
+Each document keeps its server and undo state when the window group changes.
+
+FreeText stores the text, font name and a raster appearance mask. Other editors can
+substitute a different font when editing. Rotation affects the view. Print and Save a copy
+include pending marks and leave the source file unchanged.
+
 ### PDF viewer: links, layouts and Print
 Partly built: Print PDF… (Colophon 0.5.75), Back and Forward (0.5.84; both under "PDF viewing and markup"), and the page
 layouts (0.5.89): View > Page Layout has the choices of the setting `pdfDisplayMode`, in its order and words; the page being

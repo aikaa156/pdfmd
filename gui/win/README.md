@@ -7,6 +7,17 @@ WPF is the frame because it needs no Windows App SDK and no extra installer: a `
 WebView2 runtime that Windows 11 already has is enough. WinUI 3 would add the Windows App SDK runtime and a
 packaging step for no gain in a window that is mostly a WebView2.
 
+## Opening PDFs
+
+Use Open PDF or pass a PDF path to `colophon-win.exe`. Reader settings controls whether
+the next document joins the active group. Ctrl+O opens a file, Ctrl+Tab switches tabs
+and Ctrl+W closes one. Move tab to a new window keeps the live document with its edits.
+Each tab has a WebView and server. Run `--smoke-reader` in an isolated test profile.
+
+The installer offers Open with for this user. Windows keeps the existing default.
+Use `installer/build.ps1 -ReaderOnly` for the same app with embedded Python and pypdf
+and without bundled Pandoc and Typst. Choose the full build for offline conversions.
+
 ## Where things are
 
 `App.xaml` and the project file stay at the top, where the SDK looks for them; the code is in `Sources/`, in folders after the

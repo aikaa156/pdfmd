@@ -258,3 +258,69 @@ dialog h2 { margin: 0 0 8px; font-size: 15px; } #exportName { width: 100%; box-s
 .tableGrid { display: grid; gap: 3px; padding: 4px; border-radius: 6px; cursor: default; touch-action: none; } .tableGrid i { height: 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg2); } .tableGrid i.on { background: var(--accent); border-color: var(--accent); opacity: .75; } .tableSize { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; } .tableSize input { width: 5.5em; } dialog .buttons .first { margin-right: auto; }
 dialog input[aria-invalid=true] { border-color: var(--bad); } dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); } pre.diff div { padding: 0 8px; white-space: pre-wrap; } pre.diff .a { background: var(--add); } pre.diff .d { background: var(--del); } pre.diff .h { color: var(--accent); }
+
+/* A PDF opened directly, outside the project editor. */
+.reader { display:flex; flex-direction:column; font:14px system-ui,sans-serif; }
+.readerTitle { padding:8px 16px; font-weight:500; }
+.readerSurface,.readerPages { display:flex; flex:1; min-height:0; }
+.reader .pdfBar { padding:6px 10px; min-height:48px; gap:6px; background:var(--bg); }
+.reader .pdfBar .zooms,.readerActions,.readerParams { display:flex; align-items:center; gap:4px; }
+.reader .pdfBar .zooms { margin:auto; }
+.reader .pdfBar .seg { background:none; gap:2px; }
+.reader .pdfBar button,.readerButton { min-width:32px; height:32px; border-radius:5px; color:var(--fg); display:grid; place-items:center; padding:5px; }
+.reader .pdfBar .zoom { min-width:58px; }
+.reader .pdfBar .pageNo { min-width:62px; border:1px solid var(--line); font-size:13px; }
+.readerButton svg,.reader .pdfBar .i { width:19px; height:19px; }
+.reader button:hover { background:var(--hover); }
+.reader button[aria-pressed=true] { color:var(--accent,#166bc2); background:color-mix(in srgb,currentColor 12%,transparent); }
+.reader .pdfPages { background:color-mix(in srgb,var(--fg) 10%,var(--bg)); padding:18px; }
+.reader .pdfPage { box-shadow:0 1px 5px #0002; }
+.readerSide { width:min(260px,35vw); overflow:auto; border-right:1px solid var(--line); padding:8px; }
+.readerHeading { display:flex; align-items:center; justify-content:space-between; font-weight:600; padding:0 6px 6px; }
+.readerSub { padding-left:16px; }
+.readerSide .bookmark { display:block; text-align:left; padding:8px 10px; width:100%; overflow-wrap:anywhere; }
+.readerParams input[type=color] { width:30px; height:28px; border:0; padding:0; }
+.readerParams input[type=range] { width:72px; }
+.readerValue,.readerStatus { font-size:12px; color:var(--muted); }
+.readerValue { width:38px; }
+
+.reader .textEditor { padding:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:10px; }
+.reader .textEditor textarea { width:min(440px,75vw); min-height:132px; background:white; padding:10px; }
+.reader .textEditor .readerActions { justify-content:flex-end; margin-top:8px; }
+.readerParams input[type=number] { width:60px; }
+.reader .pdfPages[data-tool=text] { cursor:text; }
+.reader .pdfBar button[title="Text box"] { font:600 18px Georgia,serif; }
+
+.reader .pdfBox { position:relative; }
+.reader .pdfBody { min-width:0; }
+.reader .pdfPages[data-flow=horizontal] { display:flex; gap:14px; overflow:auto; }
+.readerSpread { display:flex; flex:none; align-items:flex-start; justify-content:center; width:max-content; margin:0 auto; gap:12px; }
+.readerSpread .pdfPage { flex:none; margin:0 0 12px; }
+.readerLayout { z-index:12; position:absolute; top:48px; right:15%; border-radius:9px; padding:12px; background:var(--bg); color:var(--fg); border:1px solid var(--line); box-shadow:0 5px 22px #0002; }
+.readerLayout label { display:flex; gap:16px; padding:6px; align-items:center; justify-content:space-between; }
+.readerLayout select { min-width:138px; }
+
+.readerTabs { display:flex; background:var(--bg2); padding:3px 7px 0; align-items:center; overflow:auto; gap:4px; }
+.readerTab { max-width:240px; min-width:95px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; padding:7px 14px; }
+.reader .readerTab[aria-pressed=true] { background:var(--bg); color:var(--fg); border-radius:6px 6px 0 0; }
+.readerSettings { right:10px; }
+
+.reader .readerParams { z-index:14; position:absolute; display:block; top:46px; left:54px; padding:10px; width:278px;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 24px #0002; }
+.readerParams label { display:flex; justify-content:space-between; align-items:center; padding:6px; gap:6px; }
+.readerParams input[type=range] { width:122px; }
+.readerParams .readerTint { min-width:21px; height:21px; border-radius:50%; border:1px solid #0001; }
+.readerParams select { max-width:136px; }
+.readerThumb { width:100%; min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; }
+.readerThumb canvas { max-height:160px; max-width:90%; box-shadow:0 1px 4px #0003; }
+.reader .pdfBar .seg button:hover,.readerButton:hover { background:var(--hover); }
+.reader .pdfBar .seg button[aria-pressed=true] { background:color-mix(in srgb,#2585df 15%,transparent); }
+.reader .pdfBar .seg button { min-width:34px; }
+.reader .pdfBar .readerButton[title="Tool options"] { min-width:24px; }
+.reader .pdfBar .readerButton[title="Tool options"] svg { width:14px; }
+@media (max-width:960px) {
+  .reader .pdfBar { padding:5px; column-gap:2px; }
+  .reader .pdfBar button,.reader .pdfBar .seg button { min-width:28px; padding:3px; }
+  .reader .readerActions,.reader .zooms { gap:1px; }
+  .readerStatus { display:none; }
+}

@@ -15,6 +15,14 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--smoke-reader"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await Smoke.ReaderAsync()); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); Shutdown(1); }
+            return;
+        }
+
         if (e.Args.Contains("--smoke"))
         {
             ConsoleSupport.Attach();
@@ -45,6 +53,16 @@ public partial class App : Application
             return;
         }
 
+        if (target.File?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true && target.Folder != null)
+        {
+            ShutdownMode = ShutdownMode.OnLastWindowClose;
+            if (ColophonWin.MainWindow.PreferTabs && ReaderHub.ForwardOrListen(System.IO.Path.Combine(target.Folder, target.File)))
+            {
+                Shutdown(); return;
+            }
+            await ColophonWin.MainWindow.OpenReaderAsync(target);
+            return;
+        }
         var window = new MainWindow(target);
         MainWindow = window;
         window.Show();

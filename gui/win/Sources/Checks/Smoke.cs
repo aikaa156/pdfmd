@@ -9,6 +9,83 @@ namespace ColophonWin;
 
 internal static class Smoke
 {
+    public static async Task<int> ReaderAsync()
+    {
+        using var log = OpenLog();
+        var sample = Path.Combine(AppContext.BaseDirectory, "python", "site-packages", "pdfmd_web", "fixtures", "report.pdf");
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "colophon-reader-" + Guid.NewGuid().ToString("N"))).FullName;
+        Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", Path.Combine(folder, "data"));
+        var file = Path.Combine(folder, "Сынақ & 1.PDF");
+        File.Copy(sample, file);
+        File.Copy(sample, Path.Combine(folder, "second.pdf"));
+        MainWindow Open(string name)
+        {
+            var w = new MainWindow(CommandLineTarget.Parse(new[] { name })) {
+                IsSmoke = true, ShowInTaskbar = false, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
+            w.JoinReader(null); return w;
+        }
+        var first = Open(file);
+        var second = Open(Path.Combine(folder, "second.pdf"));
+        try
+        {
+            await Task.WhenAll(first.StartAsync(), second.StartAsync());
+            foreach (var w in new[] { first, second })
+            {
+                if (!await WaitUntilBool(w, "!!document.querySelector('.reader .pdfPage canvas') && !document.querySelector('#buildBtn')", true, 35))
+                {
+                    log?.WriteLine(await w.EvalAsync("document.body.innerText.slice(0,300)")); return 1;
+                }
+                log?.WriteLine("Opened " + w.CurrentFile);
+            }
+            if (first.ServePid == second.ServePid || first.CurrentFile != Path.GetFileName(file) || second.CurrentFile != "second.pdf") return 2;
+            log?.WriteLine("Two independent readers passed");
+            var original = first.WindowState;
+            first.ReaderFullscreen(true);
+            if (first.WindowState != System.Windows.WindowState.Maximized || first.TitleBar.IsVisible) return 12;
+            first.ReaderFullscreen(false);
+            if (first.WindowState != original || !first.TitleBar.IsVisible) return 13;
+            log?.WriteLine("Reader full screen and restore passed");
+            if (!await WaitUntilBool(first, "!!document.querySelector('[aria-label=\"Reader settings\"]')", true, 2)) return 3;
+            await first.EvalAsync("document.querySelector('[aria-label=\"Reader settings\"]').click();document.querySelector('#readerTabs').click();0");
+            if (!await WaitUntil(() => !MainWindow.PreferTabs, 3)) return 4;
+            await first.EvalAsync("document.querySelector('#readerTabs').click();0");
+            if (!await WaitUntil(() => MainWindow.PreferTabs, 3)) return 7;
+            var third = new MainWindow(CommandLineTarget.Parse(new[] { file })) { IsSmoke = true, ShowInTaskbar = false, ShowActivated = false };
+            third.JoinReader(second);
+            try
+            {
+                await third.StartAsync();
+                if (!await WaitUntilBool(third, "document.querySelectorAll('.readerTab').length === 2 && !!document.querySelector('.pdfPage canvas') && !document.querySelector('[title=\"Pen\"]').disabled", true, 20)) return 5;
+                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:300,clientY:200}));document.querySelector('.textEditor textarea').value='Test';document.querySelector('.textEditor .primary').click();0");
+                if (!await WaitUntil(() => third.Dirtied, 3)) return 9;
+                await third.EvalAsync("document.querySelector('[title=\"Pen\"]').click();0");
+                await third.EvalAsync("document.querySelector('[title=\"Move tab to a new window\"]').click();0");
+                if (!await WaitUntil(() => second.IsVisible && third.IsVisible, 5)) return 6;
+                if (!await WaitUntilBool(third, "document.querySelector('[title=\"Pen\"]').getAttribute('aria-pressed') === 'true'", true, 3)) return 8;
+                if (!third.Dirtied || second.Dirtied) return 10;
+                log?.WriteLine("Tab preference, detaching and unsaved state passed");
+            }
+            finally { third.CloseForSmoke(); }
+            if (ReaderHub.ForwardOrListen(file)) return 11;
+            var incoming = Path.Combine(folder, "third.pdf");
+            File.Copy(sample, incoming);
+            if (!await Task.Run(() => ReaderHub.ForwardOrListen(incoming))) return 12;
+            var arrived = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w != first && w != second);
+            if (arrived == null) return 13;
+            try
+            {
+                if (!await WaitUntilBool(arrived, "document.querySelectorAll('.readerTab').length === 2 && !!document.querySelector('.pdfPage canvas')", true, 25)) return 14;
+                await arrived.EvalAsync("document.querySelector('.readerTab').click();0");
+                if (!await WaitUntil(() => !arrived.IsVisible, 4)) return 15;
+                log?.WriteLine("Another launch reached a tab and switched back");
+            }
+            finally { arrived.CloseForSmoke(); }
+            return 0;
+        }
+        finally { first.CloseForSmoke(); second.CloseForSmoke(); }
+    }
+
     public static async Task<int> RunCrashAsync()
     {
         var pidFile = Environment.GetEnvironmentVariable("COLOPHON_CRASH_PIDFILE");

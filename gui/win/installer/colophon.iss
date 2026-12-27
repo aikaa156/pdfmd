@@ -22,11 +22,17 @@ MinVersion=10.0.17763
 WizardStyle=modern
 Compression={#Compression}
 SolidCompression=yes
+#ifdef ReaderOnly
+OutputBaseFilename=ColophonReader-{#Version}-x64
+#else
 OutputBaseFilename=ColophonSetup-{#Version}
+#endif
 UninstallDisplayIcon={app}\colophon-win.exe
 UninstallDisplayName=Colophon
 CloseApplications=yes
+ChangesAssociations=yes
 
+#ifndef ReaderOnly
 [Types]
 Name: "full"; Description: "Everything (recommended)"
 Name: "custom"; Description: "Choose"; Flags: iscustom
@@ -36,19 +42,34 @@ Name: "main"; Description: "Colophon, with pdfmd"; Types: full custom; Flags: fi
 Name: "pandoc"; Description: "Pandoc (without it Colophon looks for yours)"; Types: full custom
 Name: "typst"; Description: "Typst (without it Colophon looks for yours)"; Types: full custom
 
+#endif
 [Tasks]
+Name: "openpdf"; Description: "Offer Colophon in Open with for PDF files"
 Name: "desktop"; Description: "A shortcut on the desktop"; Flags: unchecked
 
+#ifndef ReaderOnly
 ; An update takes away what the last version put here, so that no old module and no tool that is no longer chosen stays.
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\tools"
 Type: filesandordirs; Name: "{app}\licences"
 
+#endif
+
 [Files]
+#ifdef ReaderOnly
+Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+#else
 Source: "{#Stage}\*"; Excludes: "\tools"; DestDir: "{app}"; Components: main; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\tools\pandoc\*"; DestDir: "{app}\tools\pandoc"; Components: pandoc; Flags: ignoreversion
 Source: "{#Stage}\tools\typst\*"; DestDir: "{app}\tools\typst"; Components: typst; Flags: ignoreversion
+
+#endif
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\Colophon.Document.PDF"; ValueType: string; ValueData: "Colophon PDF"; Tasks: openpdf; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Colophon.Document.PDF\shell\open\command"; ValueType: string; ValueData: """{app}\colophon-win.exe"" ""%1"""; Tasks: openpdf
+Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "Colophon.Document.PDF"; Tasks: openpdf; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Colophon"; Filename: "{app}\colophon-win.exe"
@@ -71,7 +92,11 @@ end;
 
 function InitializeSetup: Boolean;
 begin
-  Result := True;
+  Result := IsDotNetInstalled(net48, 0);
+  if not Result then begin
+    SuppressibleMsgBox('Colophon requires .NET Framework 4.8 or newer.', mbError, MB_OK, IDOK);
+    Exit;
+  end;
   if not HasWebView2 then
     SuppressibleMsgBox('Colophon shows its page with Microsoft Edge WebView2, which this PC does not have.' + #13#10#13#10 +
       'You can install Colophon now, but it starts only when WebView2 is there. Microsoft offers it at ' +

@@ -124,6 +124,7 @@ public partial class MainWindow
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        LeaveReaders(false);
         FlushPageSettings();
         _theme.Dispose();
         StopServe();
