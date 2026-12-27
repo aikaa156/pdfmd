@@ -127,7 +127,6 @@ public partial class MainWindow
         FlushPageSettings();
         _theme.Dispose();
         StopServe();
-        _job.Dispose();
         try { Web.Dispose(); } catch { }
         base.OnClosed(e);
     }

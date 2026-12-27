@@ -13,7 +13,6 @@ public partial class MainWindow : Window
     private readonly PageStorage _pageStorage;
     private readonly System.Windows.Threading.DispatcherTimer _pageStorageTimer = new();
     private string? _nativeScript;      // WebView2's id of the script the page gets, to put a newer one in its place
-    private readonly ChildJob _job = new();
     private readonly ThemeWatcher _theme = new();
 
     private CoreWebView2Environment? _environment;
@@ -157,7 +156,7 @@ public partial class MainWindow : Window
             {
                 if (message == 0x000A && command != 0) GivePageTheKeys();      // WM_ENABLE
                 handled |= IsLoneAlt(message, command, key);
-                return 0;
+                return IntPtr.Zero;
             });
         Theme.ApplyTitleBar(this, Theme.IsDark());
         var frame = new WindowFrame(this, TitleBar, MaximiseButton);
@@ -198,14 +197,10 @@ public partial class MainWindow : Window
 
     private async Task ChooseFolderAsync()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog
-        {
-            Title = "Open a folder in Colophon",
-            Multiselect = false
-        };
-        if (_folder is not null && Directory.Exists(_folder)) dialog.InitialDirectory = _folder;
-        if (dialog.ShowDialog(this) != true) return;
-        await OpenFolderAsync(dialog.FolderName, null);
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Open a folder in Colophon" };
+        if (_folder is not null && Directory.Exists(_folder)) dialog.SelectedPath = _folder;
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        await OpenFolderAsync(dialog.SelectedPath, null);
     }
 
     internal async Task OpenFolderAsync(string folder, string? file)
@@ -229,7 +224,7 @@ public partial class MainWindow : Window
 
         try
         {
-            _serve = await ServeSession.StartAsync(full, _job, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
+            _serve = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
                                                    Math.Max(1000, _settings.ServerErrorCharacters));
             if (_closed) { StopServe(); return; }
             _serve.Stopped += OnServeStopped;
@@ -237,7 +232,7 @@ public partial class MainWindow : Window
             var url = _serve.Info.Url;
             if (!string.IsNullOrEmpty(file))
             {
-                var relative = file.Replace('\\', '/').TrimStart('/');
+                var relative = file!.Replace('\\', '/').TrimStart('/');
                 url += (url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(relative);
             }
             _pageGone = false;

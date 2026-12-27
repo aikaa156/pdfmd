@@ -81,14 +81,28 @@ public static class PdfmdLocator
         }
         else
         {
-            foreach (var prefix in command.Prefix) info.ArgumentList.Add(prefix);
-            foreach (var argument in arguments) info.ArgumentList.Add(argument);
+            info.Arguments = string.Join(" ", command.Prefix.Concat(arguments).Select(QuoteArgument));
         }
         if (command.Tools is { Count: > 0 } tools)
-            info.Environment["PATH"] = string.Join(Path.PathSeparator, tools.Append(Environment.GetEnvironmentVariable("PATH") ?? ""));
+            info.Environment["PATH"] = string.Join(Path.PathSeparator.ToString(), tools.Append(Environment.GetEnvironmentVariable("PATH") ?? ""));
         info.Environment["PYTHONUTF8"] = "1";
         info.Environment["PYTHONIOENCODING"] = "utf-8";
         return info;
+    }
+
+    // Direct CreateProcess arguments, not cmd syntax. A quote doubles the backslashes
+    // before it and needs one more. Double trailing backslashes before the closing quote.
+    private static string QuoteArgument(string word)
+    {
+        var text = new System.Text.StringBuilder("\"");
+        var slashes = 0;
+        foreach (var c in word)
+        {
+            if (c == '\\') { slashes++; continue; }
+            text.Append('\\', c == '"' ? 2 * slashes + 1 : slashes).Append(c);
+            slashes = 0;
+        }
+        return text.Append('\\', 2 * slashes).Append('"').ToString();
     }
 
     /// <summary>

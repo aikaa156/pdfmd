@@ -115,7 +115,10 @@ internal static class Smoke
             checks.Check("the page shows the open files as tabs in the title bar",
                 await EvalBool(window, "document.querySelectorAll('#tabs .tab').length === 3 && document.getElementById('tabs').getBoundingClientRect().top < 36") == true,
                 await EvalString(window, "document.getElementById('tabs').textContent") ?? "no tabs");
-            const string free = "[...document.querySelectorAll('#topbar button, #topbar .tab')].filter(function(b){var r=b.getBoundingClientRect();return r.width&&r.right>innerWidth-138}).map(function(b){return b.id||b.textContent}).join(' ')";
+            // Both edges in CSS pixels: innerWidth rounds to an integer at fractional display scales.
+            const string free = "[...document.querySelectorAll('#topbar button, #topbar .tab')].filter(function(b){" +
+                "var r=b.getBoundingClientRect();return r.width&&r.right>document.documentElement.getBoundingClientRect().right-138" +
+                "}).map(function(b){return b.id||b.textContent}).join(' ')";
             foreach (var layout in new[] { "view.split", "view.editorOnly", "layoutPreview" })
             {
                 await window.EvalAsync("window.appCommand('" + layout + "')");
@@ -205,7 +208,7 @@ internal static class Smoke
                 await WaitUntilBool(window, "window.appDirty ? window.appDirty() : null", false, 10),
                 "appDirty stayed true");
             checks.Check("the saved text is on disk",
-                File.Exists(sample) && File.ReadAllText(sample).Contains("A smoke edit.", StringComparison.Ordinal),
+                File.Exists(sample) && File.ReadAllText(sample).Contains("A smoke edit."),
                 "the file does not hold the edit");
 
             server = window.ServePid;
@@ -222,7 +225,7 @@ internal static class Smoke
                 "pdfView hidden or frame on " + await EvalString(window, "document.getElementById('pdfFrame').src"));
             var pageLog = await EvalString(window, "document.getElementById('log').textContent") ?? "";
             checks.Check("the log is in the page's Log tab, with pdfmd's own OK line",
-                pageLog.Contains("OK", StringComparison.Ordinal), LastLines(pageLog, 6));
+                pageLog.Contains("OK"), LastLines(pageLog, 6));
 
             await window.EvalAsync("window.__got=null;fetch(document.getElementById('pdfFrame').src.split('#')[0],{credentials:'same-origin'})" +
                 ".then(function(r){return r.arrayBuffer().then(function(b){var u=new Uint8Array(b);" +
@@ -303,7 +306,7 @@ internal static class Smoke
             var kept = await WaitUntil(() => questions.Count == 1, 10);
             await Task.Delay(300);
             checks.Check("closing over a build asks, and No lets it go on",
-                kept && questions[0].Contains("build is still running", StringComparison.Ordinal) && !busyClosed && busy.Building && ran.Count > 0 && ran.All(Alive),
+                kept && questions[0].Contains("build is still running") && !busyClosed && busy.Building && ran.Count > 0 && ran.All(Alive),
                 questions.Count + " questions, closed " + busyClosed + ", building " + busy.Building + ", typst " + ran.Count + " alive " + ran.Count(Alive) +
                 ", status " + await EvalString(busy, "document.getElementById('stBuild').textContent") + ", log " + await EvalString(busy, "document.getElementById('log').textContent"));
             reply = MessageBoxResult.Yes;
@@ -415,7 +418,7 @@ internal static class Smoke
             await WaitUntil(() => asks.Count == 1, 10);
             await Task.Delay(300);
             checks.Check("Close Tab on the last tab asks about unsaved text, and Cancel keeps the window and the tab",
-                asks.Count == 1 && asks[0].Contains("not saved", StringComparison.Ordinal) && !lastClosed && await EvalBool(last, "window.__app.tabs.length === 1") == true, asks.Count + " questions, closed " + lastClosed);
+                asks.Count == 1 && asks[0].Contains("not saved") && !lastClosed && await EvalBool(last, "window.__app.tabs.length === 1") == true, asks.Count + " questions, closed " + lastClosed);
             says = MessageBoxResult.No;
             await last.EvalAsync("void window.appCommand('file.closeWindow')");
             checks.Check("Close Window closes it", await WaitUntil(() => lastClosed, 10) && asks.Count == 2, asks.Count + " questions, closed " + lastClosed);
@@ -446,7 +449,7 @@ internal static class Smoke
             _ = silent.EvalAsync("while(true){}");
             silent.Close();
             checks.Check("a page that hangs: closing asks the person, and No keeps the window",
-                await WaitUntil(() => asked.Count == 1, 10) && asked[0].Contains("does not answer", StringComparison.Ordinal) && !silentClosed,
+                await WaitUntil(() => asked.Count == 1, 10) && asked[0].Contains("does not answer") && !silentClosed,
                 "asked " + asked.Count + ", closed " + silentClosed);
             await Task.Delay(300);
             answer = MessageBoxResult.Yes;
@@ -559,8 +562,8 @@ internal static class Smoke
 
     private static string LastLines(string text, int count)
     {
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        return string.Join(" | ", lines.TakeLast(count));
+        var lines = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(" | ", lines.Skip(Math.Max(0, lines.Length - count)));
     }
 
     private static StreamWriter? OpenLog()

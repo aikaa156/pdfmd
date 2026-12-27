@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.0c — 2026-12-27 — Colophon 0.6.1
+
+Pre-edit state: commit `f00c7317`.
+
+**The Windows shell runs on .NET Framework 4.8.** Shipping a private desktop runtime
+made the window far larger than the rest of the reader. The SDK now builds an x64
+host that uses the Framework on the PC. WebView2 and the Python server stay. The
+folder picker uses the Framework dialogue. Each server owns its Windows job so a
+cancelled start also stops its workers.
+
+At fractional display scales a window as wide as the screen could leave no valid
+position by a fraction of a pixel. Subtract the two widths first. The title bar
+check now compares both edges in CSS pixels. Rounding one edge hid the difference
+between a flush button and an overlap.
+
+The original self-test failed on window placement. All 35 checks and all 56 window
+checks passed on Framework 4.8.1. A deliberate one-pixel overlap failed in all three
+layouts. The new process tests failed with broken quoting and job cleanup and passed
+with the published host. The trial used a separate base installer. The full setup,
+a PC with only 4.8 and the folder dialogue by hand were not tested. Pandoc Lua
+filters still failed from a Cyrillic installation path with either host.
+
+
 ## v3.36.0b — 2026-12-27 — Colophon 0.6.0
 
 Pre-edit state: commit `1030b0ab`.

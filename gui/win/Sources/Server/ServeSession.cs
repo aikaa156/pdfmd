@@ -9,6 +9,8 @@ public sealed record ServeInfo(string Url, int Port, string Token);
 /// <summary>One <c>pdfmd --serve FOLDER</c> child: its address once it prints one, what it wrote to stderr, and when it stopped.</summary>
 public sealed class ServeSession : IDisposable
 {
+    // Scope kill-on-close to one server, so switching folders can never kill its successor.
+    private readonly ChildJob _job = new();
     private readonly StringBuilder _error = new();
     private readonly object _gate = new();
     private readonly TaskCompletionSource<ServeInfo> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -21,7 +23,7 @@ public sealed class ServeSession : IDisposable
     public string Folder { get; }
     public string CommandLine { get; }
 
-    /// <summary>Set when the server could not be put in the window's job: it then outlives a crash of the shell.</summary>
+    /// <summary>Set when the server could not be put in its own job: it then outlives a crash of the shell.</summary>
     public string? JobWarning { get; private set; }
 
     /// <summary>Raised once when the server stops by itself after it was running (not when the window stops it).</summary>
@@ -51,13 +53,14 @@ public sealed class ServeSession : IDisposable
         get { try { return Process.ExitCode; } catch { return -1; } }
     }
 
-    public static async Task<ServeSession> StartAsync(string folder, ChildJob job, int timeoutSeconds, CancellationToken cancellation,
+    public static async Task<ServeSession> StartAsync(string folder, int timeoutSeconds, CancellationToken cancellation,
                                                       int errorCharacters = 20000)
     {
         var command = PdfmdLocator.Find();
         var arguments = new[] { "--serve", folder };
         var start = PdfmdLocator.StartInfo(command, folder, arguments);
-        start.Environment["PDFMD_SERVE_PARENT"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        using var parent = Process.GetCurrentProcess();
+        start.Environment["PDFMD_SERVE_PARENT"] = parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         var session = new ServeSession(process, folder, PdfmdLocator.Display(command, folder, arguments)) { _errorLimit = errorCharacters };
 
@@ -72,11 +75,12 @@ public sealed class ServeSession : IDisposable
         }
         catch (Exception ex)
         {
+            session._job.Dispose();
             process.Dispose();
             throw new InvalidOperationException("pdfmd could not be started: " + ex.Message, ex);
         }
 
-        session.JobWarning = job.Assign(process) ? null : job.Warning;
+        session.JobWarning = session._job.Assign(process) ? null : session._job.Warning;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         if (process.HasExited) session.OnExited();   // it ended before anything could be said about it
@@ -88,10 +92,9 @@ public sealed class ServeSession : IDisposable
         }
         catch (Exception ex)
         {
-            Kill(process);
+            session.Dispose();
             await Task.Delay(100, CancellationToken.None);
             var detail = Detail(session.ErrorText);
-            session._disposed = true;
             throw ex switch
             {
                 TimeoutException => new InvalidOperationException(
@@ -108,7 +111,7 @@ public sealed class ServeSession : IDisposable
     {
         if (data is null) return;
         var line = data.Trim();
-        if (!line.StartsWith('{')) return;
+        if (!line.StartsWith("{", StringComparison.Ordinal)) return;
         try
         {
             using var document = JsonDocument.Parse(line);
@@ -117,7 +120,7 @@ public sealed class ServeSession : IDisposable
             var port = root.GetProperty("port").GetInt32();
             var token = root.GetProperty("token").GetString();
             if (!string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(token))
-                _started.TrySetResult(new ServeInfo(url, port, token));
+                _started.TrySetResult(new ServeInfo(url!, port, token!));
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -157,14 +160,15 @@ public sealed class ServeSession : IDisposable
     public string LastErrorLine()
     {
         var lines = ErrorText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
-        return lines.Length == 0 ? "" : lines[^1];
+        return lines.Length == 0 ? "" : lines[lines.Length - 1];
     }
 
-    private static void Kill(Process process)
+    private void Kill(Process process)
     {
         try
         {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            _job.Dispose();  // Windows terminates the assigned tree, including any running build.
+            if (!process.HasExited) process.Kill();  // launcher fallback if assignment failed
             process.WaitForExit(3000);
         }
         catch

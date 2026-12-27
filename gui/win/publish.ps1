@@ -3,7 +3,7 @@ param(
     [string]$Output = ""
 )
 
-# Builds the self-contained win-x64 folder (see README.md). The output folder is emptied first, but only when it is the
+# Builds the x64 .NET Framework 4.8 folder (see README.md). The output folder is emptied first, but only when it is the
 # default gui\win\publish folder or one this script made before (it leaves a .colophon-publish marker); any other folder
 # that holds files is refused, so a wrong -Output cannot wipe a real folder.
 $ErrorActionPreference = "Stop"
@@ -29,8 +29,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 }
 $held | Remove-Item -Recurse -Force
 
-& dotnet publish $project -c $Configuration -r win-x64 --self-contained true `
-    -p:PublishSingleFile=false -o $Output
+& dotnet publish $project -c $Configuration -p:DebugType=None -o $Output
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit status $LASTEXITCODE); nothing was packaged." }
 if (-not (Test-Path -LiteralPath (Join-Path $Output "colophon-win.exe"))) {
     throw "dotnet publish finished but ${Output} has no colophon-win.exe."

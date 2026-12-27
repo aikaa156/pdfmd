@@ -145,7 +145,7 @@ internal static class SelfTest
                 var text = process.StandardOutput.ReadToEnd();
                 process.WaitForExit(20000);
                 Equal(0, process.ExitCode, "exit status");
-                var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith('[')).ToArray();
+                var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("[", StringComparison.Ordinal)).ToArray();
                 Equal("[R&D report (v2).md]|[a b]|[--x.md]", string.Join("|", lines), "the words the script saw");
             }
             finally { Directory.Delete(dir, true); }
@@ -176,7 +176,7 @@ internal static class SelfTest
                 var typst = Directory.CreateDirectory(Path.Combine(dir, "tools", "typst")).FullName;
                 var info = PdfmdLocator.StartInfo(PdfmdLocator.Installed(dir)!, dir, "--serve", "x");
                 Equal(Path.Combine(dir, "python", "python.exe"), info.FileName, "the program");
-                Equal("-X|utf8|" + Path.Combine(site, "pdfmd.py") + "|--serve|x", string.Join("|", info.ArgumentList), "the words");
+                Equal("\"-X\" \"utf8\" \"" + Path.Combine(site, "pdfmd.py") + "\" \"--serve\" \"x\"", info.Arguments, "the words");
                 Equal(typst + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"), info.Environment["PATH"], "PATH");
             }
             finally { Directory.Delete(dir, true); }
@@ -187,7 +187,7 @@ internal static class SelfTest
             var info = PdfmdLocator.StartInfo(new PdfmdCommand("pdfmd.exe", Array.Empty<string>(), "test"), "C:\\", "--serve", "x");
             Equal("1", info.Environment["PYTHONUTF8"], "PYTHONUTF8");
             Equal("utf-8", info.Environment["PYTHONIOENCODING"], "PYTHONIOENCODING");
-            Equal(2, info.ArgumentList.Count, "arguments");
+            Equal("\"--serve\" \"x\"", info.Arguments, "arguments");
         });
 
         Check("page settings: what the page set is written, read back by the next run, and a change of a key is kept", () =>
@@ -393,8 +393,7 @@ internal static class SelfTest
         {
             using var job = new ChildJob();
             var info = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
-            info.ArgumentList.Add("/c");
-            info.ArgumentList.Add("ping -n 60 127.0.0.1 > nul");
+            info.Arguments = "/c ping -n 60 127.0.0.1 > nul";
             using var parent = System.Diagnostics.Process.Start(info)!;
             System.Diagnostics.Process? ping = null;
             for (var i = 0; i < 60 && ping is null; i++)
@@ -522,7 +521,7 @@ internal static class SelfTest
             ServeSession? made = null;
             try
             {
-                made = Task.Run(() => ServeSession.StartAsync(dir, TestJob, timeoutSeconds, CancellationToken.None)).GetAwaiter().GetResult();
+                made = Task.Run(() => ServeSession.StartAsync(dir, timeoutSeconds, CancellationToken.None)).GetAwaiter().GetResult();
                 if (listen is not null) listen(made);
                 session = made;
                 return null;
@@ -542,7 +541,6 @@ internal static class SelfTest
     // The fake scripts are read by cmd.exe line by line while they run, so their folders go at the end of the run, and the
     // servers they start must not be killed by a job that closes early.
     private static readonly List<string> FakeDirs = new();
-    private static readonly ChildJob TestJob = new();
 
     private static string Scratch()
     {

@@ -20,7 +20,7 @@ public partial class MainWindow
     private double Zoom => _webReady && Web.ZoomFactor > 0 ? Web.ZoomFactor : 1;
 
     /// <summary>The room of the window's buttons as the page's appFrame takes it. The page counts in its own pixels, which its zoom changes; the buttons keep their size.</summary>
-    internal static string RoomAt(double zoom, double buttons) => string.Create(CultureInfo.InvariantCulture,
+    internal static string RoomAt(double zoom, double buttons) => FormattableString.Invariant(
         $"{{\"right\":{Math.Ceiling(buttons / zoom)},\"height\":{Math.Max(PageBar, Math.Ceiling(LeastBar / zoom))}}}");
 
     private string Room() => RoomAt(Zoom, ButtonsWidth);
@@ -52,7 +52,7 @@ public partial class MainWindow
     /// <summary>Gives the page's window its shape. Whatever fills the whole window (a film in full screen) is not cut.</summary>
     private void ShapePage()
     {
-        if (!_webReady || Web.Handle == 0) return;
+        if (!_webReady || Web.Handle == IntPtr.Zero) return;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         int Pixels(double length) => (int)Math.Round(length * scale);
         var cut = _pageHasBar && !Web.CoreWebView2.ContainsFullScreenElement;

@@ -35,7 +35,7 @@ public sealed class PageStorage
             if (!File.Exists(path)) return storage;
             var read = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path, Encoding.UTF8));
             if (read is null) return storage;
-            foreach (var (key, value) in read) storage.Set(key, value);
+            foreach (var pair in read) storage.Set(pair.Key, pair.Value);
             storage._dirty = false;
         }
         catch
@@ -106,7 +106,8 @@ public sealed class PageStorage
         {
             var temporary = _path + ".tmp";
             File.WriteAllText(temporary, json, new UTF8Encoding(false));
-            File.Move(temporary, _path, true);
+            if (File.Exists(_path)) File.Replace(temporary, _path, null);
+            else File.Move(temporary, _path);
             return true;
         }
         catch
@@ -119,7 +120,7 @@ public sealed class PageStorage
     private int Size()
     {
         var size = 0;
-        foreach (var (key, value) in _values) size += key.Length + value.Length;
+        foreach (var pair in _values) size += pair.Key.Length + pair.Value.Length;
         return size;
     }
 }

@@ -55,7 +55,7 @@ function Copy-Licence([string]$name, [string[]]$files) {
     }
 }
 
-# 1 The window, with the .NET it needs
+# 1 The window and its support libraries (Windows provides .NET Framework 4.8)
 Invoke-Checked "publish.ps1" { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "..\publish.ps1") -Output $stage }
 Remove-Item -LiteralPath (Join-Path $stage ".colophon-publish")
 $version = ((Get-Item (Join-Path $stage "colophon-win.exe")).VersionInfo.ProductVersion -split "[+]")[0]

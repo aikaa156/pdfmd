@@ -23,7 +23,7 @@ public static class OwnApp
     public static string? Inside(string folder, string? path)
     {
         // Judged by its spelling first: only to ask whether \\server\share\x is there would already speak to that server.
-        if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny([':', '\0']) >= 0 || Path.IsPathRooted(path)) return null;
+        if (string.IsNullOrWhiteSpace(path) || path!.IndexOfAny([':', '\0']) >= 0 || Path.IsPathRooted(path)) return null;
         try
         {
             var root = Path.GetFullPath(folder);
@@ -37,8 +37,8 @@ public static class OwnApp
 
     private static string? Below(string root, string file)
     {
-        var start = root.EndsWith('\\') ? root : root + "\\";
-        return file.Length > start.Length && file.StartsWith(start, StringComparison.OrdinalIgnoreCase) ? file[start.Length..] : null;
+        var start = root.EndsWith("\\", StringComparison.Ordinal) ? root : root + "\\";
+        return file.Length > start.Length && file.StartsWith(start, StringComparison.OrdinalIgnoreCase) ? file.Substring(start.Length) : null;
     }
 
     private static string? RealPath(string path)

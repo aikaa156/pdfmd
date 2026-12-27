@@ -20,7 +20,7 @@ public sealed record KeyChord(bool Ctrl, bool Alt, bool Shift, string Code, stri
         if (string.IsNullOrWhiteSpace(text)) return null;
         bool ctrl = false, alt = false, shift = false;
         string? key = null;
-        foreach (var raw in text.Split('+'))
+        foreach (var raw in text!.Split('+'))
         {
             var word = raw.Trim();
             if (word.Length == 0) return null;
@@ -42,7 +42,7 @@ public sealed record KeyChord(bool Ctrl, bool Alt, bool Shift, string Code, stri
         }
         if (key.Length == 1 && key[0] is >= '0' and <= '9')
             return new KeyChord(ctrl, alt, shift, "Digit" + key, key, (Key)((int)Key.D0 + (key[0] - '0')));
-        if ((key[0] is 'F' or 'f') && int.TryParse(key.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 24)
+        if ((key[0] is 'F' or 'f') && int.TryParse(key.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 24)
             return new KeyChord(ctrl, alt, shift, "F" + n.ToString(CultureInfo.InvariantCulture), "", (Key)((int)Key.F1 + (n - 1)));
         return null;
     }

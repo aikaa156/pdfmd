@@ -96,9 +96,11 @@ destinations follow the containment and trust rules in [security.md](security.md
   [kits.md](kits.md).
 
 ## 3. The Windows shell
-`gui/win/` holds a thin shell (WPF and WebView2, .NET 10, from PR #38, landed by cherry-pick with the contributor's
+`gui/win/` holds a thin shell (WPF and WebView2, originally .NET 10, from PR #38, landed by cherry-pick with the contributor's
 authorship, 3.35.66 to 3.35.70; the last two commits were written by Beam 1.0 and their trailers say so, D119). It is a
 thin layer around `pdfmd --serve`, not a port of the Swift app: the window is the page.
+The Windows trial targets .NET Framework 4.8. It keeps the SDK as a build tool, uses the Framework folder
+dialog and gives each server a separate job object so switching folders stops that server's builds.
 Build, the log and the PDF are the page's own, and the server runs the build as in a browser (Colophon 0.5.65). The page's
 top row, tabs and all, is the title bar, as on the Mac (Colophon 0.5.125). The key that opens a folder is a setting of the shell. Every layout of the page has a way back without a native
 menu (3.35.81): the button of the open panel, or View, Sidebar, closes the sidebar, and focus mode says that Esc

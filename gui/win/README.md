@@ -1,6 +1,6 @@
 # Colophon for Windows (trial)
 
-A thin native Windows shell for the web UI in `../web/`, served by `pdfmd --serve`: .NET 10, WPF and
+A thin native Windows shell for the web UI in `../web/`, served by `pdfmd --serve`: .NET Framework 4.8, WPF and
 WebView2. It is not a port of the Mac app in `../mac/`; pdfmd's logic stays in pdfmd.
 
 WPF is the frame because it needs no Windows App SDK and no extra installer: a `dotnet publish` folder plus the
@@ -22,9 +22,9 @@ Mac app's:
 ## Build and run
 
     dotnet build gui/win/ColophonWin.csproj
-    gui/win/bin/Debug/net10.0-windows/colophon-win.exe [FILE|FOLDER]
+    gui/win/bin/Debug/net48/colophon-win.exe [FILE|FOLDER]
 
-Needs the .NET 10 SDK (the long-term-support release; .NET 8 went out of support in November 2026) and the WebView2 runtime. `pdfmd` must be on `PATH` (`pip install -e .` in the pdfmd clone);
+Build with the .NET 10 SDK. NuGet restores the 4.8 reference assemblies. Run with .NET Framework 4.8 or later and WebView2. `pdfmd` must be on `PATH` (`pip install -e .` in the pdfmd clone);
 `COLOPHON_PDFMD` may name its executable instead. An installed Colophon has its own pdfmd beside it ("Installer") and takes that
 before the one on `PATH`. Startup data (WebView2 profile, window rectangle, settings) lives
 in `%LOCALAPPDATA%\Colophon`; `COLOPHON_DATA_DIR` moves it.
@@ -77,9 +77,8 @@ file, not yet rows of the shared settings table.
 
     powershell -ExecutionPolicy Bypass -File gui\win\publish.ps1
 
-runs `dotnet publish` for win-x64, self-contained, into `gui\win\publish\` (about 146 MB). That folder runs on a
-clean Windows 11 with only the WebView2 runtime, which Windows 11 carries by default, but it has no pdfmd in it. The
-executable is `colophon-win.exe`. `-Output FOLDER` publishes elsewhere. The script empties its output folder first, but
+runs `dotnet publish` for x64 into `gui\win\publish\` (about 3 MiB). The host uses the installed .NET Framework and WebView2. This folder has no pdfmd in it.
+The executable is `colophon-win.exe`. `-Output FOLDER` publishes elsewhere. The script empties its output folder first, but
 only the default one or one it made before (it leaves a `.colophon-publish` marker); a different folder that holds
 files is refused. It stops with an error when `dotnet` is missing, when `dotnet publish` fails or when no
 `colophon-win.exe` came out.
@@ -89,8 +88,8 @@ files is refused. It stops with an error when `dotnet` is missing, when `dotnet 
     powershell -ExecutionPolicy Bypass -File gui\win\installer\build.ps1 -Work FOLDER
 
 makes `FOLDER\out\ColophonSetup-VERSION.exe` with Inno Setup 7 (`-Iscc` names its `ISCC.exe`, `-Python` a Python with pip;
-`dotnet` and `git` must be on `PATH`). It carries the window with its .NET, pdfmd and pypdf with a Python of their own, Pandoc and
-Typst; about 470 MB when installed. `-Quick` compresses less, for a trial.
+`dotnet` and `git` must be on `PATH`). It carries the window and its support libraries, pdfmd and pypdf with a Python of their own, Pandoc and
+Typst. The build reports the size of the staged files and the compressed installer. `-Quick` compresses less, for a trial.
 
 - **What goes in** is written in `installer/parts.json`: version, address and SHA-256. An archive that is not in `FOLDER\archives` yet
   is fetched; one whose SHA-256 differs stops the build. pdfmd is packed from the last commit, not from the checkout.

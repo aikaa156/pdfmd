@@ -74,8 +74,10 @@ public sealed class WindowPlacement
         var room = Bounds();
         window.Width = Math.Min(Width, room.Width);
         window.Height = Math.Min(Height, room.Height);
-        window.Left = Math.Clamp(Left, room.Left, room.Right - window.Width);
-        window.Top = Math.Clamp(Top, room.Top, room.Bottom - window.Height);
+        // Subtract sizes before adding the origin. At fractional DPI Right - Width
+        // can round below Left, which used to throw on a full-width window.
+        window.Left = Math.Max(room.Left, Math.Min(Left, room.Left + (room.Width - window.Width)));
+        window.Top = Math.Max(room.Top, Math.Min(Top, room.Top + (room.Height - window.Height)));
         if (Maximized) window.WindowState = WindowState.Maximized;
     }
 
