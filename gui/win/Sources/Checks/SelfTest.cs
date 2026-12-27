@@ -356,52 +356,23 @@ internal static class SelfTest
             Equal(WindowFrame.Part.Client, At(60, inBar: false), "the page");
         });
 
-        Check("tabs: a file is named by its name, two of the same name by their paths", () =>
-            Equal("report.md|parts/a.md|old/A.md", string.Join("|", TabStrip.Labels(["text/report.md", "parts/a.md", "old/A.md"])), "the labels"));
-
-        Check("tabs: a dragged tab goes behind the tabs whose middle it has passed", () =>
+        Check("title bar: the room of the buttons is told in the page's pixels, and the row never gets lower than the buttons", () =>
         {
-            Equal(0, TabStrip.PlaceFor(10, [50, 150]), "before the first");
-            Equal(1, TabStrip.PlaceFor(100, [50, 150]), "between");
-            Equal(2, TabStrip.PlaceFor(900, [50, 150]), "behind the last");
-        });
-
-        Check("tabs: the page's list is read, and a page without one is told from one with no file open", () =>
-        {
-            static IReadOnlyList<OpenFile>? Read(string json) => MainWindow.OpenFiles(System.Text.Json.JsonDocument.Parse(json).RootElement);
-            True(Read("{\"tabs\":2}") is null, "a page that keeps its tabs to itself");
-            Equal(0, Read("{\"open\":[]}")!.Count, "no file open");
-            var files = Read("{\"open\":[{\"path\":\"a.md\",\"dirty\":true},{\"path\":\"b.md\",\"conflict\":true},{\"path\":\"a.md\"},{\"x\":1},7]}")!;
-            Equal(new OpenFile("a.md", true, false), files[0], "the first");
-            Equal(new OpenFile("b.md", false, true), files[1], "the second");
-            Equal(2, files.Count, "how many");
+            Equal("{\"right\":138,\"height\":36}", MainWindow.RoomAt(1, 138), "at 100 %");
+            Equal("{\"right\":92,\"height\":36}", MainWindow.RoomAt(1.5, 138), "larger");
+            Equal("{\"right\":276,\"height\":56}", MainWindow.RoomAt(0.5, 138), "smaller");
         });
 
         Check("title bar: the page's colours are read whole or not at all", () =>
         {
             static PageLook? Read(string look) => PageLook.From(System.Text.Json.JsonDocument.Parse("{\"look\":" + look + "}").RootElement);
-            const string rest = "\"text\":\"#e6e6e8\",\"dim\":\"#9a9aa2\",\"line\":\"#38393e\",\"accent\":\"#4c9aff\"}";
+            const string rest = "\"text\":\"#e6e6e8\"}";
             var look = Read("{\"dark\":true,\"back\":\"#26272b\"," + rest);
             True(look is { Dark: true, Back: { R: 0x26, G: 0x27, B: 0x2B } }, "a dark look");
             True(Read("{\"back\":\"\"," + rest) is null, "an empty colour");
             True(Read("{\"back\":\"color-mix(in srgb, red, blue)\"," + rest) is null, "a colour only a browser can read");
             True(Read("{\"back\":\"transparent\"," + rest) is null, "a colour to see through");
             True(Read("null") is null, "no look");
-        });
-
-        Check("tabs: the list on screen follows the page's order, marks and choice", () =>
-        {
-            var strip = new TabStrip();
-            var asked = new List<string>();
-            strip.Chosen += asked.Add;
-            string Shown() => string.Join(" ", strip.Tabs.Select(t => t.Label + (t.Dirty ? "*" : ""))) + " > " + strip.Current;
-            strip.Show([new("a.md", false, false), new("b.md", false, false), new("c.md", false, false)], "a.md");
-            Equal("a.md b.md c.md > a.md", Shown(), "three files");
-            strip.Show([new("c.md", true, false), new("a.md", false, false), new("d.md", false, false)], "c.md");
-            Equal("c.md* a.md d.md > c.md", Shown(), "moved, closed, opened and edited");
-            Equal(0, asked.Count, "what the page chose is not asked for again");
-            strip.Show([], null);
-            Equal(" > ", Shown(), "none");
         });
 
         Check("settings: the defaults allow a server to start and a page to answer", () =>

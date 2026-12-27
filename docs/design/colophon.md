@@ -11,7 +11,7 @@ destinations follow the containment and trust rules in [security.md](security.md
 - Colophon is the pdfmd workbench: a native macOS app in `gui/mac/` (Swift, AppKit, SwiftPM, no Xcode needed), a thin
   Windows shell in `gui/win/`, a web studio page (`gui/web`) and a JSON core in Python (`lib/pdfmd_serve`). pdfmd's
   logic stays in pdfmd, never in the GUI, except the equation popup (`Pop/`, once eqpop), which renders LaTeX itself
-  because bypassing pdfmd is much faster. It is early alpha (0.5.124; one version for the Mac app, the Windows shell and
+  because bypassing pdfmd is much faster. It is early alpha (0.5.125; one version for the Mac app, the Windows shell and
   the page, see AGENTS.md). The author has worked in it since 2026-12-26; what they find comes first. [docs]
 - Four parts: (1) the PLAIN EDITOR (TextKit 2, CotEditor-fast: a 50 MB file types in about 4 ms; themes imported from
   CotEditor `.cottheme` files, Anura default; line numbers; status bar; a Settings window generated from one settings
@@ -98,9 +98,9 @@ destinations follow the containment and trust rules in [security.md](security.md
 ## 3. The Windows shell
 `gui/win/` holds a thin shell (WPF and WebView2, .NET 10, from PR #38, landed by cherry-pick with the contributor's
 authorship, 3.35.66 to 3.35.70; the last two commits were written by Beam 1.0 and their trailers say so, D119). It is a
-thin layer around `pdfmd --serve`, not a port of the Swift app: under the title bar the window is the page.
-Build, the log and the PDF are the page's own, and the server runs the build as in a browser (Colophon 0.5.65). The tabs stand in the
-title bar, which the shell draws in the page's colours; the page owns their list. The key that opens a folder is a setting of the shell. Every layout of the page has a way back without a native
+thin layer around `pdfmd --serve`, not a port of the Swift app: the window is the page.
+Build, the log and the PDF are the page's own, and the server runs the build as in a browser (Colophon 0.5.65). The page's
+top row, tabs and all, is the title bar, as on the Mac (Colophon 0.5.125). The key that opens a folder is a setting of the shell. Every layout of the page has a way back without a native
 menu (3.35.81): the button of the open panel, or View, Sidebar, closes the sidebar, and focus mode says that Esc
 leaves it (setting `focusHint`, on) and can show a Leave button in the corner (setting `focusLeaveButton`, off, so nothing
 is drawn over the text). The shell is not in the wheel. It
@@ -226,11 +226,9 @@ editor's preview pane already does. Nothing native is laid over the page.
 - **Tabs on the Mac** are the system's own window tabs. The tab bar appears with the second file. A click in the sidebar
   goes to the file's tab or opens one; Cmd-T, Cmd-1 to Cmd-8 and dragging a tab out work as they do today. The sidebar,
   the result and their widths belong to the window, so nothing jumps when the tab changes.
-- **Windows**: tabs in the title bar and one row under it with the menus on the left and the buttons on the right, as in
-  the system's own Notepad. The page stays the owner of the list of tabs: with `tabs: true` from the window it hides its own
-  row and tells the window the tabs in their order, their marks and the colours of its top row; the window asks it to
-  open, close and move one (built, Colophon 0.5.49 to 0.5.52; the row under the title bar 0.5.56). 4 px corners; a small bar beside the selected row. On Windows 10 the same without
-  translucency.
+- **Windows**: one row, which the page draws and which is the title bar (Colophon 0.5.125; before, the shell drew the tabs
+  in a title bar of its own over the page's row). 4 px corners; a small bar beside the selected row. On Windows 10 the
+  same without translucency.
 - **A folder** opens in the native window where there is one; Window, Switch to Studio still opens the page.
 
 #### The page redrawn
@@ -475,7 +473,8 @@ Larger:
     zooms at a double press (`{type: "bar"}`). An empty compact toolbar makes the title bar as high as the row, so the buttons stand in its middle. In a full screen macOS lays a toolbar
     over the page, so it goes for that time. The window's title is kept for the Window menu and VoiceOver.
   - What stood in the title bar as words (the server started again, or could not) the page says as its own message (`appSay`). In focus mode a strip of the text's colour stays for the window's buttons.
-  - The Windows shell draws the tabs in its own title bar with this row under it, as before.
+  - On Windows it is the same row (Colophon 0.5.125). The corner with the window's buttons and a thin strip along the top edge are cut out of the page's window, so these stay Windows' own.
+    The shell reads the row's colours from the page (`--bg2`, `--ed-bg`, `--fg`, `data-look`, `data-layout`, the class `framed`): a change of these names is told to it. Without such a page it shows a plain bar.
 - Partly built (3.35.223, Colophon 0.5.117): the studio opens without a folder, at once with the text, and the first save asks where it belongs. Before, an unsaved text led to a panel that asked for a folder.
   - pdfmd (`lib/pdfmd_serve/unsaved.py`): `--serve-new` serves a new text from a folder of its own in the data folder, never in a cloud, so the live view, a build and pasted pictures work at once.
     `--api POST /api/unsaved` copies the text and what was put in to its place; not over HTTP, since the page shows other people's text and must not write outside its folder. `DELETE /api/unsaved` takes the folder away.
@@ -1044,7 +1043,7 @@ Partly built: the pickers in the status bar ("Typing like CotEditor").
 
 ### Windows shell: what is left
 Partly verified by hand (the settings panel, search, printing and marks in a PDF, selecting text; 26 December 2026). Left to try on screen: open a folder, edit, save, the
-close prompt, another program's changes, light and dark, a non-Latin layout. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
+close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
 
 ### Untested edge cases in the Swift code
 Not verified. Touching selection ranges in LF-only text, a failed preview-cache removal that is never retried, editing

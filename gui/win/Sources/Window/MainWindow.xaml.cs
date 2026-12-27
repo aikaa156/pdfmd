@@ -29,7 +29,6 @@ public partial class MainWindow : Window
     private string? _folder;
     private string? _currentFile;
     private string? _project;
-    private PageLook? _look;
 
     public MainWindow(CommandLineTarget target)
     {
@@ -47,48 +46,12 @@ public partial class MainWindow : Window
         Theme.Apply(Theme.IsDark());
         _theme.Changed += OnThemeChanged;
         Activated += (_, _) => GivePageTheKeys();
-        Tabs.Chosen += path => AskPage("window.appOpen(" + JsonSerializer.Serialize(path) + ")");
-        Tabs.CloseAsked += path => AskPage("window.appCloseTab(" + JsonSerializer.Serialize(path) + ")");
-        Tabs.Moved += (path, place) => AskPage("window.appMoveTab(" + JsonSerializer.Serialize(path) + "," + place + ")");
-        Tabs.NewAsked += () => AskPage("window.appCommand('file.newTab')");
         OpenButton.ToolTip = "Open a folder (" + _settings.OpenFolderChord.Label + ")";
     }
 
     /// <summary>Whether this is Windows asking for the window's menu because Alt was pressed alone. The window has no menu bar: Windows would wait in the hidden system menu, and the page would stand still and lose the next key. Alt+Space sends the space with it.</summary>
     internal static bool IsLoneAlt(int message, nint command, nint key) =>
         message == 0x0112 && (command & 0xFFF0) == 0xF100 && key == 0;      // WM_SYSCOMMAND, SC_KEYMENU
-
-    /// <summary>For <c>--smoke</c>: how far the inside begins under the window's top edge, what Windows is told at the edge, the bar, the three buttons and the page, and at the left edge.</summary>
-    internal string FrameForSmoke()
-    {
-        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        WindowFrame.GetWindowRect(handle, out var window);
-        nint Ask(Point at) => WindowFrame.SendMessage(handle, 0x0084, 0, (nint)(((int)at.Y & 0xFFFF) << 16 | (int)at.X & 0xFFFF));
-        Point Middle(FrameworkElement e) => e.PointToScreen(new Point(e.ActualWidth / 2, e.ActualHeight / 2));
-        var top = TitleBar.PointToScreen(new Point(0, 0)).Y - window.Top;
-        var bar = Middle(TitleBar);
-        var parts = new[] { bar with { Y = window.Top + 2 }, bar, Middle(MinimiseButton), Middle(MaximiseButton), Middle(CloseButton), Middle(Web) };
-        return "top " + top + "; " + string.Join(" ", parts.Select(p => ((WindowFrame.Part)Ask(p)).ToString())) +
-            "; left " + Ask(new Point(window.Left + 2, bar.Y + 200));
-    }
-
-    internal TabStrip TabsForSmoke => Tabs;
-
-    /// <summary>A press in the title bar as it arrives here: on a tab from WPF, on a part of the frame from Windows (the maximise button, let go outside it).</summary>
-    internal void PressBarForSmoke(bool onTab)
-    {
-        if (onTab)
-        {
-            Tabs.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
-                { RoutedEvent = PreviewMouseDownEvent });
-            return;
-        }
-        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        WindowFrame.SendMessage(handle, 0x00A1, (nint)WindowFrame.Part.Maximise, 0);
-        WindowFrame.SendMessage(handle, 0x02A2, 0, 0);
-    }
-
-    internal string BarForSmoke => TitleBar.Background + " " + (TitleBar.TryFindResource("PanelBrush") ?? "none");
 
     internal bool IsSmoke { get; set; }
     internal PageStorage PageSettings => _pageStorage;
@@ -138,6 +101,9 @@ public partial class MainWindow : Window
         core.NewWindowRequested += OnNewWindow;
         core.ProcessFailed += OnProcessFailed;
         core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; e.Handled = true; };
+        core.ContainsFullScreenElementChanged += (_, _) => ShapePage();
+        Web.SizeChanged += (_, _) => ShapePage();
+        Web.ZoomFactorChanged += (_, _) => ShowBar();
         ApplyWebTheme();
         _webReady = true;
     }
@@ -149,7 +115,7 @@ public partial class MainWindow : Window
         if (_nativeScript is not null) core.RemoveScriptToExecuteOnDocumentCreated(_nativeScript);
         _nativeScript = null;
         var keep = _settings.KeepPageSettings;
-        _nativeScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(NativeScript(_settings, keep ? _pageStorage.ToJson() : "{}", keep));
+        _nativeScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(NativeScript(_settings, keep ? _pageStorage.ToJson() : "{}", keep, Room()));
     }
 
     /// <summary>Hands the keyboard to the page. WebView2 does not take it by itself: until a click, what is typed would go to the
@@ -209,6 +175,7 @@ public partial class MainWindow : Window
         TitleBar.BorderThickness = new Thickness(0, maximised ? 0 : 1, 0, 0);      // at the edge of the screen there is nothing to set it off from
         MaximiseButton.Content = maximised ? "\uE923" : "\uE922";
         System.Windows.Automation.AutomationProperties.SetName(MaximiseButton, maximised ? "Restore" : "Maximise");
+        ShapePage();
     }
 
     private void Minimise_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -256,8 +223,7 @@ public partial class MainWindow : Window
         _folder = full;
         _currentFile = null;
         _project = new DirectoryInfo(full).Name;
-        ShowTabs([], null);
-        ShowLook(null);
+        TakeBar(false, null);
         _dirty = _building = false;
         Status("Starting pdfmd --serve …");
 
@@ -297,11 +263,13 @@ public partial class MainWindow : Window
         if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
         {
             _pageGone = true;
+            TakeBar(false, null);
             Status("The page crashed. What was not saved is lost. Open the folder again to go on.", openButton: true);
         }
         else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {
             _pageGone = true;
+            TakeBar(false, null);
             Status("WebView2 crashed. What was not saved is lost. Close Colophon and start it again.");
         }
     }

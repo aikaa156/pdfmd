@@ -29,11 +29,13 @@ Needs the .NET 10 SDK (the long-term-support release; .NET 8 went out of support
 before the one on `PATH`. Startup data (WebView2 profile, window rectangle, settings) lives
 in `%LOCALAPPDATA%\Colophon`; `COLOPHON_DATA_DIR` moves it.
 
-The window is a title bar of its own (`WindowFrame.cs`) and the page: no toolbar, no bottom pane. Only the top of Windows'
-frame is replaced; the other three edges, dragging, snapping and the window's menu are Windows' own. The bar holds the tabs of
-the open files (`TabStrip`): the page owns the list and says it in its state (`open`), the window draws it and asks the page to
-open, close or move a file. A page that does not send the list keeps its own tabs, and the bar shows the window's title. The
-bar has the colours of the page's top row (`look` in the same state), so it goes by the text's theme.
+The window is the page and nothing else: no toolbar, no bottom pane. The page's top row, with the tabs, is the title bar, as on the
+Mac (`MainWindow.Bar.cs`). The page draws it and is told how much room the window's three buttons take (`appFrame`); the corner
+with the buttons, and a thin strip along the top edge that resizes, are cut out of the page's window, so that there the window's own bar
+under it shows and gets the mouse, and the maximise button stays one that Windows 11 knows. A press in an empty place of the row comes as `{type: "bar"}`
+and Windows then moves the window. The page also says in which colours it draws the row (`{type: "frame"}`), for the corner. While there
+is no such page (no folder yet, an error, a page that crashed) the window shows a plain bar with its title. Only the top of
+Windows' frame is replaced (`WindowFrame.cs`); the other three edges, dragging, snapping and the window's menu are Windows' own.
 
 A thin bar under the page appears only when the page cannot speak (no folder yet, the server did not start, the server
 stopped, a job warning) and then carries an Open Folder button.

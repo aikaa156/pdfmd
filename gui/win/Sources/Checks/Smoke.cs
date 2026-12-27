@@ -84,6 +84,9 @@ internal static class Smoke
 
             checks.Check("the title bar is the window's own, and Windows is told what its parts are",
                 window.FrameForSmoke() is "top 0; Top Caption Client Maximise Client Client; left 10", window.FrameForSmoke());
+            checks.Check("the page draws the title bar, and leaves the window its buttons and the edge that resizes",
+                await WaitUntil(() => window.PageHasBar && window.CoverForSmoke() == "window page window window window page", 10),
+                "the page has the bar: " + window.PageHasBar + ", " + window.CoverForSmoke());
 
             checks.Check("the page knows it is in a native window",
                 await EvalBool(window, "window.NATIVE !== null && document.documentElement.classList.contains('native')") == true,
@@ -102,55 +105,45 @@ internal static class Smoke
                 await EvalBool(window, "window.appCommand && window.appCommand('layoutEditor')") == true,
                 "appCommand('layoutEditor') was refused");
 
-            // The tabs in the title bar: the page's list, asked for and answered over the real bridge.
-            string Bar() => string.Join(" ", window.TabsForSmoke.Tabs.Select(t => t.Path + (t.Dirty ? "*" : ""))) + " > " + window.TabsForSmoke.Current;
+            // The page's own row is the title bar: its tabs are there, and nothing of it lies under the window's buttons.
             foreach (var name in new[] { "second.md", "third.md" })
             {
                 File.WriteAllText(Path.Combine(folder, name), "# " + name + "\n", new UTF8Encoding(false));
                 await window.EvalAsync("window.appOpen('" + name + "')");
                 await WaitUntil(() => window.CurrentFile == name, 10);
             }
-            checks.Check("the title bar shows the files the page has open, and the page hides its own tabs",
-                Bar() == "sample.md second.md third.md > third.md" &&
-                await EvalBool(window, "getComputedStyle(document.getElementById('tabs')).display === 'none'") == true, Bar());
-            var width = window.TabsForSmoke.ActualWidth;
-            await window.EvalAsync("window.__app.settings.autosaveDelayMs='0';window.__app.editor.replaceSelection('x',false)");
-            var marked = await WaitUntil(() => Bar() == "sample.md second.md third.md* > third.md", 5);
-            window.UpdateLayout();
-            checks.Check("the mark of an unsaved file moves nothing in the bar", marked && window.TabsForSmoke.ActualWidth == width,
-                Bar() + ", " + width + " wide, then " + window.TabsForSmoke.ActualWidth);
-            await window.EvalAsync("window.appSave();window.__app.settings.autosaveDelayMs='1000'");
-            await WaitUntil(() => Bar() == "sample.md second.md third.md > third.md", 5);
-            window.TabsForSmoke.AskForSmoke("move", "third.md", 0);
-            checks.Check("a tab that is moved in the bar is moved in the page",
-                await WaitUntil(() => Bar() == "third.md sample.md second.md > third.md", 5) &&
-                await EvalString(window, "window.__app.tabs.join(' ')") == "third.md sample.md second.md", Bar());
-            window.TabsForSmoke.AskForSmoke("choose", "second.md");
-            checks.Check("a tab that is chosen in the bar opens in the page", await WaitUntil(() => window.CurrentFile == "second.md", 5), Bar());
-            foreach (var onTab in new[] { true, false })
+            checks.Check("the page shows the open files as tabs in the title bar",
+                await EvalBool(window, "document.querySelectorAll('#tabs .tab').length === 3 && document.getElementById('tabs').getBoundingClientRect().top < 36") == true,
+                await EvalString(window, "document.getElementById('tabs').textContent") ?? "no tabs");
+            const string free = "[...document.querySelectorAll('#topbar button, #topbar .tab')].filter(function(b){var r=b.getBoundingClientRect();return r.width&&r.right>innerWidth-138}).map(function(b){return b.id||b.textContent}).join(' ')";
+            foreach (var layout in new[] { "view.split", "view.editorOnly", "layoutPreview" })
             {
-                await window.EvalAsync("document.querySelector('#menus .menu').click()");
-                var opened = await EvalBool(window, "document.querySelectorAll('.popover').length === 1");
-                window.PressBarForSmoke(onTab);
-                var closed = false;
-                for (var i = 0; i < 20 && !closed; i++)
-                {
-                    await Task.Delay(50);
-                    closed = await EvalBool(window, "document.querySelectorAll('.popover').length === 0") == true;
-                }
-                checks.Check("a press " + (onTab ? "on the tabs" : "on the frame") + " closes the page's menu", opened == true && closed,
-                    "opened " + opened + ", closed " + closed);
+                await window.EvalAsync("window.appCommand('" + layout + "')");
+                await Task.Delay(100);
+                var under = await EvalString(window, free);
+                checks.Check("nothing of the page's row lies under the window's buttons (" + layout + ")", under == "", under ?? "no answer");
             }
-            window.TabsForSmoke.AskForSmoke("close", "third.md");
-            window.TabsForSmoke.AskForSmoke("close", "second.md");
-            checks.Check("tabs that are closed in the bar are closed in the page",
-                await WaitUntil(() => Bar() == "sample.md > sample.md" && window.CurrentFile == "sample.md", 5), Bar());
+            await window.EvalAsync("window.appCommand('layoutEditor')");
+            await window.EvalAsync("document.querySelector('#menuBtn').click()");
+            var opened = await EvalBool(window, "document.querySelectorAll('.popover').length === 1");
+            window.PressBarForSmoke();
+            checks.Check("a press on the frame closes the page's menu",
+                await WaitUntilBool(window, "document.querySelectorAll('.popover').length === 0", true, 3) && opened == true, "opened " + opened);
+            await window.EvalAsync("window.appCloseTab('third.md')");
+            await window.EvalAsync("window.appCloseTab('second.md')");
+            await WaitUntil(() => window.CurrentFile == "sample.md", 5);
+
+            async Task<bool> InColour(string name)
+            {
+                var wanted = "#FF" + (await EvalString(window, "getComputedStyle(document.documentElement).getPropertyValue('" + name + "').trim()"))?.TrimStart('#').ToUpperInvariant();
+                return wanted.Length == 9 && await WaitUntil(() => window.BarForSmoke == wanted, 5);
+            }
             var other = await EvalString(window, "(function(){var r=document.documentElement,now=r.dataset.look;r.dataset.look=now==='dark'?'light':'dark';return now})()");
-            var wanted = "#FF" + (await EvalString(window, "getComputedStyle(document.documentElement).getPropertyValue('--bg2').trim()"))?.TrimStart('#').ToUpperInvariant();
-            checks.Check("the title bar takes the colours of the page's other look",
-                wanted.Length == 9 && await WaitUntil(() => window.BarForSmoke.EndsWith(" " + wanted, StringComparison.Ordinal), 5),
-                window.BarForSmoke + ", expected " + wanted);
-            await window.EvalAsync("document.documentElement.dataset.look='" + other + "'");
+            checks.Check("the corner with the buttons takes the colours of the page's other look", await InColour("--bg2"), window.BarForSmoke);
+            await window.EvalAsync("document.documentElement.dataset.look='" + other + "';window.appCommand('view.focus')");
+            checks.Check("... and the text's colour in focus mode", await InColour("--ed-bg"), window.BarForSmoke);
+            await window.EvalAsync("window.appCommand('view.focus')");
+            await InColour("--bg2");
 
             // A file that is no text: its card's button, and what the window makes of it. Nothing outside the folder.
             foreach (var name in new[] { "old.docx", "run.exe" })
@@ -165,7 +158,7 @@ internal static class Smoke
             checks.Check("a Word file opens in its own app, a program is only shown in its folder, and nothing outside the project",
                 string.Join(", ", window.OutsideFiles) == "old.docx opens, run.exe in its folder, sample.md in its folder", string.Join(", ", window.OutsideFiles));
             foreach (var name in new[] { "old.docx", "run.exe" }) await window.EvalAsync("void window.appCloseTab('" + name + "')");
-            await WaitUntil(() => Bar() == "sample.md > sample.md", 5);
+            await WaitUntilBool(window, "window.__app.tabs.join() === 'sample.md'", true, 5);
 
             // Ctrl+O by position, on layouts whose letters are not Latin (Russian 'щ', Greek 'ο'); Ctrl+B is Bold in the page and is not taken
             var keys = await EvalString(window,
@@ -179,7 +172,7 @@ internal static class Smoke
             // go to the editor, which has the keyboard, as they would from the person's hands.
             await window.EvalAsync("window.appCommand('layoutFocus');window.__app.editor.focus()");
             checks.Check("focus mode takes the chrome away",
-                await EvalBool(window, "document.body.dataset.layout==='focus' && getComputedStyle(document.getElementById('topbar')).display==='none'") == true,
+                await EvalBool(window, "document.body.dataset.layout==='focus' && [...document.getElementById('topbar').children].every(function(e){return getComputedStyle(e).visibility==='hidden'})") == true,
                 "layout=" + await EvalString(window, "document.body.dataset.layout"));
             await SendKey(window, "Escape", 27);
             checks.Check("Escape leaves focus mode while the editor has the keyboard",
@@ -412,9 +405,9 @@ internal static class Smoke
             await last.EvalAsync("void window.appOpen('second.md')");
             await WaitUntil(() => last.CurrentFile == "second.md", 10);
             await last.EvalAsync("void window.appCommand('file.closeTab')");
-            var one = await WaitUntil(() => last.TabsForSmoke.Tabs.Count == 1, 5);
+            var one = await WaitUntilBool(last, "window.__app.tabs.length === 1", true, 5);
             await Task.Delay(300);
-            checks.Check("Close Tab with two tabs closes a tab, not the window", one && !lastClosed && asks.Count == 0, last.TabsForSmoke.Tabs.Count + " tabs, closed " + lastClosed);
+            checks.Check("Close Tab with two tabs closes a tab, not the window", one && !lastClosed && asks.Count == 0, "one tab left: " + one + ", closed " + lastClosed);
             // A save that fails leaves something to ask about.
             await last.EvalAsync("window.__app.settings.autosaveDelayMs='0';window.appSettle=function(){return true};window.__app.editor.replaceSelection('x',false)");
             await WaitUntil(() => last.Dirtied, 5);
@@ -422,7 +415,7 @@ internal static class Smoke
             await WaitUntil(() => asks.Count == 1, 10);
             await Task.Delay(300);
             checks.Check("Close Tab on the last tab asks about unsaved text, and Cancel keeps the window and the tab",
-                asks.Count == 1 && asks[0].Contains("not saved", StringComparison.Ordinal) && !lastClosed && last.TabsForSmoke.Tabs.Count == 1, asks.Count + " questions, closed " + lastClosed);
+                asks.Count == 1 && asks[0].Contains("not saved", StringComparison.Ordinal) && !lastClosed && await EvalBool(last, "window.__app.tabs.length === 1") == true, asks.Count + " questions, closed " + lastClosed);
             says = MessageBoxResult.No;
             await last.EvalAsync("void window.appCommand('file.closeWindow')");
             checks.Check("Close Window closes it", await WaitUntil(() => lastClosed, 10) && asks.Count == 2, asks.Count + " questions, closed " + lastClosed);

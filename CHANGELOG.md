@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.35.227a — 2026-12-27 — Colophon 0.5.125
+
+Pre-edit state: commit `a3b19454`.
+
+**On Windows the page's top row is the title bar, as on the Mac.** There were two rows: a
+title bar of the shell with the tabs, and under it the page's row with the menus. Now there is
+the page's row alone. The corner with the window's three buttons and a thin strip along the top
+edge are cut out of the page's window, so moving, snapping, the window's menu and the edge that
+resizes are still Windows' own, and the maximise button is one that Windows knows. Until the
+page is there, and after an error or a crash, the window has a plain bar with its title. The
+room for the buttons follows the page's zoom.
+
+Written and tried in the Windows session: `--selftest` 35 of 35, `--smoke` 56 of 56; by hand on
+Windows 10 at 1280 pixels: dragging, pulling down from maximised, a double press, the window's
+menu, the top edge, the buttons, zoom of 50 and 150 %, light and dark. Not tried: snapping at
+the screen's edges, Windows 11, a display scaled in Windows. Lost with the shell's own tabs, and
+to come back in the page: dragging a tab, closing one with the middle button, and the mark of a
+file that another program changed.
+
 ## v3.35.227 — 2026-12-27 — A package's file does not take the place of the project's own
 
 Pre-edit state: commit `3372171c`.

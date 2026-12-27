@@ -50,16 +50,12 @@ public static class Theme
     internal static void Apply(FrameworkElement part, PageLook? look)
     {
         var r = part.Resources;
-        foreach (var name in new[] { "WindowBrush", "PanelBrush", "ForegroundBrush", "MutedBrush", "BorderBrush", "CaptionHoverBrush", "AccentBrush" })
-            r.Remove(name);
+        foreach (var name in new[] { "WindowBrush", "ForegroundBrush", "BorderBrush", "CaptionHoverBrush" }) r.Remove(name);
         if (look is null) return;
-        r["PanelBrush"] = Brush(look.Back);                                                     // the chosen tab goes over into the page's top row
-        r["WindowBrush"] = Brush(Mix(look.Back, Colors.Black, look.Dark ? 0.25 : 0.06));        // the bar behind it is darker, in both looks
+        r["WindowBrush"] = Brush(look.Back);
         r["ForegroundBrush"] = Brush(look.Text);
-        r["MutedBrush"] = Brush(look.Dim);
-        r["BorderBrush"] = Brush(look.Line);
+        r["BorderBrush"] = Brush(Mix(look.Back, look.Text, 0.15));
         r["CaptionHoverBrush"] = Brush(Mix(look.Back, look.Text, 0.12));
-        r["AccentBrush"] = Brush(look.Accent);
     }
 
     private static Color Mix(Color one, Color other, double share)
@@ -82,9 +78,9 @@ public static class Theme
 }
 
 /// <summary>The colours of the page's top row, as it sends them.</summary>
-public sealed record PageLook(bool Dark, Color Back, Color Text, Color Dim, Color Line, Color Accent)
+public sealed record PageLook(bool Dark, Color Back, Color Text)
 {
-    /// <summary>The look in the page's state; null when it has none, or one that cannot be read: then the system's colours stay.</summary>
+    /// <summary>The look in the page's message; null when it has none, or one that cannot be read: then the system's colours stay.</summary>
     internal static PageLook? From(JsonElement state)
     {
         if (!state.TryGetProperty("look", out var look) || look.ValueKind != JsonValueKind.Object) return null;
@@ -94,8 +90,8 @@ public sealed record PageLook(bool Dark, Color Back, Color Text, Color Dim, Colo
             try { return ColorConverter.ConvertFromString(value.GetString()) is Color { A: 255 } colour ? colour : null; }
             catch (Exception e) when (e is FormatException or NotSupportedException) { return null; }
         }
-        return Read("back") is { } back && Read("text") is { } text && Read("dim") is { } dim && Read("line") is { } line && Read("accent") is { } accent
-            ? new PageLook(look.TryGetProperty("dark", out var dark) && dark.ValueKind == JsonValueKind.True, back, text, dim, line, accent)
+        return Read("back") is { } back && Read("text") is { } text
+            ? new PageLook(look.TryGetProperty("dark", out var dark) && dark.ValueKind == JsonValueKind.True, back, text)
             : null;
     }
 }

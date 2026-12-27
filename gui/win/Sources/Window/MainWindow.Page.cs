@@ -30,9 +30,19 @@ public partial class MainWindow
                 if (_settings.KeepPageSettings) OnPageStorage(root);
                 return;
             }
-            if (type == "tabsAsked")
+            if (type == "frame")
             {
-                Tabs.ShowAgain();
+                TakeBar(root.TryGetProperty("framed", out var framed) && framed.ValueKind == JsonValueKind.True, PageLook.From(root));
+                return;
+            }
+            if (type == "bar")
+            {
+                PressBar(root.TryGetProperty("twice", out var twice) && twice.ValueKind == JsonValueKind.True);
+                return;
+            }
+            if (type == "barMenu")
+            {
+                ShowWindowMenu();
                 return;
             }
             if (type == "command")
@@ -55,52 +65,10 @@ public partial class MainWindow
                 ? project.GetString() : _project;
             _building = root.TryGetProperty("building", out var b) && b.ValueKind == JsonValueKind.True;
             UpdateTitle();
-            if (OpenFiles(root) is { } open) ShowTabs(open, _currentFile);
-            ShowLook(PageLook.From(root));
         }
         catch (JsonException)
         {
         }
-    }
-
-    /// <summary>The open files in the page's state; null from a page that keeps its tabs to itself.</summary>
-    internal static IReadOnlyList<OpenFile>? OpenFiles(JsonElement state)
-    {
-        if (!state.TryGetProperty("open", out var open) || open.ValueKind != JsonValueKind.Array) return null;
-        static bool Yes(JsonElement file, string name) => file.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-        return open.EnumerateArray()
-            .Where(f => f.ValueKind == JsonValueKind.Object && f.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String)
-            .Select(f => new OpenFile(f.GetProperty("path").GetString()!, Yes(f, "dirty"), Yes(f, "conflict")))
-            .DistinctBy(f => f.Path).ToList();
-    }
-
-    /// <summary>The bar shows the tabs, or the window's title while there are none.</summary>
-    private void ShowTabs(IReadOnlyList<OpenFile> files, string? current)
-    {
-        Tabs.Show(files, current);
-        Tabs.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        TitleText.Visibility = files.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    /// <summary>The bar in the colours of the page under it, which go by the text's theme; in the system's while there is no such page.</summary>
-    private void ShowLook(PageLook? look)
-    {
-        if (look == _look) return;
-        _look = look;
-        Theme.Apply(TitleBar, look);
-        Theme.ApplyTitleBar(this, look?.Dark ?? Theme.IsDark());
-    }
-
-    /// <summary>A press in the title bar closes the page's menus: the page itself hears only of presses in the page.</summary>
-    private void ClosePageMenus() => _ = EvalAsync("window.appCloseMenus&&window.appCloseMenus();0");
-
-    /// <summary>Asks the page for something about its tabs. Its new state says what came of it; where nothing came of it no state follows, so the
-    /// page also says when it is done, and the tabs show its last list again.</summary>
-    private async void AskPage(string call)
-    {
-        FocusPage();
-        await EvalAsync("Promise.resolve().then(function(){return " + call + "}).catch(function(){})" +
-            ".then(function(){window.chrome.webview.postMessage({type:'tabsAsked'})}); 0");
     }
 
     private void OnPageStorage(JsonElement message)
@@ -183,12 +151,13 @@ public partial class MainWindow
         catch { return null; }
     }
 
-    private static string NativeScript(AppSettings settings, string pageStorage, bool keepPageSettings)
+    private static string NativeScript(AppSettings settings, string pageStorage, bool keepPageSettings, string room)
     {
         var chord = settings.OpenFolderChord;
         return NativeScriptTemplate
             .Replace("@@GIVEN@@", JsonSerializer.Serialize(Guid.NewGuid().ToString("N")))
             .Replace("@@CHORD@@", JsonSerializer.Serialize(new { ctrl = chord.Ctrl, alt = chord.Alt, shift = chord.Shift, code = chord.Code, letter = chord.Letter }))
+            .Replace("@@ROOM@@", room)
             .Replace("@@STORE@@", pageStorage)
             .Replace("@@KEEP@@", keepPageSettings ? "true" : "false")
             .Replace("@@PREFIX@@", JsonSerializer.Serialize(PageStorage.KeyPrefix))
@@ -205,14 +174,40 @@ public partial class MainWindow
       postMessage: function (m) { window.chrome.webview.postMessage(m); }
     };
   }
-  // What this window can do for the page: open a folder (the File menu entry), draw the tabs, close,
+  // What this window can do for the page: open a folder (the File menu entry), close,
   // and give a file that is no text to its own app. The page builds through the server
   // (POST /api/build), as in a browser. The key that opens a folder
   // is a setting (OpenFolderKey), found by its position (e.code) so a Russian or Greek layout works; Ctrl+B is Bold in the page.
   window.__colophonHost = {
-    openFolder: true, tabs: true, closeWindow: true, openFiles: true,
+    openFolder: true, closeWindow: true, openFiles: true,
     keys: { openFolder: @@CHORD@@ }, openFolderLabel: @@LABEL@@
   };
+  // The page's top row is the title bar: the page gets the room of the window's buttons (appFrame) and draws the row. It says here that it
+  // does, and in which colours, for the corner with the buttons. A page that says nothing leaves the window its own bar.
+  window.__colophonFrame = @@ROOM@@;
+  document.addEventListener('DOMContentLoaded', function () {
+    var root = document.documentElement, body = document.body, last = '';
+    var say = function () {
+      var css = getComputedStyle(root), of = function (name) { return css.getPropertyValue('--' + name).trim(); };
+      var message = {
+        type: 'frame', framed: body.classList.contains('framed'),
+        look: { dark: root.dataset.look === 'dark', back: of(body.dataset.layout === 'focus' ? 'ed-bg' : 'bg2'), text: of('fg') }
+      };
+      var now = JSON.stringify(message);
+      if (now !== last) window.chrome.webview.postMessage(message);
+      last = now;
+    };
+    var watch = new MutationObserver(say);
+    watch.observe(root, { attributes: true });
+    watch.observe(body, { attributes: true });
+    say();
+    // The page tells a press of the left button in an empty place of the row itself (bar); the right one opens the window's menu there.
+    body.addEventListener('contextmenu', function (e) {
+      if (!body.classList.contains('framed') || !e.target.closest('#topbar') || e.target.closest('button, .tab')) return;
+      e.preventDefault();
+      window.chrome.webview.postMessage({ type: 'barMenu' });
+    });
+  });
   // The page keeps its settings in localStorage, which belongs to the origin and so to the port of this run's server. The window
   // keeps a copy of the page's own keys and hears every change. The first page of a server gets exactly that copy: a port can come
   // round again, and its origin still holds what an old run left. When the page loads again, what it has is the newest, and stays.

@@ -111,6 +111,44 @@ internal sealed class WindowFrame
         return At(screen.Y - window.Top, Edge(handle), IsZoomed(handle), inBar, control is not null, control == _maximise);
     }
 
+    /// <summary>Lets Windows move the window from here on, as if its own title bar had been pressed: snapping and coming out of the maximised state are its work.
+    /// Only while the button is still down: the window would hang at the mouse otherwise. Posted, because the move is a loop of its own that must not run inside a message of the page.</summary>
+    internal static void Drag(Window window)
+    {
+        if (!ButtonIsDown() || !GetCursorPos(out var at)) return;
+        ReleaseCapture();
+        PostMessage(new WindowInteropHelper(window).Handle, NcLeftDown, (nint)Part.Caption, (nint)((at.Y & 0xFFFF) << 16 | at.X & 0xFFFF));
+    }
+
+    private static bool ButtonIsDown() => GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) < 0;      // SM_SWAPBUTTON; VK_RBUTTON, VK_LBUTTON
+
+    /// <summary>The window's menu (Restore, Move, Size …) at the mouse.</summary>
+    internal static void ShowMenu(Window window)
+    {
+        if (GetCursorPos(out var at) && PresentationSource.FromVisual(window)?.CompositionTarget is { } target)
+            SystemCommands.ShowSystemMenu(window, target.TransformFromDevice.Transform(new Point(at.X, at.Y)));
+    }
+
+    /// <summary>Cuts a strip along the top and the corner at the right out of a child window: there the window behind it shows and gets the mouse.
+    /// The rest is made far larger than the child, so that it needs no new shape at each step of a change of size. No cut gives the whole child back.</summary>
+    internal static void Cut(nint child, int width, int strip, int cornerWidth, int cornerHeight)
+    {
+        if (cornerWidth <= 0) { SetWindowRgn(child, 0, true); return; }
+        var shape = CreateRectRgn(0, strip, 32000, 32000);
+        var corner = CreateRectRgn(width - cornerWidth, 0, 32000, cornerHeight);
+        CombineRgn(shape, shape, corner, 4);      // RGN_DIFF
+        DeleteObject(corner);
+        if (SetWindowRgn(child, shape, true) == 0) DeleteObject(shape);      // otherwise it belongs to Windows now
+    }
+
+    /// <summary>Whether a point of the child, in its own pixels, still belongs to it.</summary>
+    internal static bool Has(nint child, int x, int y)
+    {
+        var shape = CreateRectRgn(0, 0, 0, 0);
+        try { return GetWindowRgn(child, shape) == 0 || PtInRegion(shape, x, y); }
+        finally { DeleteObject(shape); }
+    }
+
     internal static void Toggle(Window window)
     {
         if (window.WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(window);
@@ -176,6 +214,42 @@ internal sealed class WindowFrame
 
     [DllImport("user32.dll")]
     internal static extern nint GetFocus();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Place { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Place at);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(nint window, int message, nint word, nint value);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(nint window, nint region, bool redraw);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowRgn(nint window, nint region);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    private static extern int CombineRgn(nint result, nint one, nint other, int how);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool PtInRegion(nint region, int x, int y);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(nint thing);
 
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(nint window);
