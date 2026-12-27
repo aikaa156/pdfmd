@@ -881,7 +881,7 @@
       const pdf = AppPdf.open({ path: "small.pdf", bytes: async () => file.slice(), setting: k => (k === "autosaveDelayMs" ? 0 : S.settings[k]), toast() {}, changed() {}, openCopy() {}, reopen() {}, plain() {}, store: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } },
         api: { pdfState: async () => ({ size: file.length, hash: "h", madeFrom: null }), savePdf: async (p, hash, keep, tail) => { sent.push({ hash, keep, tail: atob(tail) }); return { hash: "h" + sent.length }; } } });
       room.append(pdf.box); await pdf.ready; pdf.shown();
-      check("a PDF opens, with its page drawn and its text to select", await wait(() => $("canvas", pdf.box) && $(".textLayer span", pdf.box)), pdf.box.textContent.slice(0, 200));
+      check("a PDF opens, with its page drawn and its text to select", await wait(() => $("canvas", pdf.box) && $(".textLayer span", pdf.box) && $(".textLayer .blank", pdf.box)), pdf.box.textContent.slice(0, 200));
       const page = $(".pdfPage", pdf.box).getBoundingClientRect(), k = page.width / (turned ? 792 : 612), top = () => $(".pdfPage", pdf.box).getBoundingClientRect().top;
       const mouse = (type, x, y, target) => (target || $(".pdfPage", pdf.box)).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: type === "pointermove" ? -1 : 0, clientX: page.left + x * k, clientY: page.top + y * k }));
       const drag = (...points) => points.forEach(([x, y], i) => { if (!i) mouse("pointerdown", x, y); mouse("pointermove", x, y); if (i === points.length - 1) mouse("pointerup", x, y); });

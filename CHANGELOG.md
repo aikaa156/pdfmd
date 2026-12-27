@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.35.227d — 2026-12-27
+
+Pre-edit state: commit `6be4fcf7`.
+
+**The page's self-test waits for the whole text of a PDF's page.** In Firefox on GitHub's Mac
+it went on at the first word of the page, a moment before the page had put its blank part in,
+and stopped with an exception. It waits for that part now. The page itself is unchanged.
+
+Seen in the same run: Safari passes all 403 checks, the dragged tabs among them.
+
 ## v3.35.227c — 2026-12-27 — Colophon 0.5.127
 
 Pre-edit state: commit `965dee2e`.
