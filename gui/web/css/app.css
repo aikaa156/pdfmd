@@ -260,6 +260,7 @@ dialog input[aria-invalid=true] { border-color: var(--bad); } dialog .buttons { 
 pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); } pre.diff div { padding: 0 8px; white-space: pre-wrap; } pre.diff .a { background: var(--add); } pre.diff .d { background: var(--del); } pre.diff .h { color: var(--accent); }
 
 /* A PDF opened directly, outside the project editor. */
+@font-face { font-family:"DejaVu Sans"; src:url("/reader-font.ttf") format("truetype"); }
 .reader {
   --bg:#fbfbfc; --bg2:#e9e9ec; --fg:#1d1d1f; --muted:#6a6a70; --line:#d9d9de;
   --accent:#0a64d8; --hover:rgba(0,0,0,.055); --chosen:rgba(0,0,0,.075);

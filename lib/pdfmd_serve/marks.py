@@ -43,7 +43,12 @@ def ends(data: bytes) -> bool:
 def state(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`GET /api/pdf?path=NAME`: its size and `hash` (a save sends them back) and `madeFrom`, the document whose build replaces it."""
     path, name = _pdf(studio, query.get("path"))
-    return 200, _answer(path, name, path.read_bytes())
+    data = path.read_bytes()
+    answer = _answer(path, name, data)
+    if getattr(studio, "reader_file", None) and b"/ColophonFont" in data:
+        from .reader_text import note_styles
+        answer["noteStyles"] = note_styles(data)
+    return 200, answer
 
 
 def save(studio, query: dict, body: dict) -> tuple[int, dict]:

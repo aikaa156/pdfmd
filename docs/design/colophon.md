@@ -646,8 +646,9 @@ toolbar, annotation palettes, search, outline, thumbnails, fit and page arrangem
 The host owns file dialogs, grouping, detaching and the preference for new documents.
 Each document keeps its server and undo state when the window group changes.
 
-FreeText stores the text, font name and a raster appearance mask. Other editors can
-substitute a different font when editing. Rotation affects the view. Print and Save a copy
+FreeText uses the bundled DejaVu Sans with Unicode mapping. For other installed
+fonts a raster mask preserves their appearance and the embedded font is available
+as a fallback. Other editors can substitute a different face when editing. Rotation affects the view. Print and Save a copy
 include pending marks and leave the source file unchanged.
 
 ### PDF viewer: links, layouts and Print

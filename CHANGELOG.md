@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.2 — 2026-12-28 — Colophon 0.6.6
+
+Pre-edit state: commit `a498ca78`.
+
+**Keep notes legible across computers.** New text notes use the bundled
+DejaVu Sans and a Unicode map for Russian and Kazakh. Notes written together
+share the font. A locally chosen face keeps its painted appearance and the
+embedded fallback. Reopening a note recovers its own type size, colour and
+opacity even when the drawing defaults have changed.
+
 ## v3.36.1c — 2026-12-28 — Colophon 0.6.5
 
 Pre-edit state: commit `5d6f968f`.

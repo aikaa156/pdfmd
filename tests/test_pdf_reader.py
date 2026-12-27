@@ -39,6 +39,27 @@ class Reader(unittest.TestCase):
         self.assertEqual(caught.exception.status, 403)
         self.assertEqual(Core(self.root).handle("GET", "/api/project")[0], 200)
 
+    def test_embedded_font_and_kazakh_text(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        from pdfmd_serve.reader_text import append_text
+        text = "Әә Ғғ Ққ Ңң Өө Ұұ Үү Һһ Іі ёЯ"
+        box = dict(page=0, text=text, font="DejaVu Sans", size=14, opacity=.75, color="#1668dc",
+                   pixels=[8, 8], mask=base64.b64encode(bytes(8)).decode(), quads=[[24, 24, 380, 52]])
+        doc = PdfReader(BytesIO(append_text(self.source, [box, box])))
+        notes = [a.get_object() for a in doc.pages[0]["/Annots"][-2:]]
+        appearance = notes[0]["/AP"]["/N"]
+        self.assertIn(b"Tj", appearance.get_data())
+        font = appearance["/Resources"]["/Font"]["/Note"]
+        self.assertEqual(font["/Subtype"], "/Type0")
+        self.assertEqual(notes[1]["/AP"]["/N"]["/Resources"]["/Font"]["/Note"].indirect_reference,
+                         font.indirect_reference)
+        descriptor = font["/DescendantFonts"][0].get_object()["/FontDescriptor"]
+        self.assertTrue(descriptor["/FontFile2"].get_data().startswith(b"\x00\x01"))
+        for char in text.replace(" ", ""):
+            self.assertIn(f"<{ord(char):04X}>".encode(), font["/ToUnicode"].get_data())
+        self.assertEqual(notes[0]["/Contents"], text)
+
     def test_text_appearance_conflicts_and_undo(self):
         from pypdf import PdfReader
         from urllib.parse import quote
@@ -56,6 +77,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(mark["/Contents"], box["text"])
         self.assertEqual(mark["/ColophonFont"], "Georgia")
         self.assertEqual(mark["/CA"], .75)
+        _, reopened = self.core.handle("GET", "/api/pdf?path=" + quote(self.file.name))
+        self.assertEqual(reopened.get("noteStyles", {}).get(str(mark.indirect_reference.idnum) + "R"),
+                         {"font": "Georgia", "color": "#bf203a", "size": 14, "opacity": .75})
         self.assertTrue(mark["/AP"]["/N"].get_data())
         self.assertEqual(self.core.handle("PUT", "/api/pdf", payload)[0], 409)
         payload.update(hash=saved["hash"], textBoxes=[])

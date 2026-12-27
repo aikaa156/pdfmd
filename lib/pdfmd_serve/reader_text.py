@@ -4,8 +4,58 @@ from __future__ import annotations
 import base64
 from io import BytesIO
 from math import isfinite
+from pathlib import Path
 
 from .core import ApiError
+
+
+def font_file():
+    import pdfmd_inkmd
+    return Path(pdfmd_inkmd.__file__).parent / "assets/fonts/DejaVuSans.ttf"
+
+
+def note_font(writer, boxes):
+    """Adapt the inkmd font writer's five PDF objects to this incremental revision."""
+    from pdfmd_inkmd.cidfont import emit_embedded_font
+    from pdfmd_inkmd.truetype import TrueTypeFont
+    from pypdf.generic import read_object, IndirectObject
+
+    class Objects:
+        def add_object(self, body):
+            return writer._add_object(read_object(BytesIO(body), writer)).idnum
+
+    raw = font_file().read_bytes()
+    font = TrueTypeFont(raw)
+    points = {ord(c) for box in boxes for c in box["text"] if c not in "\r\n"}
+    ids = emit_embedded_font(Objects(), font, raw, points, "DejaVuSans")
+    return font, IndirectObject(ids.type0, 0, writer)
+
+
+def note_styles(data):
+    """Only the style fields PDF.js doesn't reliably expose, indexed by annotation reference."""
+    import re
+    from pypdf import PdfReader
+
+    styles = {}
+    if b"/ColophonFont" not in data:
+        return styles
+    try:
+        for page in PdfReader(BytesIO(data)).pages:
+            for ref in (page["/Annots"] if "/Annots" in page else ()):
+                note = ref.get_object()
+                if not hasattr(ref, "idnum") or "/ColophonFont" not in note:
+                    continue
+                font = str(note["/ColophonFont"])
+                color = str(note.get("/ColophonColor", "#1668dc"))
+                if not re.fullmatch(r"[^\x00-\x1f\"\\]{1,128}", font) or not re.fullmatch("#[a-fA-F0-9]{6}", color):
+                    continue
+                styles[f"{ref.idnum}R"] = dict(font=font, color=color,
+                                               size=max(4, min(200, float(note.get("/ColophonSize", 14)))),
+                                               opacity=max(0, min(1, float(note.get("/CA", 1)))))
+    except Exception:
+        # A broken optional style must not stop the viewer opening a readable document.
+        pass
+    return styles
 
 
 def append_text(data: bytes, boxes: list) -> bytes:
@@ -37,6 +87,8 @@ def append_text(data: bytes, boxes: list) -> bytes:
         if not isinstance(boxes, list):
             raise ValueError()
         writer = PdfWriter(BytesIO(data), incremental=True)
+        from pdfmd_inkmd.cidfont import show_text_cid_hex
+        font_data, reference = note_font(writer, boxes)
         for box in boxes:
             page = box["page"]
             text, font = box["text"], box["font"]
@@ -56,17 +108,29 @@ def append_text(data: bytes, boxes: list) -> bytes:
             red, green, blue = bytes.fromhex(box["color"][1:])
             rgb = [v / 255 for v in (red, green, blue)]
             paint = " ".join(f"{v:.6f}" for v in rgb) + " rg"
-            image = stream(mask, Type=name("XObject"), Subtype=name("Image"), Width=NumberObject(iw),
-                           Height=NumberObject(ih), ImageMask=BooleanObject(True), BitsPerComponent=NumberObject(1))
-            resources = dictionary(XObject=dictionary(Text=image),
+            resources = dictionary(Font=dictionary(Note=reference),
                                    ExtGState=dictionary(Alpha=dictionary(ca=FloatObject(opacity))))
-            content = f"q /Alpha gs {paint} {w:.6f} 0 0 {h:.6f} 0 0 cm /Text Do Q"
+            lines = box.get("lines", text.split("\n"))
+            if not isinstance(lines, list) or not lines or "".join(lines) != text.replace("\n", ""):
+                raise ValueError()
+            if font == "DejaVu Sans" and all(font_data.glyph_id(ord(ch)) for line in lines for ch in line):
+                commands = [f"q /Alpha gs {paint} BT /Note {size:g} Tf {size * 1.35:g} TL 3 {h-size-3:g} Td"]
+                for line in lines:
+                    commands.append(show_text_cid_hex(font_data, line).decode("ascii") + " T*")
+                content = " ".join(commands) + " ET Q"
+            else:
+                # Preserve a locally chosen face without redistributing the user's font files.
+                image = stream(mask, Type=name("XObject"), Subtype=name("Image"), Width=NumberObject(iw),
+                               Height=NumberObject(ih), ImageMask=BooleanObject(True), BitsPerComponent=NumberObject(1))
+                resources[name("XObject")] = dictionary(Text=image)
+                content = f"q /Alpha gs {paint} {w:.6f} 0 0 {h:.6f} 0 0 cm /Text Do Q"
             form = stream(content.encode("ascii"), Type=name("XObject"), Subtype=name("Form"),
                           BBox=vector([0, 0, w, h]), Resources=resources)
             annotation = dictionary(Type=name("Annot"), Subtype=name("FreeText"), Rect=vector([x, y, right, top]),
                                     F=NumberObject(4), Contents=TextStringObject(text), CA=FloatObject(opacity),
-                                    DA=TextStringObject(f"/Helv {size:g} Tf {paint}"), AP=dictionary(N=form),
-                                    ColophonFont=TextStringObject(font), Border=vector([0, 0, 0]))
+                                    DA=TextStringObject(f"/Note {size:g} Tf {paint}"), AP=dictionary(N=form),
+                                    ColophonFont=TextStringObject(font), ColophonSize=FloatObject(size),
+                                    ColophonColor=TextStringObject(box["color"]), Border=vector([0, 0, 0]))
             writer.add_annotation(page, annotation)
         # PDF.js allocates the next id from the last indexed object. An unindexed
         # cross-reference stream can then collide with a later ink annotation.

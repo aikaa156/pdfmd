@@ -308,6 +308,9 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def static(self, path: str) -> None:
+        if path == "/reader-font.ttf":
+            from .reader_text import font_file
+            return self.send(200, font_file().read_bytes(), "font/ttf")
         name = path.lstrip("/") or "index.html"
         root = self.server.web_root
         try:

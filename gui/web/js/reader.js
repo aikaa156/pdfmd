@@ -86,7 +86,7 @@ window.openReader = async function (path) {
   });
   body.append(surface); document.title = path + " — Colophon";
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
-    pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "Arial", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
+    pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
   const setting = k => store.get("reader." + k, defaults[k]);
   const put = (k, value) => store.set("reader." + k, value);
@@ -228,8 +228,8 @@ window.openReader = async function (path) {
   function editText(page, at, old, apply) {
     const dialog = el("dialog", "textEditor"), input = el("textarea", ""), row = el("div", "readerActions");
     input.setAttribute("aria-label", "Annotation text"); input.maxLength = 4000;
-    const font = setting("pdfTextFont"), size = setting("pdfTextSize");
-    const color = setting("pdfTextColors"), opacity = setting("pdfTextOpacity") / 100;
+    const font = old?.font || setting("pdfTextFont"), size = old?.size || setting("pdfTextSize");
+    const color = old?.color || setting("pdfTextColors"), opacity = old?.opacity ?? setting("pdfTextOpacity") / 100;
     input.style.font = size + 'pt "' + font + '"'; input.style.color = color; input.value = old?.text || "";
     const cancel = el("button", "btn", "Cancel"), ok = el("button", "btn primary", "Apply text");
     cancel.onclick = () => dialog.close();

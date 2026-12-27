@@ -204,7 +204,11 @@
     // What the file has on this page already: its marks, for the eraser, and its links.
     async function own(p) {
       const all = await p.page.getAnnotations(); if (closed) return;
-      if (!known.has(p.index)) known.set(p.index, all.map(a => root.AppMarks.fromFile(a, p.index)).filter(Boolean));
+      if (!known.has(p.index)) known.set(p.index, all.map(a => {
+        const mark = root.AppMarks.fromFile(a, p.index);
+        if (mark?.kind === "text") Object.assign(mark, state?.noteStyles?.[a.id]);
+        return mark;
+      }).filter(Boolean));
       p.links.replaceChildren(...all.filter(a => a.subtype === "Link" && (a.url || a.dest)).map(a => {
         const [x, y] = p.view.convertToViewportPoint(a.rect[0], a.rect[3]), [u, w] = p.view.convertToViewportPoint(a.rect[2], a.rect[1]), n = el("a", a.url ? { href: a.url, target: "_blank", rel: "noopener noreferrer", title: a.url } : { href: "#", onclick: e => { e.preventDefault(); go(a.dest); } });
         Object.assign(n.style, { left: 100 * Math.min(x, u) / p.view.width + "%", top: 100 * Math.min(y, w) / p.view.height + "%", width: 100 * Math.abs(u - x) / p.view.width + "%", height: 100 * Math.abs(w - y) / p.view.height + "%" }); return n;
