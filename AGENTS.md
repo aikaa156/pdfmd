@@ -88,23 +88,23 @@ its entry tagged `[kits]`, `[tables]` or `[smiles]`. Only a fix to a bug that th
 introduced goes into that version's entry.
 
 A commit that changes documentation only (README, `docs/`, `docs/design/`, the generated reference pages, CLAUDE.md,
-AGENTS.md, TODO.md) keeps `PDFMD_VERSION` and gets no changelog entry at all, not even a lettered one (the same rule as
-nulabreport and irspec; the author, 2026-12-13). A commit that changes no shipped code but is not documentation (tests,
-a workflow) keeps `PDFMD_VERSION` and gets a lettered heading under the current version: `## v3.33.285a — date`, then
-`b`, `c`. The letter lives only in CHANGELOG.md (as a version it would be a PEP 440 pre-release); the tests that read
-the changelog skip lettered headings. Tests-only commits keep their lettered entry and never bump the version (the author, 2026-12-14; the same rule in pdfmd, nulabreport and irspec).
+AGENTS.md, TODO.md) keeps `PDFMD_VERSION` and gets no changelog entry at all, not even a lettered one. A commit that
+changes no shipped code but is not documentation (tests, a workflow) keeps `PDFMD_VERSION` and gets a lettered heading
+under the current version: `## v3.33.285a — date`, then `b`, `c`. The letter lives only in CHANGELOG.md (as a version it
+would be a PEP 440 pre-release); the tests that read the changelog skip lettered headings. Tests-only commits keep their
+lettered entry and never bump the version.
 
 Colophon is everything in `gui/`: the Mac app `gui/mac/`, the Windows shell `gui/win/` and the web page `gui/web/`. It has one
-version, `0.5.N`, the same on every platform; its source is `appVersion` in `gui/mac/Sources/Settings/Settings.swift` (the author,
-2026-12-17), and the page carries the same number in `gui/web/index.html`. A commit that changes `gui/` only keeps
-`PDFMD_VERSION`, bumps Colophon's patch number and gets a lettered entry (`## v3.35.84c — date — Colophon 0.4.19`), also when it
-changes the page, which pip installs (the author, 2026-12-24). A commit that also changes `pdfmd.py` or a package in `lib/`,
-`lib/pdfmd_serve` included, bumps pdfmd as above and its heading carries the Colophon number too. The Colophon number sits at the
-end of the heading, so `grep 'Colophon 0\.4\.5\b' CHANGELOG.md` finds the entry. Tests-only, workflow-only and docs-only commits
-do not bump Colophon. A minor of the family (`0.6.0`) is the author's call, as for pdfmd.
+version, `0.5.N`, the same on every platform; its source is `appVersion` in `gui/mac/Sources/Settings/Settings.swift`,
+and the page carries the same number in `gui/web/index.html`. A commit that changes `gui/` only keeps `PDFMD_VERSION`,
+bumps Colophon's patch number and gets a lettered entry (`## v3.35.106a — date — Colophon 0.5.1`), also when it changes
+the page, which pip installs. A commit that also changes `pdfmd.py` or a package in `lib/`, `lib/pdfmd_serve` included,
+bumps pdfmd as above and its heading carries the Colophon number too. The Colophon number sits at the end of the
+heading, so `grep 'Colophon 0\.5\.1\b' CHANGELOG.md` finds the entry. Tests-only, workflow-only and docs-only commits do
+not bump Colophon. A minor of the family (`0.6.0`) is the author's call, as for pdfmd.
 
 The subject of a commit with a version starts with `v` and the number, as the changelog heading does: `v3.35.93: what
-changed`, `v3.35.93a: ...` (the author, 2026-12-23); a commit without a version of its own names the file or area.
+changed`, `v3.35.93a: ...`; a commit without a version of its own names the file or area.
 Commits use the repository's identity, never `--author` or a `git config` change. From 3.34.0, a commit written by one
 agent and reviewed and landed by another carries the writer's trailer and then `Reviewed-by: <Agent> <Model> <address>`
 for the reviewer, but only when that agent really read the work (a report on it and the hunks the report cites, or the
@@ -122,7 +122,7 @@ reads, listed in the package's docstring), no imports from other feature package
 pdfmd's plugin or extension model, with a kit that runs code flagged as such; a feature that moves out later should be
 a copy and a loader, not a migration like the one that filled the 3.33 line.
 
-pdfmd.py is a launchpad (799 lines at 3.35.88): imports, the loading and binding machinery, the state that must stay a
+pdfmd.py is a launchpad (799 lines at 3.36.0): imports, the loading and binding machinery, the state that must stay a
 module global, worker-state transfer, `main()` and the Python API. The split that made it so is done; SPLIT.md is its
 record and keeps the method (callers first, hubs last, moves separate from fixes; `scripts/split_spec.py`,
 `split_move.py`, `split_check.py`). New code goes into the package of its feature, even when the caller still sits in
@@ -140,7 +140,7 @@ stand-ins whose pdfmd name differs from the package's (SPLIT.md lists them).
 Load only what the run needs: a package is imported at start only when every run uses it; heavy standard-library modules
 (`urllib.request`, `ssl`, `http.server`, `tarfile` ...) are imported inside the package that uses them. Check a change
 with `python3 -c "import sys; sys.argv=['pdfmd','--version']; sys.path.insert(0,'.'); import pdfmd; print(sorted(sys.modules))"`
-(194 modules at 3.35.88) and a timed `python3 scripts/pdfmd --version`. A move or refactor is proved by
+(195 modules at 3.36.0) and a timed `python3 scripts/pdfmd --version`. A move or refactor is proved by
 `scripts/split_check.py` (SAME, with `--extra` builds that reach the changed code through its real call site).
 
 ## Verifying

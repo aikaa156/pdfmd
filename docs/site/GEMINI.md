@@ -45,7 +45,7 @@ You are told `start`, `continue` or `N units`.
 - `README.md` and `docs/{reference,recipes,agents,windows,templates}.md` only to replace a section by a one-line link
   stub, and only when a queue row says so and the page that takes the section over is `verified`. Never delete a section
   before that (pdfmd keeps what it ships until 4.0).
-- Nothing else. A local commit hook rejects a commit with your trailer that touches any other path.
+- Nothing else for a `docs/site` unit.
 
 No push, tag, amend, reset, rebase, stash, merge, branch switch or `git checkout -- file`. Stage by explicit path, never
 `git add -A` or `git add .`. No full test suite, no soffice, no GUI binary (`pdfmdedit`, Colophon), no network use.
@@ -54,7 +54,7 @@ Another agent may land commits on `main` between your units: that is normal; rea
 ## Commits
 
 One commit per unit. Subject: `docs/site: <what> (docs only, no version bump)`. End the message with
-`Co-authored-by: Antigravity (Gemini 4 Hydrogen) <noreply@google.com>` as its own last line. Docs-only commits get no
+`Co-authored-by: Antigravity (<Model>) <noreply@google.com>` as its own last line (naming the model that wrote the unit). Docs-only commits get no
 changelog entry and no version bump. Do not write ticket numbers or decision ids you cannot see in the repository.
 
 ## Truth: how to check a claim

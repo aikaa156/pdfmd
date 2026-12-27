@@ -12,9 +12,8 @@ Otherwise you are the agent that works with the author directly and runs the wor
 ## Where things are
 
 One question, one place: how we work is here and in AGENTS.md; what is true, and the design of what is open, is in
-`docs/design/`; what is left is in TODO.md, whose lines name their design; what is going on now is `now.md` in the
-maintainer's private notes (at most 40 lines, rewritten, never added to); why something is so is
-`decisions/THEME.md` there, with the same theme names as `docs/design/`. Nothing that git can tell is written down.
+`docs/design/`; what is left is in TODO.md, whose lines name their design; current status and recorded design decisions
+live in the maintainer's own notes outside this repository. Nothing that git can tell is written down.
 
 ## Who does what
 
@@ -26,30 +25,28 @@ goes to the author with options and a recommendation.
 
 ## Decisions first
 
-Every decision of the author's (a choice between options, a wish, a design answer, a refusal) is recorded in
-`decisions/THEME.md` of the private notes in the same turn and before any code: a short paragraph with what was decided,
-the date, the author's words and the reason, no number. A design answer also goes into the theme's file in
-`docs/design/`, without quotes; a postponed one gets its TODO.md line. Chat is lost at the next compaction; a decision
-that lives only there gets re-asked or never built. Code follows the record; a decision changed later replaces the
-old paragraph.
+Every decision of the author's (a choice between options, a wish, a design answer, a refusal) is recorded in the
+maintainer's decision notes in the same turn and before any code: what was decided, the date, the author's words and the
+reason. A design answer also goes into the theme's file in `docs/design/`, without quotes; a postponed one gets its
+TODO.md line. Chat is lost at the next compaction; a decision that lives only there gets re-asked or never built. Code
+follows the record; a decision changed later replaces the old entry.
 
 ## Delegating and reviewing
 
 Delegated agents get narrow batches: related items, one commit per item with its own version, a brief that carries
 every rule they cannot read in AGENTS.md (the workspace, the trailer, what their sandbox cannot do, when to stop and
-report), and a worktree of their own when runs go in parallel. How many run at once, on which model and at which effort
-is in the maintainer's global CLAUDE.md, section "Sub-agents".
+report), and a worktree of their own when runs go in parallel. Concurrency, model and effort follow the maintainer's
+global settings.
 
-The review is a mechanical gate, not you reading whole diffs or landed commits a second time (the author, 2026-11-30
-and 2026-12-14: it costs too much). A script runs the gate: the commits (one per item, its trailer, `git status`
-clean), each entry's "Pre-edit state" equal to the commit's parent, `wc -l pdfmd.py`, ruff, the touched test modules
-re-run outside the agent's sandbox with the real cache and config folders listed before and after, the files a commit
-adds outside tests/, and whether each commit adds or changes a test. A green gate lands the batch without a
-`Reviewed-by`; a red gate holds it on its branch. You read every report and the gate's summary, a hunk only where the
-gate fails or a report flags a choice, and run `split_check` for a move or refactor. A change that is big, or risky
-(every build runs through it, it moves or deletes files, it touches security), is also read by a fresh sub-agent before it
-lands; that one reports only problems. A stop for a choice no decision covers is yours to settle only when it is
-mechanical (recorded, the author told); otherwise it goes to the author.
+Review uses a mechanical gate plus a fresh reviewer sub-agent on delegated batches, so the orchestrator does not burn
+context reading whole diffs itself. A script runs the gate: the commits (one per item, its trailer, `git status` clean),
+each entry's "Pre-edit state" equal to the commit's parent, `wc -l pdfmd.py`, ruff, the touched test modules re-run
+outside the agent's sandbox with the real cache and config folders listed before and after, the files a commit adds
+outside tests/, and whether each commit adds or changes a test. A red gate holds the batch on its branch; a fresh
+sub-agent reads the diff and reports only problems before landing. You read every report, the reviewer's findings and
+the gate's summary, inspect a hunk directly where a gate or reviewer flags an issue, and run `split_check` for a move or
+refactor. A stop for a choice no decision covers is yours to settle only when it is mechanical (recorded, the author
+told); otherwise it goes to the author.
 
 Landing: a branch that starts at `main` lands by fast-forward; one that does not is cherry-picked with its versions and
 "Pre-edit state" lines renumbered. The checkout may be someone's live pdfmd: land when no build from it is running.
