@@ -22,6 +22,8 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 - **It is a plain ZIP of the project's folder.** Unzipping it gives the folder back.
 - **Everything stays inside by default**, the history too. A separate command, "Save .mdz for sharing", makes the same ZIP of the folder without
   the history and what goes with it; it is not a selection of the files a document uses. The person's own packages go in when they are named, never all that the document loads.
+- Before a shared copy is written, what goes in is shown with a choice already made, and what the person changes is kept for the next time ("The choice for a shared copy" below).
+- All of this is pdfmd's work: whatever Colophon offers can be done by a command too, and Colophon only shows it.
 - What lies outside the folder is found as `--attach-source` does it; no package is named in pdfmd's code.
 - Other MDZip programs get a page of contents as the first file of a report in parts.
 - A file from somebody else opens protected, as Word does it: to read. Editing it and running its code are steps the person takes, never automatic.
@@ -105,7 +107,7 @@ Not built. Two commands, one way of writing: both store the folder, the second l
 | History, old builds, backups | inside | outside |
 | Newest PDF | inside | inside |
 | Own packages | the named ones | the named ones; their licence is the person's to know, said once |
-| Before writing | nothing asked | the list of files with sizes, each can be taken out or put back |
+| Before writing | nothing asked | what goes in, already chosen, to be changed ("The choice for a shared copy") |
 | After writing | read again and compared | also built once from the copy, away from the project, and compared with the original |
 
 - Because the folder is stored and not a selection, a figure that a macro places cannot be lost: it lies in the folder. Only files outside the folder have to be found. For those the finder in the text is not enough
@@ -117,6 +119,29 @@ Not built. Two commands, one way of writing: both store the folder, the second l
 - A lab report with its photographs was 35 to 250 MB, a tenth of it or less without them. By default they stay, as everything does; a setting names folders that a save leaves out, and the size is shown.
 - Old versions shrink only in one solid archive (`xz`, `zstd --long`): gzip looks back 32 KB, and a small edit changes a PDF's compressed streams as a whole. So old builds go into `pdfmd/builds.tar.xz`.
 - The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
+
+### The choice for a shared copy
+Not built. The rows, what is chosen without a word from the person, and what each can be:
+
+| Row | Chosen at first | Can be |
+|---|---|---|
+| Pictures | all | all; only those the document uses; none |
+| Each folder of the project | in; out for history, backups, old builds, an assistant's folders | in, out; opened up, each file in it too |
+| Files outside the folder that the build reads | in | in, out, one by one |
+| The person's own packages | the named ones | each package that the build loaded, with its licence line where it has one |
+| History | out | out, in |
+| Backups and old builds | out | out, in |
+| Newest PDF | in | in, out |
+| Parts | as they are | as they are; joined into one text |
+| Comments and hidden text | as `--attach-source` has them | in, out |
+
+- "Only those the document uses" is what the engine opened in the last build (`pdfmd_attach.opened`) and what the text names. For an engine that gives no list it is the text alone, and the row says so.
+- Each row shows its size, and the whole its sum, so a folder of photographs is seen before it is sent. A file that the build used and that is left out is named: the check of the copy would fail on it.
+- **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not
+  there the last time; a kept name that is gone is passed over. The place is the project's own settings (`.pdfmd/`, key `share`), so it travels with the project and a second computer has it. It stays out of
+  the shared copy itself, since it tells what was left out.
+- **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
+  `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
 
 ## 5. Saving
 
