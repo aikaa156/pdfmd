@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.0b — 2026-12-27 — Colophon 0.6.0
+
+Pre-edit state: commit `1030b0ab`.
+
+**Colophon opens the 0.6 line.** The Mac app and the web page now report 0.6.0. The
+Windows project reads the same number from the Mac settings. This starts the reader work
+on pdfmd 3.36.0. The reader itself is unchanged.
+
+Checked the version family, the page and the Windows project pattern with
+`tests/test_colophon_version.py`. The MSBuild check needs the SDK and was skipped.
+The native applications were not built or tried by hand.
+
+
 ## v3.36.0a — 2026-12-28 — manual workflow_dispatch releases
 
 Pre-edit state: commit `9393e250`.
