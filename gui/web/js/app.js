@@ -97,7 +97,7 @@
     S.editor.onScroll(() => S.together?.textScrolled());
     setIndent(); sizeText(); spaceText(); setPairs();
     if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, readable: () => !!file() && !file().view, num, label: keyLabel });
-    S.editor.outside?.onChange(() => { renderNotice(); reportState(); saveSoon(); });
+    S.editor.outside?.onChange(() => { if (waiting() !== drawTabs.waiting) renderTabs(); else { renderNotice(); reportState(); } saveSoon(); });
     applySyntax(S.cur);
   }
   // The syntax of a file: the table's `extensions` decide (a file no syntax claims is Markdown); the engine is the editor component's (syntax/engine.js).
@@ -281,26 +281,70 @@
     return f.lost || !isDirty(f) || confirm(path + " has changes that are not saved. Close it anyway?");
   }
   const waits = p => !!(S.files[p]?.conflict || S.files[p]?.lost || outsideOf(p).both);      // something about this file is left to the person
-  const hostTabs = () => !!(window.__colophonHost && window.__colophonHost.tabs === true);     // the window draws the tabs (Windows, in its title bar); the list stays here
+  const waiting = () => S.tabs.filter(waits).join("\n");
   // whether there are tabs out of sight before and after those that are shown
   function tabsBeyond() { const box = $("#tabs"); box.classList.toggle("before", box.scrollLeft > 1); box.classList.toggle("after", box.scrollWidth - box.clientWidth - box.scrollLeft > 1); }
   function renderTabs() {
-    const box = $("#tabs"), at = box.scrollLeft, least = num("tabNameMin"); box.textContent = ""; box.hidden = $("#newTabBtn").hidden = hostTabs(); document.body.classList.toggle("tabs-here", !box.hidden);
-    document.body.classList.toggle("first-tab", !box.hidden && $("#menus").hidden && !!S.cur && S.tabs[0] === S.cur);
-    box.style.setProperty("--least", `calc(${least} * .85ch + 22px)`);          // .85: most letters are narrower than the figure that `ch` measures
-    for (const p of S.tabs) {
-      const f = S.files[p], on = p === S.cur;
-      const tab = el("div", { className: "tab" + (on ? " on" : "") + (least > 0 && p.length > least ? " long" : ""), title: f.conflict ? p + " changed on disk" : p }, el("span", { className: "name" }, p), (f.view ? unsavedMarks(p) : isDirty(f)) ? el("span", { className: "dot" }, "●") : "", el("span", { className: "x", title: "Close" }, icon("close")));
-      tab.dataset.path = p; tab.addEventListener("click", e => { if (e.target.closest(".x")) closeTab(p); else if (!on) openFile(p); });
-      box.append(tab);
-    }
-    box.scrollLeft = at; const front = box.querySelector(".on");
-    if (front && front.dataset.path !== renderTabs.front) { const b = box.getBoundingClientRect(), t = front.getBoundingClientRect(); const fade = parseFloat(getComputedStyle(box).getPropertyValue("--fade")); box.scrollLeft += t.left < b.left + fade ? t.left - b.left - fade : Math.max(0, t.right - b.right + fade); }      // the tab that came to the front is seen
-    renderTabs.front = front?.dataset.path; tabsBeyond();
+    if (!held?.moved) drawTabs();      // a tab that is being dragged is not taken from under the hand: they are drawn when it is let go
     renderNotice();
     reportState();
     showEnds();
     keepTabs();
+  }
+  function drawTabs() {
+    const box = $("#tabs"), at = box.scrollLeft, least = num("tabNameMin"); box.textContent = ""; drawTabs.waiting = waiting();
+    document.body.classList.toggle("first-tab", $("#menus").hidden && !!S.cur && S.tabs[0] === S.cur);
+    box.style.setProperty("--least", `calc(${least} * .85ch + 22px)`);          // .85: most letters are narrower than the figure that `ch` measures
+    for (const p of S.tabs) {
+      const f = S.files[p], on = p === S.cur;
+      const tab = el("div", { className: "tab" + (on ? " on" : "") + (least > 0 && p.length > least ? " long" : ""), title: f.lost ? p + LOST[f.lost] : waits(p) ? "You and another program changed the same lines of " + p : p }, el("span", { className: "name" }, p), waits(p) ? el("span", { className: "dot waits" }, "!") : (f.view ? unsavedMarks(p) : isDirty(f)) ? el("span", { className: "dot" }, "●") : "", el("span", { className: "x", title: "Close" }, icon("close")));
+      tab.dataset.path = p; tab.addEventListener("click", e => { if (e.target.closest(".x")) closeTab(p); else if (!on) openFile(p); });
+      box.append(tab);
+    }
+    box.scrollLeft = at; const front = box.querySelector(".on");
+    if (front && front.dataset.path !== drawTabs.front) { const b = box.getBoundingClientRect(), t = front.getBoundingClientRect(); const fade = parseFloat(getComputedStyle(box).getPropertyValue("--fade")); box.scrollLeft += t.left < b.left + fade ? t.left - b.left - fade : Math.max(0, t.right - b.right + fade); }      // the tab that came to the front is seen
+    drawTabs.front = front?.dataset.path; tabsBeyond();
+  }
+  // A tab dragged along the row: the others make room as it passes their middle, and it stays there when it is let go. Esc puts it back. A finger scrolls the row instead.
+  let held = null;
+  function dragTab(e) {
+    const tab = e.target.closest(".tab"), box = $("#tabs");
+    if (!tab || e.button || e.pointerType === "touch" || e.target.closest(".x") || S.tabs.length < 2) return;
+    const tabs = [...box.children], places = tabs.map(t => ({ left: t.offsetLeft, width: t.offsetWidth })), was = tabs.indexOf(tab), mine = places[was], last = places[places.length - 1], from = box.scrollLeft;
+    const now = held = { moved: false, x: e.clientX, to: was };
+    const place = () => {
+      const by = Math.max(places[0].left - mine.left, Math.min(last.left + last.width - mine.left - mine.width, now.x - e.clientX + box.scrollLeft - from)), left = mine.left + by, right = left + mine.width;
+      now.to = was;
+      tabs.forEach((t, i) => {
+        const middle = places[i].left + places[i].width / 2, by = i > was && right > middle ? -1 : i < was && left < middle ? 1 : 0;
+        if (t !== tab) { t.style.transform = by ? `translateX(${by * mine.width}px)` : ""; now.to -= by; }
+      });
+      tab.style.transform = `translateX(${by}px)`;
+    };
+    const scroll = () => {                       // past an end of the row there may be more: the farther out, the faster
+      if (held !== now) return;
+      const b = box.getBoundingClientRect(), over = Math.min(0, now.x - b.left) + Math.max(0, now.x - b.right);
+      if (over) { box.scrollLeft += over / 4; place(); }
+      requestAnimationFrame(scroll);
+    };
+    const move = ev => {
+      now.x = ev.clientX;
+      if (!now.moved) {
+        if (Math.abs(now.x - e.clientX) <= 3) return;
+        now.moved = true; try { box.setPointerCapture(e.pointerId); } catch { /* a press made by a script */ }
+        box.classList.add("moving"); tab.classList.add("held"); document.body.classList.remove("first-tab"); scroll();
+      }
+      place();
+    };
+    const end = stays => {
+      for (const [name, does] of ways) window.removeEventListener(name, does, true);
+      held = null; if (!now.moved) return;
+      box.classList.remove("moving");
+      if (!stays || !window.appMoveTab(tab.dataset.path, now.to)) renderTabs();
+    };
+    const ways = [["pointermove", move], ["pointerup", () => end(true)], ["pointercancel", () => end(false)], ["blur", ev => { if (ev.target === window) end(false); }],
+      ["keydown", ev => { if (now.moved && ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(false); } }]];
+    for (const [name, does] of ways) window.addEventListener(name, does, true);
   }
   // The folder opens with the tabs it had (`reopenTabs`). The server remembers them, as a window's own store belongs to an address that is another one each time.
   function keepTabs() {
@@ -1184,7 +1228,7 @@
   COMMANDS.tabLast = () => { const p = S.tabs[S.tabs.length - 1]; if (p) openFile(p); };   // command-9: the last tab, whatever their number
   // The native window opens a file of the project in a tab (the file it was editing); false when there is no such file.
   window.appOpen = async path => { try { await openFile(path); return true; } catch (e) { toast("Could not open " + path + ": " + (e.message || e)); return false; } };
-  // A window that draws the tabs itself: the cross of a tab (true = it is closed), and a tab dragged to another place, counted from 0 among the others.
+  // The cross of a tab (true = it is closed), and a tab put in another place, counted from 0 among the others.
   window.appCloseTab = async path => { if (!S.tabs.includes(path)) return false; await closeTab(path); return !S.tabs.includes(path); };
   window.appMoveTab = (path, index) => {
     if (!S.tabs.includes(path)) return false;
@@ -1400,8 +1444,7 @@
   window.appCommand = name => { const c = COMMANDS[NAMES[name] || name]; if (!c) return false; c(); return true; };
   window.appHas = name => (NAMES[name] || name) in COMMANDS;
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
-  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()),
-    ...(hostTabs() ? { open: S.tabs.map(p => ({ path: p, dirty: S.files[p].view ? unsavedMarks(p) : isDirty(S.files[p]), conflict: waits(p) })), look: topColours() } : {}) }; }
+  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
   // The Mac's window has no title bar of its own: the page's bar is it. {left, right: the room its buttons take, height}; null in a full screen, where they are away.
   window.appFrame = room => {
     const style = document.documentElement.style; document.body.classList.toggle("framed", !!room);
@@ -1413,17 +1456,13 @@
     if (!free || e.button || !window.NATIVE || !document.body.classList.contains("framed")) return;
     e.preventDefault(); window.NATIVE.post({ type: "bar", twice: e.detail === 2 });
   });
+  $("#tabs").addEventListener("pointerdown", dragTab);
+  // The middle button closes a tab. Its press would start the browser's own scrolling, its click would paste on Linux. A press of the left one leaves the keyboard with the text.
+  $("#tabs").addEventListener("mousedown", e => { if (e.button > 1) return; e.preventDefault(); if (!e.button) return; const tab = e.target.closest(".tab"); if (!tab) return;
+    window.addEventListener("mouseup", up => { if (up.button === 1 && up.target.closest?.(".tab") === tab) closeTab(tab.dataset.path); }, { once: true }); });
+  $("#tabs").addEventListener("auxclick", e => { if (e.button === 1) e.preventDefault(); });
   $("#tabs").addEventListener("wheel", e => { if (!e.deltaX && e.deltaY && !e.ctrlKey) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   window.appSay = (message, stays) => toast(message, stays ? 2 ** 31 - 1 : 6000);        // what the window has to say: its title bar shows no words
-  // The colours of the top row, for a window that draws its title bar in them. They change with the look alone.
-  function topColours() {
-    const look = document.documentElement.dataset.look;
-    if (topColours.of !== look) {
-      const css = getComputedStyle(document.documentElement), of = name => css.getPropertyValue("--" + name).trim();
-      topColours.of = look; topColours.are = { dark: look === "dark", back: of("bg2"), text: of("fg"), dim: of("dim"), line: of("line"), accent: of("accent") };
-    }
-    return topColours.are;
-  }
   function reportState() {
     if (!window.NATIVE || !S.project) return;
     const st = JSON.stringify(nativeState());

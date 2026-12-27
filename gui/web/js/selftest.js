@@ -357,7 +357,7 @@
       files[name].text = textOf({ 1: "Their newer row 1." }); refused(); window.appCommand("file.closeTab"); await sleep(300);
       check("closing asks again when the other version is another one now", asked.length === 2 && S.tabs.includes(name) && files[name].text.startsWith("Their newer") && both()[0]?.theirs[0] === "Their newer row 1.", JSON.stringify([asked.length, S.tabs, both()]));
 
-      await fresh(); away(); await look(); const clean = !$("#tabs .tab.on .dot"); yes = () => false; window.appCommand("file.closeTab"); await sleep(60);
+      await fresh(); away(); await look(); const clean = $("#tabs .tab.on .dot").textContent === "!"; yes = () => false; window.appCommand("file.closeTab"); await sleep(60);
       check("closing the tab of a file that is gone asks, also without changes: the text is nowhere else", clean && asked.length === 1 && S.tabs.includes(name) && window.appDirty() && /only in this tab/.test(notice()), JSON.stringify([asked, notice()]));
       S.editor.replaceRange(0, 0, "Typed. "); wait(true); await sleep(200); const kept = files[name].text === textOf(); api.peekFile = real.peek; await look(); await soon(() => !window.appDirty());
       check("a file that is back is saved by itself, and not before", kept && files[name].text === "Typed. " + textOf() && !notice() && !window.appDirty(), JSON.stringify([kept, window.appDirty(), files[name].text.slice(0, 20), notice()]));
@@ -601,38 +601,46 @@
     { const host = window.__colophonHost, start = S.cur, key = (n, more) => { const e = new KeyboardEvent("keydown", { key: "" + n, code: "Digit" + n, ctrlKey: true, bubbles: true, cancelable: true, ...more }); $("#editor .cm-content").dispatchEvent(e); return e.defaultPrevented; };
       await window.appOpen("notes.md"); await window.appOpen("report.md"); await sleep(30); const tabs = [...S.tabs], last = tabs[tabs.length - 1];
       check("in a browser Ctrl and a number stay the browser's", !key(1) && S.cur === "report.md");
-      window.__colophonHost = { ...host, tabs: false }; const first = key(1); await sleep(40); const at1 = S.cur, nine = key(9); await sleep(40); const at9 = S.cur, two = key(2); await sleep(40);
+      window.__colophonHost = { ...host }; const first = key(1); await sleep(40); const at1 = S.cur, nine = key(9); await sleep(40); const at9 = S.cur, two = key(2); await sleep(40);
       check("in the Windows window Ctrl+1 to 8 open that tab, Ctrl+9 the last", first && at1 === tabs[0] && nine && at9 === last && two && S.cur === tabs[1], [at1, at9, S.cur].join());
       key(8); await sleep(40); check("... a number past the last tab does nothing", S.cur === tabs[1] && !key(1, { altKey: true }) && !key(1, { shiftKey: true }) && S.cur === tabs[1], S.cur);
       window.__colophonHost = host; await window.appOpen(start); await sleep(40); }
 
-    // a window that draws the tabs itself (Windows, in its title bar): the list is told to it, and it can close and move a tab
-    { const was = { host: window.__colophonHost, native: window.NATIVE, confirm: window.confirm, delay: S.settings.autosaveDelayMs }, sent = [], start = S.cur, order = [...S.tabs];
-      await window.appOpen("notes.md"); await window.appOpen("report.md"); await sleep(40);
-      check("without such a window the page shows its tabs", $("#tabs").getClientRects().length === 1);
-      window.__colophonHost = { tabs: true }; window.NATIVE = { post: m => { if (m.type === "state") sent.push(m); } }; S.settings.autosaveDelayMs = 0;
-      const last = () => sent[sent.length - 1], paths = () => last().open.map(t => t.path).join(), of = path => last().open.find(t => t.path === path), others = paths => paths.filter(p => p !== "notes.md");
-      check("the window can put a tab in another place", window.appMoveTab("notes.md", 0) && S.tabs[0] === "notes.md" && paths() === S.tabs.join() && last().cur === "report.md", paths());
-      check("... and past the end is the end", window.appMoveTab("notes.md", 99) && S.tabs[S.tabs.length - 1] === "notes.md" && paths() === S.tabs.join() && window.appMoveTab("notes.md", -5) && S.tabs[0] === "notes.md", paths());
-      check("... a tab that is not there goes nowhere", !window.appMoveTab("nothing.md", 0) && !await window.appCloseTab("nothing.md") && S.tabs.join() === ["notes.md", ...others(order)].join() + (order.includes("report.md") ? "" : ",report.md"), S.tabs.join());
+    // the tabs: dragged to another place, closed with the middle button, and marked
+    { const was = { native: window.NATIVE, confirm: window.confirm, delay: S.settings.autosaveDelayMs }, sent = [], start = S.cur, order = [...S.tabs];
+      await window.appOpen("notes.md"); await window.appOpen("refs.bib"); await window.appOpen("report.md"); await sleep(40);
+      window.NATIVE = { post: m => { if (m.type === "state") sent.push(m); } }; S.settings.autosaveDelayMs = 0;
+      const last = () => sent[sent.length - 1], tab = p => $$("#tabs .tab").find(t => t.dataset.path === p), shown = () => $$("#tabs .tab").map(t => t.dataset.path).join(), others = paths => paths.filter(p => p !== "notes.md");
+      check("a tab can be put in another place", window.appMoveTab("notes.md", 0) && S.tabs[0] === "notes.md" && shown() === S.tabs.join() && S.cur === "report.md", shown());
+      check("... and past the end is the end", window.appMoveTab("notes.md", 99) && S.tabs[S.tabs.length - 1] === "notes.md" && window.appMoveTab("notes.md", -5) && S.tabs[0] === "notes.md", shown());
+      const before = S.tabs.join(); check("... a tab that is not there goes nowhere", !window.appMoveTab("nothing.md", 0) && !await window.appCloseTab("nothing.md") && S.tabs.join() === before, S.tabs.join());
       { const real = window.api.build, seen = sent.length; let during; window.api.build = async () => { during = last().building; return { ok: false, stopped: true, message: "" }; };
         window.appCommand("file.build"); await soon(() => during !== undefined); await soon(() => !last().building); window.api.build = real;
         check("the window is told that a build runs, and that it has ended", during === true && last().building === false && sent.length > seen, String(during)); }
-      check("then the page's own row of tabs is gone", $("#tabs").getClientRects().length === 0);
-      const css = getComputedStyle($("#topbar")), dot = document.createElement("i"); document.body.append(dot); const shown = c => { dot.style.color = c; return getComputedStyle(dot).color; };
-      check("the window is told the colours of the top row", shown(last().look.back) === css.backgroundColor && shown(last().look.text) === css.color && shown(last().look.line) === shown(css.getPropertyValue("--line").trim()) && last().look.dark === (document.documentElement.dataset.look === "dark"), JSON.stringify(last().look));
-      const look = document.documentElement.dataset.look, back = last().look.back; document.documentElement.dataset.look = look === "dark" ? "light" : "dark"; await sleep(20);
-      check("... and again when they change", last().look.back !== back && last().look.dark === (look !== "dark"), JSON.stringify(last().look)); document.documentElement.dataset.look = look; dot.remove(); await sleep(20);
+      const middle = t => { const r = t.getBoundingClientRect(); return r.left + r.width / 2; }, y = () => tab("report.md").getBoundingClientRect().top + 8;
+      const point = (type, x, at = window, more) => at.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", button: type === "pointermove" ? -1 : 0, clientX: x, clientY: y(), ...more }));
+      S.tabs = ["notes.md", "refs.bib", "report.md"]; window.appMoveTab("notes.md", 0); const x = middle(tab("notes.md")), end = $("#tabs").getBoundingClientRect().right + 5, far = tab("report.md").getBoundingClientRect().right;
+      point("pointerdown", x, tab("notes.md")); $("#editor .cm-content")?.dispatchEvent(new FocusEvent("blur")); point("pointermove", x + 2); const still = !tab("notes.md").classList.contains("held"); point("pointermove", middle(tab("refs.bib")));
+      const amid = tab("notes.md").classList.contains("held") && /translateX\(-/.test(tab("refs.bib").style.transform) && !tab("report.md").style.transform && shown() === "notes.md,refs.bib,report.md";
+      S.files["refs.bib"].lost = "gone"; window.appCommand("checkDisk"); S.editor.replaceSelection("x", false); const kept = tab("notes.md").classList.contains("held"); window.appCommand("edit.undo"); S.files["refs.bib"].lost = null;
+      point("pointerup", middle(tab("refs.bib"))); check("a tab that is dragged past the next one takes its place", still && amid && S.tabs.join() === "refs.bib,notes.md,report.md" && shown() === S.tabs.join() && S.cur === "report.md", [still, amid, S.tabs].join());
+      check("... typing meanwhile does not take it from the hand", kept);
+      point("pointerdown", middle(tab("notes.md")), tab("notes.md")); point("pointermove", far); point("pointerup", far); const toEnd = S.tabs.join();
+      point("pointerdown", middle(tab("notes.md")), tab("notes.md")); point("pointermove", 0); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); point("pointerup", 0);
+      check("... or the last place, and Esc puts it back", toEnd === "refs.bib,report.md,notes.md" && S.tabs.join() === toEnd && !$("#tabs .held") && !$("#tabs").classList.contains("moving") && document.body.dataset.layout !== "focus", [toEnd, S.tabs].join(" | "));
+      point("pointerdown", middle(tab("notes.md")), tab("notes.md"), { pointerType: "touch" }); point("pointermove", 0); point("pointerup", 0); check("... a finger scrolls the row instead", S.tabs.join() === toEnd);
       await window.appOpen("notes.md"); S.editor.setSelection(0, 0); S.editor.replaceSelection("new ", false); await window.appOpen("report.md"); await sleep(60);
-      check("a changed tab behind the other one is marked", of("notes.md").dirty === true && of("report.md").dirty === false && of("notes.md").conflict === false, JSON.stringify(last().open));
-      S.files["notes.md"].lost = "gone"; window.appMoveTab("notes.md", 0); check("... and one whose file is gone", of("notes.md").conflict === true); S.files["notes.md"].lost = null;
+      const mark = p => tab(p).querySelector(".dot")?.textContent || ""; check("a changed tab behind the other one is marked", mark("notes.md") === "●" && mark("report.md") === "", mark("notes.md"));
+      S.files["notes.md"].lost = "gone"; window.appMoveTab("notes.md", 0); check("... and one whose file is gone has a mark of its own, and says it", mark("notes.md") === "!" && tab("notes.md").title.includes("not on the disk"), tab("notes.md").title); S.files["notes.md"].lost = null;
       const asked = []; let yes = false; window.confirm = q => { asked.push(q); return yes; };
-      check("closing it asks, and No keeps it", await window.appCloseTab("notes.md") === false && asked.length === 1 && S.tabs.includes("notes.md") && of("notes.md"), asked.join());
-      yes = true; check("Yes closes it, and the tab in front stays", await window.appCloseTab("notes.md") === true && !of("notes.md") && S.cur === "report.md", asked.join());
-      Object.assign(window, { __colophonHost: was.host, NATIVE: was.native, confirm: was.confirm }); S.settings.autosaveDelayMs = was.delay;
+      const press = async (p, button = 1, up = p) => { const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button }); tab(p).dispatchEvent(down); tab(up).dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button })); await sleep(20); return down.defaultPrevented; };
+      const quiet = await press("notes.md", 1, "report.md"); check("the middle button closes the tab it is pressed and let go on", quiet && !asked.length && await press("notes.md") && asked.length === 1 && S.tabs.includes("notes.md"), asked.join());
+      yes = true; await press("notes.md"); check("... after a yes for unsaved text, and the tab in front stays", !S.tabs.includes("notes.md") && S.cur === "report.md", S.tabs.join());
+      Object.assign(window, { NATIVE: was.native, confirm: was.confirm }); S.settings.autosaveDelayMs = was.delay;
       for (const p of order) await window.appOpen(p);
-      window.appMoveTab("report.md", order.indexOf("report.md")); order.forEach((p, i) => window.appMoveTab(p, i)); await window.appOpen(start); await sleep(40);
-      check("and all is as before", S.tabs.join() === order.join() && $("#tabs").getClientRects().length === 1, S.tabs.join()); }
+      for (const p of [...S.tabs]) if (!order.includes(p)) await window.appCloseTab(p);
+      order.forEach((p, i) => window.appMoveTab(p, i)); await window.appOpen(start); await sleep(40);
+      check("and all is as before", S.tabs.join() === order.join(), S.tabs.join()); }
 
     // build
     const front = S.cur, hint = () => $("#buildBtn").title.split("\n"); await window.appOpen("notes.md"); await sleep(20);

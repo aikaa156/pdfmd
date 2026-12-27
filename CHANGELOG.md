@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.35.227c — 2026-12-27 — Colophon 0.5.127
+
+Pre-edit state: commit `965dee2e`.
+
+**Tabs are dragged, closed with the middle button, and marked.** On Windows the shell's own
+tabs could do this until 0.5.125; now it is in the page, for every system. A tab is dragged
+along the row and the others make room; past an end the row scrolls, and Esc puts the tab back.
+A finger scrolls the row as before. The middle button closes the tab it is pressed and let go
+on. A file that waits for the person (gone from the disk, or changed by another program in the
+same lines) has a red ! instead of the dot, and its tip says why.
+
+With the sidebar and the result open in a window of about 850 pixels, the tab in front showed
+its cross and no name. Where the text's part of the row is at most 300 pixels wide, Menu is now
+its sign alone and + goes (it is in the menu); below 170 pixels the crosses go too. The rule for
+a window that draws the tabs itself is gone from the page, with the list and the colours it sent.
+
+Checked: the page's self-test in Edge (403) and Firefox (402); the drags, the middle button and a
+click once more with real mouse events in Edge, which showed two faults that events made by a
+script do not (the names were selected as text, and leaving the text counted as leaving the
+window). Not tried: dragging on the Mac's and the Windows window themselves.
+
 ## v3.35.227b — 2026-12-27 — Colophon 0.5.126
 
 Pre-edit state: commit `affc302a`.

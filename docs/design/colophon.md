@@ -11,7 +11,7 @@ destinations follow the containment and trust rules in [security.md](security.md
 - Colophon is the pdfmd workbench: a native macOS app in `gui/mac/` (Swift, AppKit, SwiftPM, no Xcode needed), a thin
   Windows shell in `gui/win/`, a web studio page (`gui/web`) and a JSON core in Python (`lib/pdfmd_serve`). pdfmd's
   logic stays in pdfmd, never in the GUI, except the equation popup (`Pop/`, once eqpop), which renders LaTeX itself
-  because bypassing pdfmd is much faster. It is early alpha (0.5.126; one version for the Mac app, the Windows shell and
+  because bypassing pdfmd is much faster. It is early alpha (0.5.127; one version for the Mac app, the Windows shell and
   the page, see AGENTS.md). The author has worked in it since 2026-12-26; what they find comes first. [docs]
 - Four parts: (1) the PLAIN EDITOR (TextKit 2, CotEditor-fast: a 50 MB file types in about 4 ms; themes imported from
   CotEditor `.cottheme` files, Anura default; line numbers; status bar; a Settings window generated from one settings
@@ -468,7 +468,8 @@ Larger:
     Blue is for Build and the focus; what is chosen is grey. The live view's headings have no rules.
   - Tabs are as wide as their names, and + stands after the last one (New Tab). When they do not fit, the long names of those behind are cut first, down to about `tabNameMin` characters (10; 0 = never); then the row is
     scrolled. The row fades out at an end where there are more. The tab in front keeps its whole name, unless that is wider than the row, and is in sight; + and the buttons keep their places. A tab's tip has the full path.
-  - Without the sidebar its button lies over the beginning of the text's part. A window up to 1300 px wide has one menu, Menu, with the menus in it (1100 px where the window draws the tabs); up to 700 px the tabs are shown only without the sidebar, which lists the files.
+    A tab is dragged along the row to another place (Esc puts it back), the middle button closes it, and a file that waits for the person (gone, or changed by another program in the same lines) has a red ! (Colophon 0.5.127).
+  - Without the sidebar its button lies over the beginning of the text's part. A window up to 1300 px wide has one menu, Menu, with the menus in it. Where the text's part of the row is narrow (300 px), Menu is its sign alone and + goes, so that the tab in front keeps its name; up to 700 px the tabs are shown only without the sidebar, which lists the files.
   - On the Mac the row is the window's title bar. The page draws it; the window only says how much room its three buttons take (`appFrame`), moves when an empty place of the row is dragged and
     zooms at a double press (`{type: "bar"}`). An empty compact toolbar makes the title bar as high as the row, so the buttons stand in its middle. In a full screen macOS lays a toolbar
     over the page, so it goes for that time. The window's title is kept for the Window menu and VoiceOver.

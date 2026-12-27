@@ -53,8 +53,10 @@ body[data-layout=preview] #workHead { grid-template-columns: minmax(0, max-conte
 #menus { display: flex; flex: none; } .menu { padding: 4px 9px; } .menu[aria-expanded=true], #insertBtn[aria-expanded=true] { background: var(--hover); }
 #sideBtn, #resultBtn, #rail button { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 26px; padding: 0; border-radius: 8px; color: var(--dim); }
 #menuBtn { display: none; flex: none; align-items: center; height: 26px; padding: 0 5px 0 9px; } #menuBtn[aria-expanded=true] { background: var(--hover); }
-@media (max-width: 1100px) { #menus { display: none; } #menus:not([hidden]) + #menuBtn { display: flex; } }        /* a narrow window: one menu with the menus in it, sooner where the tabs need the room */
-@media (max-width: 1300px) { body.tabs-here #menus { display: none; } body.tabs-here #menus:not([hidden]) + #menuBtn { display: flex; } }
+@media (max-width: 1300px) { #menus { display: none; } #menus:not([hidden]) + #menuBtn { display: flex; } }        /* a narrow window: one menu with the menus in it, so that the tabs have room */
+#menuBtn .i-menu { display: none; } :is(body[data-layout=split], body[data-layout=editor]):not(.preview-only) #textHead { container: text-head / inline-size; }
+@container text-head (max-width: 300px) { #menuBtn { padding: 0 5px; } #menuBtn .i-menu { display: block; } #menuBtn :is(span, .i-down), #textHead #newTabBtn { display: none; } #textHead #tabs .tab.on { max-width: 100%; } }
+@container text-head (max-width: 170px) { #textHead .tab .x { display: none; } }      /* beside the sidebar and the result: what is left goes to the name of the tab in front; New Tab is in the menu */
 #sideBtn:hover, #resultBtn:hover, #rail button:hover { color: var(--fg); } #rail button.on { background: var(--hover); color: var(--fg); }
 #insertBtn { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 9px; }
 .btn { border: 1px solid var(--line); background: var(--bg); padding: 4px 11px; }
@@ -107,7 +109,7 @@ body.result #previewHead { display: none; }
 #tabs.before, #tabs.after { --mask: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent); -webkit-mask-image: var(--mask); mask-image: var(--mask); }
 #tabs.before { --before: var(--fade); } #tabs.after { --after: var(--fade); }      /* more tabs that way: the row fades out, so that no name is cut against a button */
 body:not([data-side=off]) #menus[hidden] ~ #tabs { margin-left: -8px; padding-left: 0; }      /* nothing before the first tab: it stands on the text's edge */
-.tab { position: relative; display: flex; flex: none; align-items: center; align-self: center; gap: 5px; height: 26px; margin: 0 2px; padding: 0 11px; border-radius: 8px; cursor: pointer; white-space: nowrap; color: var(--dim); }
+.tab { position: relative; display: flex; flex: none; align-items: center; align-self: center; gap: 5px; height: 26px; margin: 0 2px; padding: 0 11px; border-radius: 8px; cursor: pointer; white-space: nowrap; color: var(--dim); -webkit-user-select: none; user-select: none; }
 .tab:hover { color: var(--fg); background: var(--hover); } .tab .name { overflow: hidden; text-overflow: ellipsis; } #tabs .tab.long:not(.on) { flex: 0 1 auto; min-width: var(--least); } #tabs .tab.on { max-width: calc(100% - 2 * var(--fade)); }      /* no room for all: the long names of the others are cut first, then the row is scrolled */
 .tab.on { align-self: flex-end; height: calc(var(--bar) - 6px); margin: 0; padding: 0 7px 6px 13px; border-radius: var(--sheet) var(--sheet) 0 0; background: var(--ed-bg); color: var(--ed-fg); }      /* the tab in front and the text under it are one sheet, and its feet run out into the text */
 .tab.on::before, .tab.on::after { content: ""; position: absolute; bottom: 0; width: var(--foot); height: var(--foot); } .tab.on::before { right: 100%; background: radial-gradient(circle at 0 0, transparent calc(var(--foot) - .5px), var(--ed-bg) var(--foot)); }
@@ -120,7 +122,8 @@ body:not([data-side=off]) #menus[hidden] ~ #tabs { margin-left: -8px; padding-le
 body:not([data-layout=split]) #viewSeg .tab.on { align-self: center; height: 26px; margin: 0 2px; padding: 0 11px; border-radius: 8px; background: var(--chosen); color: var(--fg); } body:not([data-layout=split]) #viewSeg .tab::before, body:not([data-layout=split]) #viewSeg .tab::after { display: none; }
 @media (max-width: 700px) { #viewSeg .tab.on { align-self: center; height: 26px; margin: 0 2px; padding: 0 11px; border-radius: 8px; background: var(--chosen) !important; color: var(--fg) !important; } #viewSeg .tab::before, #viewSeg .tab::after { display: none; } body.first-view[data-layout=split] #previewPane { border-top-left-radius: var(--sheet); } }
 #newTabBtn { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 8px; color: var(--dim); } #newTabBtn:hover { color: var(--fg); }
-.tab .dot { color: var(--accent); }
+.tab .dot { color: var(--accent); } .tab .dot.waits { color: var(--bad); font-weight: 700; }
+#tabs.moving { cursor: grabbing; } #tabs.moving .tab { pointer-events: none; transition: transform .12s; } #tabs.moving .tab.held { transition: none; z-index: 1; } #tabs.moving .tab.held:not(.on) { background: var(--raised); color: var(--fg); } @media (prefers-reduced-motion: reduce) { #tabs.moving .tab { transition: none; } }
 #editor .cm-editor .cm-content { padding: 16px 0 40px; } #editor textarea.plain { padding-top: 16px; }
 /* The Mac's window: the bar is its title bar (`appFrame` in app.js). It leaves room for the window's buttons and drags the window; in focus mode a strip of the text's colour is left for them. */
 body.framed #topbar { -webkit-user-select: none; user-select: none; } body.framed #sideHead { padding-left: max(8px, var(--frame-left, 0px)); } body.framed #resultHead { padding-right: max(1px, var(--frame-right, 0px) - var(--gap)); }
