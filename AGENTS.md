@@ -106,7 +106,8 @@ not bump Colophon. A minor of the family (`0.6.0`) is the author's call, as for 
 The subject of a commit with a version starts with `v` and the number, as the changelog heading does: `v3.35.93: what
 changed`, `v3.35.93a: ...`; a commit without a version of its own names the file or area.
 Commits use the repository's identity, never `--author` or a `git config` change. Every commit made by an agent carries
-a `Co-authored-by:` trailer naming the agent and model that did the work. From 3.34.0, a commit written by one agent and
+a `Co-authored-by:` trailer naming the agent and model that did the work (for Antigravity:
+`Co-authored-by: Antigravity (<Model>) <noreply@google.com>`). From 3.34.0, a commit written by one agent and
 reviewed and landed by another carries the writer's trailer and then `Reviewed-by: <Agent> <Model> <address>` for the
 reviewer, but only when that agent really read the work (a report on it and the hunks the report cites, or the diff); a
 batch landed on a green mechanical check alone carries none. Commits before 3.34.0 stay as they are.
