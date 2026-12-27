@@ -648,8 +648,9 @@ Each document keeps its server and undo state when the window group changes.
 
 FreeText uses the bundled DejaVu Sans with Unicode mapping. For other installed
 fonts a raster mask preserves their appearance and the embedded font is available
-as a fallback. Other editors can substitute a different face when editing. Rotation affects the view. Print and Save a copy
-include pending marks and leave the source file unchanged.
+as a fallback. Other editors can substitute a different face when editing. Rotation affects the view. Print includes pending
+marks. Windows Save As commits a temporary file and switches the tab to a new server
+restricted to the destination. A plain browser can still download a copy.
 
 ### PDF viewer: links, layouts and Print
 Partly built: Print PDF… (Colophon 0.5.75), Back and Forward (0.5.84; both under "PDF viewing and markup"), and the page

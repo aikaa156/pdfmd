@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from pdfmd_serve import Core
 from pdfmd_serve.core import ApiError
 

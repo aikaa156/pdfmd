@@ -28,6 +28,11 @@ tool to adjust colour and opacity. On a narrow bar use the arrow beside the tool
 Press the same tool again or Escape to return to Select. The menu at the right has
 the page layout, rotation, full screen, tab preference and detach command.
 
+Ctrl+S saves the current PDF. Ctrl+Shift+S writes a separate file and continues editing
+that file in the same tab. Choose a different filename from every open PDF. Save As
+writes in the chosen folder first and replaces an existing destination only once the
+whole document is ready. A regular browser offers a downloaded copy instead.
+
 Each tab has a WebView and server. Run `--smoke-reader` in an isolated test profile.
 
 The installer offers Open with for this user. Windows keeps the existing default.

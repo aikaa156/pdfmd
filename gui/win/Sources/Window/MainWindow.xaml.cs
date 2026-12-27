@@ -8,7 +8,7 @@ namespace ColophonWin;
 
 public partial class MainWindow : Window
 {
-    private readonly CommandLineTarget _target;
+    private CommandLineTarget _target;
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly PageStorage _pageStorage;
     private readonly System.Windows.Threading.DispatcherTimer _pageStorageTimer = new();
@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         await OpenFolderAsync(dialog.SelectedPath, null);
     }
 
-    internal async Task OpenFolderAsync(string folder, string? file)
+    internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false)
     {
         var full = Path.GetFullPath(folder);
         if (!Directory.Exists(full))
@@ -230,7 +230,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await MayLeaveAsync("opening another folder")) return;
+        if (!afterSaveAs && !await MayLeaveAsync("opening another folder")) return;
 
         StopServe();
         _folder = full;

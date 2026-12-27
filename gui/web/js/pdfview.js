@@ -458,7 +458,7 @@
     list.addEventListener("wheel", e => { if (e.ctrlKey) { e.preventDefault(); wheel += e.deltaY; if (Math.abs(wheel) > 30) { step(-wheel, { x: e.clientX, y: e.clientY }); wheel = 0; } } }, { passive: false }); let wheel = 0;
 
     // ---- saving ----
-    function soon(ms = num("autosaveDelayMs")) { clearTimeout(timer); if (num("autosaveDelayMs") > 0 && ms > 0 && dirty()) timer = setTimeout(() => (way ? soon(ms) : save()), ms); }          // not while a mark is in the hand: it is in neither place then
+    function soon(ms = num("autosaveDelayMs")) { clearTimeout(timer); if (!o.busy?.() && num("autosaveDelayMs") > 0 && ms > 0 && dirty()) timer = setTimeout(() => (way ? soon(ms) : save()), ms); }          // not while a mark is in the hand: it is in neither place then
     async function save() {
       if (o.notes && !o.notes.finish()) return false;
       clearTimeout(timer); if (saving) { await saving; if (!dirty()) return true; }
@@ -467,6 +467,7 @@
       try { return await saving; } finally { saving = null; showBar(); o.changed(); if (!failed) soon(); }
     }
     async function copy(output) {
+      if (o.busy?.()) clearTimeout(timer);
       if (o.notes && !o.notes.finish()) return false;
       if (saving) await saving;
       const deliver = typeof output === "function" ? output : o.download;
@@ -521,7 +522,7 @@
     }
     showBar(); const ready = start();
     return {
-      box, ready, dirty, save, copy, undo, redo, canRedo: () => !!undone.length,
+      box, ready, dirty, save, copy, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
       outline: () => doc?.getOutline(), go, layout, advance,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);

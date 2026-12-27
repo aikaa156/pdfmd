@@ -121,6 +121,7 @@ await page.waitForFunction(()=>document.querySelector('#readerPrint')?.src);
 assert.ok(prior.equals(fs.readFileSync(pdf)),'Print changed the original');
 assert.ok(await page.evaluate(()=>window.appDirty()),'Print cleared pending edits');
 await page.getByTitle('Save menu').click();
+assert.equal(await page.locator('.readerSave [data-action=save-as] kbd').innerText(), 'Ctrl+Shift+S');
 const copied=page.waitForEvent('download',{timeout:6000}); await page.getByRole('button',{name:'Save a copy'}).click();
 const copy=await copied;assert.ok(prior.equals(fs.readFileSync(pdf)),'Save a copy changed the original');assert.ok(fs.statSync(await copy.path()).size>prior.length);
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());

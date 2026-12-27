@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.2b — 2026-12-28 — Colophon 0.6.8
+
+Pre-edit state: commit `72a566f7`.
+
+**Continue in the new PDF after Save As.** Ctrl+Shift+S in the Windows reader
+writes the marked PDF to the chosen folder, then opens it in the same tab.
+Neither cancellation nor a failed export discards pending marks. The next
+Ctrl+S goes to the new file. Closing a changed tab asks about that PDF by
+name. In a regular browser the menu offers a downloaded copy.
+
 ## v3.36.2a — 2026-12-28 — Colophon 0.6.7
 
 Pre-edit state: commit `46efd804`.

@@ -67,6 +67,33 @@ internal static class Smoke
                 if (!await WaitUntilBool(third, "document.querySelector('[title=\"Pen\"]').getAttribute('aria-pressed') === 'true'", true, 3)) return 8;
                 if (!third.Dirtied || second.Dirtied) return 10;
                 log?.WriteLine("Tab preference, detaching and unsaved state passed");
+                string? prompt = null;
+                third.AnswerForSmoke = question => { prompt = question; return MessageBoxResult.Cancel; };
+                third.Close();
+                if (!await WaitUntil(() => prompt != null, 4) || !prompt!.Contains(Path.GetFileName(file)) ||
+                    !third.IsVisible || !third.Dirtied) return 28;
+                log?.WriteLine("Cancel closing a dirty PDF kept the named tab and its marks");
+                var saved = Path.Combine(folder, "Сақталған & saved.pdf");
+                var before = File.ReadAllBytes(file);
+                if (!await WaitUntilBool(third, "!!document.querySelector('[data-action=save-as]')", true, 2)) return 20;
+                third.PickSaveAs = () => null;
+                await third.EvalAsync("document.querySelector('[title=\"Save menu\"]').click(); document.querySelector('[data-action=save-as]').click();0");
+                await Task.Delay(300);
+                if (!third.Dirtied || third.CurrentFile != Path.GetFileName(file)) return 21;
+                third.PickSaveAs = () => file;
+                await third.EvalAsync("window.appCommand('file.saveAs');0");
+                await Task.Delay(300);
+                if (!third.Dirtied || !before.SequenceEqual(File.ReadAllBytes(file))) return 22;
+                third.PickSaveAs = () => saved;
+                await third.EvalAsync("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,shiftKey:true,bubbles:true}));0");
+                if (!await WaitUntil(() => File.Exists(saved) && third.CurrentFile == Path.GetFileName(saved) && !third.Dirtied, 30)) return 23;
+                if (!await WaitUntilBool(third, "!!document.querySelector('.pdfPage canvas')", true, 15)) return 24;
+                if (!before.SequenceEqual(File.ReadAllBytes(file)) || new FileInfo(saved).Length <= before.Length) return 25;
+                var initial = File.ReadAllBytes(saved);
+                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:320,clientY:260}));const input=document.querySelector('.textEditor textarea');input.value='Қазақша';input.dispatchEvent(new Event('input'));window.appSave();0");
+                if (!await WaitUntil(() => new FileInfo(saved).Length > initial.Length && !third.Dirtied, 20)) return 26;
+                if (!before.SequenceEqual(File.ReadAllBytes(file))) return 27;
+                log?.WriteLine("Save As cancel, source protection, active target and subsequent Save passed");
             }
             finally { third.CloseForSmoke(); }
             if (ReaderHub.ForwardOrListen(file)) return 11;

@@ -124,6 +124,7 @@ public partial class MainWindow
         {
             await PickReader(command == "add");
         }
+        else if (command == "saveAs") await SaveReaderAsAsync();
         else if (command == "switch" && data.TryGetProperty("index", out var i) && i.ValueKind == JsonValueKind.Number &&
                  i.TryGetInt32(out var index) && index >= 0 && index < _readers.Count) SwitchReader(_readers[index]);
         else if (command == "closeTab" && data.TryGetProperty("index", out var id) &&

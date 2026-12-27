@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace ColophonWin;
 
@@ -73,6 +74,41 @@ public partial class MainWindow
         return await SavePageAsync(SaveEveryTab);
     }
 
+    private MessageBoxResult AskReaderClose()
+    {
+        var labels = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+        {
+            "ru" => ("Сохранить изменения в файле «{0}»?", "Сохранить", "Не сохранять", "Отмена"),
+            "kk" => ("«{0}» файлындағы өзгерістерді сақтау керек пе?", "Сақтау", "Сақтамау", "Бас тарту"),
+            _ => ("Save changes to “{0}”?", "Save", "Don't Save", "Cancel")
+        };
+        var question = string.Format(labels.Item1, _target.File);
+        if (AnswerForSmoke != null) return AnswerForSmoke(question);
+        var result = MessageBoxResult.Cancel;
+        var root = new StackPanel { Margin = new Thickness(20) };
+        var window = new Window {
+            Title = "Colophon", Owner = this, ShowInTaskbar = false, Content = root,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize
+        };
+        root.Children.Add(new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, MaxWidth = 440, FontSize = 14 });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        root.Children.Add(row);
+        void Choice(string title, MessageBoxResult answer)
+        {
+            var button = new Button { Content = title, MinWidth = 88, Padding = new Thickness(10,5,10,5),
+                Margin = new Thickness(6,18,0,0), IsDefault = answer == MessageBoxResult.Yes,
+                IsCancel = answer == MessageBoxResult.Cancel };
+            button.Click += (_, _) => { result = answer; window.Close(); };
+            row.Children.Add(button);
+        }
+        Choice(labels.Item2, MessageBoxResult.Yes);
+        Choice(labels.Item3, MessageBoxResult.No);
+        Choice(labels.Item4, MessageBoxResult.Cancel);
+        window.ShowDialog();
+        return result;
+    }
+
     private async Task<bool> ConfirmCloseAsync()
     {
         if (!_webReady || _pageGone) return true;
@@ -81,7 +117,7 @@ public partial class MainWindow
         if (dirty is null) return LeaveSilentPage("Close");
         if (dirty != true || await SavePageAsync(SaveWhatThePauseWould)) return true;
 
-        var answer = Ask("This project has changes that are not saved.\n\nSave every tab with changes before closing?",
+        var answer = _readers != null ? AskReaderClose() : Ask("This project has changes that are not saved.\n\nSave every tab with changes before closing?",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.No) return true;

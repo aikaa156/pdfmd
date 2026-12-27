@@ -98,13 +98,15 @@ window.openReader = async function (path) {
     if (local) setTimeout(() => URL.revokeObjectURL(local), 60000);
   };
   const colour = tool => setting(tool === "pen" ? "pdfPenColors" : "pdfHighlightColors");
-  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  async function viewerBytes() {
+    const response = await fetch(url, {cache:"no-store"});
+    if (!response.ok) throw new Error("Cannot read this PDF (" + response.status + ")");
+    return response.arrayBuffer();
+  }
+  let transfer = null;
+  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
-    bytes: async () => {
-      const r = await fetch(url, { cache: "no-store" });
-      if (!r.ok) throw new Error("Cannot read this PDF (" + r.status + ")");
-      return new Uint8Array(await r.arrayBuffer());
-    }
+    bytes: async () => new Uint8Array(await viewerBytes())
   });
   const box = viewer.box, bar = box.querySelector(".pdfBar"), bodyArea = box.querySelector(".pdfBody");
   const undo = bar.querySelector('button[title="Undo the last mark"]');
@@ -178,10 +180,57 @@ window.openReader = async function (path) {
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   const saveMenu = el("div", "readerLayout readerSave");
   const saveArrow = button("Save menu", "down", () => { saveMenu.hidden = !saveMenu.hidden; });
-  const saveCurrent = el("button", "", "Save"), saveCopy = el("button", "", "Save a copy");
+  const words = {
+    en:["Save","Save As…"], ru:["Сохранить","Сохранить как…"], kk:["Сақтау","Басқаша сақтау…"]
+  }[navigator.language.split("-")[0]] || ["Save","Save As…"];
+  function saveRow(label, chord, action) {
+    const row = el("button", "");
+    row.setAttribute("aria-label", label);
+    const icon = el("span", "");
+    if (action === "save") icon.innerHTML = icons.save;
+    row.append(icon, el("span", "", label), el("kbd", "", chord));
+    row.dataset.action = action;
+    saveMenu.append(row); return row;
+  }
+  const saveCurrent = saveRow(words[0], "Ctrl+S", "save");
+  const saveCopy = saveRow(native ? words[1] : "Save a copy", "Ctrl+Shift+S", "save-as");
+  function saveAs() {
+    saveMenu.hidden = true;
+    if (transfer || !notes.finish()) return;
+    if (native) send("saveAs");
+    else viewer.copy();
+  }
+  if (native) {
+    // During export the host reads bounded chunks and cannot supply a filesystem path to the page.
+    window.readerPrepare = () => {
+      if (transfer) return false;
+      const active = transfer = {position:0, bytes:null};
+      body.inert = true;
+      viewer.copy(async blob => {
+        const data = new Uint8Array(blob ? await blob.arrayBuffer() : await viewerBytes());
+        active.bytes = data; return true;
+      }).then(ok => { if (!ok) active.failed = true; }).catch(() => { active.failed = true; });
+      return true;
+    };
+    window.readerRead = () => {
+      if (!transfer || transfer.failed) return false;
+      const {position, bytes} = transfer;
+      if (!bytes) return null;
+      const end = Math.min(bytes.length, position + 384*1024);
+      let part = "";
+      for (let i=position; i<end; i+=16384)
+        part += String.fromCharCode(...bytes.subarray(i, Math.min(i+16384, end)));
+      transfer.position = end;
+      return btoa(part);
+    };
+    window.readerResume = () => { transfer = null; body.inert = false; viewer.resumeAutosave(); };
+    document.addEventListener("keydown", e => {
+      if (transfer) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
   saveCurrent.onclick = () => { saveMenu.hidden = true; viewer.save(); };
-  saveCopy.onclick = () => { saveMenu.hidden = true; viewer.copy(); };
-  saveMenu.hidden = true; saveMenu.append(saveCurrent, saveCopy); box.append(saveMenu);
+  saveCopy.onclick = saveAs;
+  saveMenu.hidden = true; box.append(saveMenu);
   document.addEventListener("pointerdown", e => {
     if (!saveMenu.contains(e.target) && !saveArrow.contains(e.target)) saveMenu.hidden = true;
   });
@@ -214,14 +263,14 @@ window.openReader = async function (path) {
   window.appSave = window.appSaveAll = async () => ({ saved: await viewer.save(), dirty: window.appDirty() });
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && window.appDirty()) e.preventDefault(); });
   const commands = { "edit.findNext": () => viewer.next(1), "edit.findPrevious": () => viewer.next(-1),
-    "edit.find": () => viewer.find(), "file.save": viewer.save, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
-  window.appCommand = id => { if (!commands[id]) return false; commands[id](); return true; };
+    "edit.find": () => viewer.find(), "file.save": viewer.save, "file.saveAs": saveAs, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
+  window.appCommand = id => { if (transfer || !commands[id]) return false; commands[id](); return true; };
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); full(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const key = e.key.toLowerCase();
     if (e.target.closest("input, textarea") && ["z", "y"].includes(key)) return;
-    const run = { f: commands["edit.find"], s: e.shiftKey ? viewer.copy : viewer.save, p: print, z: e.shiftKey ? viewer.redo : viewer.undo,
+    const run = { f: commands["edit.find"], s: e.shiftKey ? saveAs : viewer.save, p: print, z: e.shiftKey ? viewer.redo : viewer.undo,
       y: viewer.redo, g: viewer.askPage, "0": () => viewer.zoom(0), "+": () => viewer.zoom(1),
       "=": () => viewer.zoom(1), "-": () => viewer.zoom(-1) }[key];
     if (run) { e.preventDefault(); run(); }
