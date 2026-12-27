@@ -52,6 +52,7 @@ Landing: a branch that starts at `main` lands by fast-forward; one that does not
 "Pre-edit state" lines renumbered. The checkout may be someone's live pdfmd: land when no build from it is running.
 A landed commit carries your `Reviewed-by` line only when you really read it (AGENTS.md, "Versions and attribution").
 
-CI runs on a branch pushed for that purpose (never `main`; pushing it is a standing permission), at the end of a batch or
-wave, not per commit; a job that fails before any test (a runner or package-feed outage) is re-run, not fixed in code.
-A release (a push to `main`) waits for the author's go at push time, after the full suite and a green CI.
+CI runs on `main` via `gh workflow run test.yml --ref main` at the end of a batch or wave, not per commit (pushing
+`main` does not publish or start tests on its own); a job that fails before any test (a runner or package-feed outage)
+is re-run, not fixed in code. A release (`gh workflow run publish.yml --ref main`) waits for the author's go, after the
+full suite and a green CI.

@@ -105,10 +105,11 @@ not bump Colophon. A minor of the family (`0.6.0`) is the author's call, as for 
 
 The subject of a commit with a version starts with `v` and the number, as the changelog heading does: `v3.35.93: what
 changed`, `v3.35.93a: ...`; a commit without a version of its own names the file or area.
-Commits use the repository's identity, never `--author` or a `git config` change. From 3.34.0, a commit written by one
-agent and reviewed and landed by another carries the writer's trailer and then `Reviewed-by: <Agent> <Model> <address>`
-for the reviewer, but only when that agent really read the work (a report on it and the hunks the report cites, or the
-diff); a batch landed on a green mechanical check alone carries none. Commits before 3.34.0 stay as they are.
+Commits use the repository's identity, never `--author` or a `git config` change. Every commit made by an agent carries
+a `Co-authored-by:` trailer naming the agent and model that did the work. From 3.34.0, a commit written by one agent and
+reviewed and landed by another carries the writer's trailer and then `Reviewed-by: <Agent> <Model> <address>` for the
+reviewer, but only when that agent really read the work (a report on it and the hunks the report cites, or the diff); a
+batch landed on a green mechanical check alone carries none. Commits before 3.34.0 stay as they are.
 
 ## Layout and the core
 
@@ -160,8 +161,8 @@ pdfmd is a shared dependency of unrelated pipelines: a fix for one document can 
 motivated it and a deliberately hostile one (the table-width fix: the natural-width table and an overflowing one).
 
 Tests: the touched modules, plus test_setup and test_docs_consistency for a setting or help text and test_packaging for a
-new package. The full suite before a push to `main` (a release) or when asked, not for every edit and not before a run
-on `ci`, where GitHub runs it (the push alone starts nothing: `gh workflow run test.yml --ref ci`):
+new package. The full suite before a release or when asked, not for every edit and not before a GitHub CI run (a push to
+`main` starts nothing; trigger tests with `gh workflow run test.yml --ref main`):
 `python3 scripts/test_parallel.py [-j N] [--failed-only] [PATTERN ...]` runs modules in parallel, each with scratch
 config, cache, data and temp folders (`--own-tex-cache` isolates TEXMFVAR); serially
 (`python3 -m unittest discover -s tests`) it takes an hour or more. A test that fails only under load is a race in the
@@ -200,13 +201,16 @@ by hand on screen (windows, save panels, visual behaviour) is reported as "not v
 
 ## Releases
 
-A push to `main` is a release: .github/workflows/publish.yml runs the Windows/macOS/Linux tests and then, only if they
-pass and `PDFMD_VERSION` is not on PyPI yet, builds, uploads `pdfmd-cli` and tags `vX.Y.Z`; without a version bump it
-publishes nothing, so a release whose only news is Colophon's page (`gui/web/`, which the wheel carries) needs one bump of pdfmd. The same run builds the container images (docker.yml: four variants, two architectures,
+Releases are triggered by hand via `.github/workflows/publish.yml` (`workflow_dispatch`, e.g. `gh workflow run
+publish.yml --ref main`); pushing to `main` does not publish. `publish.yml` runs the Windows/macOS/Linux tests and then,
+only if they pass and `PDFMD_VERSION` is not on PyPI yet, builds, uploads `pdfmd-cli` and tags `vX.Y.Z`; without a
+version bump it publishes nothing, so a release whose only news is Colophon's page (`gui/web/`, which the wheel carries)
+needs one bump of pdfmd. The same run builds the container images (docker.yml: four variants, two architectures,
 smoke-tested; a change to docker/ is tried with the push off or with `docker/smoke.sh IMAGE`). Do not rename
 publish.yml or the `pypi` environment: PyPI's trusted publisher is registered to them. The release jobs commit
 Formula/pdfmd.rb and bucket/pdfmd.json back to `main` as a bot, so GitHub's `main` is then ahead: pull
-(`--ff-only`, or `--rebase` with local commits) before the next push. `main` is pushed only on the author's go.
+(`--ff-only`, or `--rebase` with local commits) before the next push. A release (`publish.yml`) runs only on the
+author's go.
 
 ## Reporting
 

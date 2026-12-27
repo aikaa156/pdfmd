@@ -1,6 +1,7 @@
-# On every push to main: run the tests on Windows/macOS/Linux, then, if they
-# pass AND PDFMD_VERSION isn't on PyPI yet, build, publish to PyPI and tag
-# the commit vX.Y.Z. A push that doesn't bump the version publishes nothing.
+# Run by hand (workflow_dispatch) to cut a release from main: run the tests on
+# Windows/macOS/Linux, then, if they pass AND PDFMD_VERSION isn't on PyPI yet,
+# build, publish to PyPI and tag the commit vX.Y.Z. Pushing to main does not
+# publish anything.
 #
 # Publishing uses PyPI trusted publishing (no stored token). PyPI trusts
 # this exact file name (publish.yml) and the "pypi" environment, so don't
@@ -8,8 +9,6 @@
 name: Test and publish
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.0a — 2026-12-28 — manual workflow_dispatch releases
+
+Pre-edit state: commit `9393e250`.
+
+**Releases now trigger by hand instead of on every push to `main`.** Removed `push: branches:
+[main]` from `.github/workflows/publish.yml` so it runs only on `workflow_dispatch` (keeping the
+filename `publish.yml` and the `pypi` environment untouched for PyPI trusted publishing). Pushing
+`main` now backs up commits without cutting a release or requiring a separate `ci` branch; tests
+continue to run on demand via `test.yml` (`workflow_dispatch` / `pull_request`). Updated
+`AGENTS.md` and `CLAUDE.md` to match (and recorded the requirement that agent commits carry a
+`Co-authored-by:` trailer). Verified `.github/workflows/publish.yml` with YAML parsing,
+`scripts/wrap_changelog.py --check`, `tests/test_wrap_changelog.py`, and
+`tests/test_docs_consistency.py`.
+
 ## v3.36.0 — 2026-12-27 — an .mdz can be read [mdz]
 
 Pre-edit state: commit `c3052728`.
