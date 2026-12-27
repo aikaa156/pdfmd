@@ -68,6 +68,9 @@ def catalogue():
         "rst-image-outside-resources rst-defaults-outside",
         "A resource resolves outside the permitted folders.",
         "Copy the resource inside the project and use a local relative path.")
+    add("attachment-pictures",
+        "The attached source would come back without these pictures, or with one under another's name.",
+        "Store the files with --bundle referenced, or keep the project's folder beside the PDF.")
     add("auxiliary-read-limit context-free-read-cap global-metadata-read-cap",
         "An auxiliary input reached a read limit.",
         "Reduce the file size or set the appropriate --read-cap.")

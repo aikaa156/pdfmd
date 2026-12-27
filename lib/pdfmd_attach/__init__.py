@@ -1255,13 +1255,25 @@ def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_
         merged = merged[:cut].rstrip("\n") + "\n" + inline_blocks(inline) + ("\n" if cut < len(merged) else "") + merged[cut:]
     merged = core.with_location_markers(merged)
     manifest["sha256"] = core.sha256_text(merged)
+    if is_pdf:
+        # What the PDF holds comes out of it again; a picture that it cannot give back for certain is stored as the file it is
+        lost = core.match_images_to_pdf(output, [image for image in manifest["images"] if image["path"] not in extras], base)
+        lost = [name for name in lost if not exclude(base / name)]
+        room = limit - sum(len(data) for data in extras.values()) - sum(size for _, size in existing)
+        for name in list(lost) if mode and not oversized else ():
+            size = (base / name).stat().st_size
+            if size <= room:
+                extras[name] = (base / name).read_bytes()
+                room -= size
+                lost.remove(name)
+        if lost:
+            emit("note", "attachment-pictures", f"NOTE  --restore cannot give back: {', '.join(lost)} (the PDF holds several pictures "
+                 "of that size; `--bundle referenced` stores the files)", source=md_path)
     if extras:
         manifest["extras"] = [{"path": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
                                **({"from": origins[name]} if name in origins else {}),
                                **({"inline": True} if name in inline else {})}
                               for name, data in extras.items()]
-    if is_pdf:
-        core.match_images_to_pdf(output, [image for image in manifest["images"] if image["path"] not in extras], base)
     manifest["requirements"] = attachment_requirements(merged, deps, set(extras), output if is_pdf else None)
     if kit_record:
         manifest["kits"] = kit_record

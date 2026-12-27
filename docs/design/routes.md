@@ -441,8 +441,7 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   may not be reproducible"), some sixteen lines for a small document. They say nothing that the reader can act on.
 - `\graphicspath` in a preamble under `metadata/` works with `--cache` and not with `--no-cache`.
 - `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
-- `--restore` of a document made with `--attach-source` writes its front matter anew; a PDF with small PNG pictures "could
-  not be taken out".
+- `--restore` of a document made with `--attach-source` writes its front matter anew.
 - `--attach-source` loses files without a word (three small documents, 27 December; no file, no NOTE, exit 0):
   - a picture that a macro places (`\fig{one}` for `\includegraphics{figs/#1.pdf}`): the text never holds its name. `--bundle
     all` stores it;

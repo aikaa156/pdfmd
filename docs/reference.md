@@ -1483,8 +1483,11 @@ body is the text carried by the attachment. If an existing destination config po
 external data the text points at beside the restored file or carry it with
 `--bundle`. `--list` shows what the PDF carries and writes nothing.
 (v3.22.6) The images the Markdown points at need no bundle: the PDF holds
-every picture it drew, and the manifest records which is which (by size and
-order; a JPEG by its bytes). The attachment skips image paths outside its
+every picture it drew, and the manifest records which is which: a JPEG by its
+bytes, a PDF figure by what it draws, any other by its size. Where several
+pictures have one size, that does not say which is which, so their files are
+stored as well (v3.35.225; before, one could come back under another's name);
+with `bundle: false` an `attachment-pictures` note names them. The attachment skips image paths outside its
 project root, including symlinks whose targets are outside, and lists them in
 one `attachment-outside` note. Restore takes the recorded images out: a JPEG byte for byte, a
 PNG or other raster as a PNG of the PDF's pixels (alpha kept, the file is

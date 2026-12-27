@@ -22,6 +22,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `attach-source-failed` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
 | `attach-source-pypdf` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
 | `attachment-outside` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
+| `attachment-pictures` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
 | `auxiliary-read-limit` | [lib/pdfmd_config/limits.py](../../lib/pdfmd_config/limits.py) |
 | `backup-config-disabled` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `backup-failed` | [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |

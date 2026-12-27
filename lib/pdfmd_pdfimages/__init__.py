@@ -128,34 +128,73 @@ def pdf_pictures(reader) -> list[dict]:
     return [item for item in found if item["id"] not in masks]
 
 
-def match_images_to_pdf(pdf_path: Path, images: list[dict], base: Path) -> None:
-    """Add a ``pdf`` record to each of ``images`` ({path, ...}) that can be found in the PDF."""
+def _drawing_digest(picture: dict) -> str | None:
+    """What a form draws, as a digest of its unpacked content: the shrinking after a build packs a stream anew."""
+    try:
+        return hashlib.sha256(picture["object"].get_data()).hexdigest() if picture["kind"] == "form" else None
+    except Exception:  # noqa: BLE001 -- a hint, never a failure
+        return None
+
+
+def _file_drawing_digest(path: Path) -> str | None:
+    """The same of a PDF file's first page, whose content an engine copies into the form as it is."""
+    try:
+        content = core.pypdf.PdfReader(path).pages[0]["/Contents"].get_object()
+        return hashlib.sha256(content.get_data()).hexdigest()
+    except Exception:  # noqa: BLE001 -- a page of several streams, or none
+        return None
+
+
+def _same_size(picture: dict, kind: str, width: float, height: float) -> bool:
+    if kind == "raster":
+        return picture["kind"] == "image" and (picture["width"], picture["height"]) == (int(width), int(height))
+    return picture["kind"] == "form" and abs(picture["width"] - width) < 0.6 and abs(picture["height"] - height) < 0.6
+
+
+def match_images_to_pdf(pdf_path: Path, images: list[dict], base: Path) -> list[str]:
+    """Add a ``pdf`` record to each of ``images`` ({path, ...}) that can be found in the PDF: by its content (a JPEG's bytes,
+    a PDF figure's drawing), else by its size when one file and one picture have it. Returns the paths of those that a
+    picture of the PDF may be, but not for certain: several have the size, and pages do not follow the text's order (a
+    float moves), so a guess gave one file's picture to the other."""
     if not images or core.pypdf is None:
-        return
+        return []
     pictures = pdf_pictures(core.pypdf.PdfReader(pdf_path))
+    drawings = {item["id"]: _drawing_digest(item) for item in pictures}
+
+    def record(image: dict, match: dict) -> None:
+        taken.add(match["id"])
+        image["pdf"] = {"kind": match["kind"], "sha256": match["sha256"],
+                        "width": round(match["width"], 3), "height": round(match["height"], 3)}
+        if drawings[match["id"]]:
+            image["pdf"]["drawing"] = drawings[match["id"]]
+
     taken: set[int] = set()
+    left: list[tuple[dict, tuple[str, float, float]]] = []
     for image in images:
         path = base / image["path"]
         size = file_picture_size(path)
         if size is None:
             continue
-        kind, width, height = size
         match = None
-        if kind == "raster":
-            if path.suffix.lower() in (".jpg", ".jpeg"):
-                digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                match = next((item for item in pictures if item["kind"] == "image" and item["sha256"] == digest
-                              and item["id"] not in taken), None)
-            if match is None:
-                match = next((item for item in pictures if item["kind"] == "image" and item["id"] not in taken
-                              and (item["width"], item["height"]) == (int(width), int(height))), None)
-        else:
-            match = next((item for item in pictures if item["kind"] == "form" and item["id"] not in taken
-                          and abs(item["width"] - width) < 0.6 and abs(item["height"] - height) < 0.6), None)
+        if path.suffix.lower() in (".jpg", ".jpeg"):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            match = next((item for item in pictures if item["kind"] == "image" and item["sha256"] == digest), None)
+        elif path.suffix.lower() == ".pdf" and (digest := _file_drawing_digest(path)) is not None:
+            match = next((item for item in pictures if drawings[item["id"]] == digest and _same_size(item, *size)), None)
         if match is not None:
-            taken.add(match["id"])
-            image["pdf"] = {"kind": match["kind"], "sha256": match["sha256"],
-                            "width": round(match["width"], 3), "height": round(match["height"], 3)}
+            record(image, match)
+        else:
+            left.append((image, size))
+    doubtful = []
+    for image, size in left:
+        matches = [item for item in pictures if item["id"] not in taken and _same_size(item, *size)]
+        rivals = sum(1 for _, other in left if other[0] == size[0] and abs(other[1] - size[1]) < 0.6
+                     and abs(other[2] - size[2]) < 0.6)
+        if len(matches) == 1 and rivals == 1:
+            record(image, matches[0])
+        elif matches:
+            doubtful.append(image["path"])
+    return doubtful
 
 
 def samples_to_png(obj) -> bytes | None:
@@ -253,6 +292,12 @@ def extract_pdf_images(pdf_path: Path, images: list[dict], skip: set[str]) -> tu
         same = [item for item in pictures if item["sha256"] == record["sha256"] and item["kind"] == record["kind"]]
         picture = next((item for item in same if (item["width"], item["height"]) == (record["width"], record["height"])),
                        same[0] if same else None)
+        if picture is None:         # packed anew after it was recorded (the shrinking after a build): by its drawing or its size
+            sized = [item for item in pictures if item["kind"] == record["kind"]
+                     and (round(item["width"], 3), round(item["height"], 3)) == (record["width"], record["height"])]
+            drawn = [item for item in sized if record.get("drawing") and _drawing_digest(item) == record["drawing"]]
+            rivals = sum(1 for other in wanted if all(other["pdf"].get(key) == record[key] for key in ("kind", "width", "height")))
+            picture = drawn[0] if drawn else sized[0] if len(sized) == 1 and rivals == 1 else None
         name = image["path"]
         try:
             if picture is None:

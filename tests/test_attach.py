@@ -37,6 +37,7 @@ _os.environ["XDG_CONFIG_HOME"] = _tempfile.mkdtemp(prefix="pdfmd-test-config-")
 _os.environ["APPDATA"] = _os.environ["XDG_CONFIG_HOME"]
 
 import pdfmd  # noqa: E402
+import pdfmd_pdfimages  # noqa: E402
 from pdfmd_yaml_support import yaml  # noqa: E402
 from env_support import can_symlink  # noqa: E402
 from pandoc_support import tex_tree_env  # noqa: E402
@@ -1106,6 +1107,17 @@ class PicturesFromThePdf(unittest.TestCase):
             writer.write(handle)
         return path
 
+    def pdf_with_content(self, name: str, drawing: bytes) -> Path:
+        from pypdf.generic import DecodedStreamObject, NameObject
+        writer = pypdf.PdfWriter()
+        page = writer.add_blank_page(width=80, height=40)
+        stream = DecodedStreamObject()
+        stream.set_data(drawing)
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        with (self.root / name).open("wb") as handle:
+            writer.write(handle)
+        return self.root / name
+
     def test_png_encoder_writes_what_it_was_given(self):
         rows = bytes(range(12))                           # 2x2 RGB
         header, back = png_rows(pdfmd.encode_png(2, 2, 8, 2, rows))
@@ -1297,6 +1309,87 @@ class PicturesFromThePdf(unittest.TestCase):
             for original, width in (("figure.svg", 10), ("figure.pdf", 20), ("figure.eps", 30)):
                 reader = pypdf.PdfReader(io.BytesIO(out[renamed.get(original, original)]))
                 self.assertEqual(float(reader.pages[0].mediabox.width), width)
+
+    def attach_and_restore(self, document: Path, pdf: Path, repack=False) -> tuple[Path, str]:
+        """The folder the source comes back in and what restore said; ``repack``: the streams written anew in between, as
+        the lossless shrinking after a build does (qpdf drops a PNG's predictor)."""
+        import zlib
+        from pypdf.generic import NameObject
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown), contextlib.redirect_stderr(shown):
+            pdfmd.attach_source_after_success(document, pdf, [], [], [], None, False)
+            if repack:
+                writer = pypdf.PdfWriter(clone_from=pdf)
+                for item in pdfmd_pdfimages.pdf_pictures(writer):
+                    if str(item["object"].get("/Filter")) != "/DCTDecode":
+                        data = item["object"].get_data()
+                        item["object"]._data = zlib.compress(data, 1)
+                        item["object"][NameObject("/Filter")] = NameObject("/FlateDecode")
+                        item["object"].pop("/DecodeParms", None)
+                with pdf.open("wb") as handle:
+                    writer.write(handle)
+            out = self.root / "back"
+            self.assertEqual(pdfmd.restore_from_pdf(pdf, out), 0)
+        return out, shown.getvalue()
+
+    def test_pictures_come_back_after_the_pdf_was_shrunk(self):
+        import zlib
+        pixels = bytes((7 * index) % 256 for index in range(4 * 3 * 3))
+        (self.root / "p.png").write_bytes(pdfmd.encode_png(4, 3, 8, 2, pixels))
+        (self.root / "v.svg").write_text('<svg width="100" height="60"></svg>', encoding="utf-8")
+        document = self.root / "r.md"
+        document.write_text("![a](p.png) ![c](v.svg)\n", encoding="utf-8")
+        pdf = self.pdf_with("r.pdf", [
+            {"kind": "image", "width": 4, "height": 3, "data": zlib.compress(pixels, 9), "filter": "/FlateDecode"},
+            {"kind": "form", "bbox": [0, 0, 75, 45], "data": b"0 0 1 rg 0 0 75 45 re f" * 9}])
+        out, shown = self.attach_and_restore(document, pdf, repack=True)
+        self.assertNotIn("could not be taken out", shown)
+        self.assertEqual(png_rows((out / "p.png").read_bytes()), ((4, 3, 8, 2), pixels))
+        self.assertTrue((out / "v.pdf").is_file())
+
+    def test_pictures_of_one_size_never_come_back_under_each_others_name(self):
+        """A float moves: the PDF draws the second picture before the first. By size and order they were swapped."""
+        import zlib
+        red, blue = bytes((255, 0, 0)) * 12, bytes((0, 0, 255)) * 12
+        for name, pixels in (("red.png", red), ("blue.png", blue)):
+            (self.root / name).write_bytes(pdfmd.encode_png(4, 3, 8, 2, pixels))
+        for name, colour in (("one.svg", "red"), ("two.svg", "blue")):
+            (self.root / name).write_text(f'<svg width="100" height="60"><g fill="{colour}"/></svg>', encoding="utf-8")
+        document = self.root / "r.md"
+        document.write_text("![a](red.png) ![b](blue.png) ![c](one.svg) ![d](two.svg)\n", encoding="utf-8")
+        pictures = [{"kind": "image", "width": 4, "height": 3, "data": zlib.compress(data), "filter": "/FlateDecode"}
+                    for data in (blue, red)]
+        pictures += [{"kind": "form", "bbox": [0, 0, 75, 45], "data": data} for data in (b"0 0 1 rg", b"1 0 0 rg")]
+        out, _ = self.attach_and_restore(document, self.pdf_with("r.pdf", pictures))
+        self.assertEqual(png_rows((out / "red.png").read_bytes())[1], red)
+        self.assertEqual(png_rows((out / "blue.png").read_bytes())[1], blue)
+        self.assertIn('"red"', (out / "one.svg").read_text(encoding="utf-8"))
+        self.assertIn('"blue"', (out / "two.svg").read_text(encoding="utf-8"))
+
+    def test_pdf_figures_of_one_size_are_told_apart_by_what_they_draw(self):
+        for name, drawing in (("a.pdf", b"1 0 0 rg 0 0 9 9 re f"), ("b.pdf", b"0 0 1 rg 0 0 9 9 re f")):
+            self.pdf_with_content(name, drawing)
+        document = self.root / "r.md"
+        document.write_text("![a](a.pdf) ![b](b.pdf)\n", encoding="utf-8")
+        pdf = self.pdf_with("r.pdf", [{"kind": "form", "bbox": [0, 0, 80, 40], "data": data}
+                                      for data in (b"0 0 1 rg 0 0 9 9 re f", b"1 0 0 rg 0 0 9 9 re f")])
+        out, _ = self.attach_and_restore(document, pdf, repack=True)
+        self.assertEqual(sorted(pypdf.PdfReader(pdf).attachments), ["pdfmd-manifest.json", "pdfmd-source.md"], "no copy is needed")
+        for name, colour in (("a.pdf", b"1 0 0 rg"), ("b.pdf", b"0 0 1 rg")):
+            form = next(iter(pypdf.PdfReader(out / name).pages[0]["/Resources"]["/XObject"].values())).get_object()
+            self.assertIn(colour, form.get_data(), name)
+
+    def test_pictures_of_one_size_are_named_when_no_file_may_be_stored(self):
+        import zlib
+        for name, value in (("red.png", 1), ("blue.png", 2)):
+            (self.root / name).write_bytes(pdfmd.encode_png(4, 3, 8, 2, bytes((value,)) * 36))
+        document = self.root / "r.md"
+        document.write_text("---\ntitle: T\npdfmd-options:\n  bundle: false\n---\n\n![a](red.png) ![b](blue.png)\n", encoding="utf-8")
+        pdf = self.pdf_with("r.pdf", [{"kind": "image", "width": 4, "height": 3, "data": zlib.compress(bytes((value,)) * 36),
+                                       "filter": "/FlateDecode"} for value in (2, 1)])
+        out, shown = self.attach_and_restore(document, pdf)
+        self.assertRegex(shown, r"NOTE  --restore cannot give back: red\.png, blue\.png")
+        self.assertFalse((out / "red.png").exists())
 
     def test_restore_pipeline_keeps_colliding_vector_images_and_references(self):
         (self.root / "figure.svg").write_text('<svg width="100" height="60"></svg>', encoding="utf-8")

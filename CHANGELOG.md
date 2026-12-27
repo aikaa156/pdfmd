@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.35.225 — 2026-12-27 — Pictures come back from a PDF as themselves
+
+Pre-edit state: commit `46d5e3a9`.
+
+**A picture comes back from a PDF as itself, or its file is stored.** `--attach-source` does
+not store pictures, since `--restore` takes them out of the PDF. Two faults in that:
+
+- A PNG was found again by a hash of its packed bytes, and the lossless shrinking after the
+  build packs them anew (qpdf drops the predictor). So `--restore` said "could not be taken
+  out" for every PNG of an ordinary LuaLaTeX build with qpdf installed. It now looks for the
+  drawing (a PDF or SVG figure) or, when only one picture has it, the size.
+- Pictures of one size were told apart by their order, but the order of the pages is not that
+  of the text: a float moves. Two plots of one size came back under each other's name, without
+  a word. Now a JPEG is known by its bytes and a PDF figure by what its page draws; where only
+  the size is left and several have it, the files are stored with the source, within
+  `bundle-max-mb`. With `bundle: false`, or over that limit, the note `attachment-pictures`
+  names them.
+
+Older PDFs profit from the first repair, not from the second: what they recorded may be wrong
+already. The price is a larger PDF where several PNGs have one size: two of 5 MB are
+in it twice.
+
+Tests: four new ones in tests/test_attach.py, all failing before (a shrunk PDF, two PNGs and two
+SVGs drawn in the other order, two PDF figures told apart without a copy, the note). By hand,
+with qpdf 12: PNG with and without alpha, two PNGs of one size, a JPEG and two PDF figures of one
+size through LuaLaTeX, XeLaTeX and Typst; every restored PNG and JPEG has the pixels of its file.
+Not tried: MuPDF or Ghostscript as the shrinker, pictures from WeasyPrint and Chrome.
+
 ## v3.35.224j — 2026-12-27
 
 Pre-edit state: commit `e319b874`.
