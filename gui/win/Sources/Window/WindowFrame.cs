@@ -85,8 +85,9 @@ internal sealed class WindowFrame
                 Hot(false, handle);
                 return 0;
             case NcLeftDown or NcLeftDouble when word == (nint)Part.Maximise:
-                _pressed = true;
                 handled = true;
+                _pressed = ButtonIsDown();
+                if (!_pressed) Toggle(_window);      // a tap that is over already: its release does not arrive here
                 return 0;
             case NcLeftUp when word == (nint)Part.Maximise:
                 handled = true;

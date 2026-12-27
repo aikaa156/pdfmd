@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.35.227b — 2026-12-27 — Colophon 0.5.126
+
+Pre-edit state: commit `affc302a`.
+
+**Windows: a quick tap on the maximise button works.** When the press was over by the time the
+window heard of it (a tap on a touchpad), its release never arrived and the button did nothing.
+The window now acts at once when the mouse button is up already. The fault is older than the
+one-row title bar.
+
+Written and tried in the Windows session: the log showed the press without a release; after the
+change the same press restored the window. `--selftest` 35 of 35, `--smoke` 56 of 56.
+
 ## v3.35.227a — 2026-12-27 — Colophon 0.5.125
 
 Pre-edit state: commit `a3b19454`.
