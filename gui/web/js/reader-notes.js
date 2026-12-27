@@ -3,9 +3,10 @@ window.readerNotes = function (setting, report, message) {
   const unit = 96 / 72;
   let draft = null;
   const measure = document.createElement("canvas").getContext("2d");
+  const cleanFont = f => String(f || "DejaVu Sans").replace(/[\x00-\x1f"\\]/g, "").slice(0, 128) || "DejaVu Sans";
   function style(old) {
     return {
-      font: old?.font || setting("pdfTextFont"),
+      font: cleanFont(old?.font || setting("pdfTextFont")),
       size: old?.size || setting("pdfTextSize") / unit,
       color: old?.color || setting("pdfTextColors"),
       opacity: old?.opacity ?? setting("pdfTextOpacity") / 100
@@ -98,7 +99,7 @@ window.readerNotes = function (setting, report, message) {
     }
     draft = {finish, get dirty() { return changed && (!!old || !!input.value.trim()); },
       change(key,value) {
-        if (key === "pdfTextFont") values.font = value;
+        if (key === "pdfTextFont") values.font = cleanFont(value);
         else if (key === "pdfTextSize") values.size = value/unit;
         else if (key === "pdfTextColors") values.color = value;
         else if (key === "pdfTextOpacity") values.opacity = value/100;

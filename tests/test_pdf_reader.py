@@ -1,15 +1,18 @@
 """Direct PDF windows keep the rest of the project out of reach."""
 import base64
+import importlib.util
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import isolation_support
+import isolation_support  # noqa: E402,F401
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from pdfmd_serve import Core
 from pdfmd_serve.core import ApiError
+
+HAS_PYPDF = importlib.util.find_spec("pypdf") is not None
 
 
 class Reader(unittest.TestCase):
@@ -40,6 +43,7 @@ class Reader(unittest.TestCase):
         self.assertEqual(caught.exception.status, 403)
         self.assertEqual(Core(self.root).handle("GET", "/api/project")[0], 200)
 
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
     def test_embedded_font_and_kazakh_text(self):
         from io import BytesIO
         from pypdf import PdfReader
@@ -67,6 +71,7 @@ class Reader(unittest.TestCase):
             self.assertIn(f"<{ord(char):04X}>".encode(), font["/ToUnicode"].get_data())
         self.assertEqual(notes[0]["/Contents"], text)
 
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
     def test_text_appearance_conflicts_and_undo(self):
         from pypdf import PdfReader
         from urllib.parse import quote
@@ -92,3 +97,33 @@ class Reader(unittest.TestCase):
         payload.update(hash=saved["hash"], textBoxes=[])
         self.assertEqual(self.core.handle("PUT", "/api/pdf", payload)[0], 200)
         self.assertEqual(self.file.read_bytes(), self.source)
+
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
+    def test_reader_text_limits_and_error_status(self):
+        from unittest import mock
+        from pdfmd_serve.reader_text import append_text
+        box = dict(page=0, text="Hello", font="DejaVu Sans", size=14, opacity=1.0, color="#1668dc",
+                   pixels=[8, 8], mask=base64.b64encode(bytes(8)).decode(), quads=[[24, 24, 120, 48]])
+        with self.assertRaises(ApiError) as over:
+            append_text(self.source, [box, box], max_boxes=1)
+        self.assertEqual(over.exception.status, 400)
+        with self.assertRaises(ApiError) as empty:
+            append_text(self.source, [])
+        self.assertEqual(empty.exception.status, 400)
+        with mock.patch("pdfmd_serve.reader_text.font_file", side_effect=ImportError("no pdfmd_inkmd")):
+            with self.assertRaises(ApiError) as missing:
+                append_text(self.source, [box])
+        self.assertEqual(missing.exception.status, 500)
+
+    def test_windows_reader_hardening_guards(self):
+        root = Path(__file__).resolve().parents[1]
+        hub = (root / "gui/win/Sources/App/ReaderHub.cs").read_text(encoding="utf-8")
+        self.assertIn("SHA256", hub)
+        self.assertNotIn("GetHashCode()", hub)
+        save_as = (root / "gui/win/Sources/Window/MainWindow.SaveAs.cs").read_text(encoding="utf-8")
+        self.assertLess(save_as.index("OpenFolderAsync"), save_as.index("switched = true"))
+        portable = (root / "gui/portable/Portable.cs").read_text(encoding="utf-8")
+        self.assertIn("QuoteArgument", portable)
+        self.assertNotIn("Drop one PDF at a time", portable)
+        notes_js = (root / "gui/web/js/reader-notes.js").read_text(encoding="utf-8")
+        self.assertIn("cleanFont", notes_js)

@@ -1,9 +1,13 @@
 """Package the staged reader without carrying a local profile into the ZIP."""
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
 
 
 class Portable(unittest.TestCase):

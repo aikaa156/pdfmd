@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.4 — 2026-12-28 — Colophon 0.6.10
+
+Pre-edit state: commit `2772bef7`.
+
+**Review hardening for the standalone PDF reader and Windows portable launcher.** Fixed five
+issues found during PR #39 review:
+
+- `lib/pdfmd_serve/reader_text.py`: narrowed exception handling so missing dependencies
+  (`ImportError`) and unexpected server errors return HTTP 500 instead of being disguised as
+  HTTP 400; added a `max_boxes` cap (`MAX_TEXT_BOXES = 500`, overrideable per call); replaced
+  the 512-byte offset heuristic in `existing_program()` with a direct scan of indexed xref
+  objects after a fast byte check.
+- `gui/web/js/reader-notes.js`: sanitised `pdfTextFont` values loaded from storage or changed
+  live before interpolating into canvas `ctx.font` / CSS `fontFamily`.
+- `gui/win/Sources/Window/MainWindow.SaveAs.cs`: only mark `switched = true` after
+  `OpenFolderAsync` succeeds (restoring `_target` on error), so a failed reopen still calls
+  `readerResume()` and never leaves the page frozen (`body.inert = true`).
+- `gui/win/Sources/App/ReaderHub.cs`: replaced `BaseDirectory.GetHashCode()` in the named-pipe
+  key with a deterministic SHA-256 prefix safe across .NET Framework and .NET Core/10.
+- `gui/portable/Portable.cs`: accepted multiple dropped PDF files and escaped arguments with
+  proper Windows `CreateProcess` quoting.
+- `tests/test_portable.py`: added `import isolation_support` required by `tests/test_isolation.py`.
+
+Verified with `tests/test_pdf_reader.py` (also without Pandoc on `PATH`), `tests/test_portable.py`,
+`tests/test_web.py`, `tests/test_serve_jobs.py`, `tests/test_colophon_version.py`,
+`tests/test_docs_consistency.py`, `tests/test_wrap_changelog.py`, `tests/test_old_python_syntax.py`,
+`tests/test_encoding_guard.py`, `tests/test_isolation.py`, `scripts/wrap_changelog.py --check`, and
+`ruff`. Windows `.cs` runtime behaviour was not compiled or executed on Windows (verified statically
+on macOS).
+
 ## v3.36.3 — 2026-12-28 — Colophon 0.6.9
 
 Pre-edit state: commit `b89a3f0a`.

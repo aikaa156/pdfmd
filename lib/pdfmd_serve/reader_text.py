@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import base64
+import binascii
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
 
 from .core import ApiError
+
+# Default upper bound on text annotations in one save request (override via append_text(..., max_boxes=N)).
+MAX_TEXT_BOXES = 500
 
 
 def font_file():
@@ -16,17 +20,18 @@ def font_file():
 
 def existing_program(reader, data, program):
     """Reuse a prior font stream only when the indexed bytes match our own compressed font."""
-    position = data.find(program._data)
-    if position < 0:
+    if program._data not in data:
         return None
     # The object can outlive the last note using it, e.g. after an edit and deletion.
-    for number, offset in reader.xref.get(0, {}).items():
-        if number and 0 < position - offset < 512:
-            candidate = reader.get_object(number)
-            if (getattr(candidate, "_data", None) == program._data and
-                    candidate.get("/Filter") == "/FlateDecode" and "/DecodeParms" not in candidate and
-                    candidate.get("/Length1") == program["/Length1"]):
-                return number
+    # Scan indexed objects directly rather than assuming a fixed byte distance from the object header.
+    for number in reader.xref.get(0, {}):
+        if not number:
+            continue
+        candidate = reader.get_object(number)
+        if (getattr(candidate, "_data", None) == program._data and
+                candidate.get("/Filter") == "/FlateDecode" and "/DecodeParms" not in candidate and
+                candidate.get("/Length1") == program["/Length1"]):
+            return number
     return None
 
 
@@ -79,10 +84,13 @@ def note_styles(data):
     return styles
 
 
-def append_text(data: bytes, boxes: list) -> bytes:
-    from pypdf import PdfWriter
-    from pypdf.generic import (ArrayObject, BooleanObject, DecodedStreamObject, DictionaryObject, FloatObject,
-                               NameObject, NumberObject, TextStringObject)
+def append_text(data: bytes, boxes: list, *, max_boxes: int = MAX_TEXT_BOXES) -> bytes:
+    try:
+        from pypdf import PdfWriter
+        from pypdf.generic import (ArrayObject, BooleanObject, DecodedStreamObject, DictionaryObject, FloatObject,
+                                   NameObject, NumberObject, TextStringObject)
+    except ImportError as exc:
+        raise ApiError(500, "reader_text", f"Missing PDF text dependency ({exc.name or exc}). The PDF is unchanged.") from exc
 
     def dictionary(**items):
         return DictionaryObject({NameObject("/" + k): v for k, v in items.items()})
@@ -105,8 +113,8 @@ def append_text(data: bytes, boxes: list) -> bytes:
         return float(value)
 
     try:
-        if not isinstance(boxes, list):
-            raise ValueError()
+        if not isinstance(boxes, list) or not boxes or (max_boxes > 0 and len(boxes) > max_boxes):
+            raise ValueError("invalid textBoxes list")
         writer = PdfWriter(BytesIO(data), incremental=True)
         from pdfmd_inkmd.cidfont import show_text_cid_hex
         font_data, reference = note_font(writer, boxes, data)
@@ -179,5 +187,9 @@ def append_text(data: bytes, boxes: list) -> bytes:
         trailer.write_to_stream(result)
         result.write(f"\nstartxref\n{start}\n%%EOF\n".encode())
         return result.getvalue()
-    except Exception as exc:
+    except (ValueError, KeyError, TypeError, IndexError, binascii.Error) as exc:
         raise ApiError(400, "reader_text", "The text boxes could not be saved. The PDF is unchanged.") from exc
+    except ImportError as exc:
+        raise ApiError(500, "reader_text", f"Missing PDF text dependency ({exc.name or exc}). The PDF is unchanged.") from exc
+    except Exception as exc:
+        raise ApiError(500, "reader_text", f"Unexpected error saving text boxes ({type(exc).__name__}). The PDF is unchanged.") from exc

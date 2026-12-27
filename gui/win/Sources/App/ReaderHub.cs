@@ -1,7 +1,9 @@
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
 using System.Windows;
 
 namespace ColophonWin;
@@ -9,11 +11,18 @@ namespace ColophonWin;
 // Only the current Windows login may send another PDF to this copy of the reader.
 internal static class ReaderHub
 {
+    private static string DirectoryTag()
+    {
+        using var sha = SHA256.Create();
+        var digest = sha.ComputeHash(Encoding.UTF8.GetBytes(AppContext.BaseDirectory.ToUpperInvariant()));
+        return BitConverter.ToString(digest, 0, 8).Replace("-", "");
+    }
+
     internal static bool ForwardOrListen(string path)
     {
         var sid = WindowsIdentity.GetCurrent().User!;
         var key = "ColophonReader-" + sid.Value + "-" + System.Diagnostics.Process.GetCurrentProcess().SessionId
-            + "-" + AppContext.BaseDirectory.ToUpperInvariant().GetHashCode();
+            + "-" + DirectoryTag();
         var acl = new PipeSecurity();
         acl.SetAccessRuleProtection(true, false);
         acl.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));

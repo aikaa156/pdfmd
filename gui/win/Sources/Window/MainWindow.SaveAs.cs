@@ -64,10 +64,19 @@ public partial class MainWindow
             if (existing) File.Replace(staging, path, null);
             else File.Move(staging, path);
             temporary = null;
+            var previousTarget = _target;
             _target = CommandLineTarget.Parse(new[] { path });
-            switched = true;
             FlushPageSettings();
-            await OpenFolderAsync(directory, Path.GetFileName(path), afterSaveAs: true);
+            try
+            {
+                await OpenFolderAsync(directory, Path.GetFileName(path), afterSaveAs: true);
+                switched = true;
+            }
+            catch
+            {
+                _target = previousTarget;
+                throw;
+            }
         }
         catch (Exception error)
         {
