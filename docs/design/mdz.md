@@ -5,7 +5,7 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 - `pdfmd x.mdz` is refused with a message that it is a ZIP archive and no text; Colophon does not claim the type.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
-- An `.mdz` is two things that exist already, put together: the project's folder as an ordinary ZIP, and, for a copy to share, the files that `--attach-source` finds. The path checks of `--restore`,
+- An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
 - New: reading and checking the container, the manifest, the choice of the first file, saving back.
 - Before Colophon opens a file from somebody else, one thing of [security.md](security.md) has to exist: code that came with it does not run unasked (section 6).
@@ -20,8 +20,9 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 - Old PDF builds go into a `.tar.xz` inside, stored and not deflated again. Measured with 40 PDFs that Typst made from 40 versions of one file: 6.98 MB as they are, 1.14 MB as `.tar.xz`, 0.19 MB
   when their streams are unpacked first. An unpacked copy is not byte for byte the PDF that was sent out, so builds that must stay exact keep their bytes.
 - **It is a plain ZIP of the project's folder.** Unzipping it gives the folder back.
-- **Everything stays inside by default**, the history too. A separate command, "Save .mdz for sharing", makes a copy without what is private.
-- Finding what a document uses follows `--attach-source`. The person's own LaTeX packages are packed when `bundle-packages` asks for it, as there; no package is named in pdfmd's code.
+- **Everything stays inside by default**, the history too. A separate command, "Save .mdz for sharing", makes the same ZIP of the folder without
+  the history and what goes with it; it is not a selection of the files a document uses. The person's own packages go in when they are named, never all that the document loads.
+- What lies outside the folder is found as `--attach-source` does it; no package is named in pdfmd's code.
 - Other MDZip programs get a page of contents as the first file of a report in parts.
 - A file from somebody else opens protected, as Word does it: to read. Editing it and running its code are steps the person takes, never automatic.
 - Only Command-S and closing write the `.mdz`; saving by itself stays in the unpacked folder.
@@ -82,7 +83,7 @@ report.mdz
 - **`pdfmd/above/`: settings from folders above the project** (`.pdfmd/` of a course, say), which some reports have as their only settings. They are read as the lowest folder layer when the file is open
   elsewhere.
 - **`pdfmd/used/`: the citation style and the bibliography** when they were found on this computer (Pandoc's data folder) or on the net. Without them hardly any report builds elsewhere.
-- **`pdfmd/tex/`: the person's own packages**, only when `bundle-packages` asks. On TeX's search path after the project, never beside the document: a packed file must not win against the project's own of
+- **`pdfmd/tex/`: the person's own packages**, only those that are named (`bundle-packages` knows only yes, for all of them, and no today; a list of names is new). On TeX's search path after the project, never beside the document: a packed file must not win against the project's own of
   the same name.
 - **The manifest's `pdfmd` field** says what files cannot: the layout's version, the main document and the other documents of the folder, the generated files with their hashes, the versions of pdfmd and
   the engine, the names of fonts, packages and kits, and which settings of this computer took part.
@@ -95,21 +96,23 @@ report.mdz
 - The specification has an open proposal for declaring extensions (`profiles`, its issue 25). Until it is accepted a field of our own is the way, as `pandoc` is.
 
 ### What goes in
-Not built. Two commands, because the trials (section 5) showed two needs:
+Not built. Two commands, one way of writing: both store the folder, the second leaves some of it out.
 
 | | Save | Save for sharing |
 |---|---|---|
-| Files | the whole folder | what the documents use: the selection of `--bundle referenced`, written as files, not as one joined text |
-| Pictures, data | as they are | as they are, those of a sibling folder too |
-| History, old builds, notes, backups | inside | outside |
+| Files | the whole folder | the whole folder, without the names on the list below |
+| Pictures, data | as they are, those of a sibling folder that are used too | the same |
+| History, old builds, backups | inside | outside |
 | Newest PDF | inside | inside |
-| Own packages | with `bundle-packages` | the same; its licence is the person's to know, said once |
-| Before writing | nothing asked | the list of files with sizes, each can be taken out or put in |
+| Own packages | the named ones | the named ones; their licence is the person's to know, said once |
+| Before writing | nothing asked | the list of files with sizes, each can be taken out or put back |
 | After writing | read again and compared | also built once from the copy, away from the project, and compared with the original |
 
-- The last row is the important one: in the trials figures and labels were lost while the build said it was fine. What the finder cannot see is a name that a macro puts together, or a file a macro reads by
-  convention (`gel_labels.csv` beside `gel.png`). TeX's own list of files read (`-recorder`, used today for plots) may close that hole; not tried.
-- Names that never go into a shared copy unless put in by hand are a setting, with the common ones as its default: marked work, similarity reports, notes, backups, folders of an assistant.
+- Because the folder is stored and not a selection, a figure that a macro places cannot be lost: it lies in the folder. Only files outside the folder have to be found. For those the finder in the text is not enough
+  (section 5), and TeX's own list of files read (`-recorder`, used today for plots) is: in three small documents that lose a figure or a table with `--attach-source` it named every file, the ones
+  outside the folder included (LuaLaTeX, 27 December). Not covered by it: files that Lua code opens, and other engines than TeX.
+- Names that stay out of a shared copy unless put back by hand are a setting. Its default holds the history, backups, old builds and folders of an assistant. Marked work, similarity reports and other people's
+  files have no fixed names, so the list before writing is where they are seen.
 - A lab report with its photographs was 35 to 250 MB, a tenth of it or less without them. By default they stay, as everything does; a setting names folders that a save leaves out, and the size is shown.
 - Old versions shrink only in one solid archive (`xz`, `zstd --long`): gzip looks back 32 KB, and a small edit changes a PDF's compressed streams as a whole. So old builds go into `pdfmd/builds.tar.xz`.
 - The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
@@ -145,7 +148,7 @@ pages and the same words.
 - So a save is the zip of the folder, and the zip alone does not travel: `above/`, `used/` and `tex/` are what the last column lacks.
 - `--attach-source` keeps one joined Markdown text, settings, preamble, filters, a pruned bibliography and the data files; it does not keep photographs (drawn pictures are cut out of the PDF again). With
   `bundle-packages` also the person's own `.sty` files and logos. By `--bundle referenced` it stores the pictures as well and puts a sibling folder back in its place (tried).
-- Its faults, listed in [routes.md](routes.md), are repaired before the shared copy is built on it.
+- Its faults, listed in [routes.md](routes.md), are faults of the source inside a PDF. The shared copy is not built on that selection, so `.mdz` does not wait for their repair; the search for files outside the folder is shared.
 - Old layouts travel as they are: nothing is converted to a newer form of a package or a kit on the way.
 
 | Used again | New |
@@ -186,7 +189,7 @@ Not built. By size against each other, not in days:
 |---|---|---|
 | 1. pdfmd reads | medium | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4 |
-| 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check, after the faults of `--restore` |
+| 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |

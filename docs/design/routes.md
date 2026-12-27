@@ -443,14 +443,23 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
 - `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
 - `--restore` of a document made with `--attach-source` writes its front matter anew; a PDF with small PNG pictures "could
   not be taken out".
-- `--attach-source`: a picture outside the document's folder is named as not stored, but not when its caption holds a `]`, a
-  citation for example (`IMAGE_REF_RE`; tried on 27 December).
+- `--attach-source` loses files without a word (three small documents, 27 December; no file, no NOTE, exit 0):
+  - a picture that a macro places (`\fig{one}` for `\includegraphics{figs/#1.pdf}`): the text never holds its name. `--bundle
+    all` stores it;
+  - a picture outside the document's folder whose caption holds a `]`, a citation for example (`IMAGE_REF_RE`). With another
+    caption it is named as not stored, and is not stored either; `--bundle all` does not help;
+  - a table that a macro reads because it lies beside a picture (`gel_labels.tex` for `gel.pdf`). `--bundle all` stores it.
+
+  The restored copy then builds with exit 0: LaTeX fails on the missing picture, pdfmd goes on to Typst, which leaves the figure
+  out (WARN lines only), or Pandoc puts the caption in its place. A missing table that the macro asks for with `\IfFileExists`
+  gives no line at all. TeX's `-recorder` list named all of these files in the first build, so the repair is to compare that list
+  with what was stored, store what lies in the folder and name the rest.
 - A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
   word that it is a link (tried).
 - Seen on real reports on 27 December, not made small yet: a file of the personal TeX folder that came with `bundle-packages`
   is restored beside the document and wins against the project's own of the same name in a subfolder; a report with a kit and
   a preamble of its own is restored with the preamble before the kit's package, so it does not build; a citation style is
-  restored where the build does not look; a table that a macro reads beside a picture is not stored, and nothing says so.
+  restored where the build does not look; a table that a macro reads beside a picture is lost, as above.
 
 ### Pandoc's warnings with the build cache
 Built (3.35.176). With `--cache` Pandoc only writes the `.tex`, and what it said while it did (an unknown citation, a div that
