@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.35.227 — 2026-12-27 — A package's file does not take the place of the project's own
+
+Pre-edit state: commit `3372171c`.
+
+**A package's file does not take the place of the project's own.** A report reads
+`\input{chemicals}`, and its `metadata/chemicals.tex` is the one that the engine opens. With
+`bundle-packages` the copy of the same name in the person's TeX folder was stored as well, and
+`--restore` put it beside the document, where it won: a page more, another table. Now a file
+of that folder counts only when the engine opened it. For an engine that gives no list
+(3.35.226) it is as before.
+
+Tests: tests/test_attach_opened.py. By hand: the report in question, attached, restored and
+built again, has the 15 pages, the 15 figures and every word of the first build.
+
 ## v3.35.226 — 2026-12-27 — An attached source holds what the build read
 
 Pre-edit state: commit `03f46cec`.

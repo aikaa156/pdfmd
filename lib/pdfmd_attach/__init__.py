@@ -1123,6 +1123,11 @@ def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_
     deps = tex_tree_dependencies(attachment_preambles,
                                  [header_text] if header_text else [], base, packages,
                                  provided={path.name for _, path in selected})
+    if opened_tree:
+        # A name found in the person's TeX tree that the engine did not open there: the project has a file of that name
+        # (`metadata/chemicals.tex` for `\input{chemicals}`). Stored beside the document it would win against that one.
+        used = {path.resolve() for path in opened_tree}
+        deps = [dep for dep in deps if dep.get("local") or dep["path"].resolve() in used]
     known = {dep["path"].resolve() for dep in deps} | {path.resolve() for path in kit_paths}
     deps += [{"name": path.name, "kind": {".sty": "package", ".cls": "class"}.get(
                   path.suffix.lower(), "graphic" if path.suffix.lower() in GRAPHIC_SUFFIXES else "file"),

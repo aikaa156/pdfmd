@@ -140,6 +140,25 @@ class Lists(unittest.TestCase):
         self.assertEqual([item["path"] for item in manifest["images"]], ["figs/one.pdf"])
         self.assertIn("cannot give back: figs/one.pdf", shown)
 
+    def test_a_file_of_the_tex_tree_that_was_not_opened_is_not_stored(self):
+        """The project's own metadata/chemicals.tex was read; the package's copy, restored beside the document, would win."""
+        tree = self.root / "texmf"
+        tree.mkdir()
+        for name in ("house.sty", "chemicals.tex"):
+            (tree / name).write_text("% of the tree\n", encoding="utf-8")
+        (self.project / "metadata").mkdir()
+        (self.project / "metadata" / "chemicals.tex").write_text("% of the project\n", encoding="utf-8")
+        deps = [{"name": name, "kind": kind, "path": tree / name, "version": None, "sha256": "x"}
+                for name, kind in (("house.sty", "package"), ("chemicals.tex", "input"))]
+        for read, expected in (([str(tree / "house.sty"), "metadata/chemicals.tex"], {"house.sty", "metadata/chemicals.tex"}),
+                               ([], {"house.sty", "chemicals.tex"})):          # an engine without a list: as before
+            with self.subTest(read=read), mock.patch.object(opened, "own_tex_trees", return_value=(tree,)), \
+                    mock.patch("pdfmd_attach.tex_tree_dependencies", return_value=[dict(dep) for dep in deps]), \
+                    mock.patch.object(pdfmd, "BUNDLE_PACKAGES_CLI", True):
+                stored, manifest, _ = self.collect("sources", read)
+                self.assertEqual({name for name in stored if "figs" not in name}, expected)
+                self.assertEqual({item["name"] for item in manifest["requirements"]["tex"]} - expected, set())
+
     def test_a_picture_outside_whose_caption_holds_a_bracket_is_named(self):
         (self.root / "map").mkdir()
         (self.root / "map" / "out.pdf").write_bytes(b"x")

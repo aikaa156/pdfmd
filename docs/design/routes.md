@@ -451,9 +451,7 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   (WARN lines only), or Pandoc puts the caption in its place.
 - A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
   word that it is a link (tried).
-- Seen on real reports on 27 December, not made small yet: a file of the personal TeX folder that came with `bundle-packages`
-  is restored beside the document and wins against the project's own of the same name in a subfolder; a report with a kit and
-  a preamble of its own is restored with the preamble before the kit's package, so it does not build; a citation style is
+- Seen on real reports on 27 December, not made small yet: a report with a kit and a preamble of its own is restored with the preamble before the kit's package, so it does not build; a citation style is
   restored where the build does not look.
 
 ### Pandoc's warnings with the build cache
