@@ -7,6 +7,17 @@ WPF is the frame because it needs no Windows App SDK and no extra installer: a `
 WebView2 runtime that Windows 11 already has is enough. WinUI 3 would add the Windows App SDK runtime and a
 packaging step for no gain in a window that is mostly a WebView2.
 
+## Portable ZIP
+
+After a clean reader build, run this from the repository root with a new ZIP name.
+
+    python gui/portable/package.py WORK/stage Colophon-Portable.zip
+
+Use the reader build's staging directory for WORK/stage. The script compiles the
+launcher with the Windows Framework compiler. Extract the whole archive to a writable
+directory. Run Colophon.exe or drop a PDF onto it. The Data directory beside it holds
+the reader profile and temporary files. Saved edits still go to the chosen document.
+
 ## Opening PDFs
 
 Use Open PDF or pass a PDF path to `colophon-win.exe`. Reader settings controls whether

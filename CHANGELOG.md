@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.1a — 2026-12-28 — Colophon 0.6.3
+
+Pre-edit state: commit `1cd5f0f9`.
+
+**Run the reader from a folder.** The Windows ZIP builder packages the reader
+and a launcher. Extract the whole folder, then open Colophon or drop a PDF on
+it. The profile and temporary files travel with the folder. The archive test
+checks that the profile and loose documents stay out of the ZIP.
+
 ## v3.36.1 — 2026-12-27 — Colophon 0.6.2
 
 Pre-edit state: commit `e07e1500`.
