@@ -138,16 +138,27 @@ def record_tex_log(path: Path, previous=None) -> None:
 
 def recorded_pandoc_tex(run, command: list[str], target: Path, engine: str):
     """Keep Pandoc's engine log in scratch until the build record has read it."""
-    if core.BUILD["record"] is None or engine not in {"lualatex", "xelatex", "pdflatex", "latexmk", "tectonic"}:
+    listed = core.BUILD.get("read") is not None               # a source is attached: which files does the engine open?
+    if listed:
+        from pdfmd_attach.opened import LISTING_ENGINES, keep_list, list_options
+        listed = engine in LISTING_ENGINES
+    if not listed and (core.BUILD["record"] is None or engine not in {"lualatex", "xelatex", "pdflatex", "latexmk", "tectonic"}):
         return run(command, target)
     from pdfmd_config.pandoc_defaults import option_values
 
     output_options = {"-output-directory", "--output-directory", "-outdir", "--outdir"}
     engine_options = option_values(command, "--pdf-engine-opt")
     # Pandoc gives Tectonic an `--outdir` of its own, and Tectonic 0.17 stops at a second one: its log goes with Pandoc's folder
-    if (engine == "tectonic" or any(option.partition("=")[0] in output_options for option in engine_options)
+    if (engine in ("tectonic", "typst") or any(option.partition("=")[0] in output_options for option in engine_options)
             or option_values(command, "--defaults", "-d")):
-        result = run(command, target)
+        if listed and engine in ("tectonic", "typst"):
+            with TemporaryDirectory(prefix="pdfmd-read-") as folder:
+                options = list_options(engine, Path(folder))
+                result = run([*command, *(f"--pdf-engine-opt={option}" for option in options)], target)
+                if result.returncode == 0:
+                    keep_list(Path(options[0].partition("=")[2]))
+        else:
+            result = run(command, target)
         record_tex((result.stdout or "") + "\n" + (result.stderr or ""))
         return result
     try:
@@ -155,7 +166,11 @@ def recorded_pandoc_tex(run, command: list[str], target: Path, engine: str):
     except OSError:
         return run(command, target)
     with scratch as folder:
-        result = run([*command, f"--pdf-engine-opt=-output-directory={Path(folder).as_posix()}"], target)
+        options = [f"-output-directory={Path(folder).as_posix()}", *(list_options(engine, Path(folder)) if listed else ())]
+        result = run([*command, *(f"--pdf-engine-opt={option}" for option in options)], target)
+        if listed and result.returncode == 0:
+            for listing in sorted(Path(folder).glob("*.fls")):
+                keep_list(listing)
         for log in sorted(Path(folder).glob("*.log")):
             record_tex_log(log)
         record_tex((result.stdout or "") + "\n" + (result.stderr or ""))

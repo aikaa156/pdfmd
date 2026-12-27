@@ -1508,7 +1508,12 @@ the document's folder comes back in outside/, with the -y list that layers it.
 the files the text reads and never the images: `bundle: sources`, the new default
 (the LaTeX files it \inputs, the data its macros read, listings; the PDF itself
 holds the pictures and --restore takes them out of it, those only an \input'ed
-.tex draws included), so a restored report builds again. `bundle: false` /
+.tex draws included), so a restored report builds again. Since v3.35.226 LaTeX,
+Tectonic and Typst are asked which files they opened, so a picture that a macro
+places (`\fig{one}` for `figs/one.pdf`) and a table that a macro reads by itself
+come along too; a picture that the PDF cannot give back is stored as a file. What
+lies outside the document's folder is named in the `attachment-outside` note. The
+other engines have no such list: there, only what the text names is found. `bundle: false` /
 --no-bundle keeps the source alone; `true` adds the image files; a Markdown output
 (--keep-source) is not given the default. --restore and --unpack count what they
 write by folder, and --verbose lists each file (--restore --list always does).

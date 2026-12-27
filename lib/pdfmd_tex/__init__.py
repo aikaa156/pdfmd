@@ -426,6 +426,9 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
                                work_dir)
     if cmd is None:
         return False, f"{engine} is not supported for direct .tex compilation"
+    if core.BUILD.get("read") is not None:                     # a source is attached: which files does the engine open?
+        from pdfmd_attach.opened import list_options
+        cmd = [cmd[0], *list_options(engine, output_dir), *cmd[1:]]
 
     if engine in ("latexmk", "tectonic"):
         # Both already handle reruns and bibtex/biber internally.
@@ -720,6 +723,12 @@ def compile_tex_direct(tex_path: Path, output: Path, engines: list[str],
                 emit("verbose", "CACHE", f"AUTO CACHE  {tex_path.stem}: first attempt failed; retrying with a clean aux", shown=verbose)
                 ok, reason = attempt_without_missing_images()
             if ok:
+                if core.BUILD.get("read") is not None:
+                    from pdfmd_attach.opened import LIST_NAME, RECORDER_ENGINES, keep_list
+                    listing = output_dir / (f"{tex_path.stem}.fls" if engine in RECORDER_ENGINES else LIST_NAME)
+                    keep_list(listing)
+                    if engine != "latexmk":                    # its own database names the list
+                        listing.unlink(missing_ok=True)
                 produced = output_dir / f"{tex_path.stem}.pdf"
                 output.parent.mkdir(parents=True, exist_ok=True)
                 # --keep-aux compiles straight into tex_path.parent, so

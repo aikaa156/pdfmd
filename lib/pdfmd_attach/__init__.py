@@ -578,13 +578,14 @@ def _attachment_contains(root: Path, path: Path) -> bool:
 def bundle_files(md_path: Path, parts: list[Path], preamble_files: list[Path] | None, mode: str,
                  represented: set[Path], output: Path, data_names: list[str],
                  base: Path | None = None, pictures: list[Path] | None = None,
-                 reach: Path | None = None, metadata_files=()) -> tuple[list[Path], list[str]]:
+                 reach: Path | None = None, metadata_files=(), opened=()) -> tuple[list[Path], list[str]]:
     """The files to store beside the source (the source carries the Markdown,
     metadata, preamble, filters, bibliography and CSL itself): the images and data
     the text and the preamble point at, and what the text files among them point at
     in turn ("referenced"), the same without the images ("sources": the PDF holds
     those; the ones inside the folder go to ``pictures``), or every file in the
-    document's folder that is not output or housekeeping ("all"). Returns (files
+    document's folder that is not output or housekeeping ("all"). ``opened``: what the
+    engine read besides (pdfmd_attach.opened), taken by the same rules. Returns (files
     inside the folder, names of referenced files outside it)."""
     base = Path(os.path.abspath(base or md_path.parent))
     found: list[Path] = []
@@ -606,7 +607,9 @@ def bundle_files(md_path: Path, parts: list[Path], preamble_files: list[Path] | 
             outside.append(str(path))
             return False
         if mode == "sources" and path.suffix.lower() in BUNDLE_IMAGE_SUFFIXES:
-            if pictures is not None and path not in pictures and path.is_relative_to(base):
+            if not path.is_relative_to(base):
+                outside.append(str(path))
+            elif pictures is not None and path not in pictures:
                 pictures.append(path)
             return False
         if path.name in data_names and path.suffix.lower() in (".bib", ".csl", ".bibtex"):
@@ -625,6 +628,9 @@ def bundle_files(md_path: Path, parts: list[Path], preamble_files: list[Path] | 
                         or full.is_symlink() and not full.exists()):
                     continue
                 add(full)
+        for path in opened:
+            if not path.is_relative_to(base):        # those inside were walked over: what was left out was meant to be
+                add(path)
         return found, outside
     # Each file taken is read in turn for the files it points at: a figure's .tex that
     # \inputs its raw data, a CSV a macro opens (to a depth no document needs).
@@ -677,6 +683,10 @@ def bundle_files(md_path: Path, parts: list[Path], preamble_files: list[Path] | 
         for hit in dict.fromkeys(hits):
             if add(hit):
                 queue.append(hit)
+    for path in opened:
+        if path.suffix.lower() in BUNDLE_IMAGE_SUFFIXES and not path.is_relative_to(base):
+            outside_images.add(path)
+        add(path)
     return found, outside
 
 
@@ -1106,16 +1116,29 @@ def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_
                 stored["carried"] = sorted([*stored["carried"], helper[0]])
     mode = attached_bundle_mode(md_path, metadata_files, is_pdf)
     packages = resolve_bundle_packages(md_path, metadata_files)
+    from .opened import opened_files
+    opened, opened_tree = opened_files(Path(os.path.abspath(md_path)), base) if is_pdf else ([], [])
+    kit_paths = {Path(os.path.abspath(path)) for path in carried.values()} if kits_here else set()
+    opened = [path for path in opened if path not in kit_paths and not exclude(path)]
     deps = tex_tree_dependencies(attachment_preambles,
                                  [header_text] if header_text else [], base, packages,
                                  provided={path.name for _, path in selected})
+    known = {dep["path"].resolve() for dep in deps} | {path.resolve() for path in kit_paths}
+    deps += [{"name": path.name, "kind": {".sty": "package", ".cls": "class"}.get(
+                  path.suffix.lower(), "graphic" if path.suffix.lower() in GRAPHIC_SUFFIXES else "file"),
+              "path": path, "version": None, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+             for path in opened_tree if path.resolve() not in known and path.name not in {dep["name"] for dep in deps}]
+    if not mode:
+        for path in opened:                          # not stored, but the PDF can give them back
+            if path.suffix.lower() in BUNDLE_IMAGE_SUFFIXES and path.is_relative_to(base):
+                images.add(path, base)
     if mode:
         represented = {Path(os.path.abspath(base / item["path"]))
                        for item in [*manifest["chunks"], *manifest["layout"]]}
         pictures: list[Path] = []
         reach = bundle_reach(base)
         found, outside = bundle_files(md_path, parts, preamble_files, mode, represented, output,
-                                      manifest["data_files"], base, pictures, reach, metadata_files)
+                                      manifest["data_files"], base, pictures, reach, metadata_files, opened)
         core.add_calc_constants(md_path, metadata_files, base, represented, found, outside)
         found = [path for path in found if bundle_member_allowed(path, base if path.is_relative_to(base) else reach or base)]
         core.drop_calc_export(md_path, [md_path, *parts], metadata_files, found, outside)
@@ -1258,6 +1281,8 @@ def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_
     if is_pdf:
         # What the PDF holds comes out of it again; a picture that it cannot give back for certain is stored as the file it is
         lost = core.match_images_to_pdf(output, [image for image in manifest["images"] if image["path"] not in extras], base)
+        lost += [image["path"] for image in manifest["images"] if base / image["path"] in opened and "pdf" not in image
+                 and image["path"] not in extras and image["path"] not in lost]
         lost = [name for name in lost if not exclude(base / name)]
         room = limit - sum(len(data) for data in extras.values()) - sum(size for _, size in existing)
         for name in list(lost) if mode and not oversized else ():
@@ -1267,8 +1292,8 @@ def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_
                 room -= size
                 lost.remove(name)
         if lost:
-            emit("note", "attachment-pictures", f"NOTE  --restore cannot give back: {', '.join(lost)} (the PDF holds several pictures "
-                 "of that size; `--bundle referenced` stores the files)", source=md_path)
+            emit("note", "attachment-pictures", f"NOTE  --restore cannot give back: {', '.join(lost)} (not to be told "
+                 "from others in the PDF; `--bundle referenced` stores the files)", source=md_path)
     if extras:
         manifest["extras"] = [{"path": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
                                **({"from": origins[name]} if name in origins else {}),

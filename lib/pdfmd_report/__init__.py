@@ -272,6 +272,7 @@ def _run(core, *, records, unread,
         result_event("candidates", engines)
     requested_engines = engines
     BUILD.update(engine=None, failed=[], tried=[], chain=None, repaired=[], output=None)
+    core.load_package("pdfmd_attach.opened").begin(target_format == "pdf" and resolve_attach(files[0], metadata_files))
     BUILD.pop("project-template", None)
     history_record = core.load_package("pdfmd_history.record")
     history_record.begin_history()

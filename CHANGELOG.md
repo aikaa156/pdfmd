@@ -1,5 +1,34 @@
 # Changelog — pdfmd.py
 
+## v3.35.226 — 2026-12-27 — An attached source holds what the build read
+
+Pre-edit state: commit `03f46cec`.
+
+**An attached source holds what the build really read.** `--attach-source` looked for file
+names in the text. A macro puts a name together (`\fig{one}` for `figs/one.pdf`) or reads a
+table because it lies beside a picture, so the text never holds that name: the file was not
+stored, nothing said so, and the restored copy built without the figure and with exit 0.
+
+The engine is asked now. LaTeX (`-recorder`), Tectonic (`--makefile-rules`) and Typst
+(`--deps`, `--make-deps` before 0.14) list the files they open; the list of the run that made
+the PDF is compared with what the text gave. A file of the document's folder is stored, a
+picture among them is taken from the PDF on `--restore` as before, and stored as a file when
+the PDF cannot give it back. What lies outside the folder is named in the note
+`attachment-outside`; a picture there whose caption holds a `]` was not named before. A logo
+of the person's own TeX folder that a package loads through a macro counts as that package's
+now (`bundle-packages`, or the line that says what a rebuild needs). Plots that came from the
+cache bring the files that their own run read. No engine is asked when no source is attached.
+
+New module lib/pdfmd_attach/opened.py. Tests: tests/test_attach_opened.py (the three kinds
+of list, Pandoc's copies followed back, cached plots, the modes of `--bundle`, a round
+trip with pdfLaTeX, with `--cache` and with Typst). By hand: the same document through
+LuaLaTeX, XeLaTeX, Tectonic and latexmk, as a `-r` report and with `--keep-aux`; five real
+reports attached, restored and built again. The one whose figures a macro places lost all
+six before and is now the same to the last word; a gel's labels are back.
+
+Left: WeasyPrint, Prince and the browsers give no list; files that Lua reads with `io.lines`
+are not in LuaTeX's. Not tried: Windows, MiKTeX.
+
 ## v3.35.225 — 2026-12-27 — Pictures come back from a PDF as themselves
 
 Pre-edit state: commit `46d5e3a9`.

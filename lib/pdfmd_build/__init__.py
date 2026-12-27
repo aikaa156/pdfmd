@@ -141,6 +141,10 @@ def _convert_one(md_path: Path, out_dir, presentation, font, engines, variables,
 
     metadata = [metadata_file] if isinstance(metadata_file, Path) else metadata_file or []
     target = kwargs.get("target_format", "pdf")
+    if target == "pdf":              # the cache route comes back here for its .tex, inside the PDF's build
+        from pdfmd_attach.opened import begin
+        begin(kwargs.get("source_override") is None and not kwargs.get("partial")
+              and md_path.suffix.lower() in (".md", ".markdown") and core.resolve_attach(md_path, metadata))
     office_preflights = (office_defaults_preflights(md_path) if target in ("docx", "odt", "pptx")
                          else contextlib.nullcontext())
     with office_preflights:

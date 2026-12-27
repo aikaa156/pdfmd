@@ -110,7 +110,8 @@ Not built. Two commands, one way of writing: both store the folder, the second l
 
 - Because the folder is stored and not a selection, a figure that a macro places cannot be lost: it lies in the folder. Only files outside the folder have to be found. For those the finder in the text is not enough
   (section 5), and TeX's own list of files read (`-recorder`, used today for plots) is: in three small documents that lose a figure or a table with `--attach-source` it named every file, the ones
-  outside the folder included (LuaLaTeX, 27 December). Not covered by it: files that Lua code opens, and other engines than TeX.
+  outside the folder included (LuaLaTeX, 27 December). Built for `--attach-source` in 3.35.226
+  (`pdfmd_attach.opened`), for LaTeX, Tectonic and Typst. Not in the list: what Lua reads with `io.lines`, and the HTML engines.
 - Names that stay out of a shared copy unless put back by hand are a setting. Its default holds the history, backups, old builds and folders of an assistant. Marked work, similarity reports and other people's
   files have no fixed names, so the list before writing is where they are seen.
 - A lab report with its photographs was 35 to 250 MB, a tenth of it or less without them. By default they stay, as everything does; a setting names folders that a save leaves out, and the size is shown.
