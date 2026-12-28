@@ -18,7 +18,8 @@ from .core import ApiError
 from .jobs import Job
 from .stream import Download
 
-FAILED, SKIPPED = "mdz-share-check-failed", "mdz-share-check-skipped"      # what the command calls a copy that did not build, and one that nothing could compare
+# what the command calls a copy that did not build, one that nothing could compare, and one with files that a build runs
+FAILED, SKIPPED, CODE = "mdz-share-check-failed", "mdz-share-check-skipped", "mdz-share-code"
 
 
 class ShareJob(Job):
@@ -36,6 +37,7 @@ class ShareJob(Job):
         failed = error is not None and error.get("id") == FAILED
         check = {"ok": not failed, "skipped": skipped is not None, "says": self._words(error["message"] if failed else skipped or done)}
         return {"ok": error is None and made, "name": self.copy.name if made else None, "size": self.copy.stat().st_size if made else 0,
+                "code": next((self._words(item["message"]) for item in record.get("notes", ()) if item.get("id") == CODE), None) if made else None,
                 "check": check if made and (failed or error is None) else None,
                 "error": error and {"id": error.get("id"), "message": self._words(error["message"])}}
 
@@ -91,8 +93,8 @@ def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def start(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`POST /api/share {file, with?, without?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`
-    and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
+    """`POST /api/share {file, with?, without?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`,
+    `code` (what is said of files that a build runs) and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
     source, _, words = request(studio, body, "keep")
 
     def begin() -> ShareJob:

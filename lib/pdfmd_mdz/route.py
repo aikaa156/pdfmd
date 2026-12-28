@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import FOREIGN, HELD, SUFFIX
+from . import CHECKED, FOREIGN, HELD, SUFFIX
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -364,7 +364,8 @@ def route(args) -> int | None:
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
         if trust_allowed:
             args.trust_embedded = True
-            core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
+            if not os.environ.get(CHECKED):
+                core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
         else:
             withhold(found)
         layout = unpack_build_layout(found, manifest, scratch)

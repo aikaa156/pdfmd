@@ -36,7 +36,9 @@ from pathlib import Path
 words, source = sys.argv[1:-1], Path(sys.argv[-1])
 out = Path(next(word[len("--share="):] for word in words if word.startswith("--share=")))
 (source.parent.parent / "words.json").write_text(json.dumps(words), encoding="utf-8")
-how, error, warnings, code = source.read_text(encoding="utf-8").strip(), None, [], 0
+how, error, warnings, notes = source.read_text(encoding="utf-8").strip(), None, [], []
+if how == "code":
+    notes = [{"id": "mdz-share-code", "message": f"{out}: it holds code (a.lua): whoever opens it is asked before it runs", "source": None, "line": None}]
 if how != "unwritten":
     out.write_bytes(b"PK copy of " + how.encode())
 if how == "slow":
@@ -50,7 +52,7 @@ if how == "broken":
     error = {"id": "mdz-share-check-failed", "message": f"ERROR  {out}: page count differs: original 2, shared 1", "fix": None, "summary": "x"}
 if how == "unwritten":
     error = {"id": "mdz-write-error", "message": f"ERROR  {out}: could not write shared .mdz (No space left on device)", "fix": None, "summary": "x"}
-print(json.dumps({"api": 1, "outputs": [], "warnings": warnings, "error": error}))
+print(json.dumps({"api": 1, "outputs": [], "warnings": warnings, "notes": notes, "error": error}))
 sys.exit(1 if error else 0)
 '''
 
@@ -172,6 +174,12 @@ class Copy(Shares):
         self.project("unchecked", fake=True)
         answer = self.share()
         self.assertEqual((answer["ok"], answer["check"]["skipped"], answer["check"]["says"]), (True, True, "no PDF text extractor available"))
+
+    def test_one_with_code_says_so(self):
+        self.project("code", fake=True)
+        self.assertEqual(self.share()["code"], "it holds code (a.lua): whoever opens it is asked before it runs")
+        (self.folder / "report.md").write_text("alone", encoding="utf-8")
+        self.assertIsNone(self.share()["code"])
 
     def test_one_that_was_not_written(self):
         self.project("unwritten", fake=True)

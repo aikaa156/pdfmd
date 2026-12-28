@@ -131,7 +131,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 | Pictures | all | all; only those the document uses; none |
 | Each folder of the project | in; out for history, backups, old builds, an assistant's folders | in, out; opened up, each file in it too |
 | Files outside the folder that the build reads | in | in, out, one by one |
-| The person's own packages | the named ones | each package that the build loaded, with its licence line where it has one |
+| The person's own packages | the named ones, and those that came in the opened archive | each package that the build loaded, with its licence line where it has one |
 | History | out | out, in |
 | Backups and old builds | out | out, in |
 | Newest PDF | in | in, out |
@@ -143,6 +143,10 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 - **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not
   there the last time; a kept name that is gone is passed over. The place is the project's own settings (`.pdfmd/`, key `share`), so it travels with the project and a second computer has it. It stays out of
   the shared copy itself, since it tells what was left out.
+- **What the check says is true** (3.36.21, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes: when a file
+  was saved since it was read, the project is laid out in a scratch folder as it went into the copy. The PDF beside the document counts only when it is newer than every file of the copy. Code in the copy runs in the
+  check only when a build of the document ran it just before: not while an archive's code is held, and not when pdfmd refused it for the document (`--strict`, a filter embedded in the text). Tools that a document
+  names by their path need the person's own permission there too (`PDFMD_MDZ_CHECKED`). A copy with code says so, and that whoever opens it is asked first.
 - **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
   `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
 - **The window** is built for the page (3.36.20, Colophon 0.6.13): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the

@@ -983,8 +983,14 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
-  `TEXMFHOME` and `PANDOC_DATA_DIR`, comparing page count and normalised text via `pypdf` (or `pdftotext`); mismatches or
-  failures emit `mdz-share-check-failed` and exit 1 while leaving the `.mdz` on disk for inspection.
+  `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.21), comparing page count
+  and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
+  exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes, whatever was saved
+  meanwhile; the PDF beside the document stands in for that build only when it is newer than every file of the copy and no code
+  goes in. A copy with files that a build runs (`code` in `--share-list --json`, `mdz-share-code` after writing) is checked with
+  them only if they ran in the build it is compared with: never the code of an opened archive that is not allowed to run.
+  A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
+  stays out is named like any other used file.
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.
@@ -6627,7 +6633,7 @@ A copy of the project for other people (v3.36.20) is `--share` over HTTP, for a 
 - `POST /api/share/plan {"file": "report.md", "with": [...], "without": [...]}` answers what `--share-list --json` prints, with the names that
   `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the folder's name, or the archive's.
 - `POST /api/share` with the same names, and `"keep": true` for `--share-keep`, makes the copy as a job like a build (202 with its `job`; the same
-  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, error}`. A copy that did not build by itself
+  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, error}`; `code` says which files a build runs (v3.36.21). A copy that did not build by itself
   has `ok: false` and a `name`: it is kept, and `check.says` is the reason.
 - `GET /api/share` sends the last copy as a download (404 when there is none). It waits in pdfmd's data folder (`studio/shared/`), never in the
   project, and no request names a path for it; the next copy and the end of the server take it away.

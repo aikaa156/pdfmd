@@ -729,6 +729,9 @@ def catalogue():
     add("mdz-share-used-excluded",
         "A file that the document references or that the last build opened is excluded from the shared .mdz.",
         "Include the file with --share-with NAME (or --share-with pictures=all), or expect the isolated build check to fail.")
+    add("mdz-share-code",
+        "The shared .mdz holds files that a build runs: Lua filters, a Quarto document, or settings that a tool runs by itself.",
+        "Whoever opens the copy is asked before they run. Leave them out with --share-without NAME if the copy is to be read only.")
     add("mdz-share-check-failed",
         "The isolated build check on the written shared .mdz failed or differed from the original PDF.",
         "Inspect the written .mdz (kept on disk), include any missing used files or packages, and run --share again.")

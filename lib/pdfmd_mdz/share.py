@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -24,10 +25,11 @@ from pdfmd_base import UsageError, core, emit_json_report
 from pdfmd_log import emit
 from pdfmd_yaml_support import safe_load_settings
 
-from . import SUFFIX
-from .container import MdzError
-from .manifest import MARKDOWN
-from .route import PICTURES, readable
+from . import CHECKED, FOREIGN, HELD, SUFFIX
+from .container import MdzError, read, read_file
+from .manifest import MARKDOWN, NAME, parse
+from .route import PICTURES, entry_of, limits, readable, runs_by_itself
+from .trust import inspect_code
 from .writer import (
     SKIP_DIRS,
     SKIP_NAMES,
@@ -62,11 +64,13 @@ LICENCE_LINE_RE = re.compile(
 )
 LICENCE_SCAN_LINES = 40
 LICENCE_NOTE = "Package licence compliance is the sender's responsibility."
+CODE_NOTE = "it holds code ({names}): whoever opens it is asked before it runs"
 NO_OPENED_LIST_NOTE = "No engine opened-file list from the last build; text references alone are used."
 HISTORY_SUFFIXES = (".hst",)
 BACKUP_SUFFIXES = (".bak",)
 IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif", ".heic"})
 PDF_BUILD_CHECK_TIMEOUT = 600
+SEARCH_PATHS = ("TEXINPUTS", "BIBINPUTS", "BSTINPUTS")      # where TeX looks for a person's own files; also with a program's name (TEXINPUTS_xelatex)
 RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
 
 
@@ -136,6 +140,7 @@ class SharePlan:
     archive_root: Path | None = None
     root_prefix: str = ""
     kept_raw: dict = field(default_factory=dict)
+    code: list[str] = field(default_factory=list)       # the files that go in and that a build runs: whoever opens the copy is asked before they do
 
 
 @dataclass
@@ -370,6 +375,15 @@ def _referenced_and_opened(
     return used, opened_tree, has_opened
 
 
+def _packed_tex(base: Path) -> Path | None:
+    """The folder of the packages that came in the opened archive whose working folder ``base`` is (`route.unpack_build_layout`)."""
+    for above in base.parents:
+        if above.name == "above" and above.parent.name == "mdz":
+            packed = above.parent.parent / "tex"
+            return packed if packed.is_dir() else None
+    return None
+
+
 def _discover_packages(
     source: Path,
     parts: list[Path],
@@ -379,8 +393,8 @@ def _discover_packages(
     pandoc_options: list[str] | tuple[str, ...],
     meta: dict,
     opened_tree: set[Path],
-) -> tuple[dict[str, list[dict]], set[str]]:
-    """Personal TeX packages loaded or named by the build, mapped by stem -> list of dep dicts."""
+) -> tuple[dict[str, list[dict]], set[str], set[str]]:
+    """Personal TeX packages loaded or named by the build, mapped by stem -> list of dep dicts, those that go in at first, and those that the build uses."""
     enabled, named = pdfmd_attach.bundle_package_names(source, metadata_files)
     named_set = {Path(pkg).stem for pkg in named} if named else set()
 
@@ -417,6 +431,7 @@ def _discover_packages(
 
     for dep in pdfmd_attach.tex_tree_dependencies(scan_sources, extra_texts, base, include_local=False):
         record(dep)
+    from_text = set(seen_paths)
 
     # Also include explicitly named bundle-packages even if not directly scanned
     for pkg in named:
@@ -483,7 +498,16 @@ def _discover_packages(
             default_in = {stem for stem in by_stem if stem in named_set}
         else:
             default_in = set(by_stem)
-    return by_stem, default_in
+    packed = _packed_tex(base)
+    loaded = from_text | {path.resolve() for path in opened_tree}
+    used: set[str] = set()
+    for stem, deps in by_stem.items():
+        mine = [dep["path"].resolve() for dep in deps if dep["kind"] in ("package", "class")]
+        if loaded.intersection(mine):
+            used.add(stem)
+            if packed is not None and any(_is_relative_to(path, packed.resolve()) for path in mine):
+                default_in.add(stem)                    # it travels with the archive already
+    return by_stem, default_in, used
 
 
 def _resolve_context(source: Path, metadata_files, no_auto, parts):
@@ -659,7 +683,7 @@ def plan_share(
     sibling_resolved = {Path(os.path.abspath(s)) for s in siblings}
     ext_used_items = [(label, path) for label, path in ext_used if Path(os.path.abspath(path)) not in sibling_resolved]
 
-    pkg_deps, pkg_default_in = _discover_packages(
+    pkg_deps, pkg_default_in, pkg_used = _discover_packages(
         source, parts, base, metadata_files, no_auto, pandoc_options, meta, opened_tree,
     )
 
@@ -1032,6 +1056,13 @@ def plan_share(
         if outside_choices.get(label, "in") == "out":
             excluded_used.append(label)
             warnings.append(f"{label} is used by the build but excluded; the isolated check may fail on it")
+    for stem in sorted(pkg_used - selected_packages):
+        name = next(dep["name"] for dep in pkg_deps[stem] if dep["kind"] in ("package", "class"))
+        excluded_used.append(name)
+        warnings.append(f"{name} is used by the build but excluded; the isolated check may fail on it")
+
+    code = sorted(rel for rel in included_project_rels
+                  if rel.casefold().endswith(".lua") or runs_by_itself(rel) or rel == source.name and source.suffix.casefold() == ".qmd")
 
     deltas = _compute_deltas(
         pictures_mode=pictures_mode, default_pictures=default_pictures,
@@ -1079,6 +1110,7 @@ def plan_share(
         archive_root=archive_root,
         root_prefix=root_prefix,
         kept_raw=kept,
+        code=code,
     )
 
 
@@ -1164,7 +1196,7 @@ def _build_joined_main(plan: SharePlan) -> bytes:
     return ("\n".join(chunks)).encode("utf-8")
 
 
-def _selected_tex_override(plan: SharePlan) -> tuple[dict[str, bytes], list[str]]:
+def _selected_tex_override(plan: SharePlan, taken: dict[Path, bytes] | None = None) -> tuple[dict[str, bytes], list[str]]:
     entries: dict[str, bytes] = {}
     used_names: set[str] = set()
     package_names: list[str] = []
@@ -1181,6 +1213,8 @@ def _selected_tex_override(plan: SharePlan) -> tuple[dict[str, bytes], list[str]
                 entries[f"pdfmd/tex/{name}"] = dep["path"].read_bytes()
             except OSError:
                 continue
+            if taken is not None:
+                taken[dep["path"]] = entries[f"pdfmd/tex/{name}"]
             if dep["kind"] in ("package", "class") and stem not in package_names:
                 package_names.append(stem)
     package_names.sort()
@@ -1221,8 +1255,9 @@ def _extract_pdf_info(pdf_path: Path) -> tuple[int, str] | None:
 def _isolated_env(iso_root: Path) -> dict[str, str]:
     for sub in ("config", "config/pdfmd", "cache", "data", "appdata", "localappdata", "kits", "texmfhome", "pandoc", "work"):
         (iso_root / sub).mkdir(parents=True, exist_ok=True)
+    kept = {key: value for key, value in os.environ.items() if key not in (HELD, FOREIGN) and not key.startswith(SEARCH_PATHS)}
     return {
-        **os.environ,
+        **kept,
         "XDG_CONFIG_HOME": str(iso_root / "config"),
         "XDG_CACHE_HOME": str(iso_root / "cache"),
         "XDG_DATA_HOME": str(iso_root / "data"),
@@ -1236,15 +1271,84 @@ def _isolated_env(iso_root: Path) -> dict[str, str]:
     }
 
 
-def _baseline_is_fresh(source: Path, parts: list[Path], candidate: Path) -> bool:
-    if not candidate.is_file():
-        return False
+def _baseline_is_fresh(candidate: Path, files: list[Path]) -> bool:
+    """Whether the PDF beside the document is newer than each file of the copy, the settings of the folders above among them."""
     try:
-        pdf_mtime = candidate.stat().st_mtime
-        src_mtime = max(p.stat().st_mtime for p in (source, *parts) if p.is_file())
-        return pdf_mtime >= src_mtime
-    except (OSError, ValueError):
+        made = candidate.stat().st_mtime
+        return candidate.is_file() and all(made > path.stat().st_mtime for path in files if path != candidate)
+    except OSError:
         return False
+
+
+def _code_of(archive_path: Path) -> bool:
+    """Whether a build of the archive would run code that lies in it."""
+    found = read(archive_path, limits())
+    manifest = parse(read_file(found, NAME))
+    return bool(inspect_code(found, manifest, entry_of(found, manifest, None)))
+
+
+def _reason(done: subprocess.CompletedProcess) -> str:
+    """What went wrong in a build that ended without its PDF: from its `--json` record, else the last line that says something. The log that pdfmd names lies
+    in a folder that is gone after the check."""
+    try:
+        error = json.loads(done.stdout)["error"]
+        words = error.get("summary") or error["message"].strip().splitlines()[0]
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        lines = [line.strip() for line in (done.stderr or done.stdout).splitlines() if line.strip() and not line.strip().startswith("full record:")]
+        words = lines[-1] if lines else ""
+    return words or f"exit {done.returncode}"
+
+
+def _code_not_run(done: subprocess.CompletedProcess) -> bool:
+    try:
+        return any(item.get("id") == "code-not-run" for item in json.loads(done.stdout)["degraded"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return True             # a build that does not say what it ran gives no leave to run it
+
+
+def _changed(taken: dict[Path, bytes]) -> bool:
+    """Whether a file does not hold any more what went into the copy."""
+    for path, payload in taken.items():
+        try:
+            if path.stat().st_size != len(payload) or path.read_bytes() != payload:
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path, bytes], left_out: list[Path]) -> tuple[Path, Path]:
+    """The project laid out below ``target`` with the bytes that went into the copy, and the document in it: for a project that was changed since. What was left
+    out of the copy is there as it is now, with the settings of the folders above it, each at its distance from the document."""
+    base = source.parent
+    real = base.resolve()
+    above = [(layer[0], base.parents[len(real.parts) - len(layer[0].parts)]) for layer in core.folder_walk(str(real))
+             if layer[0].parent != real and len(real.parts) - len(layer[0].parts) < len(base.parents)]
+    beside = [path for path in (*taken, *left_out) if Path(path).drive == base.drive]
+    top = Path(os.path.commonpath([base, *(folder for _, folder in above), *(path.parent for path in beside)]))
+
+    def skip(folder: str, names: list[str]) -> list[str]:
+        here = Path(folder)
+        return [name for name in names if name in SKIP_DIRS or _same_path(here / name, archive_path)
+                or (here / name).is_symlink() and (here / name).is_dir() and _is_relative_to(here.resolve(), (here / name).resolve())]
+
+    def copied(folder: Path, place: Path) -> None:
+        try:
+            shutil.copytree(folder, target / place.relative_to(top), ignore=skip, ignore_dangling_symlinks=True, dirs_exist_ok=True)
+        except shutil.Error:
+            pass                # a file that went away meanwhile, or that cannot be read: the document's own build has it no more either
+
+    copied(base, base)
+    for settings, folder in above:
+        copied(settings, folder / settings.name)
+    for path in beside:
+        place = target / path.relative_to(top)
+        place.parent.mkdir(parents=True, exist_ok=True)
+        if path in taken:
+            place.write_bytes(taken[path])
+        elif path.is_file():
+            shutil.copyfile(path, place)
+    return target / source.relative_to(top), target / base.relative_to(top)
 
 
 def verify_shared_build(
@@ -1253,74 +1357,82 @@ def verify_shared_build(
     *,
     parts: list[Path] | None = None,
     pandoc_options: list[str] | tuple[str, ...] = (),
+    taken: dict[Path, bytes] | None = None,
+    tex_taken: dict[Path, bytes] | None = None,
+    left_out: list[Path] | tuple[Path, ...] = (),
 ) -> VerifyResult:
-    """Build the shared `.mdz` in an isolated environment and compare against baseline PDF."""
+    """Build the shared `.mdz` in an isolated environment and compare against baseline PDF. ``taken`` holds the bytes of each file that went into the copy
+    (``tex_taken`` those of the packages): the build it is compared with uses the same, whatever was saved since. Code in the copy runs only when the same code
+    ran in that build: never while the code of an opened archive is held."""
     source = Path(os.path.abspath(source))
     archive_path = Path(os.path.abspath(archive_path))
-    parts = list(parts or ())
+    taken, tex_taken = dict(taken or {}), dict(tex_taken or {})
     pdfmd_py = Path(__file__).resolve().parents[2] / "pdfmd.py"
+    held = bool(os.environ.get(HELD))
+
+    def failed(msg: str, pages: int | None = None) -> VerifyResult:
+        emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}", file=sys.stderr, source=archive_path)
+        return VerifyResult(ok=False, message=msg, pages=pages)
+
+    def build(document: Path, pdf: Path, cwd: Path, env: dict[str, str], *more: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(pdfmd_py), str(document), "-o", str(pdf), *pandoc_options, *more, "--json"], cwd=cwd, env=env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=PDF_BUILD_CHECK_TIMEOUT)
 
     with tempfile.TemporaryDirectory(prefix="pdfmd-share-check-") as tmp:
         iso_root = Path(tmp).resolve()
         iso_env = _isolated_env(iso_root)
+        own_env = {**os.environ, "PDFMD_NO_PROMPT": "1"}
+        baseline_pdf = iso_root / "baseline.pdf"
+        beside = source.with_suffix(".pdf")
+        try:
+            code = _code_of(archive_path)
+        except (MdzError, OSError) as error:
+            return failed(f"isolated build failed: {error}")
 
-        baseline_cand = source.with_suffix(".pdf")
-        if _baseline_is_fresh(source, parts, baseline_cand):
-            baseline_pdf = baseline_cand
-        else:
-            baseline_pdf = iso_root / "baseline.pdf"
-            base_cmd = [sys.executable, str(pdfmd_py), str(source), "-o", str(baseline_pdf), *pandoc_options]
+        # Only a build says whether the code of the project ran in it, and the PDF of an opened archive was made where it came from.
+        files = [source, *(parts or ()), *taken, *tex_taken,
+                 *(path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2]) if path is not None and path.is_file())]
+        runs_code = False
+        fresh = not code and not held and _baseline_is_fresh(beside, files)
+        if fresh:
             try:
-                base_done = subprocess.run(
-                    base_cmd,
-                    cwd=source.parent,
-                    env={**os.environ, "PDFMD_NO_PROMPT": "1"},
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    stdin=subprocess.DEVNULL,
-                    timeout=PDF_BUILD_CHECK_TIMEOUT,
-                )
+                shutil.copyfile(beside, baseline_pdf)
+            except OSError:
+                fresh = False
+        if not fresh or _changed({**taken, **tex_taken}):
+            try:
+                done = None
+                if not _changed({**taken, **tex_taken}):
+                    done = build(source, baseline_pdf, source.parent, own_env)
+                if done is None or _changed({**taken, **tex_taken}):
+                    baseline_pdf.unlink(missing_ok=True)
+                    document, folder = _as_it_was(source, archive_path, iso_root / "project", taken, list(left_out))
+                    own_env.update({name: str(folder) for name in (HELD, FOREIGN) if os.environ.get(name)})
+                    if tex_taken:
+                        packages = iso_root / "packages"
+                        packages.mkdir()
+                        for path, payload in tex_taken.items():
+                            (packages / path.name).write_bytes(payload)
+                        own_env["TEXINPUTS"] = os.pathsep.join((".", str(packages), os.environ.get("TEXINPUTS", "")))
+                    done = build(document, baseline_pdf, folder, own_env)
             except (OSError, subprocess.SubprocessError) as error:
-                msg = f"baseline build failed: {error}"
-                emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                     file=sys.stderr, source=archive_path)
-                return VerifyResult(ok=False, message=msg)
-            if base_done.returncode != 0 or not baseline_pdf.is_file():
-                detail = (base_done.stderr or base_done.stdout).strip().splitlines()
-                excerpt = detail[-1] if detail else f"exit {base_done.returncode}"
-                msg = f"baseline build failed ({excerpt})"
-                emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                     file=sys.stderr, source=archive_path)
-                return VerifyResult(ok=False, message=msg)
+                return failed(f"baseline build failed: {error}")
+            if done.returncode != 0 or not baseline_pdf.is_file():
+                return failed(f"baseline build failed ({_reason(done)})")
+            runs_code = code and not held and not _code_not_run(done)
 
         shared_pdf = iso_root / "shared.pdf"
-        share_cmd = [sys.executable, str(pdfmd_py), str(archive_path), "-o", str(shared_pdf), *pandoc_options]
+        if runs_code:
+            from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots
+
+            if not (granted(TOOL_PATHS) or trusted_roots(source)):
+                iso_env[CHECKED] = "1"
         try:
-            share_done = subprocess.run(
-                share_cmd,
-                cwd=iso_root / "work",
-                env=iso_env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                stdin=subprocess.DEVNULL,
-                timeout=PDF_BUILD_CHECK_TIMEOUT,
-            )
+            share_done = build(archive_path, shared_pdf, iso_root / "work", iso_env, *(["--trust-embedded"] if runs_code else []))
         except (OSError, subprocess.SubprocessError) as error:
-            msg = f"isolated build failed: {error}"
-            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                 file=sys.stderr, source=archive_path)
-            return VerifyResult(ok=False, message=msg)
+            return failed(f"isolated build failed: {error}")
         if share_done.returncode != 0 or not shared_pdf.is_file():
-            detail = (share_done.stderr or share_done.stdout).strip().splitlines()
-            excerpt = detail[-1] if detail else f"exit {share_done.returncode}"
-            msg = f"isolated build failed ({excerpt})"
-            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                 file=sys.stderr, source=archive_path)
-            return VerifyResult(ok=False, message=msg)
+            return failed(f"isolated build failed ({_reason(share_done)})")
 
         base_info = _extract_pdf_info(baseline_pdf)
         share_info = _extract_pdf_info(shared_pdf)
@@ -1334,14 +1446,10 @@ def verify_shared_build(
         share_pages, share_text = share_info
         if base_pages != share_pages:
             msg = f"page count differs: original {base_pages}, shared {share_pages}"
-            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                 file=sys.stderr, source=archive_path)
-            return VerifyResult(ok=False, message=msg, pages=share_pages)
+            return failed(msg, share_pages)
         if base_text != share_text:
             msg = "extracted text differs between original and shared isolated build"
-            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
-                 file=sys.stderr, source=archive_path)
-            return VerifyResult(ok=False, message=msg, pages=share_pages)
+            return failed(msg, share_pages)
 
         msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}"
         emit("result", None, f"CHECK {core.display_path(archive_path)}: {msg}")
@@ -1398,7 +1506,9 @@ def write_shared_mdz(
         return payload
 
     joined_bytes = _build_joined_main(plan) if (plan.parts_mode == "joined" and plan.parts) else None
-    tex_override = _selected_tex_override(plan)
+    taken: dict[Path, bytes] = {}
+    tex_taken: dict[Path, bytes] = {}
+    tex_override = _selected_tex_override(plan, tex_taken)
 
     write_mdz(
         plan.source,
@@ -1415,11 +1525,18 @@ def write_shared_mdz(
         skip_toc=bool(joined_bytes is not None),
         override_main_bytes=joined_bytes,
         skip_parts_files=bool(joined_bytes is not None),
+        taken=taken,
     )
+    if plan.code:
+        emit("note", "mdz-share-code", f"NOTE  {core.display_path(output)}: {CODE_NOTE.format(names=', '.join(plan.code))}", source=output)
 
     check = None
     if check_build:
-        check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options)
+        if joined_bytes is not None:            # their text is in the copy, though the files are not
+            for part in plan.parts:
+                taken.setdefault(part, part.read_bytes())
+        check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options, taken=taken, tex_taken=tex_taken,
+                                    left_out=[*plan.excluded_siblings, *plan.excluded_used_paths])
     return output, check
 
 
@@ -1429,6 +1546,7 @@ def share_plan_dict(plan: SharePlan) -> dict:
         "total_bytes": plan.total_bytes,
         "rows": [row.to_dict() for row in plan.rows],
         "excluded_used": list(plan.excluded_used),
+        "code": list(plan.code),
         "warnings": list(plan.warnings),
         "deltas": dict(plan.deltas),
     }
@@ -1447,6 +1565,8 @@ def format_share_list(plan: SharePlan) -> str:
     lines.append(f"{'Total':<28} {'':<8} {readable(plan.total_bytes):>10}")
     for warning in plan.warnings:
         lines.append(f"WARN  {warning}")
+    if plan.code:
+        lines.append(f"NOTE  {CODE_NOTE.format(names=', '.join(plan.code))}")
     return "\n".join(lines)
 
 

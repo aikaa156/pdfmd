@@ -1,0 +1,337 @@
+"""What the check of a shared copy says is true (lib/pdfmd_mdz/share.py, docs/design/mdz.md, "The choice for a shared copy")."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import pdfmd  # noqa: E402,F401
+from pdfmd_mdz import FOREIGN, HELD, share, trust, workspace  # noqa: E402
+
+LATEX = next((name for name in ("pdflatex", "xelatex", "lualatex") if shutil.which(name)), None)
+ENGINE = next((name for name in ("typst", "tectonic", "xelatex") if shutil.which(name)), None)
+READS_PDF = bool(getattr(pdfmd, "pypdf", None) or shutil.which("pdftotext"))
+SEARCHED = ("TEXINPUTS", "TEXINPUTS_xelatex", "BIBINPUTS", "BSTINPUTS")
+REAL_RUN = subprocess.run
+
+
+class Checks(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name).resolve()
+        env = {key: value for key, value in os.environ.items() if key not in (HELD, FOREIGN, "PDFMD_CONFIG", *SEARCHED)}
+        env.update({"XDG_CONFIG_HOME": str(self.root / "cfg"), "APPDATA": str(self.root / "cfg"), "XDG_DATA_HOME": str(self.root / "data"),
+                    "LOCALAPPDATA": str(self.root / "data"), "XDG_CACHE_HOME": str(self.root / "cache"), "PDFMD_NO_PROMPT": "1"})
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for cached in (pdfmd.load_config, pdfmd.folder_walk):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+        self.folder = self.root / "course" / "lab"
+        self.copy = self.root / "out" / "copy.mdz"
+        self.copy.parent.mkdir()
+
+    def write(self, name: str, text: str, folder: Path | None = None) -> Path:
+        path = (folder or self.folder) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def archive(self, files: dict[str, str]) -> Path:
+        path = self.root / "given.mdz"
+        manifest = {"mdzip": "1.0", "mode": "document", "entryPoint": "report.md", "generator": {"name": "pdfmd"}, "pdfmd": {"main": "report.md"}}
+        with zipfile.ZipFile(path, "w") as zf:
+            for name, text in {"manifest.json": json.dumps(manifest), **files}.items():
+                zf.writestr(name, text)
+        return path
+
+    def opened(self, files: dict[str, str], *, saved: bool) -> Path:
+        """The main document of an archive that is open for editing."""
+        path = self.archive(files)
+        if saved:
+            trust.record_saved(path)
+        space = workspace.open_archive(path, self.root / "data" / "pdfmd" / "studio" / "mdz")
+        self.addCleanup(space.unlock)
+        if not saved:
+            space.allow_editing()
+        space.enter()
+        return space.folder / "report.md"
+
+
+class Faked(Checks):
+    """The two builds are played: each writes what its document says, a PDF is its text."""
+
+    def setUp(self):
+        super().setUp()
+        self.builds: list[dict] = []
+        self.before = self.after = None         # called with the number of the build
+        self.broken: dict[str, tuple[str, str]] = {}
+        self.record: dict = {"degraded": [], "error": None}
+
+        def run(cmd, **more):
+            if str(cmd[1] if len(cmd) > 1 else "").rpartition(os.sep)[2] != "pdfmd.py":
+                return REAL_RUN(cmd, **more)
+            source, out = Path(cmd[2]), Path(cmd[cmd.index("-o") + 1])
+            shared = source.suffix == ".mdz"
+            if self.before:
+                self.before(len(self.builds))
+            if shared:
+                with zipfile.ZipFile(source) as zf:
+                    text = zf.read("report.md").decode()
+            else:
+                text = source.read_text(encoding="utf-8")
+            self.builds.append({"shared": shared, "cmd": cmd, "env": more["env"], "source": source, "text": text, "above": (source.parent.parent / ".pdfmd" / "metadata.yaml").is_file(),
+                                "beside": sorted(p.relative_to(source.parent).as_posix() for p in source.parent.rglob("*") if p.is_file())})
+            if self.after:
+                self.after(len(self.builds))
+            failed = self.broken.get("shared" if shared else "own")
+            if failed:
+                return subprocess.CompletedProcess(cmd, 1, *failed)
+            out.write_text(text, encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(self.record), "")
+
+        for patch in (mock.patch("subprocess.run", side_effect=run),
+                      mock.patch.object(share, "_extract_pdf_info", side_effect=lambda path: (1, path.read_text(encoding="utf-8")))):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def check(self, source: Path, **more):
+        return share.write_shared_mdz(source, self.copy, **more)[1]
+
+    def own(self) -> list[dict]:
+        return [build for build in self.builds if not build["shared"]]
+
+    def newer(self, path: Path, seconds: int) -> None:
+        when = time.time() + seconds
+        os.utime(path, (when, when))
+
+    def test_what_tex_finds_by_a_search_path_of_this_computer(self):
+        os.environ.update({name: str(self.root / "mine") + os.pathsep for name in SEARCHED})
+        self.assertTrue(self.check(self.write("report.md", "text")).ok)
+        own, shared = self.builds
+        for name in SEARCHED:
+            self.assertIn(name, own["env"])
+            self.assertNotIn(name, shared["env"])
+
+    def test_a_pdf_that_is_older_than_a_file_of_the_copy_is_not_compared(self):
+        source = self.write("report.md", "text")
+        pdf = self.write("report.pdf", "text")
+        self.newer(pdf, 10)
+        self.assertTrue(self.check(source).ok)
+        self.assertEqual(self.own(), [], "newer than all: it is what the document builds")
+        self.write("report.pdf", "an older text")
+        for name in ("refs.bib", "images/a.png", "../.pdfmd/metadata.yaml"):
+            self.newer(pdf, 10)
+            made = self.write(name, "note: x")
+            self.newer(made, 20)
+            pdfmd.folder_walk.cache_clear()
+            self.builds.clear()
+            self.assertTrue(self.check(source).ok, name)
+            self.assertEqual(len(self.own()), 1, name)
+            made.unlink()
+
+    def test_a_text_saved_in_between_changes_nothing(self):
+        source = self.write("report.md", "one")
+        self.write("images/a.txt", "a")
+        self.write("private/b.txt", "b")
+        self.write(".pdfmd/metadata.yaml", "note: x", self.folder.parent)
+        for when in ("before", "after"):
+            with self.subTest(when):
+                source.write_text("one", encoding="utf-8")
+                self.builds.clear()
+                self.before = self.after = None
+                setattr(self, when, lambda number: source.write_text("two", encoding="utf-8"))
+                result = self.check(source, share_without=["private"])
+                self.assertTrue(result.ok, result.message)
+                last = self.own()[-1]
+                self.assertEqual(last["text"], "one")
+                self.assertEqual(last["beside"], ["images/a.txt", "private/b.txt", "report.md"], "what was left out is there, as it is for the document itself")
+                self.assertNotEqual(last["source"], source)
+                self.assertTrue(last["above"], "the settings of the folder above")
+                self.assertEqual(source.read_text(encoding="utf-8"), "two")
+
+    def test_a_pdf_of_the_text_saved_in_between_is_not_compared(self):
+        source = self.write("report.md", "one")
+        pdf = self.write("report.pdf", "one")
+        self.newer(pdf, 10)
+        real = share.write_mdz
+
+        def write(*args, **more):
+            made = real(*args, **more)
+            source.write_text("two", encoding="utf-8")
+            pdf.write_text("two", encoding="utf-8")
+            self.newer(pdf, 20)
+            return made
+        with mock.patch.object(share, "write_mdz", side_effect=write):
+            result = self.check(source)
+        self.assertTrue(result.ok, result.message)
+
+    def test_held_code_stays_held_where_the_text_was_saved_in_between(self):
+        source = self.opened({"report.md": "one", "filters/a.lua": "x"}, saved=False)
+        self.after = lambda number: source.write_text("two", encoding="utf-8")
+        self.assertTrue(self.check(source).ok)
+        last = self.own()[-1]
+        self.assertNotEqual(last["source"], source)
+        self.assertTrue(last["source"].is_relative_to(Path(last["env"][HELD])))
+
+    def test_the_code_of_a_copy_runs_only_where_it_ran_for_the_document(self):
+        source = self.write("report.md", "text")
+        self.assertTrue(self.check(source).ok)
+        self.assertNotIn("--trust-embedded", self.builds[-1]["cmd"], "no code, no permission")
+        self.write("filters/a.lua", "-- x")
+        self.newer(self.write("report.pdf", "built with other code"), 10)
+        self.assertTrue(self.check(source).ok)
+        self.assertEqual(len(self.own()), 2, "whether its code ran is known of a build only")
+        self.assertIn("--trust-embedded", self.builds[-1]["cmd"])
+        self.assertNotIn("--trust-embedded", self.builds[-2]["cmd"])
+        self.record = {"degraded": [{"id": "code-not-run", "message": "x"}], "error": None}
+        self.assertTrue(self.check(source).ok)
+        self.assertNotIn("--trust-embedded", self.builds[-1]["cmd"], "pdfmd refused it for the document: --strict, or a filter embedded in the text")
+
+    def test_held_code_runs_in_neither(self):
+        source = self.opened({"report.md": "text", "filters/a.lua": "x", "report.pdf": "what the code made of it"}, saved=False)
+        self.newer(source.with_name("report.pdf"), 10)
+        self.assertTrue(self.check(source).ok)
+        self.assertEqual([build["shared"] for build in self.builds], [False, True], "the packed PDF is of a build that ran it")
+        for build in self.builds:
+            self.assertNotIn("--trust-embedded", build["cmd"])
+        self.assertEqual(self.builds[0]["env"][HELD], str(source.parent))
+
+    def test_a_tool_that_the_document_names_is_allowed_only_as_it_is_for_the_document(self):
+        from pdfmd_mdz import CHECKED
+
+        source = self.write("report.md", "text")
+        self.write("filters/a.lua", "-- x")
+        self.assertTrue(self.check(source).ok)
+        self.assertEqual(self.builds[-1]["env"].get(CHECKED), "1")
+        self.write("pdfmd/config.yaml", "options:\n  allow-document-tool-paths: true\n", self.root / "cfg")
+        pdfmd.load_config.cache_clear()
+        self.assertTrue(self.check(source).ok)
+        self.assertNotIn(CHECKED, self.builds[-1]["env"])
+
+    def test_the_check_of_a_copy_allows_no_tool_by_its_path(self):
+        from pdfmd_mdz import CHECKED, route
+
+        path = self.archive({"report.md": "text", "filters/a.lua": "x"})
+        for checked in (False, True):
+            with mock.patch.dict(os.environ, {CHECKED: "1"} if checked else {}), mock.patch.object(pdfmd, "ALLOW_DOCUMENT_LIMITS_CLI", ()):
+                args = pdfmd.build_parser().parse_args([str(path), "--trust-embedded"])
+                args.to_many = None
+                self.assertIsNone(route.route(args))
+                self.assertEqual(("tool-paths",) in pdfmd.ALLOW_DOCUMENT_LIMITS_CLI, not checked)
+
+    def test_the_reason_is_what_went_wrong(self):
+        source = self.write("report.md", "text")
+        lines = "WARN  report.md: x\nerror: unknown variable: a\n\n      full record: /tmp/gone/failed.log\n"
+        record = json.dumps({"error": {"id": "build-failed", "message": "long\nwords", "summary": "LaTeX Error: File `foo.sty' not found."}})
+        for which, words in (("shared", "isolated"), ("own", "baseline")):
+            self.broken = {which: (record, lines)}
+            self.assertEqual(self.check(source).message, f"{words} build failed (LaTeX Error: File `foo.sty' not found.)")
+            self.broken = {which: ("", lines)}
+            self.assertEqual(self.check(source).message, f"{words} build failed (error: unknown variable: a)")
+            self.broken = {which: ("", "")}
+            self.assertEqual(self.check(source).message, f"{words} build failed (exit 1)")
+
+    def test_the_result_names_the_code(self):
+        source = self.write("report.md", "text")
+        self.write("filters/a.lua", "-- x")
+        plan = share.plan_share(source)
+        self.assertEqual(plan.code, ["filters/a.lua"])
+        self.assertEqual(share.share_plan_dict(plan)["code"], ["filters/a.lua"])
+        self.assertIn("filters/a.lua", share.format_share_list(plan))
+        self.assertEqual(share.plan_share(source, share_without=["filters"]).code, [])
+        with mock.patch.object(share, "emit") as emit:
+            self.check(source)
+            said = [call.args for call in emit.call_args_list if call.args[1] == "mdz-share-code"]
+            self.check(source, share_without=["filters"])
+        self.assertEqual(len(said), 1)
+        self.assertIn("filters/a.lua", said[0][2])
+        self.assertEqual(len([call for call in emit.call_args_list if call.args[1] == "mdz-share-code"]), 1)
+
+
+class Packages(Checks):
+    def test_a_packed_package_goes_in_and_a_used_one_left_out_is_named(self):
+        source = self.opened({"report.md": "text", ".pdfmd/preamble.tex": "x", "preamble.tex": "\\usepackage{foopkg}\n\\usepackage{mine}\n", "pdfmd/tex/foopkg.sty": "% foo\n"},
+                             saved=True)
+        packed = next(Path(folder) for folder in os.environ["TEXINPUTS"].split(os.pathsep) if (Path(folder) / "foopkg.sty").is_file()) / "foopkg.sty"
+        mine = self.write("mine.sty", "% mine\n", self.root / "texmf")
+        found = {"foopkg.sty": packed, "mine.sty": mine}
+        with mock.patch("pdfmd_attach.find_in_tex_tree", side_effect=found.get):
+            plan = share.plan_share(source)
+            rows = {row.name: (row.default, row.choice) for row in plan.rows if row.kind == "package"}
+            self.assertEqual(rows, {"package:foopkg": ("in", "in"), "package:mine": ("out", "out")})
+            self.assertEqual(plan.excluded_used, ["mine.sty"])
+            plan = share.plan_share(source, share_without=["package:foopkg"], share_with=["package:mine"])
+        self.assertEqual(plan.excluded_used, ["foopkg.sty"])
+        self.assertTrue(any(warning.startswith("foopkg.sty is used by the build but excluded") for warning in plan.warnings))
+        self.assertEqual(plan.deltas["packages"], {"foopkg": "out", "mine": "in"})
+
+
+@unittest.skipUnless(shutil.which("pandoc") and shutil.which("kpsewhich") and LATEX and READS_PDF, "needs Pandoc, LaTeX and a reader of PDFs")
+class RealPackage(Checks):
+    TEXT = f"---\npdf-engine: {LATEX}\nheader-includes: |\n  \\usepackage{{foopkg}}\n---\n\nHi \\foo\n"
+    PACKAGE = "\\ProvidesPackage{foopkg}\n\\newcommand{\\foo}{there}\n"
+
+    def share(self, source: Path, *words: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(source), "--share", str(self.copy), *words], cwd=source.parent, env={**os.environ},
+                              capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=300)
+
+    def test_one_that_came_in_the_opened_archive(self):
+        source = self.opened({"report.md": self.TEXT, "pdfmd/tex/foopkg.sty": self.PACKAGE}, saved=True)
+        done = self.share(source)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with zipfile.ZipFile(self.copy) as zf:
+            self.assertIn("pdfmd/tex/foopkg.sty", zf.namelist())
+        done = self.share(source, "--share-without", "package:foopkg")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("isolated build failed (LaTeX Error: File `foopkg.sty' not found.)", done.stderr)
+
+    def test_one_that_a_persons_own_search_path_finds(self):
+        self.write("foopkg.sty", self.PACKAGE, self.root / "mine")
+        os.environ["TEXINPUTS"] = str(self.root / "mine") + os.pathsep
+        done = self.share(self.write("report.md", self.TEXT))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("foopkg.sty is used by the build but excluded", done.stderr)
+        self.assertIn("isolated build failed (LaTeX Error: File `foopkg.sty' not found.)", done.stderr)
+
+
+@unittest.skipUnless(shutil.which("pandoc") and ENGINE and READS_PDF, "needs Pandoc, a PDF engine and a reader of PDFs")
+class RealCode(Checks):
+    def files(self) -> tuple[dict[str, str], Path]:
+        ran = self.root / "ran.txt"
+        code = f'local f = io.open([[{ran}]], "a"); f:write("ran\\n"); f:close()\nfunction Str(s) return pandoc.Str("changed") end\n'
+        return {"report.md": f"---\npdf-engine: {ENGINE}\n---\n\nword\n", "report.lua": code}, ran
+
+    def test_a_projects_own_filter_is_no_false_alarm(self):
+        files, ran = self.files()
+        for name, text in files.items():
+            self.write(name, text)
+        result = share.write_shared_mdz(self.folder / "report.md", self.copy)[1]
+        self.assertTrue(result.ok, result.message)
+        self.assertEqual(len(ran.read_text(encoding="utf-8").split()), 2, "once for the document and once for the copy")
+
+    def test_that_of_a_held_archive_runs_in_neither_build(self):
+        files, ran = self.files()
+        result = share.write_shared_mdz(self.opened(files, saved=False), self.copy)[1]
+        self.assertTrue(result.ok, result.message)
+        self.assertFalse(ran.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

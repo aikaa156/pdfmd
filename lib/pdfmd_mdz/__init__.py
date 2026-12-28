@@ -13,6 +13,7 @@ from pathlib import Path
 SUFFIX = ".mdz"
 FOREIGN = "PDFMD_MDZ_FOREIGN"                       # where an archive by somebody else is unpacked, with what lies beside the project, whether its code may run or not
 HELD = "PDFMD_MDZ_HELD"                             # the same for an archive whose code was not allowed, for this process and those it starts
+CHECKED = "PDFMD_MDZ_CHECKED"                       # set while a copy for sharing is checked: its code may run, but no tool that the document names by its path
 
 
 def holds(path: Path) -> bool:

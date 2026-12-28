@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.23 — 2026-12-28
+
+Pre-edit state: commit `9334a5aa`.
+
+**The check of a shared copy tells the truth.** `[mdz]` It called copies good that lacked a
+package, and good copies bad.
+
+- **Fixed: a copy without a package was called fine.** The cut-off build kept `TEXINPUTS`,
+  which an opened `.mdz` points at its own packages. It has none of `TEXINPUTS`, `BIBINPUTS`
+  and `BSTINPUTS` now, also with a program's name behind them (`TEXINPUTS_xelatex`).
+- A package that came in the opened archive and that the build uses goes in at first. A used
+  package that stays out is named like any used file (`mdz-share-used-excluded`).
+- **Fixed: a project's own Lua filter gave a false alarm**, since the copy counts as foreign.
+  Its code runs in the check only when a build of the document ran the same code just before:
+  never while the code of an opened archive is held, nor where pdfmd refused some for the
+  document. A tool that the document names by its path stays forbidden there unless the person
+  allowed it (`PDFMD_MDZ_CHECKED`). A copy with code says so: `mdz-share-code`, `code` in
+  `--share-list --json` and in the answer of `POST /api/share`.
+- **Fixed: an old PDF was compared.** It counts only when it is newer than every file of the
+  copy and the settings above the project, and when no code goes in. `write_mdz(taken=...)`
+  gives the bytes it read: when a file has changed since, the project is laid out in a scratch
+  folder as it went into the copy, and that is built.
+- The reason for a failure comes from the build's `--json` record, not from its last line,
+  which named a log in a folder that was gone.
+- Tests: `tests/test_mdz_share_check.py` (new, 16; 15 failed before; four with real
+  builds) and one in `tests/test_serve_share.py`.
+- Not covered: a file outside the project that is named by an absolute path, or the global
+  metadata, changed while the copy is made. Not verified: Windows. The window's words about
+  code come with 3.36.23.
+
 ## v3.36.22 — 2026-12-28 — Colophon 0.6.15
 
 Pre-edit state: commit `6110c1fd`.

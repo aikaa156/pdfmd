@@ -175,6 +175,7 @@ def _collect_external_used(
     archive_paths_by_resolved: dict[Path, str],
     *,
     skip_used=None,
+    taken: dict[Path, bytes] | None = None,
 ) -> tuple[dict, dict[str, bytes], dict[str, dict]]:
     """Collect bibliography, csl and reference-doc entries, copying external files into `pdfmd/used/`."""
     from pdfmd_config.pandoc_defaults import option_values
@@ -287,6 +288,8 @@ def _collect_external_used(
             used_names.add(name)
             arc_path = f"pdfmd/used/{name}"
             used_entries[arc_path] = hit.read_bytes()
+            if taken is not None:
+                taken[hit] = used_entries[arc_path]
             used_meta[arc_path] = {"kind": kind, "name": hit.name}
             resolved_to_archive[hit] = arc_path
         if kind == "bibliography":
@@ -520,8 +523,10 @@ def write_mdz(
     skip_toc: bool = False,
     override_main_bytes: bytes | None = None,
     skip_parts_files: bool = False,
+    taken: dict[Path, bytes] | None = None,
 ) -> Path:
-    """Write the project containing ``source`` into ``output`` atomically and verify it."""
+    """Write the project containing ``source`` into ``output`` atomically and verify it. ``taken`` is filled with the bytes of each file as they were read,
+    before a transformation."""
     source = Path(os.path.abspath(source))
     if not source.is_file():
         raise UsageError(f"{source}: no such file")
@@ -621,6 +626,8 @@ def write_mdz(
                          file=sys.stderr, source=full)
                     continue
                 archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+                if taken is not None:
+                    taken[full] = payload
                 symlinks[arc_path] = link_target
                 try:
                     archive_paths_by_resolved[full.resolve()] = arc_path
@@ -633,6 +640,8 @@ def write_mdz(
             except OSError:
                 continue
             archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+            if taken is not None:
+                taken[full] = payload
             try:
                 archive_paths_by_resolved[full.resolve()] = arc_path
             except OSError:
@@ -648,6 +657,8 @@ def write_mdz(
             continue
         if arc_path not in archive_entries:
             archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+            if taken is not None:
+                taken[sib] = payload
             try:
                 archive_paths_by_resolved[sib.resolve()] = arc_path
             except OSError:
@@ -723,7 +734,7 @@ def write_mdz(
 
     pandoc_block, used_entries, used_meta = _collect_external_used(
         source, base, metadata_files, pandoc_options, archive_paths_by_resolved,
-        skip_used=skip_used,
+        skip_used=skip_used, taken=taken,
     )
     for arc_path, payload in used_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
