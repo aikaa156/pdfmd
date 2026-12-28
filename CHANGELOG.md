@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.18 — 2026-12-28
+
+Pre-edit state: commit `3ddb5918`.
+
+**`pdfmd --serve FILE.mdz`: the studio's server opens an archive, protects a stranger's and
+saves it back.** `[mdz]` The server half of Colophon's steps 4 and 5.
+
+- `lib/pdfmd_serve/archive.py` (new) with `/api/mdz`: GET the state, PUT one of the two
+  permissions (`editing`, `code`), POST a save, DELETE closes. A protected archive is refused
+  every request that writes or builds (403), by the server and not by the page. A save beside
+  an archive that another program changed answers with both names (`conflict`); symbolic links
+  are asked about once (409 `links`); unsaved text is never lost by closing (409 `changed`).
+- `lib/pdfmd_serve/commands.py`: `--serve` takes an `.mdz`, goes on with the folder that a
+  crash left of it, and refuses one that is open already. `--api GET /api/mdz/left` lists what
+  waits. The JSON line names the `archive`.
+- `lib/pdfmd_serve/core.py`: `Core(archive=...)`, the four routes, `mdz` in the project's
+  answer, the archive's name as the project's.
+- `lib/pdfmd_mdz/workspace.py`: a file whose size and time stay is not read again when a
+  window asks what changed; `recovered` ends with a save.
+- `tests/test_serve_mdz.py` (new, 21 tests; three of them start real servers, kill one and
+  open its folder again), `tests/test_mdz_workspace.py`.
+- Not verified: Windows, where a server that is ended by force tidies nothing up: its folder
+  is taken away at the next opening of the same file.
+
 ## v3.36.17 — 2026-12-28
 
 Pre-edit state: commit `cd2a9aac`.

@@ -335,7 +335,8 @@ def run(core: Core, web_root: Path, announce=None, max_body: int | None = None) 
     server = Server(core, web_root, token, max_body)
     port = server.server_address[1]
     info = {"api": API_VERSION, "url": f"http://127.0.0.1:{port}/?t={token}", "port": port, "token": token, "root": core.display(core.root),
-            **({"folder": str(core.root)} if core.unsaved else {})}        # an unsaved text: whoever started the server has to know its folder
+            **({"folder": str(core.root)} if core.unsaved else {}),
+            **({"archive": str(core.archive.archive)} if core.archive else {})}        # an unsaved text: whoever started the server has to know its folder
     # A server that is told to end must end its build too, which has a process group of its own: the signals become the way out that Ctrl-C is
     # (once: a second signal must not interrupt the way out, or the build would stay).
     ending = threading.Event()

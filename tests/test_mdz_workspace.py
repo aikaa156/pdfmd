@@ -222,6 +222,15 @@ class Changes(WorkspaceBase):
         (self.made.folder / "scan.pdf").write_bytes(b"%PDF-")         # no document of that name: put in by the person
         self.assertEqual(self.made.changed(), "text")
 
+    def test_a_file_that_was_looked_at_is_not_read_again(self):
+        self.assertEqual(self.made.changed(), "")
+        with mock.patch("pdfmd_mdz.trust.archive_digest", side_effect=AssertionError("read again")), \
+             mock.patch("pdfmd_mdz.workspace.archive_digest", side_effect=AssertionError("read again")):
+            self.assertEqual(self.made.changed(), "")
+            self.assertFalse(self.made.outside())
+        (self.made.folder / "report.md").write_text("# Ho\n", encoding="utf-8")        # as long as before
+        self.assertEqual(self.made.changed(), "text")
+
     def test_junk_is_no_change(self):
         (self.made.folder / ".DS_Store").write_bytes(b"x")
         (self.made.folder / "report.aux").write_bytes(b"x")

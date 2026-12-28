@@ -344,7 +344,7 @@ class Core:
                  heading_ids: Optional[Callable] = None,
                  max_files: int | None = None, max_file_bytes: int | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
-                 tabs: Path | None = None, unsaved: Path | None = None):
+                 tabs: Path | None = None, unsaved: Path | None = None, archive=None):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -373,6 +373,9 @@ class Core:
         self.tabs = tabs                        # the folder that remembers the files that were open in each project; None: until the server ends
         self.session_tabs: dict = {}
         self.unsaved = unsaved                  # the place of the texts that nobody has saved yet, when this folder is one of them (unsaved.py)
+        self.archive = archive                  # the opened .mdz whose working folder this is (archive.py)
+        self.archive_closed = False
+        self.archive_links: str | None = None   # what the person wants done with its symbolic links
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
 
@@ -388,6 +391,9 @@ class Core:
         try:
             if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
                 raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
+            if self.archive is not None:
+                from .archive import check
+                check(self, route)
             job = JOB_ROUTE.fullmatch(route[1])
             handler = JOB_METHODS.get(route[0]) if job else ROUTES.get(route)
             if job:
@@ -550,7 +556,11 @@ class Core:
         main, why, candidates = self._main(query.get("main") == "newest", ranked)
         tree, cut = self.tree()
         from .unsaved import NAME
-        return 200, {"name": NAME if self.unsaved else self.root.name, **({"unsaved": True} if self.unsaved else {}), "root": self.display(self.root), "main": main, "mainWhy": why,
+        about = {}
+        if self.archive is not None:
+            from .archive import told
+            about = {"mdz": told(self)}
+        return 200, {"name": NAME if self.unsaved else self.archive.name if self.archive else self.root.name, **about, **({"unsaved": True} if self.unsaved else {}), "root": self.display(self.root), "main": main, "mainWhy": why,
                      "mainPinned": main is not None and main == pinned, "mainByRule": ranked[0], **({"mainPinLost": pinned} if pinned and not self._there(pinned) else {}),
                      "mainCandidates": candidates, "discovered": self.discover(self.root, self.root / main if main else None),
                      "tree": tree, **({"treeTruncated": self.max_files} if cut else {})}
@@ -568,6 +578,22 @@ class Core:
                 if file is not None:
                     file.unlink(missing_ok=True)
         return 200, {"dropped": True}
+
+    def mdz_state(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.state(self, query, body)
+
+    def mdz_allow(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.allow(self, query, body)
+
+    def mdz_save(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.save(self, query, body)
+
+    def mdz_close(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.close(self, query, body)
 
     def choose_main(self, query: dict, body: dict) -> tuple[int, dict]:
         """`PUT /api/project {main}` pins a document of the project (`is_document`) as its main one; null takes the pin away, and pdfmd's rule chooses anew."""
@@ -804,6 +830,9 @@ class Core:
             self.closed = True
             if self.job is not None:
                 self.job.stop()
+            if self.archive is not None:
+                from .archive import server_ends
+                server_ends(self)
 
     def document(self, query: dict, body: dict) -> tuple[int, dict]:
         """The document that a file is a part of (a file of `parts/`): what "build the whole document" means while it is open. None for a
@@ -1072,6 +1101,10 @@ ROUTES: dict = {
     ("GET", "/api/tabs"): Core.read_tabs,
     ("PUT", "/api/tabs"): Core.keep_tabs,
     ("DELETE", "/api/unsaved"): Core.drop_unsaved,
+    ("GET", "/api/mdz"): Core.mdz_state,
+    ("PUT", "/api/mdz"): Core.mdz_allow,
+    ("POST", "/api/mdz"): Core.mdz_save,
+    ("DELETE", "/api/mdz"): Core.mdz_close,
     ("GET", "/api/hints"): Core.read_hints,
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,

@@ -178,6 +178,14 @@ send it) and never shared by two archives.
 - **A lock of the system's** says that a program has the folder open; it ends with the program. A folder without one that holds something unsaved was left by a crash and is offered (`left_over()`, `resume()`); one
   without changes is taken away.
 
+### Colophon and the archive
+The server is built (3.36.18) in `lib/pdfmd_serve/archive.py` (`tests/test_serve_mdz.py`): `pdfmd --serve FILE.mdz` serves the working folder, `/api/mdz` tells the state and takes the answers. All windows share it.
+- **The server keeps a protected archive from being written or built, not the page.** While it is protected only a GET and the routes of `WHILE_PROTECTED` answer, so a new endpoint is refused until somebody
+  decides otherwise (a test holds the list).
+- **No request names a path.** `POST /api/mdz` writes the archive that the server was started on, or its copy beside it.
+- When the server ends without a word from its window, unsaved text stays for the next start, mere results are saved, and a folder with neither is taken away.
+- The live view runs no filter of the document's own, for any project, so a protected text is shown as it always would be.
+
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of
 pages and the same words.

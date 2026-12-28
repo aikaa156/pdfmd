@@ -1,0 +1,123 @@
+"""An `.mdz` in the studio (`pdfmd --serve FILE.mdz`): `/api/mdz` says what the opened archive is and does what the person answers.
+
+The project is the archive's working folder, so everything else of the API works on it as on any folder; a save of a file (`PUT /api/file`) stays in
+that folder. Only `POST /api/mdz` writes the archive, and only the one that the server was started on: a request names no path.
+While the archive is protected the server answers what is in `WHILE_PROTECTED` and every GET, and refuses the rest: the page is not what keeps a
+stranger's file from being built. `core.archive` is the opened archive (`pdfmd_mdz.workspace.Workspace`), passed in like the rest of pdfmd.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from .core import ApiError
+
+WHILE_PROTECTED = frozenset({("PUT", "/api/project"), ("POST", "/api/render"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
+LINKS = ("keep", "remove", "regular")
+
+
+def check(studio, route: tuple[str, str]) -> None:
+    """Refuses what a protected archive does not allow."""
+    if studio.archive is not None and studio.archive.protected and route[0] != "GET" and route not in WHILE_PROTECTED:
+        raise ApiError(403, "protected", f"{studio.archive.archive.name} is open to read only: choose Enable Editing first")
+
+
+def _opened(studio):
+    if studio.archive_closed:
+        raise ApiError(410, "closed", "the archive was closed")
+    if studio.archive is None:
+        raise ApiError(409, "no_archive", "this project is a folder, not an .mdz")
+    return studio.archive
+
+
+def told(studio) -> dict:
+    """What a window shows of the archive. `changed`: what a save would write, "" nothing, "results" only what builds left, "text" more."""
+    archive = studio.archive
+    state = archive.code_state()
+    files = [{"kind": item.kind, "path": item.path, "preview": item.preview} for item in archive.code()] if state != "own" else []
+    return {"file": archive.archive.name, "place": studio.display(archive.archive.parent), "protected": archive.protected, "why": archive.why,
+            "code": {"state": state, "files": files}, "changed": "" if archive.protected else archive.changed(), "outside": archive.outside(),
+            "recovered": archive.recovered, "links": list(archive.record.symlinks)}
+
+
+def state(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`GET /api/mdz`"""
+    _opened(studio)
+    return 200, told(studio)
+
+
+def allow(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`PUT /api/mdz {editing: true}` or `{code: "once" | "always"}`: two permissions, each asked for by itself."""
+    archive = _opened(studio)
+    if not body or body.keys() - {"editing", "code"} or body.get("editing", True) is not True or body.get("code", "once") not in ("once", "always"):
+        raise ApiError(400, "body", '`editing` is true, or `code` is "once" or "always"')
+    with studio.lock:
+        if "editing" in body:
+            archive.allow_editing()
+        if "code" in body:
+            archive.allow_code(always=body["code"] == "always")
+        return 200, told(studio)
+
+
+def save(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`POST /api/mdz {links?}`: writes the archive. `saved` is the name it has now; `conflict` the name of the one that another program changed and that
+    was left alone. An archive with symbolic links is asked about once (409 `links`): keep them, leave them out, or make small text files of them."""
+    archive = _opened(studio)
+    links = body.get("links", studio.archive_links)
+    if links is not None and links not in LINKS or body.keys() - {"links"}:
+        raise ApiError(400, "body", "`links` is one of " + ", ".join(LINKS))
+    with studio.lock:
+        if archive.record.symlinks and links is None:
+            raise ApiError(409, "links", f"{archive.archive.name} holds symbolic links, which are not followed", links=list(archive.record.symlinks))
+        try:
+            result = archive.save(links=links or "keep")
+        except ValueError as error:                                # an MdzError: a name that no archive takes, a file that is a folder too
+            raise ApiError(422, "save", f"{archive.archive.name} was not saved: {error}", reason=getattr(error, "code", "")) from error
+        except OSError as error:
+            raise ApiError(500, "save", f"{archive.archive.name} was not saved: {error.strerror or error}") from error
+        studio.archive_links = links
+        return 200, {**told(studio), "saved": result.path.name, "conflict": result.original_path.name if result.conflicted else None}
+
+
+def close(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`DELETE /api/mdz {discard?}`: takes the working folder away. Text that is not in the archive is refused (409 `changed`) unless `discard` is true."""
+    archive = _opened(studio)
+    if body.keys() - {"discard"} or not isinstance(body.get("discard", False), bool):
+        raise ApiError(400, "body", "`discard` is true or false")
+    with studio.lock:
+        if studio.job is not None:
+            studio.job.stop()
+        if not body.get("discard") and not archive.protected and archive.changed() == "text":
+            raise ApiError(409, "changed", f"{archive.archive.name} has changes that are not saved")
+        kept = finish(studio, discard=body.get("discard", False))
+        return 200, {"closed": True, **({"kept": studio.display(kept)} if kept else {})}
+
+
+def finish(studio, *, discard: bool = False):
+    """The end of the opening. What builds left is saved first, unless another program changed the archive: that is no reason for a second copy."""
+    archive = studio.archive
+    if not discard and not archive.protected and archive.changed() == "results" and not archive.outside():
+        try:
+            archive.save(links=studio.archive_links or "keep")
+        except (OSError, ValueError):
+            pass                                                   # a PDF that can be built again
+    if studio.root in (Path.cwd().resolve(), *Path.cwd().resolve().parents):
+        os.chdir(archive.root.parent)                              # Windows removes no folder that is a program's working one
+    kept = archive.close()
+    for file in (studio._pin_file(), studio._folder_file(studio.tabs)):
+        if file is not None:
+            file.unlink(missing_ok=True)
+    studio.archive, studio.archive_closed = None, True
+    return kept
+
+
+def server_ends(studio) -> None:
+    """The server ends without a word from its window. Text that is not in the archive waits in its folder for the next start; anything else is tidied up."""
+    archive = studio.archive
+    if archive is None:
+        return
+    if not archive.protected and archive.changed() == "text":
+        archive.unlock()
+    else:
+        finish(studio)

@@ -1,0 +1,299 @@
+"""`pdfmd --serve FILE.mdz`: an archive in the studio's server (`lib/pdfmd_serve/archive.py`, docs/design/mdz.md, "Colophon and the archive")."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import pdfmd  # noqa: E402,F401
+from pdfmd_mdz import FOREIGN, HELD, trust, workspace  # noqa: E402
+from pdfmd_serve.commands import serve_core  # noqa: E402
+
+PANDOC = shutil.which("pandoc")
+STRANGER = {"report.md": "# Hi\n\ntext\n", "report.lua": "-- code\n", "latexmkrc": "system('x');\n", "a.png": b"png"}
+
+
+class Served(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name).resolve()
+        self.place = self.root / "data" / "pdfmd" / "studio" / "mdz"
+        self.env = {key: value for key, value in os.environ.items() if key not in (HELD, FOREIGN, "TEXINPUTS")}
+        self.env.update({"XDG_CONFIG_HOME": str(self.root / "cfg"), "APPDATA": str(self.root / "cfg"), "XDG_DATA_HOME": str(self.root / "data"),
+                         "LOCALAPPDATA": str(self.root / "data"), "XDG_CACHE_HOME": str(self.root / "cache"), "PDFMD_NO_PROMPT": "1"})
+        patcher = mock.patch.dict(os.environ, self.env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(os.chdir, os.getcwd())
+
+    def pack(self, files: dict, name: str = "report.mdz") -> Path:
+        path = self.root / name
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for key, value in files.items():
+                zf.writestr(key, json.dumps(value) if isinstance(value, dict) else value)
+        return path
+
+    def names(self, archive: Path) -> dict[str, bytes]:
+        with zipfile.ZipFile(archive) as zf:
+            return {info.filename: zf.read(info) for info in zf.infolist()}
+
+    def serve(self, archive: Path):
+        self.space = workspace.resume(archive, self.place) or workspace.open_archive(archive, self.place)
+        self.addCleanup(self.space.unlock)
+        self.space.enter()
+        self.core = serve_core(self.space.folder, archive=self.space)
+        return self.core
+
+    def ask(self, method: str, path: str, body: dict | None = None, status: int = 200) -> dict:
+        got, answer = self.core.handle(method, path, body)
+        self.assertEqual(got, status, answer)
+        return answer
+
+    def write(self, text: str, name: str = "report.md") -> None:
+        had = self.ask("GET", f"/api/file?path={name}")
+        self.ask("PUT", "/api/file", {"path": name, "text": text, "hash": had["hash"]})
+
+
+class Protected(Served):
+    def setUp(self):
+        super().setUp()
+        self.archive = self.pack(STRANGER)
+        self.serve(self.archive)
+
+    def test_the_project_says_what_it_is(self):
+        project = self.ask("GET", "/api/project")
+        self.assertEqual(project["name"], "report")
+        self.assertEqual(project["main"], "report.md")
+        state = project["mdz"]
+        self.assertEqual((state["protected"], state["why"], state["changed"], state["recovered"]), (True, "not-saved-here", "", False))
+        self.assertEqual(state["code"]["state"], "held")
+        self.assertEqual([(item["path"], item["kind"]) for item in state["code"]["files"]], [("latexmkrc", "auto-run"), ("report.lua", "lua")])
+        self.assertEqual(self.ask("GET", "/api/mdz")["code"], state["code"])
+
+    def test_nothing_can_be_written_or_built(self):
+        had = self.ask("GET", "/api/file?path=report.md")["hash"]
+        before = {path: path.read_bytes() for path in self.space.folder.rglob("*") if path.is_file()}
+        for method, path, body in (("PUT", "/api/file", {"path": "report.md", "text": "x", "hash": had}), ("POST", "/api/file", {"path": "new.md", "text": ""}),
+                                   ("POST", "/api/build", {"file": "report.md"}), ("POST", "/api/mdz", {}), ("POST", "/api/attach", {}), ("PUT", "/api/pdf", {}),
+                                   ("POST", "/api/pdf", {}), ("POST", "/api/excerpts", {}), ("DELETE", "/api/excerpts", {}), ("DELETE", "/api/unsaved", None)):
+            self.assertEqual(self.ask(method, path, body, 403)["code"], "protected", f"{method} {path}")
+        self.assertEqual({path: path.read_bytes() for path in self.space.folder.rglob("*") if path.is_file()}, before)
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Hi\n\ntext\n")
+
+    def test_every_route_that_is_not_a_get_is_judged(self):
+        """A new endpoint is refused in a protected archive until somebody decides that it may answer."""
+        from pdfmd_serve import archive, core
+        open_ones = {route for route in core.ROUTES.keys() | core.EXCERPT_ROUTES.keys() if route[0] != "GET" and route in archive.WHILE_PROTECTED}
+        self.assertEqual(open_ones, {("PUT", "/api/project"), ("POST", "/api/render"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
+
+    def test_editing_is_allowed_and_the_code_still_held(self):
+        state = self.ask("PUT", "/api/mdz", {"editing": True})
+        self.assertEqual((state["protected"], state["code"]["state"]), (False, "held"))
+        self.write("# Mine\n")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.assertIn(HELD, os.environ)
+
+    def test_the_code_is_a_question_of_its_own(self):
+        state = self.ask("PUT", "/api/mdz", {"code": "once"})
+        self.assertEqual((state["protected"], state["code"]["state"]), (True, "once"))
+        self.assertNotIn(HELD, os.environ)
+
+    def test_what_is_no_answer_is_refused(self):
+        for body in ({}, {"editing": False}, {"editing": 1}, {"code": "yes"}, {"code": True}, {"trust": "always"}):
+            self.ask("PUT", "/api/mdz", body, 400)
+        self.assertTrue(self.space.protected)
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_the_text_is_shown_without_its_filter(self):
+        (self.space.folder / "report.lua").write_text(f"io.open({json.dumps(str(self.root / 'RAN'))}, 'w'):close()\n", encoding="utf-8")
+        answer = self.ask("POST", "/api/render", {"path": "report.md", "text": "# Hi\n\ntext\n"})
+        self.assertIn("text", answer["html"])
+        self.assertFalse((self.root / "RAN").exists())
+
+
+class Saving(Served):
+    def setUp(self):
+        super().setUp()
+        self.archive = self.pack({"report.md": "# Hi\n"})
+        trust.record_saved(self.archive)
+        self.serve(self.archive)
+
+    def test_a_save_of_a_file_stays_in_the_folder_until_the_archive_is_saved(self):
+        self.write("# Mine\n")
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Hi\n")
+        answer = self.ask("POST", "/api/mdz", {})
+        self.assertEqual((answer["saved"], answer["conflict"], answer["changed"]), ("report.mdz", None, ""))
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Mine\n")
+
+    def test_an_archive_that_another_program_changed_is_not_written_over(self):
+        self.write("# Mine\n")
+        self.pack({"report.md": "# Theirs\n"})
+        self.assertTrue(self.ask("GET", "/api/mdz")["outside"])
+        answer = self.ask("POST", "/api/mdz", {})
+        self.assertEqual(answer["conflict"], "report.mdz")
+        self.assertRegex(answer["saved"], r"^report \(from .*\)\.mdz$")
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Theirs\n")
+        self.assertEqual(self.names(self.root / answer["saved"])["report.md"], b"# Mine\n")
+        self.assertEqual(self.ask("GET", "/api/project")["name"], answer["saved"][:-4])
+        self.assertFalse(self.ask("GET", "/api/mdz")["outside"])
+
+    def test_a_place_that_cannot_be_written_is_told_and_nothing_lost(self):
+        self.write("# Mine\n")
+        with mock.patch("pdfmd_mdz.save.NamedTemporaryFile", side_effect=OSError(28, "No space left on device")):
+            status, answer = self.core.handle("POST", "/api/mdz", {})
+        self.assertGreaterEqual(status, 400)
+        self.assertIn("No space left", answer["error"])
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+
+    def test_a_name_that_no_archive_takes_is_told(self):
+        if os.name == "nt":
+            self.skipTest("Windows makes no such file")
+        (self.space.folder / "a:b.md").write_text("x\n", encoding="utf-8")
+        self.assertIn("a:b.md", self.ask("POST", "/api/mdz", {}, 422)["error"])
+
+    def test_closing_asks_for_text_and_keeps_what_a_build_left(self):
+        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "results")
+        self.assertTrue(self.ask("DELETE", "/api/mdz", {})["closed"])
+        self.assertIn("report.pdf", self.names(self.archive))
+        self.assertFalse(self.space.root.exists())
+
+    def test_closing_refuses_to_lose_text(self):
+        self.write("# Mine\n")
+        self.assertEqual(self.ask("DELETE", "/api/mdz", {}, 409)["code"], "changed")
+        self.assertTrue(self.space.folder.is_dir())
+        self.assertTrue(self.ask("DELETE", "/api/mdz", {"discard": True})["closed"])
+        self.assertFalse(self.space.root.exists())
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Hi\n")
+        self.assertEqual(self.ask("POST", "/api/mdz", {}, 410)["code"], "closed")
+
+    def test_results_make_no_copy_beside_an_archive_that_changed(self):
+        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        self.pack({"report.md": "# Theirs\n"})
+        self.ask("DELETE", "/api/mdz", {})
+        self.assertEqual([path.name for path in self.root.glob("*.mdz")], ["report.mdz"])
+
+    def test_after_a_crash_the_text_is_there_and_said_to_be(self):
+        self.write("# Mine\n")
+        self.space.unlock()
+        self.serve(self.archive)
+        self.assertEqual((self.ask("GET", "/api/mdz")["recovered"], self.ask("GET", "/api/mdz")["changed"]), (True, "text"))
+        self.assertEqual(self.ask("GET", "/api/file?path=report.md")["text"], "# Mine\n")
+        self.ask("POST", "/api/mdz", {})
+        self.assertFalse(self.ask("GET", "/api/mdz")["recovered"])
+
+
+class Links(Served):
+    def setUp(self):
+        super().setUp()
+        self.archive = self.root / "links.mdz"
+        with zipfile.ZipFile(self.archive, "w") as zf:
+            zf.writestr("report.md", "# Hi\n")
+            info = zipfile.ZipInfo("short.md")
+            info.create_system, info.external_attr = 3, 0o120777 << 16
+            zf.writestr(info, "report.md")
+        trust.record_saved(self.archive)
+        self.serve(self.archive)
+
+    def test_the_first_save_asks_what_to_do_with_links(self):
+        self.write("# Mine\n")
+        answer = self.ask("POST", "/api/mdz", {}, 409)
+        self.assertEqual((answer["code"], answer["links"]), ("links", ["short.md"]))
+        self.ask("POST", "/api/mdz", {"links": "sideways"}, 400)
+        self.ask("POST", "/api/mdz", {"links": "keep"})
+        self.assertIn("short.md", self.names(self.archive))
+        self.write("# Again\n")
+        self.ask("POST", "/api/mdz", {})                       # asked once for each opening
+
+    def test_links_can_be_left_out(self):
+        self.ask("POST", "/api/mdz", {"links": "remove"})
+        self.assertNotIn("short.md", self.names(self.archive))
+
+
+class NoArchive(Served):
+    def test_an_ordinary_folder_has_none(self):
+        folder = self.root / "plain"
+        folder.mkdir()
+        (folder / "a.md").write_text("# A\n", encoding="utf-8")
+        self.core = serve_core(folder)
+        self.assertNotIn("mdz", self.ask("GET", "/api/project"))
+        for method in ("GET", "PUT", "POST", "DELETE"):
+            self.assertEqual(self.ask(method, "/api/mdz", {}, 409)["code"], "no_archive")
+
+
+class CommandLine(Served):
+    def start(self, archive: Path) -> tuple[subprocess.Popen, dict]:
+        process = subprocess.Popen([sys.executable, str(ROOT / "pdfmd.py"), "--serve", str(archive)], cwd=self.root, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, encoding="utf-8", env=self.env)
+
+        def end():
+            process.terminate()
+            process.communicate(timeout=30)
+        self.addCleanup(end)
+        line = process.stdout.readline()
+        self.assertTrue(line, "" if line else process.stderr.read())
+        return process, json.loads(line)
+
+    def http(self, info: dict, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        connection = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=30)
+        self.addCleanup(connection.close)
+        connection.request(method, path, json.dumps(body) if body is not None else None, {"Authorization": "Bearer " + info["token"]})
+        answer = connection.getresponse()
+        return answer.status, json.loads(answer.read())
+
+    def test_the_server_opens_an_archive_and_tidies_up_when_it_ends(self):
+        archive = self.pack({"report.md": "# Hi\n"})
+        process, info = self.start(archive)
+        self.assertEqual(info["archive"], str(archive))
+        self.assertTrue(self.http(info, "GET", "/api/project")[1]["mdz"]["protected"])
+        self.assertEqual(self.http(info, "POST", "/api/build", {"file": "report.md"})[0], 403)
+        self.assertEqual(len(list(self.place.iterdir())), 1)
+        process.terminate()
+        process.wait(timeout=30)
+        self.assertEqual(list(self.place.iterdir()) if os.name == "posix" else [], [])
+
+    def test_a_second_server_is_refused_and_unsaved_text_waits(self):
+        archive = self.pack({"report.md": "# Hi\n"})
+        process, info = self.start(archive)
+        self.http(info, "PUT", "/api/mdz", {"editing": True})
+        had = self.http(info, "GET", "/api/file?path=report.md")[1]["hash"]
+        self.http(info, "PUT", "/api/file", {"path": "report.md", "text": "# Mine\n", "hash": had})
+        second = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--serve", str(archive)], cwd=self.root, capture_output=True, text=True,
+                                encoding="utf-8", env=self.env, timeout=60)
+        self.assertEqual((second.returncode, second.stdout), (2, ""))
+        self.assertIn("is open already", second.stderr)
+        process.kill()
+        process.wait(timeout=30)
+        listed = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--api", "GET", "/api/mdz/left"], cwd=self.root, capture_output=True, text=True,
+                                encoding="utf-8", env=self.env, timeout=60)
+        self.assertEqual([item["archive"] for item in json.loads(listed.stdout)["left"]], [str(archive)], listed.stderr)
+        _, again = self.start(archive)
+        self.assertTrue(self.http(again, "GET", "/api/mdz")[1]["recovered"])
+
+    def test_a_file_that_is_no_archive_is_refused_in_words(self):
+        (self.root / "bad.mdz").write_bytes(b"no zip")
+        for name in ("bad.mdz", "none.mdz"):
+            done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--serve", name], cwd=self.root, capture_output=True, text=True, encoding="utf-8",
+                                  env=self.env, timeout=60)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn(name, done.stderr)
+            self.assertNotIn("Traceback", done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

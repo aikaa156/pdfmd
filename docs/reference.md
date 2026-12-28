@@ -6605,6 +6605,21 @@ copies the text to its place with the pictures, tables and other texts put in be
 never written over (`"replace": true` does it for the text itself): a picture whose name is taken gets a number, also in the text. The server refuses
 this request over HTTP, because it writes outside the project. `DELETE /api/unsaved` takes the folder away.
 
+`pdfmd --serve report.mdz` (v3.36.18) opens a whole project in one file: it is unpacked into a folder of its own in pdfmd's data folder
+(`studio/mdz/`) and served as any project; the JSON line names the `archive`. `GET /api/project` then has an `mdz` object, which
+`GET /api/mdz` gives alone: `{file, place, protected, why, code: {state, files}, changed, outside, recovered, links}`.
+
+- An archive that this computer did not save is `protected`: every request that writes or builds is refused (403 `protected`) until
+  `PUT /api/mdz {"editing": true}`. Its code is a question of its own: `code.state` is `none`, `own`, `held`, `once` or `always`, and
+  `PUT /api/mdz {"code": "once"}` or `"always"` lets it run.
+- A saved file stays in the folder. `POST /api/mdz` writes the archive: `saved` is its name, and `conflict` the name of the one that
+  another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
+  `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
+- `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left) or `"text"`. `DELETE /api/mdz` closes it, saves mere
+  results by itself and refuses to lose text (409 `changed`) unless `{"discard": true}`.
+- A program that ends without closing leaves the folder when it holds unsaved text: opening the same file again goes on with it
+  (`recovered`), and `pdfmd --api GET /api/mdz/left` lists what waits. A file that is open already is refused (exit status 2).
+
 The JSON is a public contract for other programs too, and `pdfmd --api METHOD PATH [JSON]` answers one request on stdout without a server
 (`JSON` may be `-` to read it from standard input; the exit status is 1 for an error answer):
 

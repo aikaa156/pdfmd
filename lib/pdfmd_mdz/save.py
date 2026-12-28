@@ -421,9 +421,10 @@ def _new_files(record: OpenRecord, work_dir: Path):
                 yield rel, full
 
 
-def changes(record: OpenRecord) -> str:
+def changes(record: OpenRecord, digest=None) -> str:
     """What a save would write: "" nothing; "results" only what a build leaves: a PDF or another result beside a document of its name, the build history,
-    backups; "text" anything else."""
+    backups; "text" anything else. ``digest(path)`` gives the SHA-256 of a file (a caller that asks often remembers it)."""
+    digest = digest or archive_digest
     work_dir = Path(record.work_dir)
     found = ""
 
@@ -439,7 +440,7 @@ def changes(record: OpenRecord) -> str:
             return bool(entry.get("unpacked"))
         if not entry.get("unpacked"):
             return entry.get("reason") in ("held", "generated")
-        return path.stat().st_size != entry.get("size") or archive_digest(path) != entry.get("sha256")
+        return path.stat().st_size != entry.get("size") or digest(path) != entry.get("sha256")
 
     changed = (name for name, entry in record.entries.items() if differs(name, entry))
     for name in itertools.chain(changed, (name for name, _path in _new_files(record, work_dir))):

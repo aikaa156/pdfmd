@@ -168,7 +168,33 @@ def unsaved_place() -> Path:
     return core.data_root() / "studio" / "unsaved"
 
 
-def serve_core(folder: Path):
+def archive_place() -> Path:
+    """Where an opened .mdz is unpacked, one folder for each (pdfmd_mdz/workspace.py)."""
+    return core.data_root() / "studio" / "mdz"
+
+
+def open_archive(path: Path):
+    """The working folder of the .mdz ``path``, for this process and what it starts: a new one, or the one that a crash left with unsaved text. An exit
+    status when it cannot be opened, which is said then."""
+    from pdfmd_mdz import route, workspace
+    from pdfmd_mdz.container import MdzError
+
+    path = Path(os.path.abspath(path.expanduser()))
+    try:
+        opened = workspace.resume(path, archive_place()) or workspace.open_archive(path, archive_place())
+    except workspace.InUse:
+        print(f"{core.display_path(path)} is open already, in another window or program", file=sys.stderr)
+        return 2
+    except MdzError as error:
+        return route.refusal(path, error)
+    except OSError as error:
+        print(f"{core.display_path(path)} cannot be opened: {error.strerror or error}", file=sys.stderr)
+        return 2
+    opened.enter()
+    return opened
+
+
+def serve_core(folder: Path, *, archive=None):
     """The JSON core of `--serve` and `--api` for the project folder ``folder`` (which becomes the working folder: pdfmd's
     discovery reads it)."""
     from pdfmd_serve import Core
@@ -204,13 +230,13 @@ def serve_core(folder: Path):
 
     return Core(folder, pick_main=serve_main_document, discover=serve_discovered, write_bytes=core.atomic_write_bytes,
                 display=lambda path: str(path).replace(str(Path.home()), "~", 1), filters=serve_live_filters,
-                places=lambda: [core.cache_root()], linked=linked, render_text=render_text,
+                places=lambda: [core.cache_root(), *([archive.root / "used"] if archive else [])], linked=linked, render_text=render_text,
                 metadata_order=core.pandoc_metadata_order, title_options=title_options,
                 heading_ids=preview_heading_ids, max_files=limit("serve-max-files", MAX_FILES),
                 max_file_bytes=limit("serve-max-file-mb", MAX_FILE_MB, 1024 * 1024),
                 build_command=build_command, document_of=serve_document_of, pdf_of=serve_pdf_of, pins=core.data_root() / "studio" / "main",
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
-                unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None)
+                unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive)
 
 
 def page_folder() -> Path:
@@ -228,8 +254,14 @@ def serve_command(args) -> int:
     no place yet."""
     from .unsaved import new_folder
     folder = new_folder(unsaved_place()) if args.serve_new else Path(args.serve or ".").expanduser()
+    archive = None
+    if folder.suffix.casefold() == ".mdz" and not folder.is_dir():
+        archive = open_archive(folder)
+        if isinstance(archive, int):
+            return archive
+        folder = archive.folder
     if not folder.is_dir():
-        print(f"--serve takes a folder (the project): {folder} is not one", file=sys.stderr)
+        print(f"--serve takes a folder (the project) or an .mdz: {folder} is not one", file=sys.stderr)
         return 2
     try:
         page = page_folder()
@@ -242,7 +274,7 @@ def serve_command(args) -> int:
     # makes the folder the working one
     megabytes = core.option_flag_number(core.config_options().get("serve-max-request-mb"))
     megabytes = MAX_REQUEST_MB if megabytes is None else megabytes
-    return run(serve_core(folder), page,
+    return run(serve_core(folder, archive=archive), page,
                max_body=(0 if megabytes == 0 else max(1, int(megabytes * 1024 * 1024)))
                if 0 <= megabytes < float("inf") else None)
 
@@ -287,6 +319,12 @@ def api_command(words: list[str], *, profile=None) -> int:
     except OSError as error:
         print(f"--api: {error}", file=sys.stderr)
         return 2
+    if words[0].upper() == "GET" and words[1].rstrip("/") == "/api/mdz/left":
+        # what a crash left of opened archives: for the window that starts again, so it belongs to no project
+        from pdfmd_mdz.workspace import left_over
+        from .core import API_VERSION
+        print(json.dumps({"left": [{"archive": str(item.archive), "name": item.name} for item in left_over(archive_place())], "api": API_VERSION}, ensure_ascii=False, indent=2))
+        return 0
     project = serve_core(Path.cwd())
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/build":
         answer = _build_answer(project, body, profile)

@@ -199,6 +199,11 @@
     fileIcons: async () => { try { const r = await fetch("fileicons.json"); return r.ok ? await r.json() : F.fileIcons; } catch { return F.fileIcons; } },      // the icons of the file list, the Mac's too
     lastTabs: () => call("GET", "/api/tabs"),                           // {open: [files], front}: what was open in this folder
     keepTabs: (open, front) => call("PUT", "/api/tabs", { open, front }),
+    // An opened .mdz (project().mdz, or null): {file, place, protected, why, code: {state, files}, changed, outside, recovered, links}
+    mdz: () => call("GET", "/api/mdz", undefined, quick()),
+    allowMdz: what => call("PUT", "/api/mdz", what),                    // {editing: true}, or {code: "once" | "always"}: two questions, never one
+    saveMdz: links => call("POST", "/api/mdz", links ? { links } : {}), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links
+    closeMdz: discard => call("DELETE", "/api/mdz", { discard: !!discard }),      // 409 `changed`: text that is not in it
     dropUnsaved: () => call("DELETE", "/api/unsaved"),                  // a text without a place yet: its folder goes, when it was saved elsewhere or nobody wants it
     hints: async () => (await call("GET", "/api/hints")).seen,
     seeHint: id => call("PUT", "/api/hints", { seen: id }),             // null: none was read
@@ -248,6 +253,7 @@
   const fixture = {
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
+    mdz: () => later(null), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
     hints: () => later(store.get("hints", [])),                                                       // GET /hints: the first-time explanations this person has read
     pdfState: () => later(null), savePdf: () => later(null), copyPdf: () => later(null),       // /api/pdf: the demo keeps no marks
     seeHint: id => { store.set("hints", id ? [...store.get("hints", []), id] : []); return later({}); },  // PUT /hints {seen}

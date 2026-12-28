@@ -23,8 +23,8 @@ from . import FOREIGN, HELD
 from .container import MdzError, read, read_file
 from .manifest import NAME, Manifest, parse
 from .route import entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
-from .save import OpenRecord, SaveResult, changes, close_editing, has_external_change, load_record, open_for_editing, record_path_for, release, save_back
-from .trust import CodeItem, code_digest, code_item, inspect_code, is_foreign, is_trusted_code, may_edit, record_editing, remember_trust
+from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
+from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, is_trusted_code, may_edit, record_editing, remember_trust
 
 STATE = "workspace.json"
 LOCK = "lock"
@@ -60,6 +60,7 @@ class Workspace:
         self.why = why                      # why it is foreign: the system's mark, or "not-saved-here"
         self._code = code                   # "own" | "held" | "once" | "always"
         self.recovered = recovered          # left by a program that ended without closing it
+        self._digests: dict[Path, tuple] = {}
 
     @property
     def archive(self) -> Path:
@@ -125,16 +126,25 @@ class Workspace:
 
     def changed(self) -> str:
         """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that."""
-        return changes(self.record)
+        return changes(self.record, self._digest)
 
     def outside(self) -> bool:
         """Whether another program changed the archive since it was opened or saved here."""
-        return has_external_change(self.record)
+        return self.archive.is_file() and self._digest(self.archive) != self.record.archive_sha256
+
+    def _digest(self, path: Path) -> str:
+        """A window asks every few seconds, so a file whose size and time stay is not read again. A save reads everything itself."""
+        found = path.stat()
+        stamp = (found.st_size, found.st_mtime_ns, found.st_ino)
+        if self._digests.get(path, (None,))[0] != stamp:
+            self._digests[path] = (stamp, archive_digest(path))
+        return self._digests[path][1]
 
     def save(self, *, links: str = "keep") -> SaveResult:
         if self.protected:
             raise MdzError("ERR_PROTECTED", "the archive is open to read only")
         result = save_back(self.record, symlink_policy=links)
+        self.recovered = False
         self._keep()
         return result
 
