@@ -223,7 +223,7 @@ class Changes(WorkspaceBase):
         self.assertEqual(self.made.changed(), "text")
 
     def test_a_file_that_was_looked_at_is_not_read_again(self):
-        self.assertEqual(self.made.changed(), "")
+        self.assertEqual((self.made.changed(), self.made.outside()), ("", False))
         with mock.patch("pdfmd_mdz.trust.archive_digest", side_effect=AssertionError("read again")), \
              mock.patch("pdfmd_mdz.workspace.archive_digest", side_effect=AssertionError("read again")):
             self.assertEqual(self.made.changed(), "")

@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.19b — 2026-12-28
+
+Pre-edit state: commit `4302f156`.
+
+**Tests: the check that a file is not read twice was red since 3.36.18.** `[mdz]`
+`test_a_file_that_was_looked_at_is_not_read_again` forbade reading before the archive had been
+looked at once, so it failed at every run. It was committed so: the module was missing from the
+last run before the commit. The code was right; the test looks once first now.
+
 ## v3.36.19a — 2026-12-28
 
 Pre-edit state: commit `8ec62426`.
