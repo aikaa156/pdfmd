@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.34 — 2026-12-28
+
+Pre-edit state: commit `a9b4ba21`.
+
+**A build with Tectonic no longer lists the fonts of the system.** Tectonic 0.17 warns about every
+file that it reads by an absolute path, so a good build printed a line for each font file ("build
+may not be reproducible"), and a failed one printed them above its error. These lines now go to the
+build record only; `--verbose` still shows them. The same warning about any other file, a picture
+for example, is shown as before, and so is everything else that Tectonic says. This holds through
+Pandoc, in a report, with the cache and for a `.tex` file.
+
+Tests: `TectonicFontWarnings` in `tests/test_engine_filters.py`, three tests, two of them failing
+before. Tried with Tectonic on this Mac: a document, a report, a `.tex` file, the cache, a picture,
+a document with a mistake, `--verbose` and the build record. Windows was not tried.
+
 ## v3.36.33 — 2026-12-28
 
 Pre-edit state: commit `f344e7ae`.

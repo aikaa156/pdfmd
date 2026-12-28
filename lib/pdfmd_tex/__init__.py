@@ -184,6 +184,21 @@ def document_latex_definitions(md_path: Path, metadata_files: list[Path] | None 
     return "\n".join(lines)
 
 
+# Tectonic (0.17) names every file it reads by an absolute path, so a good build listed each font of the system.
+TECTONIC_FONT_RE = re.compile(r"(?im)^warning: accessing absolute path `[^`\n]+\.(?:ttf|otf|ttc|otc|dfont|pfb|pfa|woff2?)`;"
+                              r" build may not be reproducible[^\n]*(?:\n|\Z)")
+
+
+def without_font_paths(result: subprocess.CompletedProcess, verbose: bool) -> subprocess.CompletedProcess:
+    """Tectonic's result without its lines about font files, which nobody can act on; a picture or any other file stays. The
+    lines go to the build record, and `--verbose` shows them."""
+    lines = TECTONIC_FONT_RE.findall(result.stderr or "")
+    if lines and not verbose:
+        core.record_note("".join(lines).rstrip("\n"))
+        result.stderr = TECTONIC_FONT_RE.sub("", result.stderr)
+    return result
+
+
 def engine_failure_reason(stderr: str) -> str | None:
     """Pull the single most useful line out of a failed engine's stderr.
 
@@ -410,7 +425,7 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
     def run(cmd: list[str], cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
         core.log_cmd(cmd, cwd, verbose)
         if core.BUILD["record"] is None or cmd[0] != engine:
-            return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd, env=env)
+            return without_font_paths(subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd, env=env), verbose)
         from pdfmd_buildinfo.build import record_tex, record_tex_log, tex_log_state
         previous = tex_log_state(log_path)
         if engine == "tectonic":
@@ -418,7 +433,7 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
         result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd, env=env)
         record_tex_log(log_path, previous)
         record_tex(result.stdout + "\n" + result.stderr)
-        return result
+        return without_font_paths(result, verbose)
 
     engine_env = core.load_package("pdfmd_tex.repair").engine_env(engine, env)          # TeX self-repair (v3.33.219)
     cmd = latex_engine_command(engine, tex_path, output_dir,

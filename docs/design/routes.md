@@ -438,8 +438,6 @@ Touches lib/pdfmd_routing, README, reference and security.md.
 
 ### Known faults of the cache, folders and names
 Not built: repairs. Seen on 25 December 2026 while other faults were repaired; run unless said.
-- A good build with Tectonic 0.17 prints a warning for each font file outside the project ("accessing absolute path ...; build
-  may not be reproducible"), some sixteen lines for a small document. They say nothing that the reader can act on.
 - `\graphicspath` in a preamble under `metadata/` works with `--cache` and not with `--no-cache`.
 - `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
 - `--attach-source` and a picture outside the document's folder: named in a note, not stored, so a restored copy lacks it.

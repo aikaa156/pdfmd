@@ -4,6 +4,7 @@ by KaTeX when `pdfmd --install math:katex` put it in place)."""
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import re
@@ -1266,6 +1267,53 @@ class FigureFit(unittest.TestCase):
                 done = self.build("---\npdfmd-options: {figure-fit: off}\n---\n\n" + source, *options)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(original, target.read_bytes())
+
+
+class TectonicFontWarnings(unittest.TestCase):
+    """Tectonic 0.17 names every font file outside the project, some sixteen lines for a small document."""
+
+    FONTS = "".join(f"warning: accessing absolute path `{path}`; build may not be reproducible in other environments\n" for path in
+                    ("/Library/Fonts/A B.ttf", "C:\\Windows\\Fonts\\c.TTC", "/x/STIXTwoMath.otf"))
+    REAL = ("warning: accessing absolute path `/x/figure.png`; build may not be reproducible in other environments\n"
+            "warning: texput.tex:12: Overfull \\hbox\n")
+
+    def engine(self, code, verbose=False, engine="tectonic"):
+        from pdfmd_build import run_engine_command
+
+        lines = []
+        with mock.patch.dict(pdfmd.BUILD, record=lines, read=None):
+            result = run_engine_command(["pandoc", "d.md"], engine, Path("d.pdf"), lambda command, target: subprocess.CompletedProcess(
+                command, code, "", self.FONTS + self.REAL), dict, verbose)
+        return result.stderr, "\n".join(lines)
+
+    def test_font_files_are_named_in_the_record_only(self):
+        for code in (0, 1):                                    # a failed build shows its error, not the fonts above it
+            with self.subTest(code=code):
+                shown, record = self.engine(code)
+                self.assertEqual(shown, self.REAL)
+                for line in self.FONTS.splitlines():
+                    self.assertIn(line, record)
+
+    def test_verbose_and_other_engines_show_everything(self):
+        self.assertEqual(self.engine(0, verbose=True)[0], self.FONTS + self.REAL)
+        self.assertEqual(self.engine(0, engine="xelatex")[0], self.FONTS + self.REAL)
+
+    def test_a_tex_file_built_without_pandoc(self):
+        from pdfmd_tex import run_tex_engine
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "z.tex"
+            source.write_text("x", encoding="utf-8")
+            for record in (None, []):
+                for verbose in (False, True):
+                    with self.subTest(record=record, verbose=verbose), mock.patch.dict(pdfmd.BUILD, record=record, read=None), \
+                            mock.patch("pdfmd_tex.subprocess.run", return_value=subprocess.CompletedProcess(
+                                [], 1, "", self.FONTS + self.REAL)):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            built, reason = run_tex_engine("tectonic", source, Path(folder), verbose)
+                        self.assertFalse(built)
+                        self.assertEqual("A B.ttf" in reason, verbose, reason)
+                        self.assertIn("figure.png", reason)
 
 
 if __name__ == "__main__":

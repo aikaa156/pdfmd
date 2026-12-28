@@ -115,6 +115,8 @@ def run_engine_command(cmd: list[str], engine: str, output: Path, run_pandoc, pa
                 with repair.engine_environment(engine):
                     return execute()
             result = repair.retry_lualatex(engine, (result.stderr or "") + "\n" + (result.stdout or ""), again) or result
+        if engine == "tectonic":
+            result = core.load_package("pdfmd_tex").without_font_paths(result, verbose)
         if engine == "weasyprint" and result.returncode == 0 and not verbose and result.stderr:
             result = subprocess.CompletedProcess(result.args, 0, result.stdout,
                                                  WEASYPRINT_CSS_NOISE.sub("", result.stderr))

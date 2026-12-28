@@ -125,9 +125,9 @@ is low priority.
 ## Faults of pdfmd seen in passing
 
 - [ ] Fix: Obsidian comments, tags and links inside a prose block stay as typed [flavour.md: Known faults of reading]
-- [ ] Fix: a good build with Tectonic prints one warning for each font file [routes.md: Known faults of the cache, folders and names]
 - [ ] **decide** An output with an ending that no writer has: an error instead of a web page [routes.md: An output over a file of the project]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
+- [ ] Fix: small faults of folders and names: `\graphicspath` without the cache, files that no list names [routes.md: Known faults of the cache, folders and names]
 - [ ] Fix: say that raw LaTeX is missing from HTML; later convert it as the Word route does [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon, agreed on 2026-11-16, in this order
