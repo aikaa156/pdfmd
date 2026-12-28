@@ -46,6 +46,8 @@ RENDER_TIMEOUT = 60
 # The defaults of the settings `serve-max-files` (files and folders of a project that are looked at and listed) and `serve-max-file-mb` (the
 # largest text the page may open). A negative number: no limit. 0: nothing is listed, no text is opened.
 MAX_FILES = 5000
+# The default of `serve-settings-seconds`: how long the settings of the project's folders are kept before they are read again. A negative number: for good.
+SETTINGS_SECONDS = 2
 MAX_FILE_MB = 50
 
 KINDS = {
@@ -344,13 +346,14 @@ class Core:
                  heading_ids: Optional[Callable] = None,
                  max_files: int | None = None, max_file_bytes: int | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
-                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None):
+                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
         self.discover = discover or (lambda root, main: [])
         self.write_bytes = write_bytes or self._write_bytes
         self.which = which
+        self.read_settings = read_settings or (lambda: None)       # asked before each request: what other programs may have changed in the settings
         self.display = display or str
         self.filters = filters or self._no_filters
         self.places = places or (lambda: [])
@@ -392,6 +395,7 @@ class Core:
             return 400, {"error": "Use a valid request path.", "code": "request-target", "api": API_VERSION}
         query = {key: values[-1] for key, values in parse_qs(parts.query, keep_blank_values=True).items()}
         route = (method.upper(), parts.path.rstrip("/") or "/")
+        self.read_settings()
         try:
             if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
                 raise ApiError(403, "reader", "Only the opened PDF is available in this window.")

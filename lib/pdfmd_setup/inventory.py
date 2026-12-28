@@ -268,6 +268,7 @@ OPTIONS: dict[str, str | Omitted] = {
     "max-asset-mb": "options.max-asset-mb", "max-output-mb": "options.max-output-mb", "soffice-timeout": "options.soffice-timeout", "diagram-timeout": "options.diagram-timeout",
     "serve-max-request-mb": "options.serve-max-request-mb",
     "serve-max-files": "options.serve-max-files", "serve-max-file-mb": "options.serve-max-file-mb",
+    "serve-settings-seconds": "options.serve-settings-seconds",
     "engine-card-timeout": "options.engine-card-timeout",
     "engine-error-scan-kib": "options.engine-error-scan-kib",
     "mdz-max-files": "options.mdz-max-files",

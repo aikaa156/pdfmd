@@ -419,7 +419,7 @@ the same search, sentences, named choices and Advanced as the Mac's window (`gui
 something was changed.
 
 New numbers, all settings: `autosaveDelayMs` 1000, `outsideWholeFilePercent` 60, `pdfHighlightWidth` 14 pt,
-`pdfPenWidth` 1.8 pt, `pdfHighlightOpacity` 45 %, `pdfEraserSize` 16 pt, and for the server `serve-max-files` 5000 and `serve-max-file-mb` 50
+`pdfPenWidth` 1.8 pt, `pdfHighlightOpacity` 45 %, `pdfEraserSize` 16 pt, and for the server `serve-max-files` 5000, `serve-settings-seconds` 2 and `serve-max-file-mb` 50
 (past a limit it says so and goes on without the rest).
 
 #### Later, and what it needs from this
@@ -1081,8 +1081,8 @@ Read from the code; not run unless said.
 - Left on purpose for now (26 December 2026): the file's date and size are asked for on the main thread in several places, so a dead share would
   still hold the window, and the change sits in the code that keeps unsaved text safe. The editor reads the whole file on the main thread at every change notification, and the status bar asks the disk for
   the file's size at every refresh (a wait on a stalled share or a cloud file that is not downloaded).
-- Every live render repeats pdfmd's metadata discovery (and the main-file ranking when no path is sent); cache it for a
-  burst of requests.
+- `GET /api/project` ranks the main document anew each time: 14 ms in a folder of 20 texts, 4.8 s in one of 1,500 (measured, 28 December 2026). A live render does not: it knows the main document, and
+  finding its metadata takes 3 ms of 250.
 - The line-number column of the Mac editor looks wider than CotEditor's: measure gutter, digit size and text start on the
   same file and font (today at least 3 digits, `lineNumberMinDigits`, and `lineNumberPadding` 8 on each side).
 - The dark background looks about 10 grey levels lighter than CotEditor's (unexplained).

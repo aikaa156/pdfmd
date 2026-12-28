@@ -141,6 +141,30 @@ class Handlers(Folder):
         self.addCleanup(os.chdir, Path.cwd())
         return serve_core(self.root)
 
+    def test_settings_that_another_program_changes_are_noticed_after_a_burst(self):
+        """The folders' settings are read once for the requests of a few seconds (`serve-settings-seconds`), not once for the life of the server."""
+        import pdfmd
+        from pdfmd_serve.commands import serve_core
+
+        self.addCleanup(os.chdir, Path.cwd())
+        self.addCleanup(pdfmd.folder_walk.cache_clear)
+        own = self.root / ".pdfmd" / "metadata.yaml"
+        def seen(core):
+            return ".pdfmd/metadata.yaml" in [item["file"] for item in core.handle("GET", "/api/project")[1]["discovered"]]
+        clock = mock.patch("pdfmd_serve.commands.time.monotonic", side_effect=lambda: now[0])
+        for option, after, noticed in (({}, 1.9, False), ({}, 2.1, True), ({"serve-settings-seconds": 30}, 29, False), ({"serve-settings-seconds": 30}, 31, True),
+                                       ({"serve-settings-seconds": 0}, 0, True), ({"serve-settings-seconds": -1}, 1e6, False), ({"serve-settings-seconds": "x"}, 2.1, True)):
+            with self.subTest(option=option, after=after), mock.patch("pdfmd.config_options", return_value=option), clock:
+                now = [1000.0]
+                pdfmd.folder_walk.cache_clear()
+                core = serve_core(self.root)
+                self.assertFalse(seen(core))
+                own.parent.mkdir()
+                own.write_text("title: Zed\n", encoding="utf-8")
+                now[0] += after
+                self.assertEqual(seen(core), noticed)
+                shutil.rmtree(own.parent)
+
     @unittest.skipUnless(can_symlink(), "needs symbolic links")
     def test_main_ranking_never_opens_an_external_alias(self):
         session = self.tied_session()

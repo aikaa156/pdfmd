@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.40 — 2026-12-28
+
+Pre-edit state: commit `16922c0e`.
+
+**The studio notices settings that another program changes.** `[gui]`
+
+- **Fixed: `pdfmd --serve` read the `.pdfmd/` folders once**, so a `metadata.yaml` or
+  `config.yaml` that was added or changed there while a project was open had no effect in
+  the live view until the server was started again. They are kept for a burst of requests
+  and read again when they are older than `serve-settings-seconds` (2 s; `--setup`,
+  "Checks and limits"). A `metadata.yaml` beside the document was always read anew.
+- The metadata discovery of each live render, a known fault on the list, is no cost worth
+  a cache: measured at 3 ms of 250, with 1,500 texts in the folder 8 ms. What was slow
+  there is written down instead: `GET /api/project` ranks every text anew.
+- Tests: `tests/test_serve.py`, failing before.
+
 ## v3.36.39b — 2026-12-28 — Colophon 0.6.32
 
 Pre-edit state: commit `9dcd36fe`.

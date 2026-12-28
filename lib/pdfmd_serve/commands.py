@@ -13,6 +13,7 @@ import json
 import os
 import stat
 import sys
+import time
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -200,7 +201,7 @@ def serve_core(folder: Path, *, archive=None):
     from pdfmd_serve import Core
     from pdfmd_filters.hidden import preview_heading_ids
     from pdfmd_result.api import build_command
-    from .core import MAX_FILE_MB, MAX_FILES
+    from .core import MAX_FILE_MB, MAX_FILES, SETTINGS_SECONDS
     from .unsaved import is_unsaved
     options = core.config_options()         # read before the folder becomes the working one: the setup's own settings, not a project's
 
@@ -211,6 +212,16 @@ def serve_core(folder: Path, *, archive=None):
 
     folder = folder.expanduser().resolve()
     os.chdir(folder)
+    keep, read = limit("serve-settings-seconds", SETTINGS_SECONDS), time.monotonic()
+
+    def read_settings():
+        """The settings of the folders and of the person are kept for the requests of one burst: another program may change them while the server runs."""
+        nonlocal read
+        now = time.monotonic()
+        if keep is not None and now - read >= keep:
+            read = now
+            core.folder_walk.cache_clear()
+            core.load_config.cache_clear()
 
     def render_text(document, metadata, text):
         # CommonMark supplies source positions and has no Cite nodes. Show the same plain citations as a source export.
@@ -237,7 +248,7 @@ def serve_core(folder: Path, *, archive=None):
                 build_command=build_command, document_of=serve_document_of, pdf_of=serve_pdf_of, pins=core.data_root() / "studio" / "main",
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
-                shares=core.data_root() / "studio" / "shared")
+                shares=core.data_root() / "studio" / "shared", read_settings=read_settings)
 
 
 def page_folder() -> Path:

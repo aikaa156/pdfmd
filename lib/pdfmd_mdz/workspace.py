@@ -22,7 +22,7 @@ from pdfmd_base import core
 from . import FOREIGN, HELD, allow_only, allowed_in
 from .container import BLOCK, MdzError, read, read_file
 from .manifest import NAME, Manifest, parse
-from .named import FRONT, NOTHING, is_settings, named_code, names_in
+from .named import FRONT, NOTHING, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
 from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, may_edit, record_editing, remember_trust, trusted_bytes
