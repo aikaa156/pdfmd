@@ -85,6 +85,18 @@ def allowed_in(folder: Path) -> tuple[set, set | None] | None:
         return set(), None                          # it cannot be read: nothing was allowed
 
 
+def limited_folder() -> Path | None:
+    """Where an archive is unpacked of which only the code that the person was shown may run; None in any other run."""
+    top = os.environ.get(FOREIGN)
+    return Path(top) if top and allowed_in(Path(top)) is not None else None
+
+
+def asks_no_git(folder: Path) -> bool:
+    """Whether ``folder`` came in an archive whose code is held or was allowed file by file. The settings of a repository name programs that git starts by itself,
+    and there are more ways to bring one (a `.git` file, a bare repository, an included file) than a question could list."""
+    return holds(folder) or (top := limited_folder()) is not None and top.resolve() in (folder.resolve(), *folder.resolve().parents)
+
+
 def may_run(folder: Path, path: Path) -> bool:
     limited = allowed_in(folder)
     if limited is None or not path.is_file():

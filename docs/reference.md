@@ -946,9 +946,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   prompting unless marked by the OS (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows).
   A foreign archive with code prompts on an interactive terminal (`[y] once / [a] always for this file / [n] no`, remembering
   exact code hashes per file path in `trusted-mdz.json`). The question names every file that the archive's texts, settings and
-  kits name as a filter or profile, whatever its ending (v3.36.60), and the answer is for the files it showed, as they were: any
+  kits name as a filter or profile, whatever its ending (v3.36.39), and the answer is for the files it showed, as they were: any
   other code of the archive stays held, a filter embedded in a text too (`--trust-embedded` runs all). Without a terminal or with `PDFMD_NO_PROMPT`, code stays held and
   the message names `--trust-embedded`. A lasting permission for tool paths and a trusted folder do not count for an archive.
+  A yes, for once or always, is for the code files that were shown (v3.36.43): the archive still names no program by its path and no file
+  outside of it, git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
+  `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
   Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
   For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
@@ -4489,7 +4492,8 @@ a page with each engine and check whether the installed engines can actually bui
 The Tool locations section of `--setup` also works for a folder. The keys `pandoc-path`, `typst-path`, `chrome-path`,
 `tesseract-path`, `soffice-path`, `dot-path`, `mmdc-path`, `poppler-path`, `ghostscript-path` and `mutool-path`
 are also `pdfmd-options` keys and flags (for example `--pandoc-path PATH`). Flags have priority over document, metadata,
-folder, per-install and user defaults. In project files, use a bare program name from PATH.
+folder, per-install and user defaults. In project files, use a bare program name from PATH: one of the tool's own, with a
+version or a variant behind it if you like (`pandoc-3.5`, `chromium-browser`). Any other name needs the permission below (v3.36.43).
 Selecting a Lua reader from project settings requires the tool-paths permission even for a bare Lua filename.
 
 To use a path, put it in the user config or pass it on the command line. A path may name a program file or its directory
@@ -6085,7 +6089,8 @@ A picture is `[image: alt] (path)`.
 It is a build like any other, so discovery, metadata files, filters, citations and `\ce{...}` apply first (pdfmd reads
 Pandoc's AST; `--to ansi` writes the result to a file, `--view` to the screen). `--view` is `--to ansi -o -` plus a pager:
 `$PDFMD_PAGER`, else `$PAGER`, else the pager command you set (`pdfmd-options: {pager_command: "bat --paging=always"}`, in the
-document, a metadata file or the config, or a row in `pdfmd --setup`; the environment variables win over it), else `less -FRX`
+config, or a row in `pdfmd --setup`; since v3.36.43 in a document or its folder only with the permission `tool-paths`, since it is a command that is
+started; the environment variables win over it), else `less -FRX`
 (it quits at once when the text fits the screen); `--no-pager`, `pdfmd-options: {pager: false}` or a row in `pdfmd --setup` turns
 the pager off. The styling is kept when the output is piped
 (`pdfmd --view x.md | less -R`) and removed by `--colour never` or the `NO_COLOR` variable; `-o -` into a pipe is plain unless

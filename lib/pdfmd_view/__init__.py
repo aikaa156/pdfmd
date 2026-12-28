@@ -175,8 +175,8 @@ def view_wants_pager(args, first: Path) -> bool:
 
 
 def view_pager_setting(first: Path) -> str:
-    """`pdfmd-options: {pager_command: "bat --paging=always"}` (also `pager-command`; a word list works too): the document's,
-    its folder's or the config's pager, "" when none says."""
+    """`options: {pager_command: "bat --paging=always"}` (also `pager-command`; a word list works too): the config's pager, or that of a document or its folder
+    with the permission for tool paths (pdfmd_config.tool_paths), "" when none says."""
     try:
         value = core.first_pdfmd_option(first, [], "pager_command", "pager-command")
     except Exception:

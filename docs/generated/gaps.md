@@ -44,7 +44,6 @@ Options without a mention in hand-written documentation and keys without a menti
 - `key-test metadata.lua-filter-before-citeproc`
 - `key-test metadata.metadata`
 - `key-test metadata.preamble`
-- `key-test mmdc-path`
 - `key-test office.CJKmainfont`
 - `key-test office.fonts`
 - `key-test office.fontsize`

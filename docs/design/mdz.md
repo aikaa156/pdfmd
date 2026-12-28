@@ -278,12 +278,17 @@ it goes as there, in two steps that are kept apart:
 - **Filters.** A Lua filter named like the document runs today with a NOTE; `--strict` leaves out a new one, but the build then counts as failed, and after one ordinary run the filter is no longer new. For
   a foreign archive no code runs until the person allows it, for this file and this code (its hash): filters, code-running kits, `.qmd` chunks. The text shows without them, with one line that says so and a
   button. That is the first-use prompt of [security.md](security.md), which this makes urgent.
-- **What is listed is what is held, and an answer is for these bytes** (3.36.60). The question finds a filter by what names it: `lua-filter`, `lua-filter-before-citeproc`, `lua` and `office: profile` at any
+- **What is listed is what is held, and an answer is for these bytes** (3.36.39, 3.36.43). The question finds a filter by what names it: `lua-filter`, `lua-filter-before-citeproc`, `lua` and `office: profile` at any
   depth, in every front matter, every YAML file and `.kit`, and the files that `yaml`, `metadata` and `defaults` name. Reading names can miss a way to write one, so it is not what keeps code from running:
   the answer leaves the SHA-256 of what was shown in the unpacked folder (`allowed-code.json`), and `holds()` keeps back every other file that came in the archive. In Colophon the page sends back which
   code it showed (`shown`; 409 `code_changed` when it is another by now), a file that the person writes or changes is their own, and one of the archive's that a text names later is a new question. "Always"
-  keeps the hashes of all that was shown. Known limit: a file that an allowed filter loads itself (`dofile`) is not listed.
-- **A packed `.git/`**: its `config` and hooks name programs that git starts by itself, for a mere `git status` too. They count as code, and pdfmd asks git nothing in a folder whose code is held (3.36.16).
+  keeps the hashes of all that was shown. Known limit: a file that an allowed filter loads itself (`dofile`) is not listed, so "always" lasts when only that file changes.
+  A yes is no permission for tool paths (`granted(…, code_file=True)` in `pdfmd_config/limits.py` is for the shown filter, reader or Word profile alone). A `.qmd` can start what
+  `_quarto.yml` names, so its "always" is for the very same archive. Signs that steer a terminal are written out in the question (`trust.visible()`).
+- **A filter of the person's own in an archive that came without code** is held and called the stranger's until the question is answered (seen 29 December 2026). Not built: such an archive should
+  start with an empty list of allowed code instead of "held".
+- **A packed `.git/`**: its `config` and hooks name programs that git starts by itself, for a mere `git status` too. They count as code, and pdfmd asks git nothing in a stranger's archive, also after a yes to other code
+  (3.36.16, 3.36.43): a `.git` file, a bare repository or an included file name programs too.
 - What this computer saved is known by a list kept here, never by what the file says of itself.
 - **Editing and running are two permissions, kept in two lists** (3.36.14). A foreign archive that was edited and saved here goes into `mdz-edited.txt` (`trust.may_edit()`), not into `mdz-saved.txt`: it opens
   for editing again, and its code is still asked about. Code that was allowed for good stays allowed when the person changes it here (`OpenRecord.foreign`, `OpenRecord.code_trusted`).

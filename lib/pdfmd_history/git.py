@@ -21,12 +21,12 @@ class Commit:
 
 
 def _held(folder: Path) -> bool:
-    """A repository that came in an .mdz whose code may not run: its settings name programs that git starts by itself."""
-    if not os.environ.get("PDFMD_MDZ_HELD"):
+    """A repository that came in somebody else's .mdz, unless they trust it as a whole: its settings name programs that git starts by itself."""
+    if not (os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN")):
         return False
-    from pdfmd_mdz import holds
+    from pdfmd_mdz import asks_no_git
 
-    return holds(folder)
+    return asks_no_git(folder)
 
 
 def _git(folder: Path, *arguments: str, timeout: int = 20) -> subprocess.CompletedProcess | None:

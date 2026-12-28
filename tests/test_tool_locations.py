@@ -64,7 +64,7 @@ class DocumentPins(unittest.TestCase):
             bin_dir = root / "bin"
             bin_dir.mkdir()
             marker = project / "used"
-            program = bin_dir / "custom-pandoc"
+            program = bin_dir / "pandoc-custom"
             program.write_text(f"#!{sys.executable}\n"
                                "from pathlib import Path\n"
                                "import subprocess, sys\n"
@@ -99,6 +99,13 @@ class DocumentPins(unittest.TestCase):
             for advice in ("--allow-document-limits tool-paths", "allow-document-tool-paths", "--trust"):
                 self.assertIn(advice, denied)
             build(program.name)
+            self.assertTrue(marker.exists())
+            other = bin_dir / "another-program"
+            other.write_bytes(program.read_bytes())
+            other.chmod(0o755)
+            self.assertIn("names another program than the tool", build(other.name))
+            self.assertFalse(marker.exists())
+            build(other.name, "--allow-document-limits", "tool-paths")
             self.assertTrue(marker.exists())
             build(str(program), "--allow-document-limits", "tool-paths")
             self.assertTrue(marker.exists())
@@ -220,6 +227,26 @@ class ToolLocations(unittest.TestCase):
             self.assertIn(f"{key} can name a tool only by name", errors.getvalue())
         for key in ("reader", "flavour-overrides.reader"):
             self.assertIn(f"{key} needs permission to select a Lua reader", errors.getvalue())
+
+    def test_a_project_names_a_tool_only_by_the_names_of_that_tool(self):
+        from pdfmd_config.tool_paths import project_pins
+
+        doc = self.make("project", "doc.md")
+        def kept(options):
+            with redirect_stderr(io.StringIO()):
+                return project_pins(doc, doc, options)
+        for key, good, bad in (("pandoc-path", ("pandoc", "Pandoc.exe", "pandoc-3.5", "pandoc3", "pandoc-nightly"), ("sh", "bash", "python3", "pandocx", "sh pandoc", "$SHELL")),
+                               ("chrome-path", ("chrome", "google-chrome-stable", "chromium-browser", "brave", "msedge"), ("osascript",)),
+                               ("ghostscript-path", ("gs", "gswin64c", "gs-10.04"), ("gsed", "gsh")), ("dot-path", ("dot",), ("dot_clean",)),
+                               ("poppler-path", ("pdftotext",), ("perl",)), ("soffice-path", ("soffice", "libreoffice7.6"), ("sh",)),
+                               ("typst-path", ("typst-0.13",), ("env",)), ("mmdc-path", ("mmdc",), ("node",)), ("mutool-path", ("mutool",), ("sh",)),
+                               ("tesseract-path", ("tesseract",), ("sh",))):
+            for value in good:
+                self.assertEqual(kept({key: value}), {key: value})
+            for value in bad:
+                self.assertEqual(kept({key: value, "toc": True}), {"toc": True}, (key, value))
+        with mock.patch("pdfmd_config.tool_paths.granted", return_value=True):
+            self.assertEqual(kept({"pandoc-path": "my-own"}), {"pandoc-path": "my-own"})
 
     def test_each_tool_is_found_in_its_install_folder(self):
         wanted = {"tesseract": self.make("pf", "Tesseract-OCR", "tesseract.exe"),

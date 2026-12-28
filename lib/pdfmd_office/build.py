@@ -153,7 +153,7 @@ def select_office_profile(md_path, metadata_files, options, packages, *, source,
     def choose(path, origin, named, user_layer, *, project_named=False):
         isolated = ISOLATED.get()
         roots = () if isolated or user_layer or path is None else trusted_roots(md_path)
-        allowed = user_layer or not isolated and (granted(TOOL_PATHS)
+        allowed = user_layer or not isolated and (granted(TOOL_PATHS, code_file=True)
                   or path is not None and trusted_source(origin, roots) and trusted_source(path, roots))
         if path is not None and allowed and _held(path):
             allowed = False

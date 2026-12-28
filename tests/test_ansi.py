@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -531,8 +533,11 @@ class PagerCommand(unittest.TestCase):
                                 ("pdfmd-options:\n  pager-command: less -R\n", "less -R"),
                                 ("pdfmd-options:\n  pager_command: [bat, --style, plain file]\n", "bat --style 'plain file'"),
                                 ("pdfmd-options:\n  pager: false\n", ""), ("", "")):
-            with self.subTest(front=front):
+            with self.subTest(front=front), mock.patch("pdfmd_config.tool_paths.granted", return_value=True):
                 self.assertEqual(pdfmd.view_pager_setting(self.document(front)), expected)
+            with self.subTest("without the permission a document names no command to start", front=front), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(pdfmd.view_pager_setting(self.document(front)), "")
+                self.assertEqual("names a command to start" in said.getvalue(), bool(expected), said.getvalue())
 
     def test_the_text_goes_through_the_setting_and_the_environment_overrides_it(self):
         import pdfmd

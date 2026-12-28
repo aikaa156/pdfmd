@@ -369,8 +369,10 @@ def route(args) -> int | None:
         if trust_allowed:
             # a filter embedded in a text did not run for the document without the person's word, and the question about the code of the archive does not show it
             args.trust_embedded = check is None and decision.reason in ("flag", "saved-here")
-            if check is None or check.get("tools") is True:
+            if args.trust_embedded or check is not None and check.get("tools") is True:
                 core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
+            elif check is None:
+                core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("shown-code",))      # of an Office profile and a reader, too
         shown = {item.sha256 for item in decision.items} if trust_allowed and decision.reason not in ("flag", "saved-here") else None
         if not trust_allowed or check is not None or shown is not None:
             withhold(found, shown or ())

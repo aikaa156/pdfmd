@@ -25,6 +25,7 @@ LIMITS = (
     "pandoc-memory", "shrink-timeout", "soffice-timeout", "wikilink-embed-depth",
 )
 TOOL_PATHS = "tool-paths"
+SHOWN_CODE = "shown-code"                           # beside the names of --allow-document-limits, never one of them: a yes to the code of an .mdz that was shown
 PERMISSIONS = (*LIMITS, TOOL_PATHS)
 PREFIX = "allow-document-"
 RETAINED_METADATA_CAP = "retained-global-metadata-max-bytes"
@@ -251,16 +252,25 @@ def user_option(name: str, default=None):
 
 
 def held_archive() -> bool:
-    """The run is on an .mdz that the person has not trusted: a lasting permission for tool paths was given to their own folders, not to it."""
-    from pdfmd_mdz import HELD
+    """The run is on an .mdz that the person has not trusted as a whole: a lasting permission for tool paths was given to their own folders, not to it."""
+    from pdfmd_mdz import HELD, limited_folder
 
-    return bool(os.environ.get(HELD))
+    return bool(os.environ.get(HELD)) or limited_folder() is not None
 
 
-def granted(name: str) -> bool:
+def granted(name: str, *, code_file: bool = False) -> bool:
+    """Whether the person permits ``name``. ``code_file``: it is asked for a file of code that `pdfmd_mdz.holds` checks by its bytes. The answer to the question
+    about an archive's code is for the files that it showed: it lets such a file run, and permits no program by its path and no file outside the archive."""
     if any(name in group for group in core.ALLOW_DOCUMENT_LIMITS_CLI):
         return True
-    return not (name == TOOL_PATHS and held_archive()) and core.option_flag(user_option(permission(name))) is True
+    if name == TOOL_PATHS and held_archive():
+        from pdfmd_mdz import HELD
+
+        if not code_file or os.environ.get(HELD):
+            return False
+        if any(SHOWN_CODE in group for group in core.ALLOW_DOCUMENT_LIMITS_CLI):
+            return True
+    return core.option_flag(user_option(permission(name))) is True
 
 
 

@@ -77,7 +77,7 @@ def name_problem(name: str) -> str | None:
         return "it is empty"
     if name.startswith("/"):
         return "it starts with a slash"
-    if any(ord(sign) < 32 or ord(sign) == 127 for sign in name):
+    if any(ord(sign) < 32 or 127 <= ord(sign) < 160 for sign in name):
         return "it holds a control character"
     bad = sorted(RESERVED.intersection(name))
     if bad:

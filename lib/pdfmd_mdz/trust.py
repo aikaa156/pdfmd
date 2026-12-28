@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,12 @@ class TrustDecision:
     foreign_reason: str
 
 
+def visible(text: str) -> str:
+    """``text`` with each sign that steers a terminal or turns the reading direction written out (`\\x1b`, `\\u202e`): what an archive says must not change the
+    question about it."""
+    return "".join(sign.encode("unicode_escape").decode("ascii") if unicodedata.category(sign) in ("Cc", "Cf", "Zl", "Zp") else sign for sign in text)
+
+
 def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
     if b"\x00" in raw[:1024]:
         return "binary file"
@@ -67,7 +74,7 @@ def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
     except UnicodeDecodeError:
         return "binary file"
     for line in text.splitlines():
-        stripped = line.strip()
+        stripped = visible(line.strip())
         if stripped:
             if len(stripped) > limit:
                 return stripped[:limit - 3].rstrip() + "..."
@@ -284,6 +291,8 @@ def trusted_bytes(path: Path, items: list[CodeItem]) -> set[str] | None:
     """The SHA-256 of the code that the person let run for good, when the archive's code (``items``) is still the same; None when it is not."""
     if not is_trusted_code(path, code_digest(items)):
         return None
+    if any(item.kind == "quarto" for item in items) and _load_trusted_map(_trusted_path()).get(str(Path(path).resolve()), {}).get("archive_hash") != archive_digest(path):
+        return None                                 # Quarto's own settings name more programs than the question lists: only the very same archive runs unasked
     shown = _load_trusted_map(_trusted_path()).get(str(Path(path).resolve()), {}).get("sha256")
     return {item.sha256 for item in items} if shown is None else {str(digest) for digest in shown} if isinstance(shown, list) else set()
 
@@ -363,10 +372,10 @@ def decide_trust(
     if not is_tty:
         return TrustDecision(allowed=False, reason="non-tty", items=items, code_hash=digest, foreign_reason=foreign_reason)
 
-    shown = core.display_path(path)
+    shown = visible(core.display_path(path))
     print(f"\n{shown} contains code and is treated as foreign ({_foreign_label(foreign_reason)}):", file=sys.stderr)
     for item in items:
-        print(f"  [{item.kind}] {item.path}: {item.preview}", file=sys.stderr)
+        print(f"  [{item.kind}] {visible(item.path)}: {item.preview}", file=sys.stderr)
     prompt = "Run this code? [y] once / [a] always for this file / [n] no [n]: "
     try:
         if input_fn is not None:

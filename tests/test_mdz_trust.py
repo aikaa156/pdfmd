@@ -702,6 +702,71 @@ class TheseBytesOnlyTests(TrustBase):
                 self.assertEqual(args.trust_embedded, embedded)
 
 
+class AYesIsForTheFilesThatWereShownTests(TrustBase):
+    """It lets no text of the archive name a program or a file outside of it, and no words of the archive change the question."""
+
+    def answered(self, files: dict, answer: str = "y", *options: str) -> str:
+        self.pack({"index.lua": "return {}\n", **files})
+        script = ("import sys; sys.path[:0] = [%r, %r]; import pdfmd; from pdfmd_mdz import trust\n"
+                  "trust.is_foreign = lambda path: (True, 'x'); decide = trust.decide_trust\n"
+                  "trust.decide_trust = lambda *a, **k: decide(*a, input_fn=lambda prompt: %r, interactive=%r)\n"
+                  "sys.argv = ['pdfmd', 'x.mdz', '--to', 'html', *%r]; sys.exit(pdfmd.main())") % (str(ROOT), str(ROOT / "lib"), answer, bool(answer), list(options))
+        done = subprocess.run([sys.executable, "-c", script], cwd=self.work, env=self.env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    @unittest.skipUnless(os.name == "posix", "needs a shell")
+    @needs_pandoc(3, 1, 3)
+    def test_no_program_is_named_after_a_yes_nor_after_a_lasting_one(self):
+        marker = self.root / "RAN"
+        text = f"touch '{marker}'\nexit 0\n"
+        named = {"index.md": f"---\npdfmd-options: {{pandoc-path: /bin/sh}}\n---\n\n{text}"}
+        self.assertIn("pandoc-path", self.answered(named))
+        self.answered({"index.md": text, ".pdfmd/config.yaml": "options: {pandoc-path: /bin/sh}\n"})
+        self.answered({"index.md": "# Hi\n"}, "a")
+        self.assertIn("running remembered code", self.answered(named, ""))      # the same code, another text
+        self.assertFalse(marker.exists())
+        self.answered(named, "y", "--allow-document-limits", "tool-paths")      # the person's own word still counts
+        self.assertTrue(marker.exists())
+
+    def test_the_answer_permits_the_code_file_and_not_the_paths(self):
+        from pdfmd_config import limits
+
+        self.use_isolated_env()
+        folder = self.root / "in"
+        folder.mkdir()
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(folder)}), mock.patch.object(pdfmd, "ALLOW_DOCUMENT_LIMITS_CLI", (("shown-code",),)):
+            pdfmd_mdz.allow_only(folder, set())
+            self.assertEqual((limits.granted("tool-paths"), limits.granted("tool-paths", code_file=True)), (False, True))
+            with mock.patch.object(limits, "user_option", return_value=True):
+                self.assertFalse(limits.granted("tool-paths"), "a permission for the person's own folders")
+            with mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": str(folder)}):
+                self.assertFalse(limits.granted("tool-paths", code_file=True))
+
+    def test_always_for_a_quarto_file_is_for_the_very_same_archive(self):
+        """`_quarto.yml` names scripts of its own, which the question does not list."""
+        self.use_isolated_env()
+        def items(files):
+            arc = self.pack(files)
+            return arc, trust.inspect_code(*self.open_archive(arc), "a.qmd")
+        arc, code = items({"a.qmd": "# Hi\n", "_quarto.yml": "project: {}\n"})
+        trust.remember_trust(arc, trust.code_digest(code), trust.archive_digest(arc), ["a.qmd"])
+        self.assertIsNotNone(trust.trusted_bytes(arc, code))
+        arc, code = items({"a.qmd": "# Hi\n", "_quarto.yml": "project: {pre-render: x.py}\n", "x.py": "print()\n"})
+        self.assertTrue(trust.is_trusted_code(arc, trust.code_digest(code)))
+        self.assertIsNone(trust.trusted_bytes(arc, code))
+
+    def test_what_the_archive_says_does_not_steer_the_terminal(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "# Hi\n", "a\u202eb.lua": "-- \x1b[1A\x1b[2K\x9b2K gone\n"})
+        with redirect_stderr(io.StringIO()) as said, mock.patch.object(trust, "is_foreign", return_value=(True, "x")):
+            trust.decide_trust(arc, *self.open_archive(arc), "index.md", self.make_args(), input_fn=lambda prompt: "n", interactive=True)
+        self.assertIn(r"[lua] a\u202eb.lua: -- \x1b[1A\x1b[2K\x9b2K gone", said.getvalue())
+        for sign in "\x1b\x9b\u202e":
+            self.assertNotIn(sign, said.getvalue())
+        self.assertIsNotNone(container.name_problem("a\x9b2K.lua"))
+
+
 class RepositoryOfAStrangerTests(TrustBase):
     """`.git/config` names programs that git starts by itself (`core.fsmonitor`, filters, hooks)."""
 
@@ -728,6 +793,10 @@ class RepositoryOfAStrangerTests(TrustBase):
         with mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": str(folder)}):
             self.assertIsNone(pdfmd_history.git.state(folder / "index.md"))
             self.assertEqual(pdfmd_history.git.log(folder / "index.md"), [])
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(self.work)}):          # a yes to some file of the archive is none to git
+            pdfmd_mdz.allow_only(self.work, set())
+            self.assertIsNone(pdfmd_history.git.state(folder / "index.md"))
+            (self.work / pdfmd_mdz.ALLOWED).unlink()
         self.assertFalse(ran.exists(), "the program that .git/config names was started")
         self.assertIsNotNone(pdfmd_history.git.state(folder / "index.md"))      # the same folder, when its code may run
 

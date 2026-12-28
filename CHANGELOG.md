@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.43 — 2026-12-29
+
+Pre-edit state: commit `a8db8857`.
+
+**A yes to the code of an `.mdz` is a yes to the files that were shown, and to nothing
+else.** A second reading of v3.36.39 found that the answer also counted as the permission
+for tool paths, so that a text of the archive could name programs and files outside of it.
+It no longer does: a filter, a reader or a Word profile that was shown runs, and paths
+need `--trust-embedded` or `--allow-document-limits tool-paths`, as before the question.
+pdfmd asks git nothing in a stranger's archive, whatever was answered, since a repository
+can come in more ways than a question can list. "Always" for a `.qmd` lasts as long as the
+whole archive is the same, because Quarto's own settings name more scripts. The question
+in the terminal writes out signs that would steer the terminal or turn the reading
+direction, in names too, and a name with a control character from 128 to 159 is refused
+like one below 32.
+
+**A project names a tool only by that tool's own names.** `pandoc-path` and the other tool locations
+took any name without a folder from a document or its folder. Now it is one of the tool's names,
+with a version or a variant behind it (`pandoc-3.5`, `chromium-browser`, `gs.exe`); anything else is
+left out with `document-tool-path`. `pager_command` is a whole command and needs the permission too.
+The user config, the command line, a trusted folder and `allow-document-tool-paths` work as before.
+
+Tests: tests/test_mdz_trust.py (programs after a yes and after "always", permission of the
+shown file only, `.qmd`, the terminal, git after a yes), tests/test_tool_locations.py,
+tests/test_ansi.py. Not done: the scripts that `_quarto.yml` names are not listed in the
+question about a `.qmd`.
+
 ## v3.36.42b — 2026-12-29
 
 Pre-edit state: commit `da86b096`.
