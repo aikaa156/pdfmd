@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.11 — 2026-12-28
+
+Pre-edit state: commit `1c4a5973`.
+
+**Add MDZip v1.2.2 link resolution, save-filter globs and real LaTeX `.sty` smoke
+tests.** Implements `T-011` (`link-resolution-cases.json`) and
+`create-filter-cases.json` with zero `pdfmd` core imports, and verifies `pdfmd/tex/`
+package bundling end-to-end against real LaTeX (`pdfmd.py` stays 799 lines, 195 startup
+modules).
+
+- `lib/pdfmd_mdz/links.py`: added `ArchiveEntrySet`, `HostModel` (with
+  `from_fixture()`), `FilesystemHost` (real-disk adapter using `container.read` and
+  `manifest.first_file`, distinguishing real directories named `*.mdz` from archives),
+  `LinkOrigin`, `LinkContext` (sentinel default so omitted `trust_root` inherits
+  `host.trust_root` while explicit `None` means no trusted location), `ResolvedLink`
+  and `resolve_link()` implementing URL scheme detection, fragment-before-decode
+  splitting, query stripping, strict single percent-decoding, NFC case-sensitive entry
+  lookup, host/archive transitions without clamping, nested-archive rejection, and
+  §9.6 trust-boundary enforcement for navigation and `use="embed"`.
+- `lib/pdfmd_mdz/filters.py`: added `DEFAULT_MDZIP_FILTERS`, `compile_glob()`,
+  `match_filter()` and `filter_paths()` supporting `**/`, `/**`, `**`, `*` and `?`.
+- `tests/test_mdz_links.py`, `tests/test_mdz_spec.py`: added unit/edge-case tests for
+  links, `FilesystemHost` and filters, and unskipped `test_link_resolution_cases` and
+  `test_create_filter_cases`.
+- `tests/test_mdz_latex.py`: added real LaTeX `.sty` smoke tests using scratch
+  `TEXMFHOME`/`TEXMFVAR` covering `write_mdz()` + isolated `.mdz` build with negative
+  control, and `--share` with real `verify_shared_build()`.
+- `docs/design/mdz.md`: updated §3 reading/fixture status for 3.36.11.
+- Not verified: linking/rewriting inside live Colophon preview.
+
 ## v3.36.10 — 2026-12-28
 
 Pre-edit state: commit `d682107f`.

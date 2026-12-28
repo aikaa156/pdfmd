@@ -513,15 +513,60 @@ class IntentionalDifferences(Base):
                 self.assertEqual([item for item, _ in kept], [name])
 
 
-class NotYetBuilt(unittest.TestCase):
-    @unittest.skip("link resolution engine not yet built (docs/design/mdz.md §3)")
+class LinkResolutionCases(unittest.TestCase):
     def test_link_resolution_cases(self):
-        load_json("link-resolution-cases.json")
+        from pdfmd_mdz import links
 
-    @unittest.skip("archive creation / save filters not yet built (docs/design/mdz.md §4, Step 3)")
+        data = load_json("link-resolution-cases.json")
+        host = links.HostModel.from_fixture(data["host"])
+        for case in data["cases"]:
+            with self.subTest(name=case["name"]):
+                raw_origin = case["from"]
+                origin = links.LinkOrigin(
+                    archive=raw_origin.get("archive"),
+                    path=raw_origin.get("path"),
+                    host=raw_origin.get("host"),
+                )
+                raw_ctx = case.get("context") or {}
+                ctx_kwargs: dict = {}
+                if "hostLocation" in raw_ctx:
+                    ctx_kwargs["host_location"] = raw_ctx["hostLocation"]
+                if "outsideLinks" in raw_ctx:
+                    ctx_kwargs["outside_links"] = raw_ctx["outsideLinks"]
+                if "intoArchiveLinks" in raw_ctx:
+                    ctx_kwargs["into_archive_links"] = raw_ctx["intoArchiveLinks"]
+                if "trustRoot" in raw_ctx:
+                    ctx_kwargs["trust_root"] = raw_ctx["trustRoot"]
+                if "allowedPaths" in raw_ctx:
+                    ctx_kwargs["allowed_paths"] = tuple(raw_ctx["allowedPaths"])
+                if "loadOutsideResources" in raw_ctx:
+                    ctx_kwargs["load_outside_resources"] = raw_ctx["loadOutsideResources"]
+                ctx = links.LinkContext(**ctx_kwargs) if ctx_kwargs else None
+                got = links.resolve_link(case["link"], origin, host, context=ctx, use=case.get("use", "navigate"))
+                expected = case["expected"]
+                self.assertEqual(got.kind, expected["kind"])
+                self.assertEqual(got.entry, expected.get("entry"))
+                self.assertEqual(got.path, expected.get("path"))
+                self.assertEqual(got.archive, expected.get("archive"))
+                self.assertEqual(got.fragment, expected.get("fragment"))
+                if "reason" in expected:
+                    self.assertEqual(got.reason, expected["reason"])
+
+
+class CreateFilterCases(unittest.TestCase):
     def test_create_filter_cases(self):
-        load_json("create-filter-cases.json")
+        from pdfmd_mdz import filters
 
+        cases = load_json("create-filter-cases.json")
+        self.assertGreater(len(cases), 0)
+        for case in cases:
+            with self.subTest(name=case["name"]):
+                included, excluded = filters.filter_paths(case["inputPaths"], case["filters"])
+                self.assertEqual(included, case["expectedIncluded"])
+                self.assertEqual(excluded, case["expectedExcluded"])
+
+
+class NotYetBuilt(unittest.TestCase):
     @unittest.skip("live browser / HTTP canary rendering check for hostile-content.mdz is outside unit tests (T-016)")
     def test_hostile_content_canary(self):
         load_json("hostile-content-cases.json")
