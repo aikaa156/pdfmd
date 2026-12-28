@@ -73,6 +73,8 @@ IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif",
 PDF_BUILD_CHECK_TIMEOUT = 600
 SEARCH_PATHS = ("TEXINPUTS", "BIBINPUTS", "BSTINPUTS")      # where TeX looks for a person's own files; also with a program's name (TEXINPUTS_xelatex)
 RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
+ROW_VALUES = {"pictures": ("all", "used", "none"), "parts": ("as-is", "joined")}       # those that are more than in and out
+BESIDE = "./"           # the row of the files beside the document: no folder can have this name
 
 
 @dataclass
@@ -85,6 +87,7 @@ class ShareRow:
     size_bytes: int = 0
     files: tuple[str, ...] = ()
     left_out: tuple[str, ...] = ()      # those of a folder's `files` that do not go in now
+    always: tuple[str, ...] = ()        # those that cannot be left out: the document itself
     note: str = ""
     licence: str = ""
 
@@ -100,6 +103,7 @@ class ShareRow:
         }
         if self.kind == "folder":
             item["left_out"] = list(self.left_out)
+            item["always"] = list(self.always)
         if self.note:
             item["note"] = self.note
         if self.licence:
@@ -249,16 +253,24 @@ def _strip_share_key_from_config(payload: bytes) -> bytes | None:
 
 
 def _parse_toggle(token: str) -> tuple[str, str | None]:
-    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes). Only a row has a value: `a=b.png` is a file."""
+    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes). Only `pictures` and `parts` have a value, and only the ones they
+    know: `a=b.png` is a file and `pictures=x` can be a folder."""
     raw = token.strip()
-    key, equals, value = raw.partition("=")
-    if equals and key.strip() in RESERVED_ROWS:
-        return key.strip(), value.strip()
-    if raw.startswith("parts:"):
-        return "parts", raw.split(":", 1)[1].strip()
-    if raw.startswith("pictures:"):
-        return "pictures", raw.split(":", 1)[1].strip()
+    for sign in ("=", ":"):
+        key, found, value = raw.partition(sign)
+        if found and value.strip() in ROW_VALUES.get(key.strip(), ()):
+            return key.strip(), value.strip()
     return raw, None
+
+
+def _like_a_row(name: str) -> bool:
+    """Whether the name of a file or folder means something else as a choice: a row, a mode, a file from outside or a package."""
+    return name in RESERVED_ROWS or name == "outside" or name.startswith(("outside:", "package:")) or _parse_toggle(name)[1] is not None
+
+
+def _file_word(rel: str) -> str:
+    """What a file of the project is called in a choice: its path, with `./` before one that would be read as something else."""
+    return f"./{rel}" if _like_a_row(rel) else rel
 
 
 def _file_size(path: Path) -> int:
@@ -660,6 +672,8 @@ def plan_share(
     kept = _load_kept_deltas(base) if keep_deltas is None else dict(keep_deltas)
 
     project_files, top_folders = _collect_project_files(base, output_abs)
+    main_rel = source.name
+    top_folders = [folder for folder in top_folders if folder != ".backups"]        # its files are those of the rows for the history and the backups
     newest_pdf_cand = source.with_suffix(".pdf")
     newest_pdf = newest_pdf_cand if newest_pdf_cand.is_file() else None
     newest_pdf_rel = Path(os.path.relpath(newest_pdf, base)).as_posix() if newest_pdf is not None else None
@@ -700,6 +714,7 @@ def plan_share(
         folder: ("out" if _matches_exclude(folder, exclude_patterns) else "in")
         for folder in top_folders
     }
+    default_folders[BESIDE] = "in"
     default_outside: dict[str, str] = {}
     for label, _p in (*sibling_labels, *ext_used_items):
         default_outside[label] = "in"
@@ -733,13 +748,15 @@ def plan_share(
     if isinstance(kept.get("comments"), str) and kept["comments"] in ("in", "out"):
         comments_mode = kept["comments"]
     if isinstance(kept.get("folders"), dict):
+        if kept["folders"].get(".backups") == "in":        # until 3.36.24 the folder had a row of its own
+            history_mode, backups_mode = kept.get("history", "in"), kept.get("backups", "in")
         for fname, val in kept["folders"].items():
             if fname in folder_choices and val in ("in", "out"):
                 folder_choices[fname] = val
     if isinstance(kept.get("files"), dict):
         known_rels = {rel for rel, _f, _s in project_files}
         for rel, val in kept["files"].items():
-            if rel in known_rels and val in ("in", "out"):
+            if rel in known_rels and rel != main_rel and val in ("in", "out"):
                 file_overrides[rel] = val
     if isinstance(kept.get("outside"), dict):
         for label, val in kept["outside"].items():
@@ -756,13 +773,32 @@ def plan_share(
         outside_by_basename.setdefault(Path(label).name, []).append(label)
 
     def apply_toggle(token: str, turning_on: bool) -> None:
-        key, val = _parse_toggle(token)
+        nonlocal history_mode, backups_mode
         state = "in" if turning_on else "out"
+        if token.strip() == BESIDE:
+            folder_choices[BESIDE] = state
+            return
+        if token.startswith("./") or token.endswith("/") or not _like_a_row(token):
+            exact = token[2:] if token.startswith("./") else token
+            for name in (exact, exact.replace("\\", "/")):
+                folder = name.rstrip("/")
+                if folder == ".backups" and any(rel.startswith(".backups/") for rel in known_rels):
+                    history_mode = backups_mode = state
+                    return
+                if folder in folder_choices:
+                    folder_choices[folder] = state
+                    return
+                if name == main_rel:
+                    if not turning_on:
+                        raise UsageError(f"{main_rel} is the document itself: a copy without it cannot be made")
+                    return
+                if name in known_rels:
+                    file_overrides[name] = state
+                    return
+        key, val = _parse_toggle(token)
         if key == "pictures":
+            nonlocal pictures_mode
             if val is not None:
-                if val not in ("all", "used", "none"):
-                    raise UsageError(f"pictures must be all, used or none (got {val!r})")
-                nonlocal pictures_mode
                 pictures_mode = val
             else:
                 pictures_mode = "all" if turning_on else "none"
@@ -770,18 +806,14 @@ def plan_share(
         if key == "parts":
             nonlocal parts_mode
             if val is not None:
-                if val not in ("as-is", "joined"):
-                    raise UsageError(f"parts must be as-is or joined (got {val!r})")
                 parts_mode = val
             else:
                 parts_mode = "joined" if turning_on else "as-is"
             return
         if key == "history":
-            nonlocal history_mode
             history_mode = state
             return
         if key == "backups":
-            nonlocal backups_mode
             backups_mode = state
             return
         if key == "newest-pdf":
@@ -808,18 +840,10 @@ def plan_share(
             if target in package_choices:
                 package_choices[target] = state
             return
-        # Handle explicit trailing-slash folder names (e.g. `parts/` vs the `parts` mode row)
-        if key.endswith("/"):
-            folder_name = key.replace("\\", "/").rstrip("/")
-            if folder_name in folder_choices:
-                folder_choices[folder_name] = state
-            return
-        # Check exact folder, exact relative file, exact outside label, or bare package name
+        # A folder or file with blanks around it was found above: this is the word without them, else an outside label or a bare package name
         norm = key.replace("\\", "/").strip("/")
-        if norm in folder_choices:
-            folder_choices[norm] = state
-        elif norm in known_rels:
-            file_overrides[norm] = state
+        if norm != token and (norm in folder_choices or norm in known_rels):
+            apply_toggle(f"./{norm}", turning_on)
         elif norm in outside_choices:
             outside_choices[norm] = state
         elif norm in outside_by_basename and len(outside_by_basename[norm]) == 1:
@@ -827,8 +851,10 @@ def plan_share(
         elif norm in package_choices:
             package_choices[norm] = state
         else:
-            # Record file override for nonexistent/matching name harmlessly? Wait: ignore unknown silently for resilience.
-            pass
+            row = re.match("(pictures|parts) *[=:]", key)
+            if row:
+                raise UsageError(f"{row[1]} must be {', '.join(ROW_VALUES[row[1]][:-1])} or {ROW_VALUES[row[1]][-1]} (got {key!r})")
+            # any other unknown name is passed over: a project changes after its choices were written down
 
     for token in share_with:
         apply_toggle(token, True)
@@ -846,6 +872,7 @@ def plan_share(
     backup_files: list[str] = []
     picture_files: list[str] = []
     folder_files: dict[str, list[str]] = {f: [] for f in top_folders}
+    beside_files: list[str] = []
     newest_pdf_size = 0
 
     for rel, full, size in project_files:
@@ -854,30 +881,24 @@ def plan_share(
         if "/" in rel:
             top = rel.split("/", 1)[0]
             folder_files.setdefault(top, []).append(rel)
+        elif not (rel == newest_pdf_rel or _is_history_rel(rel) or _is_backup_rel(rel) or full_abs in part_abs and rel != main_rel):
+            beside_files.append(rel)
 
         # Determine inclusion
-        if rel in file_overrides:
+        if rel == main_rel:
+            included = True
+        elif rel in file_overrides:
             included = file_overrides[rel] == "in"
         elif newest_pdf_rel is not None and rel == newest_pdf_rel:
             included = newest_pdf_mode == "in"
             if included:
                 newest_pdf_size = size
         elif _is_history_rel(rel):
-            history_files.append(rel)
-            top = rel.split("/", 1)[0] if "/" in rel else None
-            if top == ".backups" and folder_choices.get(".backups") == "in" and default_folders.get(".backups") == "out":
-                included = True
-            else:
-                included = history_mode == "in"
+            included = history_mode == "in"
         elif _is_backup_rel(rel):
-            backup_files.append(rel)
-            top = rel.split("/", 1)[0] if "/" in rel else None
-            if top == ".backups" and folder_choices.get(".backups") == "in" and default_folders.get(".backups") == "out":
-                included = True
-            else:
-                included = backups_mode == "in"
+            included = backups_mode == "in"
         else:
-            top = rel.split("/", 1)[0] if "/" in rel else None
+            top = rel.split("/", 1)[0] if "/" in rel else None if full_abs in part_abs else BESIDE
             if top is not None and folder_choices.get(top) == "out":
                 included = False
             elif _matches_exclude(rel, exclude_patterns):
@@ -892,6 +913,11 @@ def plan_share(
                     included = False
             else:
                 included = True
+
+        if _is_history_rel(rel):
+            history_files.append(rel)
+        elif _is_backup_rel(rel):
+            backup_files.append(rel)
 
         # Track picture files even if their parent folder is currently out
         if _is_picture_rel(rel, newest_pdf_rel) and rel not in picture_files:
@@ -940,12 +966,12 @@ def plan_share(
         note=pic_note,
     ))
 
-    for folder in top_folders:
-        f_rels = folder_files.get(folder, [])
+    for folder in (BESIDE, *top_folders):
+        f_rels = beside_files if folder == BESIDE else folder_files.get(folder, [])
         if folder == "parts" and parts and all(Path(os.path.abspath(base / r)) in part_abs for r in f_rels):
             continue
         f_size = sum(file_sizes[r] for r in f_rels if r in included_project_rels)
-        row_name = f"{folder}/" if folder in RESERVED_ROWS else folder
+        row_name = f"{folder}/" if _like_a_row(folder) else folder
         rows.append(ShareRow(
             name=row_name,
             kind="folder",
@@ -953,8 +979,9 @@ def plan_share(
             choice=folder_choices[folder],
             options=("in", "out"),
             size_bytes=f_size,
-            files=tuple(sorted(f_rels)),
-            left_out=tuple(sorted(r for r in f_rels if r in excluded_project_rels)),
+            files=tuple(_file_word(r) for r in sorted(f_rels)),
+            left_out=tuple(_file_word(r) for r in sorted(f_rels) if r in excluded_project_rels),
+            always=(_file_word(main_rel),) if folder == BESIDE else (),
         ))
 
     for label, path in (*sibling_labels, *ext_used_items):

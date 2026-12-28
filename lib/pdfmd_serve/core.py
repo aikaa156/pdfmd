@@ -379,6 +379,7 @@ class Core:
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
         self.shared = None                      # the job that made the last one
         self.share_folders: list[Path] = []     # the folders this server made for them
+        self.share_home = None                  # the folder that they lie in, and its lock
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
 
@@ -853,9 +854,9 @@ class Core:
             self.closed = True
             if self.job is not None:
                 self.job.stop()
-            if self.share_folders:
-                from .share import clear
-                clear(self)
+            if self.share_home is not None:
+                from .share import end
+                end(self)
             if self.archive is not None:
                 from .archive import server_ends
                 server_ends(self)

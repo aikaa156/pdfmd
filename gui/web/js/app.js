@@ -813,7 +813,7 @@
     if (window.NATIVE) { window.NATIVE.post({ type: "shared", name: r.name }); return; }
     const url = await api.sharedUrl(); if (!url) { toast("The demo writes no file"); return; }
     const a = el("a", { href: url, download: r.name, hidden: true }); document.body.append(a); a.click(); a.remove();
-    toast(r.name + " (" + AppShare.size(r.size) + ") is in your downloads" + (r.check?.skipped ? ". Whether it builds by itself could not be checked" : ""), 4500);
+    toast(r.name + " (" + AppShare.size(r.size) + ") is in your downloads", 4500);
   }
   const logLine = line => { const log = $("#log"); $("#logEmpty").hidden = true; log.append(el("div", { className: /^OK/.test(line) ? "ok" : "" }, line)); log.scrollTop = log.scrollHeight; };
   const showLog = () => { setView("log"); if (S.layout === "editor") setLayout("split"); };

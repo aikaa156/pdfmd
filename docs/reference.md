@@ -976,15 +976,18 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - Save for sharing (v3.36.8): `pdfmd report.md --share [shared.mdz]` writes a shared `.mdz` omitting default-excluded paths
   (`options.mdz-share-exclude`, defaulting to `.backups`, `*.hst`, `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`,
   `.windsurf`, `.aider`, `.aider*`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`). `--share-list` (with optional `--json`) prints
-  the row table (`pictures`, project folders, `outside:...`, `package:...` with licence lines, `history`, `backups`,
+  the row table (`pictures`, `./` for the files beside the document, project folders, `outside:...`, `package:...` with licence lines, `history`, `backups`,
   `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive;
-  a folder's row names in `left_out` those of its `files` that stay out (v3.36.20).
+  a folder's row names in `left_out` those of its `files` that stay out (v3.36.22), and `./` in `always` the document itself, which
+  cannot be left out (v3.36.25). `.backups/` has no row of its own: its files are those of `history` and `backups`, and
+  `--share-with .backups` means both.
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
-  (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
-  and changes no other line of it; a file that cannot be read stays as it is, and `mdz-share-not-kept` says why (v3.36.22).
+  (`pictures=used`, `parts=joined`). A folder or file whose name is one of these words is chosen as `outside/` or `./pictures=used`,
+  as the rows show it; `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
+  and changes no other line of it; a file that cannot be read stays as it is, and `mdz-share-not-kept` says why (v3.36.24).
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
-  `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.21), comparing page count
+  `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count
   and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
   exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes, whatever was saved
   meanwhile; the PDF beside the document stands in for that build only when it is newer than every file of the copy and no code
@@ -6629,15 +6632,16 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
 - A program that ends without closing leaves the folder when it holds unsaved text or its archive is gone: opening the same file again goes
   on with it (`recovered`), and `pdfmd --api GET /api/mdz/left` lists what waits (`left`) and the archives a program still has `open`. A file that is open already is refused (exit status 2).
 
-A copy of the project for other people (v3.36.20) is `--share` over HTTP, for a folder and an `.mdz` alike:
+A copy of the project for other people (v3.36.22) is `--share` over HTTP, for a folder and an `.mdz` alike:
 
 - `POST /api/share/plan {"file": "report.md", "with": [...], "without": [...]}` answers what `--share-list --json` prints, with the names that
-  `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the folder's name, or the archive's.
+  `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the name of the document's folder, or the
+  archive's. `folder` is that folder when it lies below the project's, else ""; `source` and the rows name files within it (v3.36.25).
 - `POST /api/share` with the same names, and `"keep": true` for `--share-keep`, makes the copy as a job like a build (202 with its `job`; the same
-  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, not_kept, error}`; `code` says which files a build runs (v3.36.21), `not_kept` why `keep` was not possible (v3.36.22). A copy that did not build by itself
+  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, not_kept, error}`; `code` says which files a build runs (v3.36.23), `not_kept` why `keep` was not possible (v3.36.24). A copy that did not build by itself
   has `ok: false` and a `name`: it is kept, and `check.says` is the reason.
 - `GET /api/share` sends the last copy as a download (404 when there is none). It waits in pdfmd's data folder (`studio/shared/`), never in the
-  project, and no request names a path for it; the next copy and the end of the server take it away.
+  project, and no request names a path for it; the next copy and the end of the server take it away. What a killed server left goes at the next share.
 - A text without a place answers 409 `unsaved`, a protected archive 403. `pdfmd --api` has the plan only: use `pdfmd FILE.md --share` there.
 
 The JSON is a public contract for other programs too, and `pdfmd --api METHOD PATH [JSON]` answers one request on stdout without a server

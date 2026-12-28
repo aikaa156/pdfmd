@@ -141,7 +141,7 @@ class InABrowser(unittest.TestCase):
     def test_the_choice_for_a_shared_copy(self):
         """The copy itself is tests/test_serve_share.py's: here the server is asked for its plan alone, and what makes the copy is stood in for."""
         folder = self.root / "report"
-        for name, text in {"report.md": "# Hi\n\n![A](images/a.png)\n", "images/a.png": "png" * 9000, "images/b.png": "png" * 90000, "data/raw.csv": "a,b\n", "data/more.csv": "a\n", ".backups/report.hst": "h"}.items():
+        for name, text in {"report.md": "# Hi\n\n![A](images/a.png)\n", "images/a.png": "png" * 9000, "images/b.png": "png" * 90000, "data/raw.csv": "a,b\n", "data/more.csv": "a\n", ".backups/report.hst": "h", "notes.txt": "n", "report.lua": "return {}\n"}.items():
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
             (folder / name).write_text(text, encoding="utf-8")
         for look in ("light", "dark"):
@@ -153,8 +153,16 @@ class InABrowser(unittest.TestCase):
           box("row data").click(); await ready(); seen.data = box("row data").checked;
           const d = $("#dialog"), wide = d.getBoundingClientRect(); seen.fits = wide.left >= 0 && wide.right <= innerWidth && wide.bottom <= innerHeight && d.scrollWidth <= d.clientWidth && $(".shareRows").scrollWidth <= $(".shareRows").clientWidth;
           seen.back = getComputedStyle(d).backgroundColor; box("go").click(); await soon(() => box("anyway")); seen.failed = d.textContent; seen.sent = sent;
-          press("#dialog", "Close"); await soon(() => !d.open); window.appCommand("file.share"); await ready(); box("open images").click(); box("file images/a.png").click(); await ready(); return seen;""" % look, look)
+          press("#dialog", "Close"); await soon(() => !d.open); window.api.share = async () => ({ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: true, says: "x"}, not_kept: null}); window.appCommand("file.share"); await ready(); seen.code = $(".shareSays").textContent;
+          box("open ./").click(); seen.main = [box("file report.md").checked, box("file report.md").disabled, box("file notes.txt").disabled]; box("go").click(); await soon(() => box("anyway")); seen.made = d.textContent;
+          press("#dialog", "Cancel"); await soon(() => !d.open); window.appCommand("file.share"); await ready(); box("open images").click(); box("file images/a.png").click(); box("open ./").click(); await ready(); $(".shareRows").scrollTop = 0; return seen;""" % look, look)
             self.assertTrue(any("Folder images" in text for text in seen["rows"]), seen["rows"])
+            self.assertIn("Files beside the document", seen["rows"])
+            self.assertFalse(any(".backups" in text for text in seen["rows"]), seen["rows"])
+            self.assertIn("report.lua", seen["code"])
+            self.assertIn("asked before", seen["code"])
+            self.assertEqual(seen["main"], [True, True, False])
+            self.assertIn("could not be checked", seen["made"])
             self.assertIn("images/a.png", seen["warned"])
             self.assertEqual((seen["focus"], seen["data"], seen["fits"]), ("file images/a.png", False, True))
             self.assertIn("Its PDF has 1 page, yours has 2.", seen["failed"])

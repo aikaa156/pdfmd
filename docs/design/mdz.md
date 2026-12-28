@@ -7,7 +7,7 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
-- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Save for Sharing… there makes a checked copy for other people (3.36.20). Open: the Mac's and the Windows app's own windows.
+- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Save for Sharing… there makes a checked copy for other people (3.36.22). Open: the Mac's and the Windows app's own windows.
 
 ## 2. Decided by the author
 - pdfmd's `.mdz` is a superset of MDZip's: MDZip files open normally in Colophon, with pdfmd's extras on top. The other direction need not be complete.
@@ -129,7 +129,8 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 | Row | Chosen at first | Can be |
 |---|---|---|
 | Pictures | all | all; only those the document uses; none |
-| Each folder of the project | in; out for history, backups, old builds, an assistant's folders | in, out; opened up, each file in it too |
+| Each folder of the project; `.backups/` is shown under History and Backups | in; out for an assistant's folders | in, out; opened up, each file in it too |
+| Files beside the document (`./`), those with a row of their own set aside | in, save those of an assistant | in, out; opened up, each file. The document itself always goes in |
 | Files outside the folder that the build reads | in | in, out, one by one |
 | The person's own packages | the named ones, and those that came in the opened archive | each package that the build loaded, with its licence line where it has one |
 | History | out | out, in |
@@ -142,17 +143,21 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 - Each row shows its size, and the whole its sum, so a folder of photographs is seen before it is sent. A file that the build used and that is left out is named: the check of the copy would fail on it.
 - **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not
   there the last time; a kept name that is gone is passed over. The place is the project's own settings (`.pdfmd/`, key `share`), so it travels with the project and a second computer has it. It stays out of
-  the shared copy itself, since it tells what was left out. Only that block of the file is changed (`lib/pdfmd_mdz/yaml_block.py`, 3.36.22): comments, order and every other line stay, and a file that
+  the shared copy itself, since it tells what was left out. Only that block of the file is changed (`lib/pdfmd_mdz/yaml_block.py`, 3.36.24): comments, order and every other line stay, and a file that
   cannot be read or not be changed safely is left alone, which is said.
-- **What the check says is true** (3.36.21, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes: when a file
+- **Names** (3.36.25). A folder or file that is called like a choice (`pictures`, `outside:x`, `pictures=used`) is named with a slash behind it or `./` before it, and the rows show it so. `=value` counts for
+  `pictures` and `parts` only, and only with a value that they have.
+- **What the check says is true** (3.36.23, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes: when a file
   was saved since it was read, the project is laid out in a scratch folder as it went into the copy. The PDF beside the document counts only when it is newer than every file of the copy. Code in the copy runs in the
   check only when a build of the document ran it just before: not while an archive's code is held, and not when pdfmd refused it for the document (`--strict`, a filter embedded in the text). Tools that a document
   names by their path need the person's own permission there too (`PDFMD_MDZ_CHECKED`). A copy with code says so, and that whoever opens it is asked first.
 - **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
   `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
-- **The window** is built for the page (3.36.20, Colophon 0.6.13): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the
+- **The window** is built for the page (3.36.22, Colophon 0.6.14; 3.36.25, Colophon 0.6.15): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the
   command as a job, keeps the copy in its data folder (`studio/shared/`) and never in the project, and hands it over by `GET /api/share`; the page (`gui/web/js/share.js`, `tests/test_web_share.py`) shows the
-  rows, asks for the plan again after each change, and gives out a copy that did not build by itself only after "Save It Anyway". A browser downloads it; a native window is told `shared` and has the
+  rows, asks for the plan again after each change, and gives out a copy that did not build by itself only after "Save It Anyway". What else there is to say (nothing could compare the PDFs, the choices could not be
+  remembered) is said before the copy is handed over, so every window says it. A document in a folder below makes a copy of that folder, named after it, and the dialog says which. Each server keeps a lock in its
+  folder in `studio/shared/`; one whose server was killed goes at the next share. A browser downloads it; a native window is told `shared` and has the
   panel (the windows' side is not built). A package goes in with all of its files or not at all, as in the command.
 
 ## 5. Saving

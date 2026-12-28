@@ -95,7 +95,7 @@ class Shares(unittest.TestCase):
         return list(self.core.find_job(job).events())[-1][2]
 
     def copies(self) -> list[str]:
-        return sorted(path.relative_to(self.place).as_posix().split("/", 1)[1] for path in self.place.rglob("*") if path.is_file())
+        return sorted(path.name for path in self.place.rglob("*") if path.is_file() and path.name != "lock")
 
     def fetched(self) -> tuple[bytes, dict]:
         part = self.ask("GET", "/api/share")
@@ -121,8 +121,9 @@ class Plan(Shares):
         before = sorted(self.folder.rglob("*"))
         answer = self.plan()
         self.assertEqual((answer["source"], answer["name"], answer["excluded_used"]), ("report.md", "My report.mdz", []))
-        self.assertEqual({name: answer["by"][name]["choice"] for name in ("pictures", "images", ".backups", "history")},
-                         {"pictures": "all", "images": "in", ".backups": "out", "history": "out"})
+        self.assertEqual({name: answer["by"][name]["choice"] for name in ("./", "pictures", "images", "backups", "history")},
+                         {"./": "in", "pictures": "all", "images": "in", "backups": "out", "history": "out"})
+        self.assertEqual((answer["folder"], answer["code"]), ("", []))
         self.assertEqual(answer["by"]["images"]["left_out"], ["images/old.bak"])
         self.assertNotIn(str(self.root), json.dumps(answer))
         self.assertEqual(sorted(self.folder.rglob("*")), before)
@@ -140,8 +141,18 @@ class Plan(Shares):
         self.assertEqual(self.plan(without=["with=sign"])["by"]["with=sign"]["choice"], "out")
         self.assertEqual(self.plan(without=["with=sign/c.txt"])["by"]["with=sign"]["left_out"], ["with=sign/c.txt"])
 
+    def test_a_document_in_a_folder_below(self):
+        below = self.folder / "Lab 1" / "text"
+        (below / "images").mkdir(parents=True)
+        (below / "main.md").write_text("# Hi\n\n![A](images/x.png)\n", encoding="utf-8")
+        (below / "images" / "x.png").write_bytes(b"png")
+        answer = self.plan(file="Lab 1/text/main.md", without=["images"])
+        self.assertEqual((answer["name"], answer["folder"], answer["source"], answer["excluded_used"]), ("text.mdz", "Lab 1/text", "main.md", ["images/x.png"]))
+        self.assertEqual(answer["by"]["./"]["files"], ["main.md"])
+        self.assertEqual(answer["by"]["images"]["files"], ["images/x.png"])
+
     def test_what_is_no_request_is_refused(self):
-        for body in ({"with": "images"}, {"with": [1]}, {"without": [""]}, {"with": ["a\0b"]}, {"keep": True}, {"output": "x.mdz"}):
+        for body in ({"with": "images"}, {"with": [1]}, {"without": [""]}, {"with": ["a\0b"]}, {"keep": True}, {"output": "x.mdz"}, {"with": ["a\ud800"]}, {"file": "a\ud800.md"}):
             self.ask("POST", "/api/share/plan", {"file": "report.md", **body}, 400)
         self.ask("POST", "/api/share/plan", {"file": "../x.md"}, 403)
         self.ask("POST", "/api/share/plan", {"file": "none.md"}, 404)
@@ -192,7 +203,7 @@ class Copy(Shares):
         self.assertIn("No space left", answer["error"]["message"])
         self.assertNotIn(str(self.root), json.dumps(answer))
         self.ask("GET", "/api/share", status=404)
-        self.assertEqual(list(self.place.iterdir()), [])
+        self.assertEqual(self.copies(), [])
 
     def test_a_stopped_one_leaves_nothing_and_there_is_one_job_at_a_time(self):
         self.project("slow", fake=True)
@@ -205,7 +216,7 @@ class Copy(Shares):
         self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md"}, 409)["code"], "share_running")
         self.ask("DELETE", "/api/job/" + job)
         self.assertTrue(next(lines)[2]["stopped"])
-        self.assertEqual(list(self.place.iterdir()), [])
+        self.assertEqual(self.copies(), [])
         self.ask("GET", "/api/share", status=404)
 
     def test_the_next_one_and_the_end_take_the_old_one_away(self):
@@ -217,6 +228,49 @@ class Copy(Shares):
         self.assertEqual(len(list(self.place.iterdir())), 2)
         self.core.close()
         self.assertEqual([path.name for path in self.place.iterdir()], ["somebody else's"])
+
+    def test_a_name_that_is_no_text_takes_nothing_away(self):
+        self.project("alone", fake=True)
+        self.share()
+        for body in ({"with": ["a\ud800"]}, {"without": ["a\udcff"]}, {"file": "a\ud800.md"}):
+            self.ask("POST", "/api/share", {"file": "report.md", **body}, 400)
+        self.assertEqual(self.fetched()[0], b"PK copy of alone")
+
+    def test_what_a_server_left_that_was_killed(self):
+        self.project("alone", fake=True)
+        script = f"""
+import os, sys
+sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / "lib")!r}]
+import pdfmd
+from pathlib import Path
+from pdfmd_serve.commands import serve_core
+core = serve_core(Path({str(self.folder)!r}))
+core.build_command = lambda source, engine, words=(): [sys.executable, {str(self.root / "fake.py")!r}, *words, str(source)]
+status, answer = core.handle("POST", "/api/share", {{"file": "report.md"}})
+list(core.find_job(answer["job"]).events())
+print("made", flush=True)
+sys.stdin.read()
+"""
+        other = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.addCleanup(other.stdin.close)
+        self.addCleanup(other.stdout.close)
+        self.assertEqual(other.stdout.readline().strip(), "made")
+        theirs = [path for path in self.place.rglob("*.mdz")]
+        self.assertEqual(len(theirs), 1)
+        mine = self.place / "my notes"
+        mine.mkdir()
+        (mine / "lock").write_text("", encoding="utf-8")
+        self.share()
+        self.assertTrue(theirs[0].is_file(), "its server lives")
+        other.kill()
+        other.wait()
+        self.share()
+        self.assertFalse(theirs[0].exists())
+        self.assertEqual(self.copies(), ["My report.mdz"])
+        self.core.close()
+        self.assertEqual([path.name for path in self.place.iterdir()], ["my notes"], "only what a server made")
 
     def test_a_name_no_header_can_hold(self):
         name = "Отчёт 100% (é)" + ("" if os.name == "nt" else ' "a"\r\nX: y')

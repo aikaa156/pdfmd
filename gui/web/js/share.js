@@ -7,6 +7,7 @@
   const LABELS = { pictures: "Pictures", history: "Build history", backups: "Backups", "newest-pdf": "Newest PDF", parts: "Parts of the text", comments: "Comments and hidden text" };
   const CHOICES = { all: "All", used: "Only those in use", none: "None", "as-is": "As they are", joined: "Joined into one text" };
   const HOLDS_FILES = ["pictures", "history", "backups", "newest-pdf", "parts"];
+  const BESIDE = "./";                                           // the row of the files at the top of the folder, where the document is
   const many = (n, one, more = one + "s") => n.toLocaleString("en") + " " + (n === 1 ? one : more);
 
   function size(bytes) {
@@ -22,9 +23,15 @@
     const pages = /^page count differs: original (\d+), shared (\d+)/.exec(says);
     return pages ? `Its PDF has ${many(+pages[2], "page")}, yours has ${pages[1]}.` : says;
   }
+  // what the person has to know of a copy before it is handed over
+  function remarks(r) {
+    const kept = r.not_kept && /not remembered: (.*?)(?:\. The file is as it was)?$/s.exec(r.not_kept);
+    return [r.check?.skipped && "Whether the copy builds by itself could not be checked: that needs pypdf or pdftotext, and neither is installed.",
+      r.not_kept && "Your choices were not remembered. The project's settings (.pdfmd/config.yaml) stay as they were: " + (kept ? kept[1] : r.not_kept) + "."].filter(Boolean);
+  }
   function describe(row) {
     const name = row.name.replace(/^(outside|package):/, "");
-    const label = row.kind === "folder" ? "Folder " + name.replace(/\/$/, "") : row.kind === "outside" ? name + ", from outside the folder" : row.kind === "package" ? "Your package " + name : LABELS[row.kind] || name;
+    const label = row.name === BESIDE ? "Files beside the document" : row.kind === "folder" ? "Folder " + name.replace(/\/$/, "") : row.kind === "outside" ? name + ", from outside the folder" : row.kind === "package" ? "Your package " + name : LABELS[row.kind] || name;
     let note = row.licence || "";
     if (row.kind === "newest-pdf") note = row.files[0] || "";
     if (row.kind === "package" && !note) note = "It names no licence";
@@ -56,6 +63,7 @@
 
     const choiceOf = row => (asking && rows.get(row.name)?.choice) || row.choice;
     function hasFile(row, name) {
+      if (row.always?.includes(name)) return true;
       if (asking && files.has(name)) return files.get(name);
       if (asking && rows.has(row.name)) return rows.get(row.name).choice === "in";
       return !row.left_out.includes(name);
@@ -66,7 +74,7 @@
       if (row.kind === "folder") for (const name of row.files) files.delete(name);          // the folder as a whole: what was said of its files before is over
       return ask();
     }
-    function chooseFile(row, name, on) { if (phase !== "choose") return asking; files.set(name, on); return ask(); }
+    function chooseFile(row, name, on) { if (phase !== "choose" || row.always?.includes(name)) return asking; files.set(name, on); return ask(); }
 
     async function save() {
       if (phase !== "choose" || asking || error || !plan) return;
@@ -75,19 +83,19 @@
       if (left) { phase = "choose"; note = left + "."; o.draw(); return; }
       const r = await o.api.share({ ...words(), keep });
       o.ended(); if (gone) return;
-      if (r.ok) { gone = true; o.deliver(r); return; }
-      if (r.name) { phase = "failed"; result = r; } else { phase = "choose"; note = r.stopped ? "Stopped. No copy was made." : "No copy was made: " + (r.error?.message || "pdfmd did not say why"); }
+      if (r.ok && !remarks(r).length) { gone = true; o.deliver(r); return; }
+      if (r.name) { phase = r.ok ? "made" : "failed"; result = r; } else { phase = "choose"; note = r.stopped ? "Stopped. No copy was made." : "No copy was made: " + (r.error?.message || "pdfmd did not say why"); }
       o.draw();
     }
     return {
       ask, choose, chooseFile, choiceOf, hasFile, save, isMode,
       stop() { if (phase !== "running") return; phase = "stopping"; o.draw(); return o.api.stopBuild(); },
       close() { if (gone) return; gone = true; if (phase === "running" || phase === "stopping") o.api.stopBuild(); },
-      anyway() { if (phase === "failed" && !gone) { gone = true; o.deliver(result); } },
+      anyway() { if ((phase === "failed" || phase === "made") && !gone) { gone = true; o.deliver(result); } },
       setKeep(on) { keep = on; },
       view() {
         const missing = plan?.excluded_used || [];
-        return { phase, plan, error, note, keep, waiting: !!asking, ready: phase === "choose" && !!plan && !asking && !error, missing,
+        return { phase, plan, error, note, keep, says: result ? remarks(result) : [], code: plan?.code || [], waiting: !!asking, ready: phase === "choose" && !!plan && !asking && !error, missing,
           warnings: (plan?.warnings || []).filter(w => !missing.some(f => w.startsWith(f + " is used by the build"))),
           why: result ? why(result.check?.says || result.error?.message || "") : "" };
       },
@@ -100,7 +108,7 @@
     const button = (key, label, run, more = {}) => { const b = el("button", { type: "button", className: "btn", textContent: label, onclick: run, ...more }); b.dataset.key = key; return b; };
     const tick = (key, checked, run, label, disabled = false) => { const c = el("input", { type: "checkbox", checked, disabled, onchange: () => run(c.checked) }); c.dataset.key = key; return el("label", {}, c, el("span", {}, label)); };
     function line(row) {
-      const { label, note, nothing } = describe(row), choice = model.choiceOf(row), many = ["folder", "package"].includes(row.kind) && row.files.length > 1, open = opened.has(row.name);
+      const { label, note, nothing } = describe(row), choice = model.choiceOf(row), many = ["folder", "package"].includes(row.kind) && row.files.length > 1, open = opened.has(row.name), fixed = !!row.always?.length && row.always.length === row.files.length;
       const more = many ? button("open " + row.name, "", () => { if (!opened.delete(row.name)) opened.add(row.name); draw(); }, { className: "shareMore", title: open ? "Hide its files" : "Show its files" }) : el("span");
       if (many) { more.append(el("span", { className: "i " + (open ? "i-down" : "i-right") })); more.setAttribute("aria-expanded", String(open)); more.setAttribute("aria-label", "The files of " + label); }
       let name, pick = el("span");
@@ -108,12 +116,12 @@
         name = el("span", { className: "shareName" }, label);
         pick = el("select", { disabled: nothing, onchange: () => model.choose(row, pick.value) }, row.options.map(v => el("option", { value: v, selected: v === choice }, CHOICES[v] || v)));
         pick.dataset.key = "row " + row.name; pick.setAttribute("aria-label", label);
-      } else { name = tick("row " + row.name, choice === "in" && !nothing, on => model.choose(row, on ? "in" : "out"), label, nothing); name.className = "shareName"; }
+      } else { name = tick("row " + row.name, fixed || choice === "in" && !nothing, on => model.choose(row, on ? "in" : "out"), label, nothing || fixed); name.className = "shareName"; }
       if (note) name.append(el("span", { className: "shareNote" }, note));
       const out = [el("div", { className: "shareRow" + (nothing ? " off" : "") }, more, name, pick, el("span", { className: "shareSize" }, size(row.size_bytes)))];
       if (many && open) out.push(el("div", { className: "shareFiles" }, row.files.map(f => {
-        const short = row.kind === "folder" ? f.slice(f.indexOf("/") + 1) : f;
-        return row.kind === "folder" ? tick("file " + f, model.hasFile(row, f), on => model.chooseFile(row, f, on), short) : el("div", {}, short);       // a package goes in with all of its files or not at all
+        const plain = f.replace(/^\.\//, ""), short = row.kind === "folder" && row.name !== BESIDE ? plain.slice(plain.indexOf("/") + 1) : plain, always = !!row.always?.includes(f);
+        return row.kind === "folder" ? tick("file " + f, model.hasFile(row, f), on => model.chooseFile(row, f, on), short + (always ? " (the document itself)" : ""), always) : el("div", {}, short);       // a package goes in with all of its files or not at all
       })));
       return out;
     }
@@ -121,22 +129,26 @@
     function draw() {
       const now = model.view(), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null, top = box.querySelector(".shareRows")?.scrollTop || 0;
       const close = label => button("close", label, () => d.close());
-      if (now.phase === "failed") {
-        box.replaceChildren(el("h2", {}, "The copy does not build by itself"), el("p", { role: "alert" }, now.why), el("p", { className: "dim" }, "Whoever gets it can read the text, but may not get the same PDF. Something it needs may be left out, or be only on this computer."),
+      if (now.phase === "made") {
+        box.replaceChildren(el("h2", {}, "The copy is made"), ...now.says.map(w => el("p", { role: "alert" }, w)),
+          buttons(close("Cancel"), button("anyway", "Save Copy…", () => { model.anyway(); d.close(); }, { className: "btn primary" })));
+      } else if (now.phase === "failed") {
+        box.replaceChildren(el("h2", {}, "The copy does not build by itself"), el("p", { role: "alert" }, now.why), ...now.says.map(w => el("p", {}, w)), el("p", { className: "dim" }, "Whoever gets it can read the text, but may not get the same PDF. Something it needs may be left out, or be only on this computer."),
           buttons(button("anyway", "Save It Anyway", () => { model.anyway(); d.close(); }), Object.assign(close("Close"), { className: "btn primary" })));
       } else if (now.phase !== "choose") {
         const says = el("p", { className: "shareBusy" }, now.phase === "stopping" ? "Stopping…" : "Checking that the copy builds by itself…"); says.setAttribute("role", "status");
-        box.replaceChildren(el("h2", {}, "Save for Sharing"), says, el("p", { className: "dim" }, "It is built once without anything else from this computer, so this takes as long as a build or two."),
+        box.replaceChildren(el("h2", {}, "Save for Sharing"), says, el("p", { className: "dim" }, "It is built once without your own settings and packages, so this takes as long as a build or two."),
           buttons(button("stop", "Stop", () => model.stop(), { disabled: now.phase === "stopping" })));
       } else {
         const list = el("div", { className: "shareRows" }, (now.plan?.rows || []).flatMap(line)), said = el("div", { className: "shareSays" });
         if (now.missing.length) said.append(el("p", { className: "shareWarn" }, `The document uses ${now.missing.join(", ")}, which ${now.missing.length === 1 ? "is" : "are"} left out. The copy may not build without ${now.missing.length === 1 ? "it" : "them"}.`));
         for (const w of now.warnings) said.append(el("p", { className: "shareWarn" }, w));
         if (now.plan?.rows.some(r => r.kind === "package" && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages on is for you to know."));
+        if (now.code.length) said.append(el("p", { className: "dim" }, `It holds code (${now.code.slice(0, 3).join(", ")}${now.code.length > 3 ? ` and ${now.code.length - 3} more` : ""}). Whoever opens the copy is asked before it runs.`));
         if (now.error) { const e = el("p", { className: "shareBad" }, now.error, " ", button("again", "Try Again", () => model.ask())); e.setAttribute("role", "alert"); said.append(e); }
         if (now.note) { const e = el("p", { className: "shareBad" }, now.note); e.setAttribute("role", "alert"); said.append(e); }
         const sum = el("div", { className: "shareSum" }, el("span", {}, now.plan ? "Together, before packing" : now.error ? "" : "Looking at the project…"), el("b", {}, now.plan ? size(now.plan.total_bytes) : "")); sum.classList.toggle("dim", now.waiting);
-        box.replaceChildren(el("h2", {}, "Save for Sharing"), el("p", { className: "dim" }, "A copy of the whole project in one file, for other people. Choose what goes in."), list, sum, said,
+        box.replaceChildren(el("h2", {}, "Save for Sharing"), el("p", { className: "dim" }, (now.plan?.folder ? `A copy of the folder “${now.plan.folder}”` : "A copy of the whole project") + " in one file, for other people. Choose what goes in."), list, sum, said,
           tick("keep", now.keep, on => model.setKeep(on), "Remember these choices for this project"),
           buttons(close("Cancel"), button("go", "Save Copy…", () => model.save(), { className: "btn primary", disabled: !now.ready })));
         list.scrollTop = top;

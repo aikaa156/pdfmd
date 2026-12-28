@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ import isolation_support  # noqa: E402,F401
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401
+from pdfmd_base import UsageError  # noqa: E402
 from pdfmd_mdz import FOREIGN, HELD, share, trust, workspace  # noqa: E402
 
 LATEX = next((name for name in ("pdflatex", "xelatex", "lualatex") if shutil.which(name)), None)
@@ -281,6 +283,98 @@ class Packages(Checks):
         self.assertEqual(plan.excluded_used, ["foopkg.sty"])
         self.assertTrue(any(warning.startswith("foopkg.sty is used by the build but excluded") for warning in plan.warnings))
         self.assertEqual(plan.deltas["packages"], {"foopkg": "out", "mine": "in"})
+
+
+class Rows(Checks):
+    """Every file has a row, and every row a name of its own."""
+
+    def plan(self, with_=(), without=(), keep=None):
+        pdfmd.folder_walk.cache_clear()
+        plan = share.plan_share(self.source, share_with=with_, share_without=without, keep_deltas=keep or {})
+        self.rows = {row.name: row for row in plan.rows}
+        self.assertEqual(len(self.rows), len(plan.rows), "each name once")
+        return plan
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.write("report.md", "text\n")
+
+    def test_the_files_beside_the_document(self):
+        for name in ("notes.txt", "photo.png", "CLAUDE.md", "old.bak", "report.hst", "report.pdf", "data/a.csv"):
+            self.write(name, "x")
+        self.plan()
+        row = self.rows["./"]
+        self.assertEqual((row.kind, row.choice, row.files, row.left_out, row.always),
+                         ("folder", "in", ("CLAUDE.md", "notes.txt", "photo.png", "report.md"), ("CLAUDE.md",), ("report.md",)))
+        self.assertEqual(row.to_dict()["always"], ["report.md"])
+        plan = self.plan(without=["./"])
+        self.assertEqual(self.rows["./"].left_out, ("CLAUDE.md", "notes.txt", "photo.png"))
+        self.assertIn("data/a.csv", plan.included_project_rels)
+        self.assertEqual(plan.deltas, {"folders": {"./": "out"}})
+        plan = self.plan(without=["./"], with_=["notes.txt"])
+        self.assertEqual(plan.included_project_rels, {"report.md", "notes.txt", "report.pdf", "data/a.csv"})
+        self.assertEqual(self.plan(keep=plan.deltas).included_project_rels, plan.included_project_rels, "as it is remembered")
+        self.assertEqual(self.plan(keep={"folders": {"./": "out"}}, with_=["./"]).deltas, {})
+
+    def test_the_document_itself_always_goes_in(self):
+        self.assertIn("report.md", self.plan(keep={"files": {"report.md": "out"}}).included_project_rels, "left out of the copy of another document")
+        for name in ("report.md", "./report.md"):
+            with self.assertRaisesRegex(UsageError, "report.md is the document"):
+                self.plan(without=[name])
+        self.source = self.write("CLAUDE.md", "a document of this name")
+        self.assertIn("CLAUDE.md", self.plan().included_project_rels)
+
+    def test_parts_beside_the_document_have_their_row(self):
+        self.source = self.write("report.md", "---\npdfmd-options:\n  parts: [a.md]\n---\n")
+        part = self.write("a.md", "A")
+        pdfmd.folder_walk.cache_clear()
+        rows = {row.name: row for row in share.plan_share(self.source, parts=[part], keep_deltas={}).rows}
+        self.assertEqual((rows["./"].files, rows["parts"].files), (("report.md",), ("a.md",)))
+
+    def test_backups_are_shown_once(self):
+        self.write(".backups/report.hst", "h")
+        self.write(".backups/report.1.md", "b")
+        plan = self.plan()
+        self.assertNotIn(".backups", self.rows)
+        self.assertEqual((self.rows["history"].files, self.rows["backups"].files), ((".backups/report.hst",), (".backups/report.1.md",)))
+        self.assertEqual(plan.included_project_rels, {"report.md"})
+        for plan in (self.plan(with_=[".backups"]), self.plan(keep={"folders": {".backups": "in"}})):
+            self.assertEqual((self.rows["history"].choice, self.rows["backups"].choice), ("in", "in"), "the old name of both")
+            self.assertEqual(len(plan.included_project_rels), 3)
+
+    @unittest.skipIf(os.name == "nt", "names that Windows does not have")
+    def test_a_folder_called_like_a_row_can_be_chosen(self):
+        names = ["pictures=x", "pictures=used", "parts=joined", "history=in", "outside", "outside:x", "package:y", "pictures:none", "parts:a", " spaced ", *sorted(share.RESERVED_ROWS)]
+        for name in names:
+            self.write(name + "/a.txt", "x")
+        self.plan()
+        shown = {re.sub("^[.]/", "", row.files[0]).rsplit("/", 1)[0]: row.name for row in self.rows.values() if row.kind == "folder" and row.name != "./"}
+        self.assertEqual(sorted(shown), sorted(names))
+        for name in names:
+            with self.subTest(name):
+                plan = self.plan(without=[shown[name]])
+                self.assertEqual(plan.excluded_project_rels, {name + "/a.txt"})
+                self.assertEqual(plan.deltas, {"folders": {name: "out"}})
+                self.assertEqual(self.plan(without=[self.rows[shown[name]].files[0]]).excluded_project_rels, {name + "/a.txt"}, "a file in it too")
+
+    @unittest.skipIf(os.name == "nt", "names that Windows does not have")
+    def test_a_file_called_like_a_row_can_be_chosen(self):
+        names = ["pictures=x", "pictures=used", "history", "outside", "package:y", "parts:a", "comments", "pictures"]
+        for name in names:
+            self.write(name, "x")
+        self.plan()
+        shown = {name.split("./")[-1]: name for name in self.rows["./"].files}
+        self.assertEqual(sorted(shown), sorted([*names, "report.md"]))
+        for name in names:
+            with self.subTest(name):
+                self.assertEqual(self.plan(without=[shown[name]]).excluded_project_rels, {name})
+                self.assertEqual(self.rows["./"].left_out, (shown[name],))
+
+    def test_a_value_that_a_row_does_not_have(self):
+        self.assertEqual(self.plan(with_=["pictures=none", "parts=joined"]).deltas, {"pictures": "none", "parts": "joined"})
+        for word in ("pictures=x", "parts=x"):
+            with self.assertRaises(UsageError):
+                self.plan(with_=[word])
 
 
 class Remembered(Checks):

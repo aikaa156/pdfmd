@@ -88,6 +88,27 @@ class SaveForSharing(unittest.TestCase):
   const why = window.AppShare.why; assert.match(why("baseline build failed (x)"), /The document itself does not build: x/); assert.match(why("page count differs: original 2, shared 1"), /1 page, yours has 2/); assert.equal(why("anything"), "anything");
 });''')
 
+    def test_what_there_is_to_say_is_said_before_the_copy_is_handed_over(self):
+        self.run_js(r'''run(async () => {
+  made = {ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: true, says: "no PDF text extractor available"}, not_kept: null};
+  let m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "made"); assert.deepEqual(delivered, []); assert.equal(m.view().says.length, 1); assert.match(m.view().says[0], /could not be checked/);
+  m.close(); m.anyway(); assert.deepEqual(delivered, []); m = make(); await m.ask(); await m.save(); m.anyway(); m.anyway(); assert.deepEqual(delivered, ["report.mdz"]);
+  made = {ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: false, says: ""}, not_kept: ".pdfmd/config.yaml: the choices for a shared copy were not remembered: it cannot be read as YAML: x (line 3). The file is as it was"};
+  m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "made"); assert.match(m.view().says[0], /not remembered.*x \(line 3\)/s); assert.doesNotMatch(m.view().says[0], /could not be checked/);
+  made = {ok: false, name: "report.mdz", size: 9, check: {ok: false, skipped: false, says: "x"}, not_kept: made.not_kept}; m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "failed"); assert.equal(m.view().says.length, 1);
+});''')
+
+    def test_the_files_beside_the_document_and_code(self):
+        self.run_js(r'''run(async () => {
+  const beside = row("./", "folder", "in", {files: ["./history", "a.txt", "report.md"], left_out: ["a.txt"], always: ["report.md"]});
+  answers = [plan({rows: [beside], code: ["a.lua", "b.lua"]})]; const m = make(), {describe} = window.AppShare; await m.ask();
+  assert.equal(describe(beside).label, "Files beside the document"); assert.equal(describe(beside).nothing, false); assert.match(describe(beside).note, /1 of 3 files left out/);
+  assert.deepEqual(plain(m.view().code), ["a.lua", "b.lua"]); m.chooseFile(beside, "report.md", false); assert.equal(sent.length, 1, "the document itself cannot be left out");
+  api.sharePlan = () => new Promise(() => {}); m.choose(beside, "out"); assert.equal(m.hasFile(beside, "report.md"), true); assert.equal(m.hasFile(beside, "./history"), false);
+  assert.equal(describe({...beside, files: ["report.md"], left_out: []}).nothing, false);
+  assert.equal(describe(row("a/", "folder", "in", {files: []})).label, "Folder a");
+});''')
+
     def test_stop_and_close(self):
         self.run_js(r'''run(async () => {
   let end; api.share = () => new Promise(r => { end = r; });

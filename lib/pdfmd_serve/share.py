@@ -3,10 +3,14 @@
 The command does the work, as a job like a build: it writes the copy and builds it once cut off from this computer. The copy goes into a folder of its own
 in pdfmd's data folder, never into the project, where the next `.mdz` would pack it, and a request names no place for it. The window fetches it with
 `GET /api/share`; the next copy and the end of the server take it away. A stopped copy is taken away at once: it was not checked.
+
+Each server has one folder there, with a file that it keeps locked as long as it lives. The lock is the system's own, so it ends with the server however that
+ended, and the next share of any server takes a folder without one away.
 """
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -21,6 +25,63 @@ from .stream import Download
 
 # what the command calls a copy that did not build, one that nothing could compare, one with files that a build runs, and choices that it could not remember
 FAILED, SKIPPED, CODE, NOT_KEPT = "mdz-share-check-failed", "mdz-share-check-skipped", "mdz-share-code", "mdz-share-not-kept"
+
+LOCK = "lock"
+OURS = re.compile("[0-9a-f]{16}")               # what a server calls its folder
+
+
+def _lock(folder: Path):
+    """The open lock file of a server's folder, or None when a server that lives has it."""
+    handle = (folder / LOCK).open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        handle.close()
+        if error.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES, errno.EDEADLK):
+            raise                               # a disk that knows no locks
+        return None
+    return handle
+
+
+def _home(studio) -> Path:
+    """This server's folder for its copies. A name is never used twice, so one whose lock was free belongs to nobody any more."""
+    while studio.share_home is None:
+        folder = studio.shares / secrets.token_hex(8)
+        folder.mkdir(mode=0o700, parents=True)
+        try:
+            lock = _lock(folder)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            studio.share_home = (folder, None)  # nobody can lock it, so nobody takes it away
+            break
+        if lock is not None and (folder / LOCK).exists():
+            studio.share_home = (folder, lock)
+        elif lock is not None:                  # another server tidied it away between the two steps
+            lock.close()
+    return studio.share_home[0]
+
+
+def _tidy(studio) -> None:
+    """Takes away the folders of servers that were killed. One without a lock file is not known to be a server's, or is being made just now."""
+    for folder in studio.shares.iterdir() if studio.shares.is_dir() else ():
+        if not OURS.fullmatch(folder.name) or folder.is_symlink() or not (folder / LOCK).is_file():
+            continue
+        try:
+            lock = _lock(folder)
+        except OSError:
+            continue
+        if lock is not None:
+            lock.close()                        # Windows deletes no open file
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 class ShareJob(Job):
@@ -72,6 +133,11 @@ def request(studio, body: dict, *more: str) -> tuple[Path, str, list[str]]:
         words += [f"--share-{key}={name}" for name in names]
     if not isinstance(body.get("keep", False), bool):
         raise ApiError(400, "body", "`keep` is true or false")
+    for word in (*body.get("with", ()), *body.get("without", ()), body.get("file")):
+        try:
+            str(word).encode("utf-8")
+        except UnicodeEncodeError:
+            raise ApiError(400, "body", "a name is not valid text") from None
     source, name = studio.resolve(body.get("file"))
     if not source.is_file():
         raise ApiError(404, "no_file", f"{name} is not a file of this project")
@@ -79,11 +145,14 @@ def request(studio, body: dict, *more: str) -> tuple[Path, str, list[str]]:
 
 
 def copy_name(studio, source: Path) -> str:
-    return (studio.archive.archive.stem if studio.archive else studio.root.name or source.stem) + ".mdz"
+    """What a copy holds is the folder of its document, so it has that folder's name; the whole of an opened archive has the archive's."""
+    whole = source.parent == studio.root
+    return (studio.archive.archive.stem if studio.archive and whole else source.parent.name or source.stem) + ".mdz"
 
 
 def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`POST /api/share/plan {file, with?, without?}`: the rows of `--share-list --json` for these choices. Nothing is written."""
+    """`POST /api/share/plan {file, with?, without?}`: the rows of `--share-list --json` for these choices, `name` (what the copy will be called) and `folder` (the
+    one that it is a copy of, from the project's; "" for the whole). The names of the rows and `source` are those within that folder. Nothing is written."""
     source, name, words = request(studio, body)
     done = subprocess.run(studio.build_command(source, "", words=("--share-list", *words)), cwd=studio.root, stdin=subprocess.DEVNULL, capture_output=True,
                           encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1"})
@@ -93,7 +162,7 @@ def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
             raise ApiError(422, "share", answer["error"]["message"])
     except (KeyError, TypeError, ValueError):
         raise ApiError(500, "share", "pdfmd did not say what a copy would hold") from None
-    return 200, {**answer, "source": name, "name": copy_name(studio, source)}
+    return 200, {**answer, "source": source.name, "folder": name.rpartition("/")[0], "name": copy_name(studio, source)}
 
 
 def start(studio, query: dict, body: dict) -> tuple[int, dict]:
@@ -103,8 +172,8 @@ def start(studio, query: dict, body: dict) -> tuple[int, dict]:
 
     def begin() -> ShareJob:
         clear(studio)
-        folder = studio.shares / secrets.token_hex(8)
-        studio.shares.mkdir(parents=True, exist_ok=True)
+        _tidy(studio)
+        folder = _home(studio) / secrets.token_hex(8)
         folder.mkdir(mode=0o700)
         studio.share_folders.append(folder)
         copy = folder / copy_name(studio, source)
@@ -133,3 +202,14 @@ def clear(studio) -> None:
     for folder in studio.share_folders:
         shutil.rmtree(folder, ignore_errors=True)
     studio.share_folders = [folder for folder in studio.share_folders if folder.exists()]
+
+
+def end(studio) -> None:
+    """The server ends: its copies and its folder go."""
+    clear(studio)
+    if studio.share_home is not None:
+        folder, lock = studio.share_home
+        studio.share_home = None
+        if lock is not None:
+            lock.close()
+        shutil.rmtree(folder, ignore_errors=True)

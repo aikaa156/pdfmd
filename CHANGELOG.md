@@ -1,5 +1,36 @@
 # Changelog — pdfmd.py
 
+## v3.36.25 — 2026-12-28 — Colophon 0.6.16
+
+Pre-edit state: commit `58f1b06b`.
+
+**Save for Sharing shows everything that goes in, by names that mean one thing.** `[mdz]`
+
+- A row "Files beside the document" (`./` on the command line, which no folder can be called)
+  for the files at the top that have no row: they went in unseen. It opens like a folder. The
+  document itself is shown and always goes in; `--share-without report.md` is refused.
+- `.backups/` was shown twice, once as "None here". Its files are those of the rows for the
+  history and the backups; `--share-with .backups`, also a remembered one, means both rows
+  now, `.hst` and `.bak` files elsewhere included.
+- A document in a folder below: the copy has that folder's name, the dialog says which folder
+  it is a copy of, and `source` and the rows name files within it (`folder` is new).
+- **Fixed: a folder called `outside`, `package:x` or `pictures=x` could not be chosen.**
+  `=value` counts for `pictures` and `parts` only, with a value that they have. Any other
+  name like a choice is shown and taken with a slash behind it or `./` before it.
+- **Fixed: a name that is no valid text ended in an error 500 after the last copy was
+  gone.** It is a 400 before anything is touched.
+- Words: the check runs "without your own settings and packages", not without anything else
+  from this computer. That a copy holds code is said in the dialog. That it could not be
+  checked, or that the choices could not be remembered, is said before it is handed over, in
+  a native window too.
+- A server that was killed left its copy in `studio/shared/`. Each server has a folder there
+  with a lock of the system's; the next share takes away those whose lock is free, and only
+  folders with a server's name and lock file. One left by 3.36.22 has no lock and stays.
+- Tests: 7 in `tests/test_mdz_share_check.py`, 3 in `tests/test_serve_share.py` (one kills a
+  server), 2 in `tests/test_web_share.py`, and the dialog in a browser without a window.
+  All but one of the 12 failed before: a wrong value of `pictures` was refused already.
+- Not verified: Windows (its locks, its names), the native windows.
+
 ## v3.36.24 — 2026-12-28
 
 Pre-edit state: commit `f2d0ffee`.

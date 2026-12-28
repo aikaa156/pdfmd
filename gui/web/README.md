@@ -87,7 +87,7 @@ window (Enable Editing, code that is not run, a second copy beside a file that a
 the working folder and then the `.mdz`; saving by itself stays in the folder. A document's own HTML is cleaned before the live view shows it
 (`harmless` in `js/app.js`). Save for Sharing… (`js/share.js`; `/api/share`) makes a copy of the project for other people: its dialog shows the rows of
 `pdfmd --share-list`, the server makes and checks the copy as a job, and a browser downloads it. A native window gets `{type: "shared", name}`
-instead and fetches `GET /api/share` itself, for its own panel. `tests/page_in_browser.js` drives the page in a browser without a window (`tests/test_mdz_browser.py`).
+instead and fetches `GET /api/share` itself, for its own panel; what the person has to know of the copy (it was not checked, the choices were not remembered) the dialog has said before. `tests/page_in_browser.js` drives the page in a browser without a window (`tests/test_mdz_browser.py`).
 A line above the text explains what is not obvious once to each person (`HINTS` in `js/app.js`); `GET` and `PUT /api/hints` remember which
 were read, in `studio/hints.json` of the same folder. Bare pdfmd uses its ranking as usual.
 
