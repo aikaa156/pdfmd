@@ -135,7 +135,7 @@ class Launcher(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(prefix="pdfmd-odt-launcher-")
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
-        self.env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1",
+        self.env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1", "PDFMD_BUILD_LOG": "on",      # its records know an earlier doc.odt
                     **{"XDG_" + key + "_HOME": str(self.folder / key.lower()) for key in ("CONFIG", "CACHE", "DATA")},
                     "APPDATA": str(self.folder / "config"), "LOCALAPPDATA": str(self.folder / "cache")}
         self.write()
@@ -262,6 +262,7 @@ class Launcher(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX stand-in for LibreOffice")
     def test_stamp_and_history_wait_for_successful_odt_conversion(self):
+        self.env["PDFMD_BUILD_LOG"] = "off"                 # a record would add its notes to the stamp
         binary = self.folder / "soffice"
         observed = self.folder / "observed.json"
         binary.write_text("#!" + sys.executable + "\n" +

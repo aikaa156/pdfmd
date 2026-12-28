@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.42a — 2026-12-29
+
+Pre-edit state: commit `08ccf2ef`.
+
+**Three more test modules build one output twice with build records, or expect the kept
+copy.** The full suite (6,119 tests in 309 modules) had 5 failures after 3.36.38, all of
+this kind: `test_direct`, `test_odt_route` and `test_undecodable_input`. pdfmd did what it
+should there: without a record it cannot know its own output, says so and keeps a copy. No
+shipped code changed.
+
 ## v3.36.42 — 2026-12-29 — Colophon 0.6.35
 
 Pre-edit state: commit `01dec8ad`.

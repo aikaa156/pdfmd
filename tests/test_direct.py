@@ -221,7 +221,7 @@ class TypstEndToEnd(unittest.TestCase):
     def test_picture_only_build_skips_source_backup(self):
         config = self.directory / "config.yaml"
         config.write_text("options: {backup: {enabled: true}}\n", encoding="utf-8")
-        env = {**self.env, "PDFMD_CONFIG": str(config)}
+        env = {**self.env, "PDFMD_CONFIG": str(config), "PDFMD_BUILD_LOG": "on"}      # its records know the picture of the first run
         done = self.run_pdfmd("d.typ", "--to", "png", "--image-dpi", "72", env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertTrue((self.directory / "d.png").is_file())

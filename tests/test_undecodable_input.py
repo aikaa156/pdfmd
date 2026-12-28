@@ -293,7 +293,7 @@ class Undecodable(unittest.TestCase):
         self.assertEqual(path.read_bytes(), b"an earlier build")
         said = self.run_pdfmd("-r", "a.md", "book.html", "c.rst", "--to", "html")                  # another file is still named
         self.assertIn("c.rst: a chapter of a report", said)
-        self.assertNotIn("book.html:", said)
+        self.assertNotIn("book.html: a chapter", said)
         self.assertIn("Alpha", path.read_text(encoding="utf-8"))
         for named in ("c.rst", "book.html"):                                                       # the author named the output
             with self.subTest(named=named):
