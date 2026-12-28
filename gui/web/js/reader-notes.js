@@ -111,7 +111,7 @@ window.readerNotes = function (setting, report, message) {
       if (e.isComposing) return;
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
         e.preventDefault(); e.stopPropagation(); finish(e.key === "Escape");
-      } else if (!(e.ctrlKey || e.metaKey) || ["z","y"].includes(e.key.toLowerCase())) e.stopPropagation();
+      } else if (!(e.ctrlKey || e.metaKey) || ["z","y"].includes(AppKeys.letter(e))) e.stopPropagation();
     };
     frame.append(input);
     for (const edge of ["left","right"]) {

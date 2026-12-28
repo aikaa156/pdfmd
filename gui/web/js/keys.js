@@ -41,6 +41,8 @@
     if (place) return chord(mods, place[1] || place[2]);
     return chord(mods, (foreign || !typed || e.shiftKey ? sign : typed) || typed);
   }
+  // The letter or sign of an event in small letters, for a window with fixed keys (the PDF reader): what is typed, or the place on the keyboard where that is no Latin character ("s" for Ctrl+ы).
+  const letter = e => (/^[!-~]$/.test(e.key || "") ? e.key : pressed(e).split("+").pop() || e.key || "").toLowerCase();
   // The keys in force (command -> key) when a person has chosen some: `own` holds those as they are written, "none" takes a key away. An own key is refused,
   // and the table's stays, when it is no key, when it is one of `taken` (no command's, but in use), or when another command of the same kind of window has it;
   // of two own keys that meet, the later one. `refused` says why: "" (no key), the taken key, or the other command.
@@ -60,5 +62,5 @@
     for (let hit; (hit = clash()); keys[hit[0]] = table[hit[0]]) refused[hit[0]] = hit[1];         // back to the table's key, which may meet another own one
     return { keys, refused };
   }
-  root.AppKeys = { parse, keyOf, label, pressed, inForce };
+  root.AppKeys = { parse, keyOf, label, pressed, letter, inForce };
 })(typeof window === "undefined" ? globalThis : window);

@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.21a — 2026-12-28 — Colophon 0.6.14
+
+Pre-edit state: commit `bb8e84bf`.
+
+**The PDF reader's keys work on a Russian or Kazakh keyboard.** `[colophon]` Ctrl+S, F, P, Z, Y, G
+and W did nothing in the reader's window while such a layout was on: the reader compared the typed
+letter ("ы"), while the studio already goes by the place on the keyboard. `AppKeys.letter()` in
+`gui/web/js/keys.js` now answers for windows with fixed keys: a Latin letter or a sign counts as it
+is typed, anything else by its place. So Z stays Z on a German keyboard, and "-" stays Zoom Out on a
+French one, where it shares a key with the 6. Undo and redo inside a text note follow the same rule.
+
+Tests:
+`test_a_window_with_fixed_keys_knows_its_letters_on_every_layout` in `tests/test_command_table.py`
+(failed before). Tried in the reader's page in Edge without a window, before and after:
+Ctrl with а, я and п as a Russian keyboard sends them did nothing and now finds, undoes
+and asks for a page; Ctrl+- on a French keyboard zooms out in both. Not tried: the Windows
+app itself.
+
 ## v3.36.21 — 2026-12-28
 
 Pre-edit state: commit `afd893a1`.

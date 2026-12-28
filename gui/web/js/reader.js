@@ -82,7 +82,7 @@ window.openReader = async function (path) {
       e.preventDefault(); const n = tabState.tabs.length;
       send("switch", {index:(tabState.active + (e.shiftKey ? n-1 : 1)) % n});
     }
-    if (e.key.toLowerCase() === "w") { e.preventDefault(); send("closeWindow"); }
+    if (AppKeys.letter(e) === "w") { e.preventDefault(); send("closeWindow"); }
   });
   body.append(surface); document.title = path + " — Colophon";
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
@@ -271,7 +271,7 @@ window.openReader = async function (path) {
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); full(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const key = e.key.toLowerCase();
+    const key = AppKeys.letter(e);
     if (e.target.closest("input, textarea") && ["z", "y"].includes(key)) return;
     const run = { f: commands["edit.find"], s: e.shiftKey ? saveAs : viewer.save, p: print, z: e.shiftKey ? viewer.redo : viewer.undo,
       y: viewer.redo, g: viewer.askPage, "0": () => viewer.zoom(0), "+": () => viewer.zoom(1),

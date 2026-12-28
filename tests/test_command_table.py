@@ -190,7 +190,7 @@ class CommandTable(unittest.TestCase):
         node = shutil.which("node")
         if not node:
             self.skipTest("needs node")
-        head = "require(process.argv[1] + '/js/keys.js'); const {parse, keyOf, label, pressed} = globalThis.AppKeys, assert = require('assert');\n"
+        head = "require(process.argv[1] + '/js/keys.js'); const {parse, keyOf, label, pressed, letter} = globalThis.AppKeys, assert = require('assert');\n"
         done = subprocess.run([node, "-e", head + script, str(WEB)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -209,6 +209,21 @@ console.log(JSON.stringify(out));"""))
         self.assertEqual([key for key, times in Counter(keys[2] for keys in page.values() if keys[2]).items() if times > 1], [])
         self.assertEqual({ident: page[ident][3] for ident in ("file.build", "file.buildWhole", "edit.redo", "insert.codeBlock", "view.reload")},
                          {"file.build": "Ctrl+Enter", "file.buildWhole": "Ctrl+Shift+Enter", "edit.redo": "Ctrl+Y", "insert.codeBlock": "Ctrl+Alt+C", "view.reload": "Ctrl+R"})
+
+    def test_a_window_with_fixed_keys_knows_its_letters_on_every_layout(self):
+        self.run_js(r"""
+const at = (key, code, ...mods) => letter({key, code, ...Object.fromEntries(["ctrl", ...mods].map(m => [m + "Key", true]))});
+for (const [key, code, want] of [["ы", "KeyS", "s"], ["Ы", "KeyS", "s"], ["а", "KeyF", "f"], ["з", "KeyP", "p"], ["я", "KeyZ", "z"], ["н", "KeyY", "y"], ["п", "KeyG", "g"], ["ц", "KeyW", "w"], ["σ", "KeyS", "s"]])
+  assert.equal(at(key, code), want, key + ": the place counts where the letter is not a Latin one");
+assert.equal(at("S", "KeyS", "shift"), "s"); assert.equal(at("z", "KeyY"), "z", "a German keyboard: the letter counts, not its place");
+assert.equal(at("-", "Digit6"), "-", "a French keyboard has - on the key of the 6: it stays Zoom Out");
+for (const [key, code] of [["0", "Digit0"], ["+", "NumpadAdd"], ["=", "Equal"], ["-", "NumpadSubtract"]]) assert.equal(at(key, code), key);
+assert.equal(at("+", "Equal", "shift"), "+"); assert.equal(letter({}), "");
+""")
+        for name in ("reader.js", "reader-notes.js"):
+            text = (WEB / "js" / name).read_text(encoding="utf-8")
+            self.assertIn("AppKeys.letter(e)", text)
+            self.assertNotIn("e.key.toLowerCase()", text, name)
 
     def test_keys_are_read_and_recognised(self):
         self.run_js(r"""
