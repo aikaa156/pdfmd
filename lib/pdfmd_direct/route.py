@@ -9,6 +9,7 @@ public ones as `core.X` (the names table)."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -212,6 +213,7 @@ def convert_qmd(source: Path, output: Path, target_format: str,
         emit("warning", "quarto-options-ignored", f"WARN  {source}: -V and passthrough Pandoc options don't apply to Quarto "
               "rendering and were ignored; use Quarto's own -P/-M flags instead", file=sys.stderr)
     output.parent.mkdir(parents=True, exist_ok=True)
+    result_event("ran", "quarto", source, hashlib.sha256(source.read_bytes()).hexdigest())
     # Quarto's own -o has historically wanted a bare filename in the source's
     # directory, so render there and move the result to the real destination
     # afterward (covers -o/--out pointing elsewhere, or --destination-cwd).

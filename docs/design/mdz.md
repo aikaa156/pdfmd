@@ -147,10 +147,13 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
   cannot be read or not be changed safely is left alone, which is said.
 - **Names** (3.36.25). A folder or file that is called like a choice (`pictures`, `outside:x`, `pictures=used`) is named with a slash behind it or `./` before it, and the rows show it so. `=value` counts for
   `pictures` and `parts` only, and only with a value that they have.
-- **What the check says is true** (3.36.23, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes: when a file
-  was saved since it was read, the project is laid out in a scratch folder as it went into the copy. The PDF beside the document counts only when it is newer than every file of the copy. Code in the copy runs in the
-  check only when a build of the document ran it just before: not while an archive's code is held, and not when pdfmd refused it for the document (`--strict`, a filter embedded in the text). Tools that a document
-  names by their path need the person's own permission there too (`PDFMD_MDZ_CHECKED`). A copy with code says so, and that whoever opens it is asked first.
+- **What the check says is true** (3.36.23, 3.36.26, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes in a
+  scratch folder, where the project is laid out as it went into the copy; the project itself is only read, and nothing that the check runs is remembered as known. The PDF beside the document counts only when it is newer
+  than every file of the copy and no code goes in. The check never runs code that is not allowed to run: a file of code runs in the copy only where the document's build ran the same bytes just before, which the build
+  record says (`code`), not the absence of a warning. That build holds what is held for the document, in the whole scratch folder, and a trusted folder or a known filter counts there as in its real place
+  (`PDFMD_MDZ_CHECKED`, read by `checking()` and `really()` in `lib/pdfmd_mdz`). Any other code of the copy is named as not part of the check. latexmk's settings count as run where latexmk made the PDF. A copy that lacks
+  something the document's build found, a picture without a caption for one, fails, with its name. Tools that a document names by their path need the person's own permission. A copy with code says so, and that whoever
+  opens it is asked first.
 - **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
   `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
 - **The window** is built for the page (3.36.22, Colophon 0.6.14; 3.36.25, Colophon 0.6.15): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the

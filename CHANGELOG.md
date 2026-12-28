@@ -1,5 +1,39 @@
 # Changelog — pdfmd.py
 
+## v3.36.26 — 2026-12-28
+
+Pre-edit state: commit `1c5ce277`.
+
+**The check of a shared copy never runs what was not allowed, and sees a missing picture.**
+`[mdz]`
+
+- **Fixed: held code could run during the check.** When the text of an opened archive was
+  saved meanwhile (`stamp: true` did it by itself), the project was laid out in a scratch
+  folder, and only the document's own folder there was held: a filter above it, or beside the
+  project in `pdfmd/used/`, ran and was noted in `known-lua.txt`. `PDFMD_MDZ_HELD` and
+  `PDFMD_MDZ_FOREIGN` name the whole scratch folder now.
+- **Fixed: code ran in the copy that never ran for the document.** That no `code-not-run` was
+  reported counted as a sign that it ran; `no-auto: [lua]` in the settings switches a filter
+  off without one. The build record names what ran (`code`, new in `--json`: kind, path and
+  SHA-256), and only those very files run in the copy. Any other code is named in the result
+  as not part of the check. A filter embedded in the text runs in neither build.
+- **Fixed: the check wrote into the project**, for example the BUILD NOTES of `stamp: true`.
+  The build it compares with is always made in the scratch folder. A trusted folder and a
+  known filter count there as in their real place (`PDFMD_MDZ_CHECKED` carries it), and a
+  build of the check adds nothing to `known-lua.txt`.
+- **Fixed: a copy without its picture was called good** when the picture had no caption. The
+  check fails, and names it, when the copy's build reports something missing or degraded that
+  the document's build does not.
+- Files that a tool runs by itself (`.puppeteerrc`, programs) are in neither build of the
+  check; latexmk's settings are where latexmk makes the PDF.
+- Tests: `RealCode` in `tests/test_mdz_share_check.py` builds for real: filters beside the
+  document, above it and in `pdfmd/used/`, switched off, unused, under `--strict`, latexmk's
+  settings, a stamp, a picture left out with and without a PDF beside the document. All but
+  the document that misses its picture too failed before. Two tests that played the builds
+  and passed with the faults present are replaced.
+- Not verified: Windows. Seen, not changed: a filter that the settings above the project name
+  (or one in `pdfmd/used/`) does not go into a copy, so such a copy fails its check.
+
 ## v3.36.25 — 2026-12-28 — Colophon 0.6.16
 
 Pre-edit state: commit `58f1b06b`.

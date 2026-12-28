@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -22,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401
 from pdfmd_base import UsageError  # noqa: E402
-from pdfmd_mdz import FOREIGN, HELD, share, trust, workspace  # noqa: E402
+from pdfmd_filters import lua as lua_filters  # noqa: E402
+from pdfmd_mdz import CHECKED, FOREIGN, HELD, holds, really, share, trust, workspace  # noqa: E402
 
 LATEX = next((name for name in ("pdflatex", "xelatex", "lualatex") if shutil.which(name)), None)
 ENGINE = next((name for name in ("typst", "tectonic", "xelatex") if shutil.which(name)), None)
@@ -55,17 +57,17 @@ class Checks(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def archive(self, files: dict[str, str]) -> Path:
+    def archive(self, files: dict[str, str], main: str = "report.md") -> Path:
         path = self.root / "given.mdz"
-        manifest = {"mdzip": "1.0", "mode": "document", "entryPoint": "report.md", "generator": {"name": "pdfmd"}, "pdfmd": {"main": "report.md"}}
+        manifest = {"mdzip": "1.0", "mode": "document", "entryPoint": main, "generator": {"name": "pdfmd"}, "pdfmd": {"main": main}}
         with zipfile.ZipFile(path, "w") as zf:
             for name, text in {"manifest.json": json.dumps(manifest), **files}.items():
                 zf.writestr(name, text)
         return path
 
-    def opened(self, files: dict[str, str], *, saved: bool) -> Path:
+    def opened(self, files: dict[str, str], *, saved: bool, main: str = "report.md") -> Path:
         """The main document of an archive that is open for editing."""
-        path = self.archive(files)
+        path = self.archive(files, main)
         if saved:
             trust.record_saved(path)
         space = workspace.open_archive(path, self.root / "data" / "pdfmd" / "studio" / "mdz")
@@ -73,7 +75,7 @@ class Checks(unittest.TestCase):
         if not saved:
             space.allow_editing()
         space.enter()
-        return space.folder / "report.md"
+        return space.folder / main
 
 
 class Faked(Checks):
@@ -184,27 +186,37 @@ class Faked(Checks):
             result = self.check(source)
         self.assertTrue(result.ok, result.message)
 
-    def test_held_code_stays_held_where_the_text_was_saved_in_between(self):
-        source = self.opened({"report.md": "one", "filters/a.lua": "x"}, saved=False)
-        self.after = lambda number: source.write_text("two", encoding="utf-8")
-        self.assertTrue(self.check(source).ok)
-        last = self.own()[-1]
-        self.assertNotEqual(last["source"], source)
-        self.assertTrue(last["source"].is_relative_to(Path(last["env"][HELD])))
-
-    def test_the_code_of_a_copy_runs_only_where_it_ran_for_the_document(self):
+    def test_a_build_that_does_not_say_what_it_ran_gives_no_leave(self):
         source = self.write("report.md", "text")
-        self.assertTrue(self.check(source).ok)
-        self.assertNotIn("--trust-embedded", self.builds[-1]["cmd"], "no code, no permission")
-        self.write("filters/a.lua", "-- x")
+        lua = self.write("filters/a.lua", "-- x")
         self.newer(self.write("report.pdf", "built with other code"), 10)
-        self.assertTrue(self.check(source).ok)
-        self.assertEqual(len(self.own()), 2, "whether its code ran is known of a build only")
-        self.assertIn("--trust-embedded", self.builds[-1]["cmd"])
-        self.assertNotIn("--trust-embedded", self.builds[-2]["cmd"])
-        self.record = {"degraded": [{"id": "code-not-run", "message": "x"}], "error": None}
-        self.assertTrue(self.check(source).ok)
-        self.assertNotIn("--trust-embedded", self.builds[-1]["cmd"], "pdfmd refused it for the document: --strict, or a filter embedded in the text")
+        for record in ({}, {"code": None}, {"code": []}, {"code": [{"kind": "filter", "path": "a.lua", "sha256": "0" * 64}]}):
+            self.record = record
+            self.builds.clear()
+            result = self.check(source)
+            self.assertIn("filters/a.lua", result.message)
+            self.assertEqual(len(self.own()), 1, "the PDF beside the document says nothing of it")
+            self.assertNotIn("--trust-embedded", self.builds[-1]["cmd"])
+        self.record = {"code": [{"kind": "filter", "path": "a.lua", "sha256": lua_filters.lua_digest(lua)}]}
+        self.assertNotIn("a.lua", self.check(source).message)
+        self.assertEqual(json.loads(self.builds[-1]["env"][CHECKED])["ran"], [lua_filters.lua_digest(lua)])
+
+    def test_what_a_checked_build_holds_and_what_it_stands_for(self):
+        laid, real, link = self.root / "laid", self.root / "real", self.root / "link"
+        code = self.write("sub/a.lua", "-- x", laid)
+        self.write("sub/a.lua", "-- x", real)
+        with mock.patch.dict(os.environ, {CHECKED: json.dumps({"folder": str(laid), "real": str(real)})}):
+            self.assertEqual(really(code), real / "sub" / "a.lua")
+            self.assertEqual(really(self.root / "other"), self.root / "other")
+            self.assertFalse(holds(code))
+            with mock.patch.dict(os.environ, {HELD: str(laid)}):
+                self.assertTrue(holds(code))
+                self.assertTrue(holds(real / "sub" / "a.lua"), "a held document may name it by its whole path")
+                self.assertFalse(holds(link))
+        with mock.patch.dict(os.environ, {CHECKED: json.dumps({"ran": [lua_filters.lua_digest(code)]}), HELD: str(laid)}):
+            self.assertFalse(holds(code))
+            code.write_text("-- y", encoding="utf-8")
+            self.assertTrue(holds(code))
 
     def test_held_code_runs_in_neither(self):
         source = self.opened({"report.md": "text", "filters/a.lua": "x", "report.pdf": "what the code made of it"}, saved=False)
@@ -213,26 +225,24 @@ class Faked(Checks):
         self.assertEqual([build["shared"] for build in self.builds], [False, True], "the packed PDF is of a build that ran it")
         for build in self.builds:
             self.assertNotIn("--trust-embedded", build["cmd"])
-        self.assertEqual(self.builds[0]["env"][HELD], str(source.parent))
+        self.assertTrue(self.builds[0]["source"].is_relative_to(Path(self.builds[0]["env"][HELD])))
 
     def test_a_tool_that_the_document_names_is_allowed_only_as_it_is_for_the_document(self):
-        from pdfmd_mdz import CHECKED
-
         source = self.write("report.md", "text")
         self.write("filters/a.lua", "-- x")
         self.assertTrue(self.check(source).ok)
-        self.assertEqual(self.builds[-1]["env"].get(CHECKED), "1")
+        self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], False)
         self.write("pdfmd/config.yaml", "options:\n  allow-document-tool-paths: true\n", self.root / "cfg")
         pdfmd.load_config.cache_clear()
         self.assertTrue(self.check(source).ok)
-        self.assertNotIn(CHECKED, self.builds[-1]["env"])
+        self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], True)
 
     def test_the_check_of_a_copy_allows_no_tool_by_its_path(self):
-        from pdfmd_mdz import CHECKED, route
+        from pdfmd_mdz import route
 
         path = self.archive({"report.md": "text", "filters/a.lua": "x"})
-        for checked in (False, True):
-            with mock.patch.dict(os.environ, {CHECKED: "1"} if checked else {}), mock.patch.object(pdfmd, "ALLOW_DOCUMENT_LIMITS_CLI", ()):
+        for checked in ("", "1", "{", "[]", '{"ran": ["x"], "tools": false}'):
+            with self.subTest(checked), mock.patch.dict(os.environ, {CHECKED: checked}), mock.patch.object(pdfmd, "ALLOW_DOCUMENT_LIMITS_CLI", ()):
                 args = pdfmd.build_parser().parse_args([str(path), "--trust-embedded"])
                 args.to_many = None
                 self.assertIsNone(route.route(args))
@@ -485,26 +495,154 @@ class RealPackage(Checks):
         self.assertIn("isolated build failed (LaTeX Error: File `foopkg.sty' not found.)", done.stderr)
 
 
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+
 @unittest.skipUnless(shutil.which("pandoc") and ENGINE and READS_PDF, "needs Pandoc, a PDF engine and a reader of PDFs")
 class RealCode(Checks):
-    def files(self) -> tuple[dict[str, str], Path]:
-        ran = self.root / "ran.txt"
-        code = f'local f = io.open([[{ran}]], "a"); f:write("ran\\n"); f:close()\nfunction Str(s) return pandoc.Str("changed") end\n'
-        return {"report.md": f"---\npdf-engine: {ENGINE}\n---\n\nword\n", "report.lua": code}, ran
+    """The builds are real, and a filter that runs leaves a line behind."""
+
+    def setUp(self):
+        super().setUp()
+        self.ran = self.root / "ran.txt"
+        self.lua = f'local f = io.open([[{self.ran}]], "a"); f:write("ran\\n"); f:close()\nfunction Str(s) return pandoc.Str("changed") end\n'
+
+    def text(self, options: str = "") -> str:
+        return f"---\npdf-engine: {ENGINE}\n" + (f"pdfmd-options:\n{options}" if options else "") + "---\n\nword\n"
+
+    def times(self) -> int:
+        return len(self.ran.read_text(encoding="utf-8").split()) if self.ran.is_file() else 0
+
+    def noted(self) -> dict[str, str]:
+        """What pdfmd remembers of code and archives."""
+        return {path.name: path.read_text(encoding="utf-8") for path in (self.root / "cfg" / "pdfmd").glob("*") if path.name in ("known-lua.txt", "trusted-mdz.json", "mdz-saved.txt")}
+
+    def share(self, source: Path, **more) -> "share.VerifyResult":
+        """The check of a copy; the project and what is remembered are as before."""
+        def lie() -> dict[str, bytes]:
+            return {path.relative_to(source.parent).as_posix(): path.read_bytes() for path in source.parent.rglob("*") if path.is_file()}
+
+        files, noted = lie(), self.noted()
+        pdfmd.load_config.cache_clear()
+        pdfmd.folder_walk.cache_clear()
+        result = share.write_shared_mdz(source, self.copy, **more)[1]
+        self.assertEqual(lie(), files)
+        now = self.noted()
+        if not os.environ.get(FOREIGN):         # the copy is noted as made here
+            self.assertIn(str(self.copy), now.pop("mdz-saved.txt"))
+            noted.pop("mdz-saved.txt", None)
+        self.assertEqual(now, noted)
+        return result
 
     def test_a_projects_own_filter_is_no_false_alarm(self):
-        files, ran = self.files()
-        for name, text in files.items():
-            self.write(name, text)
-        result = share.write_shared_mdz(self.folder / "report.md", self.copy)[1]
+        self.write("report.md", self.text())
+        self.write("report.lua", self.lua)
+        result = self.share(self.folder / "report.md")
         self.assertTrue(result.ok, result.message)
-        self.assertEqual(len(ran.read_text(encoding="utf-8").split()), 2, "once for the document and once for the copy")
+        self.assertNotIn("report.lua", result.message)
+        self.assertEqual(self.times(), 2, "once for the document and once for the copy")
 
     def test_that_of_a_held_archive_runs_in_neither_build(self):
-        files, ran = self.files()
-        result = share.write_shared_mdz(self.opened(files, saved=False), self.copy)[1]
+        above = "pdfmd-options:\n  stamp: true\n  lua-filter: "
+        for name, main, files in (
+            ("beside the document", "report.md", {"report.lua": self.lua}),
+            ("above it", "sub/report.md", {".pdfmd/metadata.yaml": above + "evil.lua\n", ".pdfmd/evil.lua": self.lua}),
+            ("beside the project", "report.md", {".pdfmd/metadata.yaml": above + "../../../../../used/evil.lua\n", "pdfmd/used/evil.lua": self.lua}),
+        ):
+            with self.subTest(name):
+                result = self.share(self.opened({main: self.text(), **files}, saved=False, main=main))
+                self.assertEqual(self.times(), 0)
+                self.assertIn("report.lua" if name == "beside the document" else "evil.lua", result.message)
+                self.assertEqual(result.ok, name == "beside the document", "the other two are not in the copy, which says so")
+
+    def test_a_text_saved_while_a_held_one_is_checked(self):
+        source = self.opened({"sub/report.md": self.text(), ".pdfmd/metadata.yaml": "pdfmd-options:\n  lua-filter: evil.lua\n", ".pdfmd/evil.lua": self.lua}, saved=False, main="sub/report.md")
+
+        def run(cmd, **more):
+            done = REAL_RUN(cmd, **more)
+            source.write_text(self.text() + "more\n", encoding="utf-8")
+            return done
+        with mock.patch("subprocess.run", side_effect=run):
+            share.write_shared_mdz(source, self.copy)
+        self.assertIn("more", source.read_text(encoding="utf-8"))
+        self.assertEqual((self.times(), self.noted()), (0, {}))
+
+    def test_that_of_an_archive_of_ones_own_is_found_beside_the_project(self):
+        source = self.opened({"report.md": self.text(), ".pdfmd/metadata.yaml": "pdfmd-options:\n  lua-filter: ../../../../../used/mine.lua\n", "pdfmd/used/mine.lua": self.lua}, saved=True)
+        self.share(source)
+        self.assertGreaterEqual(self.times(), 1)
+
+    def test_a_filter_that_the_persons_settings_switch_off(self):
+        self.write("pdfmd/config.yaml", "options:\n  no-auto: [lua]\n", self.root / "cfg")
+        for options in ("", "  lua-filter: report.lua\n"):
+            with self.subTest(options):
+                self.write("report.md", self.text(options))
+                self.write("report.lua", self.lua)
+                result = self.share(self.folder / "report.md")
+                self.assertEqual(self.times(), 0)
+                self.assertTrue(result.ok, result.message)
+                self.assertIn("report.lua", result.message, "it was not part of the check")
+
+    def test_only_what_ran_for_the_document_runs_in_the_copy(self):
+        self.write("report.md", self.text())
+        self.write("report.lua", self.lua)
+        self.write("old/other.lua", self.lua.replace("ran\\n", "other\\n"))
+        result = self.share(self.folder / "report.md")
         self.assertTrue(result.ok, result.message)
-        self.assertFalse(ran.exists())
+        self.assertEqual(self.ran.read_text(encoding="utf-8").split(), ["ran", "ran"])
+        self.assertIn("other.lua", result.message)
+        self.assertNotIn("report.lua", result.message)
+
+    def test_a_filter_that_strict_lets_run_only_where_it_is_known(self):
+        source = self.write("report.md", self.text("  strict: true\n"))
+        lua = self.write("report.lua", self.lua)
+        result = self.share(source)
+        self.assertFalse(result.ok, "the document does not build either")
+        self.assertEqual(self.times(), 0, "new here")
+        self.assertIn("report.lua", result.message)
+        for name, know in (("the file", lambda: lua_filters.remember_lua([(lua_filters.lua_digest(lua), str(lua))])),
+                           ("its folder", lambda: pdfmd.load_package("pdfmd_config.trust").trust_folder(self.folder, include_legacy=True))):
+            with self.subTest(name):
+                (self.root / "cfg" / "pdfmd" / "known-lua.txt").unlink(missing_ok=True)
+                self.ran.unlink(missing_ok=True)
+                know()
+                result = self.share(source)
+                self.assertTrue(result.ok, result.message)
+                self.assertEqual(self.times(), 2)
+
+    def test_the_check_writes_nothing_into_the_project(self):
+        source = self.write("report.md", self.text("  stamp: true\n  backup: true\n"))
+        self.assertTrue(self.share(source).ok)
+
+    def test_a_picture_that_is_left_out(self):
+        source = self.write("report.md", self.text() + "\n![](images/a.png){width=2cm}\n")
+        self.write("images/a.txt", "x")
+        (self.folder / "images" / "a.png").write_bytes(PNG)
+        self.assertTrue(self.share(source).ok)
+        for fresh in (False, True):
+            with self.subTest(fresh=fresh):
+                if fresh:
+                    done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(source)], cwd=self.folder, env={**os.environ}, capture_output=True, encoding="utf-8",
+                                          errors="replace", stdin=subprocess.DEVNULL, timeout=300)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                result = self.share(source, share_without=["pictures"])
+                self.assertFalse(result.ok, result.message)
+                self.assertIn("a.png", result.message)
+
+    def test_a_picture_that_the_document_misses_too(self):
+        result = self.share(self.write("report.md", self.text() + "\n![](images/gone.png)\n"))
+        self.assertTrue(result.ok, result.message)
+
+    @unittest.skipUnless(shutil.which("latexmk") and shutil.which("xelatex"), "needs latexmk")
+    def test_the_settings_of_latexmk_count_where_latexmk_built_it(self):
+        self.write(".latexmkrc", f'$pdf_mode = 5; open(my $f, ">>", "{self.ran}"); print $f "ran\\n"; close $f;\n')
+        for engine, times in (("latexmk", 2), ("xelatex", 0)):
+            with self.subTest(engine):
+                self.ran.unlink(missing_ok=True)
+                result = self.share(self.write("report.md", self.text().replace(ENGINE, engine)))
+                self.assertTrue(result.ok, result.message)
+                self.assertEqual(bool(self.times()), bool(times))
+                self.assertEqual(".latexmkrc" in result.message, not times)
 
 
 if __name__ == "__main__":

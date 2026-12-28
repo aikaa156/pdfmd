@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Iterator
 
-from pdfmd_base import core
+from pdfmd_base import core, result_event
 from pdfmd_log import emit
 
 
@@ -103,7 +103,7 @@ def known_lua() -> dict[str, str]:
 
 
 def remember_lua(entries: list[tuple[str, str]]) -> None:
-    if not entries or core.load_package("pdfmd_config").ISOLATED.get():
+    if not entries or core.load_package("pdfmd_config").ISOLATED.get() or os.environ.get("PDFMD_MDZ_CHECKED"):
         return
     try:
         lua_known_path().parent.mkdir(parents=True, exist_ok=True)
@@ -136,10 +136,14 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
     known, folders = known_lua(), trusted_lua_folders()
     keep: list[Path] = []
     fresh: list[tuple[str, str]] = []
+    really = ran_before = None
+    if os.environ.get("PDFMD_MDZ_CHECKED"):
+        from pdfmd_mdz import ran_before, really
     for path in filters:
-        key = str(path.resolve())
+        place = really(path).resolve() if really else path.resolve()
+        key = str(place)
         digest = lua_digest(path)
-        if digest is None or known.get(key) == digest or any(path.resolve().is_relative_to(folder) for folder in folders):
+        if digest is None or known.get(key) == digest or any(place.is_relative_to(folder) for folder in folders) or ran_before and ran_before(path):
             keep.append(path)
             continue
         what = "is new here" if key not in known else "has changed since it last ran here"
@@ -153,6 +157,8 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
         keep.append(path)
         fresh.append((digest, key))
     remember_lua(fresh)
+    for path in keep:
+        result_event("ran", role, path, lua_digest(path))
     return keep
 
 

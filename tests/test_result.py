@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PANDOC = shutil.which("pandoc")
 FIELDS = {"api", "status", "paths", "outputs", "engine", "fallbacks", "found", "defaults",
           "warnings", "degraded", "error", "notice", "timings", "record", "notes", "stale_outputs",
-          "exit_code", "routes", "engine_candidates", "auto", "cache_hits", "attachments"}
+          "exit_code", "routes", "engine_candidates", "auto", "cache_hits", "attachments", "code"}
 
 
 class Result(unittest.TestCase):

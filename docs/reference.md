@@ -989,10 +989,13 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count
   and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
-  exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes, whatever was saved
-  meanwhile; the PDF beside the document stands in for that build only when it is newer than every file of the copy and no code
-  goes in. A copy with files that a build runs (`code` in `--share-list --json`, `mdz-share-code` after writing) is checked with
-  them only if they ran in the build it is compared with: never the code of an opened archive that is not allowed to run.
+  exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes in a scratch folder,
+  whatever was saved meanwhile, so the project is only read (v3.36.26); the PDF beside the document stands in for that build only
+  when it is newer than every file of the copy and no code goes in. The check also fails, naming it, when the copy lacks a picture
+  or another file that the document's build found. It never runs code that is not allowed to run: of the files that a build runs
+  (`code` in `--share-list --json`, `mdz-share-code` after writing) only those run in the copy that the document's own build ran
+  just before, by its record (`code` in the JSON build result). The others, held in an opened archive, switched off in your settings
+  or used by nothing, are named in the result as not part of the check.
   A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
   stays out is named like any other used file.
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
@@ -3040,6 +3043,7 @@ and the build's metadata and folder settings enter the usual cascade.
 | `engine` | `requested` is the explicit engine, family or ordered list, or null for automatic selection. `used` is the engine that ran successfully, or null when there is none. |
 | `fallbacks` | Entries with `from`, `to` and `why`. They identify an unavailable (`engine-missing`) or unsuccessful (`engine-failed`) alternative and the final engine. |
 | `found` | Entries with `kind` and `path` for `metadata`, `preamble`, `filter`, `kit` and `csl`. A `parts` entry gives `count` in place of `path`. Kinds may be added in later versions. |
+| `code` | The code that the build ran: `kind` (`filter`, `reader` for a Lua reader, or `quarto`), `path` and `sha256` of each file. A filter that was refused or switched off is not listed, nor what a filter loads itself or what a tool finds without pdfmd (v3.36.26). |
 | `defaults` | Entries with `name` and `value`, such as the default margin or font. Ignore names you do not recognise. |
 | `warnings` | Diagnostic entries with `id`, `message`, `source` and `line`. Unknown IDs, paths and line numbers are null. Warnings are informational in this record. The existing `--strict` option still applies its own failure rules during the build. |
 | `notes` | Distinct informational diagnostics with `id` (possibly null) and `text`, including notes suppressed on the console. |

@@ -82,6 +82,7 @@ class Result:
         self.notes = {}
         self.auto = {}
         self.routes = {}
+        self.code = {}
         self.cache_hits = {}
         self.attachments = []
         self.build_seconds = None
@@ -235,6 +236,9 @@ class Result:
     def route(self, kind):
         self.routes[kind] = None
 
+    def ran(self, kind, path, digest):
+        self.code[kind, path, digest] = None
+
     def cache_hit(self, kind):
         self.cache_hits[kind] = self.cache_hits.get(kind, 0) + 1
 
@@ -363,6 +367,7 @@ class Result:
             "fallbacks": fallbacks,
             "found": [{"kind": kind, "count": value} if kind == "parts" else {"kind": kind, "path": self.path(value)}
                       for kind, value in self.found],
+            "code": [{"kind": kind, "path": self.path(path), "sha256": digest} for kind, path, digest in self.code],
             "defaults": [{"name": name, "value": self.path(value) if isinstance(value, Path) else value}
                          for name, value in self.defaults.items()],
             "warnings": warnings,

@@ -28,8 +28,8 @@ from pdfmd_yaml_support import safe_load_settings
 from . import CHECKED, FOREIGN, HELD, SUFFIX
 from .container import MdzError, read, read_file
 from .manifest import MARKDOWN, NAME, parse
-from .route import PICTURES, entry_of, limits, readable, runs_by_itself
-from .trust import inspect_code
+from .route import PICTURES, RUN_NAMES, entry_of, limits, readable, runs_by_itself
+from .trust import CodeItem, inspect_code
 from .writer import (
     SKIP_DIRS,
     SKIP_NAMES,
@@ -72,6 +72,8 @@ BACKUP_SUFFIXES = (".bak",)
 IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif", ".heic"})
 PDF_BUILD_CHECK_TIMEOUT = 600
 SEARCH_PATHS = ("TEXINPUTS", "BIBINPUTS", "BSTINPUTS")      # where TeX looks for a person's own files; also with a program's name (TEXINPUTS_xelatex)
+NOT_FOUND = ("-missing", "-unreadable", "-unresolved")      # ids of warnings about something that a build looked for
+LOCAL_PATH_RE = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[/\\][^\s:;,'\"]+")      # from the root of the disk
 RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
 ROW_VALUES = {"pictures": ("all", "used", "none"), "parts": ("as-is", "joined")}       # those that are more than in and out
 BESIDE = "./"           # the row of the files beside the document: no folder can have this name
@@ -1298,11 +1300,12 @@ def _baseline_is_fresh(candidate: Path, files: list[Path]) -> bool:
         return False
 
 
-def _code_of(archive_path: Path) -> bool:
-    """Whether a build of the archive would run code that lies in it."""
+def _code_of(archive_path: Path) -> tuple[list[CodeItem], str]:
+    """What a build of the archive could run of it, and its first file."""
     found = read(archive_path, limits())
     manifest = parse(read_file(found, NAME))
-    return bool(inspect_code(found, manifest, entry_of(found, manifest, None)))
+    entry = entry_of(found, manifest, None)
+    return inspect_code(found, manifest, entry), entry
 
 
 def _reason(done: subprocess.CompletedProcess) -> str:
@@ -1317,11 +1320,38 @@ def _reason(done: subprocess.CompletedProcess) -> str:
     return words or f"exit {done.returncode}"
 
 
-def _code_not_run(done: subprocess.CompletedProcess) -> bool:
+def _record(done: subprocess.CompletedProcess | None) -> dict:
+    """The `--json` record of a build; empty when it gave none, and then nothing is known of it."""
     try:
-        return any(item.get("id") == "code-not-run" for item in json.loads(done.stdout)["degraded"])
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return True             # a build that does not say what it ran gives no leave to run it
+        record = json.loads(done.stdout)
+    except (AttributeError, TypeError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def _that_ran(record: dict, items: list[CodeItem], entry: str) -> set[str]:
+    """The SHA-256 of each file of code that a build says it ran. latexmk reads its settings beside the document without a word, so its own run is the sign."""
+    ran = {item.get("sha256") for item in record.get("code") or () if isinstance(item, dict)}
+    engine = record.get("engine")
+    if isinstance(engine, dict) and engine.get("used") == "latexmk":
+        ran |= {item.sha256 for item in items if item.kind == "auto-run" and item.path.rpartition("/")[0] == entry.rpartition("/")[0] and Path(item.path).name.casefold() in RUN_NAMES}
+    return {digest for digest in ran if isinstance(digest, str)}
+
+
+def _losses(record: dict, names: tuple[str, ...]) -> dict[tuple[str, str], str]:
+    """What a build says that it did worse than asked or did not find, by its id and its words without the ``names`` of the document and the folders of this
+    computer. Code that did not run is told apart from it."""
+    found = {}
+    for kind in ("degraded", "warnings"):
+        for item in record.get(kind) or ():
+            ident, message = str(item.get("id")), str(item.get("message"))
+            if ident == "code-not-run" or kind == "warnings" and not ident.endswith(NOT_FOUND):
+                continue
+            words = LOCAL_PATH_RE.sub(lambda path: re.split(r"[/\\]", path.group())[-1], message)
+            for name in names:
+                words = words.replace(name, "")
+            found.setdefault((ident, words), re.sub(r"^(?:WARN|\[WARNING\]) *", "", message))
+    return found
 
 
 def _changed(taken: dict[Path, bytes]) -> bool:
@@ -1335,19 +1365,30 @@ def _changed(taken: dict[Path, bytes]) -> bool:
     return False
 
 
-def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path, bytes], left_out: list[Path]) -> tuple[Path, Path]:
-    """The project laid out below ``target`` with the bytes that went into the copy, and the document in it: for a project that was changed since. What was left
-    out of the copy is there as it is now, with the settings of the folders above it, each at its distance from the document."""
+def _opened_root(base: Path) -> Path | None:
+    """The folder that an opened archive is unpacked to, with `used/` and `tex/` beside the project (`route.unpack_build_layout()`)."""
+    return next((folder.parent.parent for folder in base.parents
+                 if folder.name == "above" and folder.parent.name == "mdz" and (folder / ".pdfmd" / "config.yaml").is_file()), None)
+
+
+def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path, bytes], left_out: list[Path], *, held: bool) -> tuple[Path, Path, Path]:
+    """The project laid out below ``target`` with the bytes that went into the copy: the document in it, its folder, and what ``target`` stands for. What was left
+    out of the copy is there as it is now, with the settings of the folders above it, each at its distance from the document, and what is unpacked beside the
+    project of an opened archive. Files that a tool runs by itself are not there: no build says that it ran them, but for latexmk's (`_that_ran`)."""
     base = source.parent
     real = base.resolve()
     above = [(layer[0], base.parents[len(real.parts) - len(layer[0].parts)]) for layer in core.folder_walk(str(real))
              if layer[0].parent != real and len(real.parts) - len(layer[0].parts) < len(base.parents)]
     beside = [path for path in (*taken, *left_out) if Path(path).drive == base.drive]
-    top = Path(os.path.commonpath([base, *(folder for _, folder in above), *(path.parent for path in beside)]))
+    unpacked = _opened_root(base)
+    top = Path(os.path.commonpath([base, *([unpacked] if unpacked else ()), *(folder for _, folder in above), *(path.parent for path in beside)]))
+
+    def by_itself(path: Path) -> bool:
+        return runs_by_itself(path.as_posix()) and (held or path.name.casefold() not in RUN_NAMES) and not path.is_dir()
 
     def skip(folder: str, names: list[str]) -> list[str]:
         here = Path(folder)
-        return [name for name in names if name in SKIP_DIRS or _same_path(here / name, archive_path)
+        return [name for name in names if name in SKIP_DIRS or _same_path(here / name, archive_path) or by_itself(here / name)
                 or (here / name).is_symlink() and (here / name).is_dir() and _is_relative_to(here.resolve(), (here / name).resolve())]
 
     def copied(folder: Path, place: Path) -> None:
@@ -1357,16 +1398,25 @@ def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path,
             pass                # a file that went away meanwhile, or that cannot be read: the document's own build has it no more either
 
     copied(base, base)
+    for name in ("mdz", "used", "tex") if unpacked else ():
+        if (unpacked / name).is_dir():
+            copied(unpacked / name, unpacked / name)
     for settings, folder in above:
         copied(settings, folder / settings.name)
     for path in beside:
+        if by_itself(path):
+            continue
         place = target / path.relative_to(top)
         place.parent.mkdir(parents=True, exist_ok=True)
         if path in taken:
             place.write_bytes(taken[path])
         elif path.is_file():
             shutil.copyfile(path, place)
-    return target / source.relative_to(top), target / base.relative_to(top)
+    return target / source.relative_to(top), target / base.relative_to(top), top
+
+
+class _BuildFailed(Exception):
+    """A build of the check ended without its PDF."""
 
 
 def verify_shared_build(
@@ -1379,9 +1429,11 @@ def verify_shared_build(
     tex_taken: dict[Path, bytes] | None = None,
     left_out: list[Path] | tuple[Path, ...] = (),
 ) -> VerifyResult:
-    """Build the shared `.mdz` in an isolated environment and compare against baseline PDF. ``taken`` holds the bytes of each file that went into the copy
-    (``tex_taken`` those of the packages): the build it is compared with uses the same, whatever was saved since. Code in the copy runs only when the same code
-    ran in that build: never while the code of an opened archive is held."""
+    """Build the shared `.mdz` in an isolated environment and compare it with a build of the document. ``taken`` holds the bytes of each file that went into the copy
+    (``tex_taken`` those of the packages): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
+    code runs in the copy only when that build says it ran it: never while the code of an opened archive is held, nor when the person's settings switch it off."""
+    from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots
+
     source = Path(os.path.abspath(source))
     archive_path = Path(os.path.abspath(archive_path))
     taken, tex_taken = dict(taken or {}), dict(tex_taken or {})
@@ -1399,58 +1451,64 @@ def verify_shared_build(
     with tempfile.TemporaryDirectory(prefix="pdfmd-share-check-") as tmp:
         iso_root = Path(tmp).resolve()
         iso_env = _isolated_env(iso_root)
-        own_env = {**os.environ, "PDFMD_NO_PROMPT": "1"}
-        baseline_pdf = iso_root / "baseline.pdf"
+        baseline_pdf, shared_pdf = iso_root / "baseline.pdf", iso_root / "shared.pdf"
         beside = source.with_suffix(".pdf")
         try:
-            code = _code_of(archive_path)
+            items, entry = _code_of(archive_path)
         except (MdzError, OSError) as error:
             return failed(f"isolated build failed: {error}")
 
-        # Only a build says whether the code of the project ran in it, and the PDF of an opened archive was made where it came from.
+        def ended(kind: str, pdf: Path, start) -> dict:
+            """The record of a build that made its PDF."""
+            try:
+                done = start()
+            except (OSError, subprocess.SubprocessError) as error:
+                raise _BuildFailed(f"{kind} build failed: {error}") from error
+            if done.returncode != 0 or not pdf.is_file():
+                raise _BuildFailed(f"{kind} build failed ({_reason(done)})")
+            return _record(done)
+
+        def compared() -> subprocess.CompletedProcess:
+            """The document's own build, with the person's settings and with what is held for it."""
+            document, folder, top = _as_it_was(source, archive_path, iso_root / "project", taken, list(left_out), held=held)
+            env = {**os.environ, "PDFMD_NO_PROMPT": "1", CHECKED: json.dumps({"folder": str(iso_root / "project"), "real": str(top)})}
+            env.update({name: str(iso_root) for name in (HELD, FOREIGN) if os.environ.get(name)})
+            if tex_taken:
+                packages = iso_root / "packages"
+                packages.mkdir()
+                for path, payload in tex_taken.items():
+                    (packages / path.name).write_bytes(payload)
+                env["TEXINPUTS"] = os.pathsep.join((".", str(packages), os.environ.get("TEXINPUTS", "")))
+            baseline_pdf.unlink(missing_ok=True)
+            return build(document, baseline_pdf, folder, env)
+
+        # Only a build says what it ran, and the PDF of an opened archive was made where it came from.
         files = [source, *(parts or ()), *taken, *tex_taken,
                  *(path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2]) if path is not None and path.is_file())]
-        runs_code = False
-        fresh = not code and not held and _baseline_is_fresh(beside, files)
+        fresh = not items and not held and _baseline_is_fresh(beside, files)
         if fresh:
             try:
                 shutil.copyfile(beside, baseline_pdf)
             except OSError:
                 fresh = False
-        if not fresh or _changed({**taken, **tex_taken}):
-            try:
-                done = None
-                if not _changed({**taken, **tex_taken}):
-                    done = build(source, baseline_pdf, source.parent, own_env)
-                if done is None or _changed({**taken, **tex_taken}):
-                    baseline_pdf.unlink(missing_ok=True)
-                    document, folder = _as_it_was(source, archive_path, iso_root / "project", taken, list(left_out))
-                    own_env.update({name: str(folder) for name in (HELD, FOREIGN) if os.environ.get(name)})
-                    if tex_taken:
-                        packages = iso_root / "packages"
-                        packages.mkdir()
-                        for path, payload in tex_taken.items():
-                            (packages / path.name).write_bytes(payload)
-                        own_env["TEXINPUTS"] = os.pathsep.join((".", str(packages), os.environ.get("TEXINPUTS", "")))
-                    done = build(document, baseline_pdf, folder, own_env)
-            except (OSError, subprocess.SubprocessError) as error:
-                return failed(f"baseline build failed: {error}")
-            if done.returncode != 0 or not baseline_pdf.is_file():
-                return failed(f"baseline build failed ({_reason(done)})")
-            runs_code = code and not held and not _code_not_run(done)
-
-        shared_pdf = iso_root / "shared.pdf"
-        if runs_code:
-            from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots
-
-            if not (granted(TOOL_PATHS) or trusted_roots(source)):
-                iso_env[CHECKED] = "1"
+        fresh = fresh and not _changed({**taken, **tex_taken})
         try:
-            share_done = build(archive_path, shared_pdf, iso_root / "work", iso_env, *(["--trust-embedded"] if runs_code else []))
-        except (OSError, subprocess.SubprocessError) as error:
-            return failed(f"isolated build failed: {error}")
-        if share_done.returncode != 0 or not shared_pdf.is_file():
-            return failed(f"isolated build failed ({_reason(share_done)})")
+            own_record = {} if fresh else ended("baseline", baseline_pdf, compared)
+            ran = _that_ran(own_record, items, entry)
+            seen = sorted({item.sha256 for item in items if item.sha256 in ran})
+            iso_env[CHECKED] = json.dumps({"ran": seen, "tools": bool(granted(TOOL_PATHS) or trusted_roots(source))})
+            shared_record = ended("isolated", shared_pdf, lambda: build(archive_path, shared_pdf, iso_root / "work", iso_env, *(["--trust-embedded"] if seen else [])))
+            if fresh and _losses(shared_record, ()):        # the PDF beside the document does not say what its build missed
+                own_record = ended("baseline", baseline_pdf, compared)
+        except _BuildFailed as error:
+            return failed(str(error))
+
+        names = (str(archive_path), archive_path.name, source.name)
+        lost, had = _losses(shared_record, names), _losses(own_record, names)
+        unseen = [item.path for item in items if item.sha256 not in ran]
+        apart = f"; code that did not run for the document was not part of the check: {', '.join(unseen)}" if unseen else ""
+        if missing := [words for key, words in lost.items() if key not in had]:
+            return failed(f"the copy lacks what the document has: {'; '.join(missing)}")
 
         base_info = _extract_pdf_info(baseline_pdf)
         share_info = _extract_pdf_info(shared_pdf)
@@ -1463,13 +1521,13 @@ def verify_shared_build(
         base_pages, base_text = base_info
         share_pages, share_text = share_info
         if base_pages != share_pages:
-            msg = f"page count differs: original {base_pages}, shared {share_pages}"
+            msg = f"page count differs: original {base_pages}, shared {share_pages}{apart}"
             return failed(msg, share_pages)
         if base_text != share_text:
-            msg = "extracted text differs between original and shared isolated build"
+            msg = f"extracted text differs between original and shared isolated build{apart}"
             return failed(msg, share_pages)
 
-        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}"
+        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{apart}"
         emit("result", None, f"CHECK {core.display_path(archive_path)}: {msg}")
         return VerifyResult(ok=True, message=msg, pages=share_pages)
 

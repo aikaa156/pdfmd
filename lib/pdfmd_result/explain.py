@@ -736,7 +736,7 @@ def catalogue():
         "--share-keep could not write the choices into .pdfmd/config.yaml: it cannot be read, or not be changed without touching other lines. It is unchanged.",
         "Correct the file at the line that is named, or write the `share:` block by hand, then share again with --share-keep. The copy itself is made.")
     add("mdz-share-check-failed",
-        "The isolated build check on the written shared .mdz failed or differed from the original PDF.",
+        "The isolated build of the written shared .mdz failed, lacked something that the document's own build has, or gave another PDF.",
         "Inspect the written .mdz (kept on disk), include any missing used files or packages, and run --share again.")
     add("mdz-share-check-skipped",
         "Neither pypdf nor pdftotext is available, so the isolated build check could not compare PDF page count and text.",

@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import CHECKED, FOREIGN, HELD, SUFFIX
+from . import FOREIGN, HELD, SUFFIX, checking
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -157,12 +157,14 @@ def runs_by_itself(name: str) -> bool:
 
 
 def withhold(found: Archive) -> None:
-    """Leave out of a build what a tool would run by itself; --unpack writes it like any other file."""
-    names = [name for name in found.files if runs_by_itself(name)]
+    """Leave out of a build what a tool would run by itself; --unpack writes it like any other file. The check of a copy keeps what ran for the document."""
+    check = checking()
+    ran = (check or {}).get("ran") or ()
+    names = [name for name in found.files if runs_by_itself(name) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
     for name in names:
         del found.files[name]
     if names:
-        emit("warning", "mdz-code-held", f"WARN  {core.display_path(found.path)}: not used, since a program would run it: {', '.join(names)}. "
+        emit("warning" if check is None else "note", "mdz-code-held", f"WARN  {core.display_path(found.path)}: not used, since a program would run it: {', '.join(names)}. "
              "Read it first (--unpack), then add --trust-embedded", file=sys.stderr, source=found.path, degraded="code-not-run")
 
 
@@ -362,15 +364,16 @@ def route(args) -> int | None:
         tell(path, found, manifest)
         scratch = Path(mkdtemp(prefix="pdfmd-mdz-")).resolve()
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+        check = checking()
         if trust_allowed:
-            args.trust_embedded = True
-            if not os.environ.get(CHECKED):
+            args.trust_embedded = check is None     # a filter embedded in a text did not run for the document without the person's word
+            if check is None or check.get("tools") is True:
                 core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
-        else:
+        if not trust_allowed or check is not None:
             withhold(found)
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
-        if not trust_allowed:
+        if not trust_allowed or check is not None:  # `holds()` knows what of a checked copy may run
             os.environ[HELD] = str(scratch)         # with what lies beside the project; a second pdfmd that this run starts (for a Word file) holds it back too
         else:
             os.environ.pop(HELD, None)
