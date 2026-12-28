@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.29f — 2026-12-28 — Colophon 0.6.24
+
+Pre-edit state: commit `626e70ad`.
+
+**The Mac editor's plain preview reads only the document's folder, and nothing from the net.** This
+is pandoc's own page beside the text, shown where pdfmd's live view is not. For a file in `parts/`
+the folder is the project's, above it.
+
+- `gui/mac/Sources/HTML/FolderScheme.swift` (new): the page and what it shows come through an
+  address of their own (`colophon-preview:`), which gives files of the page's temporary folder and
+  of the document's project only, links on the disk followed first. A web view takes one folder,
+  and the page and the pictures lie in two.
+- Every answer carries a policy without the net and without scripts, and the page goes nowhere
+  without a click. No setting allowed anything else, and none is added.
+- Pictures beside the document, below it and in the project's folder above `parts/` stay, with
+  spaces, signs and Cyrillic letters in their names, by relative and by whole address; so do style
+  sheets, sound and links to other files. A picture in another folder above the document, or
+  anywhere else on the disk, is not shown any more.
+- `Studio.swift`: in a window that opened with its preview, a link to a heading of the same page
+  opened the folder instead. It scrolls now.
+- `--smoke-studio`: 64 checks, 18 of them new. Before the change a page with a redirect left the
+  document, and all addresses of the stand-in for the net were asked for.
+- Not verified by hand: the look on the screen, and film (sound was checked).
+
 ## v3.36.29e — 2026-12-28 — Colophon 0.6.23
 
 Pre-edit state: commit `7808398b`.

@@ -22,9 +22,17 @@ final class HTMLPageView: NSView, WKNavigationDelegate {
     /// The folder that relative links of the page are relative to, when the page is a copy elsewhere (the preview): `#anchor` links
     /// then resolve against it and are taken over here, as the page is not that file.
     var linkBase: URL?
+    /// The page's only way to files, when it may read no more than `reading` and nothing from the net (the preview).
+    private let scheme: FolderScheme?
+    var reading: [URL] {
+        get { scheme?.folders ?? [] }
+        set { scheme?.folders = newValue }
+    }
 
-    init(javaScript: Bool) {
+    init(javaScript: Bool, confined: Bool = false) {
         let config = WKWebViewConfiguration()
+        scheme = confined ? FolderScheme() : nil
+        if let scheme { config.setURLSchemeHandler(scheme, forURLScheme: FolderScheme.name) }
         config.defaultWebpagePreferences.allowsContentJavaScript = javaScript
         web = WKWebView(frame: .zero, configuration: config)
         super.init(frame: .zero)
@@ -43,19 +51,24 @@ final class HTMLPageView: NSView, WKNavigationDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Shows a file; `readAccess` is the folder the page may read from (pictures, style sheets).
-    func load(_ file: URL, readAccess folder: URL, fraction: Double? = nil) {
+    /// Shows a file; `readAccess` is the folder the page may read from (pictures, style sheets). A confined page reads from `reading` instead.
+    func load(_ file: URL, readAccess folder: URL? = nil, fraction: Double? = nil) {
         url = file
         readAccess = folder
         place = nil
         self.fraction = fraction
         generation += 1
-        web.loadFileURL(file, allowingReadAccessTo: folder)
+        read(file)
+    }
+
+    private func read(_ file: URL) {
+        if scheme != nil { web.load(URLRequest(url: FolderScheme.address(file), cachePolicy: .reloadIgnoringLocalCacheData)) }
+        else { web.loadFileURL(file, allowingReadAccessTo: readAccess ?? file.deletingLastPathComponent()) }
     }
 
     /// The same file again, on the same place of the page (or `fraction` of the way down, when the owner knows better).
     func reload(fraction: Double? = nil) {
-        guard let file = url, let folder = readAccess else { return }
+        guard let file = url else { return }
         self.fraction = fraction
         generation += 1
         let mine = generation
@@ -64,7 +77,7 @@ final class HTMLPageView: NSView, WKNavigationDelegate {
             if let p = result as? [Double], p.count == 2 { self.place = (p[0], p[1]) }
             let finish = { [weak self] in
                 guard let self, mine == self.generation else { return }
-                self.web.loadFileURL(file, allowingReadAccessTo: folder)
+                self.read(file)
             }
             self.web.takeSnapshot(with: nil) { [weak self] image, _ in
                 if let self, let image, mine == self.generation { self.cover.image = image; self.cover.isHidden = false }
@@ -100,7 +113,10 @@ final class HTMLPageView: NSView, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { cover.isHidden = true }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard action.navigationType == .linkActivated, let target = action.request.url else { decisionHandler(.allow); return }
+        guard action.navigationType == .linkActivated, let asked = action.request.url else {
+            decisionHandler(scheme == nil || mayGo(action) ? .allow : .cancel); return
+        }
+        let target = FolderScheme.file(asked) ?? asked
         if target.isFileURL {
             var bare = target
             let fragment = target.fragment
@@ -123,6 +139,13 @@ final class HTMLPageView: NSView, WKNavigationDelegate {
             NSWorkspace.shared.open(target)   // a web link goes to the browser
             decisionHandler(.cancel)
         }
+    }
+
+    /// Without a click a confined page goes nowhere (`<meta http-equiv="refresh">`, a form): its window shows its own file, its frames what it may read.
+    private func mayGo(_ action: WKNavigationAction) -> Bool {
+        guard let target = action.request.url else { return false }
+        if action.targetFrame?.isMainFrame == false { return target.scheme == FolderScheme.name || target.scheme == "about" }
+        return FolderScheme.file(target)?.path == url?.path
     }
 
     // MARK: find and zoom

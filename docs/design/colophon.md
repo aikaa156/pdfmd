@@ -443,6 +443,8 @@ Small and clear, first:
 - Built (Colophon 0.5.99): in the studio the text and the live view scroll together (`js/together.js`). The side that the wheel, a finger or a key moves leads, the text also while its
   caret moves (find, Go to Line); a double click in the view leaves the view where it is; while one types the view does not move. View > Scroll Together turns it off (`scrollTogether`).
 - Built (Colophon 0.5.101): the same in the Mac's text window, both ways (`studioFollow`, the same line in View); pandoc's own page, without a server, still only follows the text.
+- Built (Colophon 0.6.19): pandoc's own page reads only the document's folder, for a file in `parts/` the project's folder above it, and loads nothing from the net
+  (`gui/mac/Sources/HTML/FolderScheme.swift`, `--smoke-studio`). There is no setting that allows pictures from the net there.
 - A PDF does not follow: the browser's viewer in the result cannot be told where to go. Later, with our viewer there.
 Inserting:
 - Built (3.35.216, Colophon 0.5.104), in the studio and in the Mac's text window (`Attach.swift`): Image opens the system's file panel, on every system. A page gets a file's name and bytes, never its place, so the server

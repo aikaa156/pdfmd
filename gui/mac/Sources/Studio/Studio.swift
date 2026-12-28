@@ -86,7 +86,8 @@ enum HTMLRender {
             }
             var head = "<style>\n\(builtInStyle)\n\(colours)</style>\n"
             if let base = source?.deletingLastPathComponent() {
-                head = "<base href=\"\(base.absoluteString.hasSuffix("/") ? base.absoluteString : base.absoluteString + "/")\">\n" + head
+                let folder = FolderScheme.address(base).absoluteString
+                head = "<base href=\"\(folder.hasSuffix("/") ? folder : folder + "/")\">\n" + head
             }
             let css = Settings.string("htmlPreviewCSS").trimmingCharacters(in: .whitespacesAndNewlines)
             if !css.isEmpty, let extra = try? String(contentsOfFile: (css as NSString).expandingTildeInPath, encoding: .utf8) {
@@ -126,6 +127,8 @@ enum HTMLRender {
                 if out.error.isEmpty { out.error = "pandoc exited with status \(p.terminationStatus)" }
                 return
             }
+            // WebKit follows no `file:` address from a page of another kind: whole addresses in the text become the page's own, which are held to its folders
+            html = Data(String(decoding: html, as: UTF8.self).replacingOccurrences(of: "=\"file:///", with: "=\"\(FolderScheme.name):///").utf8)
             do { out.file = try cache.write(html, named: "preview.html") }
             catch { out.error = "cannot write the preview: \(error.localizedDescription)"; return }
             let warnings = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -138,7 +141,7 @@ enum HTMLRender {
 final class PreviewPane: NSView {
     let modes = NSSegmentedControl(labels: ["Live", "PDF"], trackingMode: .selectOne, target: nil, action: nil)
     let status = NSTextField(labelWithString: "")
-    let html = HTMLPageView(javaScript: false)
+    let html = HTMLPageView(javaScript: false, confined: true)
     /// The studio's page, while pdfmd serves the document's folder; it lies over `html`.
     var live: LiveView? { didSet { oldValue?.removeFromSuperview(); if let live { live.web.pageZoom = CGFloat(html.zoom); addSubview(live, positioned: .above, relativeTo: html); needsLayout = true } } }
     let pdf = PDFView()
@@ -273,7 +276,6 @@ final class StudioController: NSObject {
                 if let error { DocController.tell(error) }
             }
         }
-        pane.html.linkBase = source?.deletingLastPathComponent()
         if let sibling = source?.deletingPathExtension().appendingPathExtension("pdf"), FileManager.default.fileExists(atPath: sibling.path) { pdfURL = sibling }
         takeLive()
         applyMode()
@@ -451,6 +453,7 @@ final class StudioController: NSObject {
         drawnColours = Palette.pageStyle()
         let name = owner.document?.displayName ?? "preview"
         let fraction = Settings.flag("studioFollow") ? editorFraction() : nil
+        let source = source
         HTMLRender.render(owner.currentString(), source: source, name: name, colours: drawnColours, cache: previewCache) { [weak self] out in
             guard let self else { return }
             self.rendering = false
@@ -460,8 +463,10 @@ final class StudioController: NSObject {
             if let pane = self.pane {
                 let first = out.error.split(separator: "\n").first.map(String.init) ?? ""
                 if let file = out.file {
+                    pane.html.linkBase = source?.deletingLastPathComponent()
+                    pane.html.reading = [self.previewCache.directory] + (source.map { [StudioServer.projectFolder(of: $0)] } ?? [])
                     if pane.html.url == file { pane.html.reload(fraction: fraction) }
-                    else { pane.html.load(file, readAccess: URL(fileURLWithPath: "/"), fraction: fraction) }
+                    else { pane.html.load(file, fraction: fraction) }
                     pane.status.stringValue = out.error.isEmpty ? "" : "warning: " + first
                 } else {
                     pane.status.stringValue = "error: " + first   // the old page stays

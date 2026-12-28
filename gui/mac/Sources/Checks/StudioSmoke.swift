@@ -17,6 +17,93 @@ enum StudioSmoke {
         return value
     }
 
+    /// What the plain page may read: the folder of the document's project, and nothing from the net. A stand-in for the net notes what it is asked for.
+    private static func reads(in dir: URL, png: Data, _ check: (String, Bool, String) -> Void) {
+        let fm = FileManager.default, project = dir.appendingPathComponent("Мой проект 100% #1"), parts = project.appendingPathComponent("parts")
+        for folder in ["parts", "общие рисунки", "parts/деталь"] { try! fm.createDirectory(at: project.appendingPathComponent(folder), withIntermediateDirectories: true) }
+        for place in ["parts/рис 1.png", "parts/деталь/b.png", "общие рисунки/два.png", "../outside.png"] { try! png.write(to: project.appendingPathComponent(place)) }
+        try! "#in { width: 77px }".write(to: parts.appendingPathComponent("in side.css"), atomically: true, encoding: .utf8)
+        try! "#out { width: 77px }".write(to: dir.appendingPathComponent("outside.css"), atomically: true, encoding: .utf8)
+        try! fm.createSymbolicLink(at: parts.appendingPathComponent("link.png"), withDestinationURL: dir.appendingPathComponent("outside.png"))
+        var tone = Data("RIFF".utf8)          // a tenth of a second of silence, 8000 samples a second, 8 bits
+        func number(_ n: UInt32, _ size: Int) { withUnsafeBytes(of: n.littleEndian) { tone.append(contentsOf: $0.prefix(size)) } }
+        number(836, 4); tone.append(Data("WAVEfmt ".utf8)); number(16, 4); number(1, 2); number(1, 2); number(8000, 4); number(8000, 4); number(1, 2); number(8, 2); tone.append(Data("data".utf8)); number(800, 4)
+        tone.append(Data(repeating: 128, count: 800))
+        try! tone.write(to: parts.appendingPathComponent("tone.wav"))
+
+        let standIn = dir.appendingPathComponent("net.py"), log = dir.appendingPathComponent("net.log")
+        try! """
+        import http.server, sys
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                with open(sys.argv[1], "a", encoding="utf-8") as f: f.write(self.path + "\\n")
+                self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+            def log_message(self, *a): pass
+        s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_address[1], flush=True); s.serve_forever()
+        """.write(to: standIn, atomically: true, encoding: .utf8)
+        fm.createFile(atPath: log.path, contents: nil)
+        let p = Process(), said = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.arguments = ["python3", standIn.path, log.path]; p.standardOutput = said; p.standardError = FileHandle.nullDevice
+        try! p.run()
+        defer { p.terminate() }
+        let net = "http://127.0.0.1:" + String(decoding: said.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try? Data(contentsOf: URL(string: net + "/there")!)
+        let outside = dir.appendingPathComponent("outside.png")
+        let md = parts.appendingPathComponent("текст.md")
+        try! """
+        # Reads
+
+        ![beside](<рис 1.png>) ![below](деталь/b.png) ![above](<../общие рисунки/два.png>)
+
+        ![outside](../../outside.png) ![whole](\(outside.path)) ![address](\(outside.absoluteString)) ![link](link.png)
+
+        ![net](\(net)/picture.png) ![inside](\(parts.appendingPathComponent("деталь/b.png").absoluteString))
+
+        [whole link](\(outside.absoluteString))
+
+        <link rel="stylesheet" href="in%20side.css"><link rel="stylesheet" href="../../outside.css"><link rel="stylesheet" href="\(net)/style.css">
+        <style>@import url("\(net)/import.css"); #net { background: url("\(net)/background.png") }</style>
+        <p id="in">in</p><p id="out">out</p><p id="net">net</p>
+        <audio src="tone.wav" controls preload="auto"></audio>
+        <iframe src="\(net)/frame"></iframe><object data="\(net)/object"></object><embed src="\(net)/embed">
+        <meta http-equiv="refresh" content="0; url=\(net)/refresh">
+
+        [jump](#the-end)
+
+        ## The end
+        """.write(to: md, atomically: true, encoding: .utf8)
+        guard let doc = Smoke.open(md), let c = doc.controller, let pane = c.studio.pane else { check("the project's document opens", false, ""); return }
+        defer { doc.close() }
+        _ = PDFSmoke.wait(20) { pane.html.loads >= 1 }
+        spin(1.5)
+        let page = pane.html
+        func width(_ alt: String) -> Double { js(page, "(document.querySelector('img[alt=\"\(alt)\"]') || {naturalWidth: -1}).naturalWidth") as? Double ?? -2 }
+        func box(_ id: String) -> Double { js(page, "(document.getElementById('\(id)') || {offsetWidth: -1}).offsetWidth") as? Double ?? -2 }
+        check("the plain page is still the document's", (js(page, "document.querySelector('h1')?.innerText") as? String) == "Reads", page.web.url?.absoluteString ?? "nil")
+        for (alt, where_) in [("beside", "beside the document"), ("below", "in a folder below it"), ("above", "in the project's folder above it")] { check("a picture \(where_) loads, with spaces, signs and Cyrillic letters", width(alt) > 0, "\(width(alt))") }
+        check("... also by its whole address", width("inside") > 0, "\(width("inside"))")
+        check("a style sheet beside the document counts", box("in") == 77, "\(box("in"))")
+        check("a sound beside the document can be played", PDFSmoke.wait(5) { (js(page, "document.querySelector('audio')?.readyState ?? -1") as? Double ?? -1) >= 1 }, "\(js(page, "document.querySelector('audio')?.error?.message ?? 'no error'") ?? "nil")")
+        for alt in ["outside", "whole", "address", "link"] { check("a picture outside the project's folder is not read (\(alt))", width(alt) == 0, "\(width(alt))") }
+        check("... nor a style sheet", box("out") > 77, "\(box("out"))")
+        let asked = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        check("nothing is loaded from the net", asked == ["/there"], "\(asked)")
+        _ = js(page, "window.scrollTo(0, 0); document.querySelector(\"a[href$='#the-end']\").click(); 0")
+        spin(0.4)
+        check("an anchor is still followed on the page", (js(page, "document.querySelector('h1')?.innerText") as? String) == "Reads" && page.web.url?.path == c.studio.lastOutput?.file?.path, page.web.url?.absoluteString ?? "nil")
+        var opened: URL?
+        page.onFileLink = { opened = $0 }
+        _ = js(page, "{ const a = document.createElement('a'); a.href = '%D0%B4%D1%80%D1%83%D0%B3%D0%BE%D0%B9 1.md'; document.body.append(a); a.click(); } 0")
+        check("a link to another file still opens that file", PDFSmoke.wait(3) { opened != nil } && opened?.isFileURL == true && opened?.path == parts.appendingPathComponent("другой 1.md").path, opened?.absoluteString ?? "nil")
+        opened = nil
+        _ = js(page, "[...document.links].find(a => a.textContent === 'whole link').click(); 0")
+        check("... also one with a whole address", PDFSmoke.wait(3) { opened != nil } && opened?.path == outside.path, opened?.absoluteString ?? "nil")
+        try! Data(contentsOf: dir.appendingPathComponent("figs/wide.png")).write(to: parts.appendingPathComponent("рис 1.png"))
+        let loads = page.loads
+        c.studio.reload()
+        check("a picture that changed is read again", PDFSmoke.wait(15) { page.loads > loads && width("beside") == 80 }, "\(width("beside"))")
+    }
+
     static func run() {
         NSApplication.shared.setActivationPolicy(.prohibited)
         Settings.store.set(120, forKey: "studioPreviewDelayMs")
@@ -36,6 +123,8 @@ enum StudioSmoke {
         let image = NSImage(size: NSSize(width: 40, height: 30), flipped: false) { r in NSColor.red.setFill(); r.fill(); return true }
         let tiff = image.tiffRepresentation!
         try! NSBitmapImageRep(data: tiff)!.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent("figs/pic.png"))
+        let wide = NSImage(size: NSSize(width: 80, height: 30), flipped: false) { r in NSColor.blue.setFill(); r.fill(); return true }
+        try! NSBitmapImageRep(data: wide.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent("figs/wide.png"))
         var text = "# Studio test\n\nOn disk only: ON-DISK-TEXT\n\n![a picture](figs/pic.png)\n\nMath: $x^2 + y^2 = z^2$\n\n[jump to the end](#the-end)\n\n"
         text += "<script>document.body.setAttribute('data-ran', '1')</script>\n\n"
         for i in 1...150 { text += "Paragraph \(i): the quick brown fox jumps over the lazy dog, again and again.\n\n" }
@@ -203,6 +292,7 @@ enum StudioSmoke {
               PDFSmoke.wait(20) { !c2.studio.rendering } && !fm.fileExists(atPath: secondCache))
         doc.close()
         check("closing the other editor clears its preview directory", !fm.fileExists(atPath: firstCache))
+        reads(in: dir, png: try! Data(contentsOf: dir.appendingPathComponent("figs/pic.png")), check)
         print(failures == 0 ? "STUDIO SMOKE OK" : "STUDIO SMOKE FAILED (\(failures))")
         exit(failures == 0 ? 0 : 1)
     }

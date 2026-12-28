@@ -185,6 +185,8 @@ saved or not, drawn after the typing has paused (`studioPreviewDelayMs`; about 0
 - It reads CommonMark with Pandoc's extensions, because only that reader knows the lines. Citations, `: caption` lines and `\cref` therefore stay as typed; a build has them.
 - A text without a file, one that is neither Markdown nor CSV, and a Mac where pdfmd cannot start get pandoc's own page instead (`htmlPreviewArguments` adds pandoc words,
   `htmlPreviewCSS` a style sheet), which has the colours of the text's theme and follows by the fraction of its height. View > Reload tries pdfmd again.
+  That page reads only the document's folder (for a file in `parts/` the project's folder above it) and nothing from the net: pictures and style sheets elsewhere, a link that leads out of the
+  folder included, stay empty (`HTML/FolderScheme.swift`). The style sheet of `htmlPreviewCSS` may lie anywhere.
 
 *PDF* shows the last build: ⌘↩ builds, and while the pane is open the PDF appears in it instead of a window of its own. The line at the top says when the PDF is older than the text.
 
