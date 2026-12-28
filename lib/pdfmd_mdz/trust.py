@@ -24,6 +24,7 @@ from pathlib import Path
 from pdfmd_base import core
 from pdfmd_log import emit
 
+from . import FOREIGN, HELD
 from .container import Archive, read_file
 from .manifest import Manifest
 
@@ -91,9 +92,12 @@ def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeIte
             kind = "lua"
         else:
             continue
-        raw = read_file(found, name)
-        items.append(CodeItem(kind=kind, path=name, sha256=hashlib.sha256(raw).hexdigest(), preview=_preview(raw)))
+        items.append(code_item(kind, name, read_file(found, name)))
     return items
+
+
+def code_item(kind: str, name: str, raw: bytes) -> CodeItem:
+    return CodeItem(kind=kind, path=name, sha256=hashlib.sha256(raw).hexdigest(), preview=_preview(raw))
 
 
 def code_digest(items: list[CodeItem]) -> str:
@@ -184,23 +188,22 @@ def _trusted_path() -> Path:
 
 
 def record_saved(path: Path) -> None:
-    """Atomically record ``<sha256> <resolved_path>`` in `mdz-saved.txt`."""
-    _note_digest(SAVED_FILE, path)
+    """Atomically record ``<sha256> <resolved_path>`` in `mdz-saved.txt`. What a run packs out of somebody else's archive is not the person's own."""
+    _note_digest(EDITED_FILE if os.environ.get(FOREIGN) or os.environ.get(HELD) else SAVED_FILE, path)
 
 
-def record_editing(path: Path) -> None:
-    """Remember that the person edits this foreign archive (as it is now) in `mdz-edited.txt`. Its code stays held."""
-    _note_digest(EDITED_FILE, path)
+def record_editing(path: Path, digest: str | None = None) -> None:
+    """Remember that the person edits this foreign archive (``digest``, or as it is now) in `mdz-edited.txt`. Its code stays held."""
+    _note_digest(EDITED_FILE, path, digest)
 
 
-def _note_digest(name: str, path: Path) -> None:
+def _note_digest(name: str, path: Path, digest: str | None = None) -> None:
     if _is_isolated():
         return
     resolved = str(Path(path).resolve())
     if "\n" in resolved or "\r" in resolved:
         return
-    digest = archive_digest(Path(path))
-    line = f"{digest} {resolved}"
+    line = f"{digest or archive_digest(Path(path))} {resolved}"
     root = core.config_root()
     target = root / name
     with _lock_store(root):

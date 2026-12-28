@@ -164,6 +164,20 @@ Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.
   histories inside allow a merge later.
 - An archive without a manifest gets one at its first save, naming the file that opened before.
 
+### The working folder
+Built (3.36.17) in `lib/pdfmd_mdz/workspace.py` (`tests/test_mdz_workspace.py`). An archive that Colophon opens has a folder of its own in pdfmd's data folder, `studio/mdz/`, never beside the file (a cloud would
+send it) and never shared by two archives.
+- **The same surroundings as `pdfmd x.mdz` gives a build**: the manifest and `pdfmd/above/` as settings above the project, `used/` and `tex/` beside it (`route.unpack_build_layout()` makes both). `Workspace.enter()`
+  tells the process and its runs where TeX finds the packed packages.
+- **A file that a program runs by itself is not in the folder** while the code is held: it is listed in the question, kept by every save, and comes into the folder when its code may run (`save.release()`). A file that
+  the person writes under such a name, or under that of the generated page of contents, takes its place in the archive.
+- `PDFMD_MDZ_HELD` names the folder while its code is held, `PDFMD_MDZ_FOREIGN` as long as the archive is somebody else's: what a run packs out of it (`--to mdz`, `--share`) is not the person's own either. A Quarto file
+  of a held folder is not run.
+- **What a save would write** (`Workspace.changed()`) is told in three words: nothing, `results` (a PDF or another result beside a document of its name, the build history, backups) or `text`. Closing asks only for
+  `text`; mere results are saved without a question, unless another program changed the archive meanwhile.
+- **A lock of the system's** says that a program has the folder open; it ends with the program. A folder without one that holds something unsaved was left by a crash and is offered (`left_over()`, `resume()`); one
+  without changes is taken away.
+
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of
 pages and the same words.

@@ -502,6 +502,16 @@ class IntegrationTests(TrustBase):
             self.assertIn("PDFMD_MDZ_HELD", os.environ)
 
 
+class RepackedTests(TrustBase):
+    @needs_pandoc(3, 1, 3)
+    def test_what_a_run_packs_out_of_a_foreign_archive_is_not_the_persons_own(self):
+        self.pack({"index.md": "# Hi\n", "index.lua": "return {}\n"})
+        self.run_pdfmd("x.mdz", "--trust-embedded", "--to", "mdz", "-o", "again.mdz")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertFalse(trust.was_saved_here(self.work / "again.mdz"))
+            self.assertTrue(trust.may_edit(self.work / "again.mdz"))
+
+
 class RepositoryOfAStrangerTests(TrustBase):
     """`.git/config` names programs that git starts by itself (`core.fsmonitor`, filters, hooks)."""
 

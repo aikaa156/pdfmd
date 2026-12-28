@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.17 — 2026-12-28
+
+Pre-edit state: commit `cd2a9aac`.
+
+**A working folder for an opened `.mdz`, with the surroundings a build needs and nothing that
+runs by itself.** `[mdz]` The package for Colophon's steps 4 and 5; no window uses it yet.
+`open_for_editing()` alone unpacks the project only: the settings, citation styles and
+packages that travel in `pdfmd/` were missing beside it, so a report would have been built
+otherwise than by `pdfmd x.mdz`, and `latexmkrc` and the like lay in the folder of a
+stranger's archive, where a build with latexmk runs them.
+
+- `lib/pdfmd_mdz/workspace.py` (new): `open_archive()`, `resume()` and `left_over()`; a
+  `Workspace` knows whether it is protected, whether its code is the person's own, held or
+  allowed (once, for good), what a save would write, and whether another program changed the
+  archive. The system's file lock says that a program has it open and ends with the program.
+- `lib/pdfmd_mdz/save.py`: `open_for_editing(hold=...)` and `release()` for files that wait
+  until their code may run; `changes()`. A file written under the name of a held one or of the
+  generated page of contents was left out of the save without a word: it takes its place now.
+- `lib/pdfmd_mdz/route.py`: `unpack_build_layout()` takes a function that unpacks the project,
+  so both ways make one layout.
+- `lib/pdfmd_mdz/trust.py`: what a run packs out of a foreign archive (`PDFMD_MDZ_FOREIGN`)
+  goes into the list of edited archives, not of the person's own. Editing is remembered for
+  the bytes that were shown, not for what lies there by then.
+- `lib/pdfmd_direct/route.py`: a Quarto file of a held folder is not run.
+- `tests/test_mdz_workspace.py` (new, 27 tests, one with a second process that holds the lock
+  and is killed), `tests/test_mdz_trust.py`: what `--to mdz` packs out of a foreign archive.
+- Not verified: Windows (the lock uses `msvcrt` there); a real Quarto.
+
 ## v3.36.16 — 2026-12-28
 
 Pre-edit state: commit `29cc405c`.

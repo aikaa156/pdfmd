@@ -13,6 +13,7 @@ Reads ``core.atomic_write_text`` and ``core.display_path`` through ``pdfmd_base.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -32,9 +33,10 @@ from .container import Archive, MdzError, contents, name_problem, open_zip, read
 from .manifest import NAME, Manifest, dump, merge_manifest, parse
 from .route import entry_of, is_sidecar, limits, place
 from .trust import archive_digest, code_digest, inspect_code, is_foreign, is_trusted_code, record_editing, record_saved, remember_trust
-from .writer import DEFAULT_ZIP_TIME, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, _is_temp_part, verify_archive
+from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, _is_temp_part, verify_archive
 
 RECORD_VERSION = 1
+RESULT_SUFFIXES = (".pdf", ".html", ".docx", ".pptx", ".epub", ".odt")      # what a build writes beside its document
 SYMLINK_POLICIES = ("keep", "remove", "regular")
 
 
@@ -65,6 +67,11 @@ class OpenRecord:
     opened_at: str
     foreign: bool = True            # somebody else's when it was opened: a save here does not make its code the person's own
     code_trusted: bool = False      # its code was allowed for good (`trusted-mdz.json`)
+
+    def held(self, name: str) -> bytes:
+        """The content of an entry that was not unpacked."""
+        hit = _read_zip_entries_map(preserved_path_for(Path(self.work_dir))).get(name)
+        return hit[1] if hit else b""
 
 
 @dataclass
@@ -183,8 +190,10 @@ def open_for_editing(
     entry: str | None = None,
     unpack_sidecar: bool = False,
     unpack_manifest: bool = False,
+    hold=None,
 ) -> OpenRecord:
-    """Unpack ``archive_path`` into empty ``work_dir`` and write sibling record & preserved zip."""
+    """Unpack ``archive_path`` into empty ``work_dir`` and write sibling record & preserved zip. ``hold(name)``: a file that stays out of the folder
+    until its code may run (`release`); a save keeps it."""
     archive_path = Path(os.path.abspath(archive_path))
     work_dir = Path(os.path.abspath(work_dir))
     rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
@@ -248,6 +257,12 @@ def open_for_editing(
     if manifest_present and not unpack_manifest:
         not_unpacked[NAME] = "manifest"
         skip_unpack.add(NAME)
+
+    if hold is not None:
+        for name in sorted(found.files):
+            if name not in skip_unpack and not (parsed.ours and is_sidecar(name)) and hold(name):
+                not_unpacked[name] = "held"
+                skip_unpack.add(name)
 
     if parsed.ours:
         if not unpack_sidecar:
@@ -387,6 +402,67 @@ def _is_new_junk_file(filename: str) -> bool:
     return filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
 
 
+def _new_files(record: OpenRecord, work_dir: Path):
+    """(name, path) of each file in the folder that the record does not know and a save takes."""
+    for folder, dirnames, filenames in os.walk(work_dir, followlinks=False):
+        folder_path = Path(folder)
+        dirnames[:] = sorted(
+            dirname for dirname in dirnames
+            if dirname not in SKIP_DIRS and not (folder_path / dirname).is_symlink()
+        )
+        for filename in sorted(filenames):
+            if _is_new_junk_file(filename):
+                continue
+            full = folder_path / filename
+            if full.is_symlink() or not full.is_file():
+                continue
+            rel = Path(os.path.relpath(full, work_dir)).as_posix()
+            if rel != NAME and rel not in record.entries:
+                yield rel, full
+
+
+def changes(record: OpenRecord) -> str:
+    """What a save would write: "" nothing; "results" only what a build leaves: a PDF or another result beside a document of its name, the build history,
+    backups; "text" anything else."""
+    work_dir = Path(record.work_dir)
+    found = ""
+
+    def result(name: str) -> bool:
+        path = Path(name)
+        beside = any((work_dir / path.with_suffix(end)).is_file() for end in DOC_SUFFIXES)
+        return ".backups" in path.parts or path.suffix.casefold() in (".hst", ".bak") or path.suffix.casefold() not in DOC_SUFFIXES and (
+            path.suffix.casefold() in RESULT_SUFFIXES and beside)
+
+    def differs(name: str, entry: dict) -> bool:
+        path = work_dir / Path(*name.split("/"))
+        if path.is_symlink() or not path.is_file():
+            return bool(entry.get("unpacked"))
+        if not entry.get("unpacked"):
+            return entry.get("reason") in ("held", "generated")
+        return path.stat().st_size != entry.get("size") or archive_digest(path) != entry.get("sha256")
+
+    changed = (name for name, entry in record.entries.items() if differs(name, entry))
+    for name in itertools.chain(changed, (name for name, _path in _new_files(record, work_dir))):
+        if not result(name):
+            return "text"
+        found = "results"
+    return found
+
+
+def release(record: OpenRecord) -> None:
+    """The files that were held back come into the folder: their code may run now. One that the person has written there meanwhile stays."""
+    work_dir = Path(record.work_dir)
+    kept = _read_zip_entries_map(preserved_path_for(work_dir))
+    for name in [name for name, entry in record.entries.items() if entry.get("reason") == "held"]:
+        target = place(work_dir, name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            target.write_bytes(kept[name][1])
+        record.entries[name].update(unpacked=True, reason=None)
+        record.not_unpacked.pop(name, None)
+    _write_record(record_path_for(work_dir), record)
+
+
 def _parent_dirs(rel: str) -> set[str]:
     parts = unicodedata.normalize("NFC", rel).split("/")[:-1]
     return {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
@@ -456,8 +532,9 @@ def save_back(
         if name == NAME:
             continue
         info_rec = record.entries[name]
-        if info_rec.get("unpacked"):
-            disk_path = work_dir / Path(*name.split("/"))
+        disk_path = work_dir / Path(*name.split("/"))
+        # a file that the person wrote under the name of one that is held back, or of the page of contents that pdfmd makes, takes its place
+        if info_rec.get("unpacked") or info_rec.get("reason") in ("held", "generated") and disk_path.is_file() and not disk_path.is_symlink():
             if disk_path.is_symlink() or not disk_path.is_file():
                 removed.append(name)
                 continue
@@ -495,41 +572,27 @@ def save_back(
             register_path(name)
 
     # 2. New files in work_dir (never following symlinks, never writing new symlinks).
-    for folder, dirnames, filenames in os.walk(work_dir, followlinks=False):
-        folder_path = Path(folder)
-        dirnames[:] = sorted(
-            dirname for dirname in dirnames
-            if dirname not in SKIP_DIRS and not (folder_path / dirname).is_symlink()
-        )
-        for filename in sorted(filenames):
-            if _is_new_junk_file(filename):
-                continue
-            full = folder_path / filename
-            if full.is_symlink() or not full.is_file():
-                continue
-            rel = Path(os.path.relpath(full, work_dir)).as_posix()
-            if rel == NAME or rel in record.entries:
-                continue
-            problem = name_problem(rel)
-            if problem:
-                raise MdzError("ERR_PATH_INVALID", f"the name {rel!r} is not allowed: {problem}")
-            key = unicodedata.normalize("NFC", rel)
-            if key in taken_nfc:
-                continue
-            if key in used_parents or any(parent in taken_nfc for parent in _parent_dirs(rel)):
-                raise MdzError("ERR_PATH_CONFLICT", f"{rel!r} is a file and a folder at once")
-            payload = full.read_bytes()
-            compress = _compression_for(rel)
-            output_regular[rel] = (None, payload)
-            new_entries[rel] = asdict(EntryRecord(
-                sha256=_sha256(payload),
-                size=len(payload),
-                compress_type=compress,
-                unpacked=True,
-                reason=None,
-            ))
-            added.append(rel)
-            register_path(rel)
+    for rel, full in _new_files(record, work_dir):
+        problem = name_problem(rel)
+        if problem:
+            raise MdzError("ERR_PATH_INVALID", f"the name {rel!r} is not allowed: {problem}")
+        key = unicodedata.normalize("NFC", rel)
+        if key in taken_nfc:
+            continue
+        if key in used_parents or any(parent in taken_nfc for parent in _parent_dirs(rel)):
+            raise MdzError("ERR_PATH_CONFLICT", f"{rel!r} is a file and a folder at once")
+        payload = full.read_bytes()
+        compress = _compression_for(rel)
+        output_regular[rel] = (None, payload)
+        new_entries[rel] = asdict(EntryRecord(
+            sha256=_sha256(payload),
+            size=len(payload),
+            compress_type=compress,
+            unpacked=True,
+            reason=None,
+        ))
+        added.append(rel)
+        register_path(rel)
 
     # 3. Existing symlinks from the original archive (P-008).
     if symlink_policy == "keep":

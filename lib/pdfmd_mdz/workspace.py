@@ -1,0 +1,249 @@
+"""The folder in which an opened `.mdz` is edited (docs/design/mdz.md, "The working folder").
+
+Each opened archive has a folder of its own in pdfmd's data folder (`studio/mdz/`), outside the cloud, with the surroundings that `pdfmd x.mdz` gives a build:
+the settings that travel in the archive above the project, `used/` and `tex/` beside it. `save` keeps the record and the entries that were not unpacked beside
+the project; this module adds what belongs to one opening: whether it is protected, whether its code may run, and that a program has it open. The lock is the
+system's own, so it ends with the program: a folder without one, with something in it that was not saved, was left by a crash.
+
+Two permissions, never one: `allow_editing` and `allow_code`. A file that a program runs by itself is not in the folder until its code may run.
+Reads `core.display_path` and `core.atomic_write_text`."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import shutil
+import time
+from pathlib import Path
+
+from pdfmd_base import core
+
+from . import FOREIGN, HELD
+from .container import MdzError, read, read_file
+from .manifest import NAME, Manifest, parse
+from .route import entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
+from .save import OpenRecord, SaveResult, changes, close_editing, has_external_change, load_record, open_for_editing, record_path_for, release, save_back
+from .trust import CodeItem, code_digest, code_item, inspect_code, is_foreign, is_trusted_code, may_edit, record_editing, remember_trust
+
+STATE = "workspace.json"
+LOCK = "lock"
+
+
+class InUse(Exception):
+    """The archive is open already: in another window or another program."""
+
+
+def _lock(root: Path):
+    """The open lock file, or None when a program has the folder open."""
+    handle = (root / LOCK).open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+class Workspace:
+    def __init__(self, root: Path, folder: Path, record: OpenRecord, lock, *, protected: bool, code: str, why: str = "", recovered: bool = False):
+        self.root, self.folder, self.record, self._lock = root, folder, record, lock
+        self.protected = protected          # to read only, until the person chooses to edit
+        self.why = why                      # why it is foreign: the system's mark, or "not-saved-here"
+        self._code = code                   # "own" | "held" | "once" | "always"
+        self.recovered = recovered          # left by a program that ended without closing it
+
+    @property
+    def archive(self) -> Path:
+        return Path(self.record.archive_path)
+
+    @property
+    def name(self) -> str:
+        return self.archive.stem
+
+    # ---- what may be done --------------------------------------------------------------------------------------------------
+
+    def code(self) -> list[CodeItem]:
+        """The code of the project as it is now: what lies in the folder, and what is held back from it."""
+        found: dict[str, CodeItem] = {}
+        for name, entry in self.record.entries.items():
+            if entry.get("reason") == "held":
+                found[name] = code_item("auto-run", name, self.record.held(name))
+        for path in sorted(self.folder.rglob("*")):
+            name = path.relative_to(self.folder).as_posix()
+            kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold())
+            if kind and path.is_file() and not path.is_symlink():
+                found[name] = code_item(kind, name, path.read_bytes())
+        return [found[name] for name in sorted(found)]
+
+    def code_state(self) -> str:
+        """"none" (nothing here runs), "own", "held", "once" or "always"."""
+        return self._code if self._code != "held" or self.code() else "none"
+
+    def allow_editing(self) -> None:
+        """The person edits this archive: remembered for the bytes that were shown, not for what may lie there by now."""
+        self.protected = False
+        if self.record.foreign:
+            record_editing(self.archive, self.record.archive_sha256)
+        self._keep()
+
+    def allow_code(self, *, always: bool) -> None:
+        """The person lets the code run, for this opening or for good. Editing is a question of its own."""
+        if self._code == "own":
+            return
+        if always:
+            found = read(self.archive, limits(), True) if not self.outside() and self.archive.is_file() else None
+            items = inspect_code(found, Manifest(), self.record.entry or "") if found else []
+            if items:
+                remember_trust(self.archive, code_digest(items), self.record.archive_sha256, [item.path for item in items])
+            self.record.code_trusted = True
+        self._code = "always" if always else "once"
+        release(self.record)
+        self._keep()
+        if os.environ.get(FOREIGN) == str(self.folder):
+            os.environ.pop(HELD, None)
+
+    def enter(self) -> None:
+        """This process, and every run it starts, works in the folder: what is held, what is somebody else's, and where TeX finds the packed packages."""
+        for name, on in ((HELD, self._code == "held"), (FOREIGN, self.record.foreign)):
+            if on:
+                os.environ[name] = str(self.folder)
+            else:
+                os.environ.pop(name, None)
+        if (self.root / "tex").is_dir():
+            os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), self.root / "tex")
+
+    # ---- saving ------------------------------------------------------------------------------------------------------------
+
+    def changed(self) -> str:
+        """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that."""
+        return changes(self.record)
+
+    def outside(self) -> bool:
+        """Whether another program changed the archive since it was opened or saved here."""
+        return has_external_change(self.record)
+
+    def save(self, *, links: str = "keep") -> SaveResult:
+        if self.protected:
+            raise MdzError("ERR_PROTECTED", "the archive is open to read only")
+        result = save_back(self.record, symlink_policy=links)
+        self._keep()
+        return result
+
+    # ---- the end -----------------------------------------------------------------------------------------------------------
+
+    def unlock(self) -> None:
+        if self._lock is not None:
+            self._lock.close()
+            self._lock = None
+
+    def close(self) -> Path | None:
+        """Takes the folder away, with what was not saved. The answer: the project's folder when it had to stay (a git repository)."""
+        kept = close_editing(self.record)
+        self.unlock()
+        if kept is None:
+            shutil.rmtree(self.root, ignore_errors=True)
+        return kept
+
+    def _keep(self) -> None:
+        state = {"folder": self.folder.relative_to(self.root).as_posix(), "archive": str(self.archive), "protected": self.protected, "code": self._code, "why": self.why}
+        core.atomic_write_text(self.root / STATE, json.dumps(state, indent=2, ensure_ascii=False) + "\n", newline="\n")
+
+
+def open_archive(archive: Path, place: Path) -> Workspace:
+    """Unpacks ``archive`` into a new folder below ``place``. Raises MdzError for an archive that is refused, and leaves nothing then."""
+    archive = Path(os.path.abspath(archive))
+    place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    root = place / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    root.mkdir(mode=0o700)
+    root = root.resolve()
+    lock = _lock(root)
+    try:
+        found = read(archive, limits())
+        manifest = parse(read_file(found, NAME)) if NAME in found.files else Manifest()
+        foreign, why = is_foreign(archive)
+        code = "own"
+        if foreign:
+            try:
+                entry = entry_of(found, manifest, None)
+            except MdzError:
+                entry = ""                  # separate documents: none of them is the first
+            items = inspect_code(found, manifest, entry)
+            code = "always" if items and is_trusted_code(archive, code_digest(items)) else "held"
+        records: list[OpenRecord] = []
+        layout = unpack_build_layout(found, manifest, root, lambda folder: records.append(
+            open_for_editing(archive, folder, hold=runs_by_itself if code == "held" else None)))
+        made = Workspace(root, layout.project_dir, records[0], lock, protected=not may_edit(archive), code=code, why=why if foreign else "")
+        made._keep()
+        return made
+    except BaseException:
+        if lock is not None:
+            lock.close()
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+
+
+def _load(root: Path) -> Workspace | None:
+    """The folder ``root`` as a crash left it, locked for this program. None: it cannot be read. InUse: a program has it."""
+    try:
+        state = json.loads((root / STATE).read_text(encoding="utf-8"))
+        folder = root / state["folder"]
+        if root.resolve() not in folder.resolve().parents or not folder.is_dir():
+            return None
+        record = load_record(record_path_for(folder))
+        if Path(record.work_dir) != folder:
+            return None
+        code = state["code"] if state["code"] in ("own", "held", "once", "always") else "held"
+    except (OSError, ValueError, KeyError, TypeError, MdzError):
+        return None
+    lock = _lock(root)
+    if lock is None:
+        raise InUse(record.archive_path)
+    return Workspace(root, folder, record, lock, protected=state.get("protected") is not False, code=code if not record.foreign or code != "own" else "held",
+                     why=str(state.get("why") or ""), recovered=True)
+
+
+def _roots(place: Path) -> list[Path]:
+    return sorted((path for path in place.resolve().iterdir() if path.is_dir() and not path.is_symlink()), reverse=True) if place.is_dir() else []
+
+
+def left_over(place: Path) -> list[Workspace]:
+    """What programs that ended without closing left with something unsaved in it, newest first. None of them is locked afterwards."""
+    found = []
+    for root in _roots(place):
+        try:
+            made = _load(root)
+        except InUse:
+            continue
+        if made is not None:
+            if not made.protected and made.changed():
+                found.append(made)
+            made.unlock()
+    return found
+
+
+def resume(archive: Path, place: Path) -> Workspace | None:
+    """The folder that a crash left of ``archive``, when something in it was not saved. One without changes is taken away. InUse: it is open now."""
+    archive = Path(os.path.abspath(archive))
+    for root in _roots(place):
+        try:
+            state = json.loads((root / STATE).read_text(encoding="utf-8"))
+            if not isinstance(state, dict) or state.get("archive") != str(archive):
+                continue
+        except (OSError, ValueError):
+            continue
+        made = _load(root)
+        if made is None:
+            continue
+        if not made.protected and made.changed():
+            return made
+        made.close()
+    return None

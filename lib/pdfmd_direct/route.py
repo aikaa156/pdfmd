@@ -9,6 +9,7 @@ public ones as `core.X` (the names table)."""
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -194,6 +195,12 @@ def convert_qmd(source: Path, output: Path, target_format: str,
     Quarto install available there) -- it follows Quarto's documented CLI,
     but please flag anything that doesn't match your installed version.
     """
+    if os.environ.get("PDFMD_MDZ_HELD"):
+        from pdfmd_mdz import holds
+
+        if holds(source):
+            return source, False, (f"{source.name} is a Quarto file that came in the .mdz and was not run: its code can do anything. "
+                                   "Read it first, then allow the code of the archive")
     quarto = core.which("quarto")
     if not quarto:
         return source, False, (

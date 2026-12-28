@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import HELD, SUFFIX
+from . import FOREIGN, HELD, SUFFIX
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -247,8 +247,9 @@ def _write_sidecar_subdir(found: Archive, prefix: str, target_root: Path) -> Pat
     return target_root
 
 
-def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path) -> BuildLayout:
-    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`) into separate scratch trees."""
+def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpack_project=None) -> BuildLayout:
+    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`) into separate scratch trees. ``unpack_project(folder)``
+    puts the project there itself (Colophon's working folder, which keeps a record)."""
     above_root = scratch / "mdz" / "above"
     used_dir = _write_sidecar_subdir(found, "pdfmd/used/", scratch / "used")
     tex_dir = _write_sidecar_subdir(found, "pdfmd/tex/", scratch / "tex")
@@ -296,9 +297,11 @@ def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path) -> Bu
     project_dir = current / "in" / "project"
     project_dir.mkdir(parents=True, exist_ok=True)
 
-    sidecars = {name for name in found.files if is_sidecar(name)}
-    project_archive = _filtered_archive(found, sidecars, skip_sidecar_dirs=True)
-    write_out(project_archive, project_dir)
+    if unpack_project is not None:
+        unpack_project(project_dir)
+    else:
+        sidecars = {name for name in found.files if is_sidecar(name)}
+        write_out(_filtered_archive(found, sidecars, skip_sidecar_dirs=True), project_dir)
 
     # Now write manifest metadata layer with paths resolved against the unpacked project_dir and used_dir.
     meta = below_everything(manifest, project_dir, used_dir=used_dir)
@@ -367,6 +370,8 @@ def route(args) -> int | None:
             os.environ[HELD] = str(folder)          # a second pdfmd that this run starts (for a Word file) holds it back as well
         else:
             os.environ.pop(HELD, None)
+            if decision.reason != "saved-here":
+                os.environ[FOREIGN] = str(folder)   # what this run packs again is still somebody else's
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:
