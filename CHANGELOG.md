@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.41 — 2026-12-28
+
+Pre-edit state: commit `52e86e79`.
+
+**The studio says in words why a file was not written.** `[gui]`
+
+- **Fixed: a new file, a save or a picture in a folder that one may not write to showed
+  "permission denied while accessing the project".** It names the file and says that you
+  may not write in this folder. A disk that is read only says the same; a full one says
+  that (507 `no_space`) instead of "a filesystem operation failed".
+- Tests: 2 in `tests/test_serve.py`, one with a real folder without the right to write, both
+  failing before. Not verified: Windows.
+
 ## v3.36.40a — 2026-12-28 — Colophon 0.6.33
 
 Pre-edit state: commit `002752c1`.

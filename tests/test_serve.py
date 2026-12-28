@@ -496,6 +496,25 @@ class Handlers(Folder):
             status, answer = self.core.handle("POST", "/api/file", {"path": "new.md", "text": "text"})
             self.assertEqual((status, answer["api"], answer["code"]), (500, API_VERSION, "filesystem"))
 
+    def test_a_place_that_takes_no_file_is_said_in_words(self):
+        """What the page shows as it is: a folder without the right to write, a disk that is read only or full."""
+        for error, code, status, says in ((PermissionError(13, "Permission denied"), "permission", 403, "you may not write"), (OSError(30, "Read-only file system"), "permission", 403, "you may not write"),
+                                          (OSError(28, "No space left on device"), "no_space", 507, "the disk is full")):
+            with self.subTest(error=error), mock.patch.object(self.core, "write_bytes", side_effect=error):
+                had = self.get("/api/file?path=report.md")[1]["hash"]
+                for method, body in (("POST", {"path": "new.md", "text": "x"}), ("PUT", {"path": "report.md", "text": "x", "hash": had})):
+                    got, answer = self.core.handle(method, "/api/file", body)
+                    self.assertEqual((got, answer["code"]), (status, code))
+                    self.assertIn(says, answer["error"])
+                    self.assertIn("new.md" if method == "POST" else "report.md", answer["error"])
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a folder that this user may not write to")
+    def test_a_new_file_in_a_folder_without_the_right_to_write(self):
+        self.root.chmod(0o555)
+        self.addCleanup(self.root.chmod, 0o755)
+        status, answer = self.core.handle("POST", "/api/file", {"path": "untitled.md", "text": ""})
+        self.assertEqual((status, answer["error"]), (403, "untitled.md was not written: you may not write in this folder"))
+
     def test_project_has_the_shape_of_the_fixture(self):
         status, project = self.get("/api/project")
         self.assertEqual(status, 200)

@@ -15,7 +15,7 @@ import re
 from itertools import count
 from pathlib import Path
 
-from .core import KINDS, ApiError
+from .core import KINDS, ApiError, writing
 
 FILES = {"image": tuple(ending for ending, kind in KINDS.items() if kind == "image"),
          "table": (".csv", ".tsv", ".xlsx", ".xlsm", ".xls", ".ods")}        # what a `.csv` div reads
@@ -87,7 +87,8 @@ def attach(studio, query: dict, body: dict) -> tuple[int, dict]:
             path = _free(folder, _text(body, "pattern"), document.stem, name)
             path, _ = studio.resolve(path.relative_to(studio.root).as_posix())
             if not look:
-                folder.mkdir(parents=True, exist_ok=True)
-                studio.write_bytes(path, data)
+                with writing(path.name):
+                    folder.mkdir(parents=True, exist_ok=True)
+                    studio.write_bytes(path, data)
     return 201 if copied and not look else 200, {"path": path.relative_to(studio.root).as_posix(), "link": Path(os.path.relpath(path, home)).as_posix(),
                                                     "home": Path(os.path.relpath(home, studio.root)).as_posix(), "copied": copied}

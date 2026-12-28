@@ -11,6 +11,7 @@ in by pdfmd.py as functions, so this package imports nothing from it.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import html as html_lib
 import io
@@ -124,8 +125,21 @@ def filesystem_error(error: OSError) -> ApiError:
     if isinstance(error, FileNotFoundError):
         return ApiError(404, "no_file", "the file no longer exists")
     if isinstance(error, PermissionError):
-        return ApiError(403, "permission", "permission denied while accessing the project")
+        return ApiError(403, "permission", "you may not read or write this file")
     return ApiError(500, "filesystem", "a filesystem operation failed")
+
+
+@contextlib.contextmanager
+def writing(name: str):
+    """What stops ``name`` from being written, in words that a window can show as they are."""
+    try:
+        yield
+    except OSError as error:
+        if isinstance(error, PermissionError) or error.errno == errno.EROFS:
+            raise ApiError(403, "permission", f"{name} was not written: you may not write in this folder") from error
+        if error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)):
+            raise ApiError(507, "no_space", f"{name} was not written: the disk is full") from error
+        raise
 
 
 def content_hash(data: bytes) -> str:
@@ -700,7 +714,8 @@ class Core:
             else:
                 form = {"encoding": encoding or body.get("encoding"), "lineEnding": convert or body.get("lineEnding")}
                 data = file_bytes(text, form)            # its bytes say nothing about the text that takes their place
-            self.write_bytes(path, data)
+            with writing(name):
+                self.write_bytes(path, data)
             return 200, {"path": name, "encoding": "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8", **line_ends(data),
                          "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
 
@@ -712,9 +727,10 @@ class Core:
         with self.lock:
             if path.exists():
                 raise ApiError(409, "exists", f"{name} already exists (a new file never overwrites)")
-            path.parent.mkdir(parents=True, exist_ok=True)
             data = file_bytes(text, body)
-            self.write_bytes(path, data)
+            with writing(name):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                self.write_bytes(path, data)
             return 201, {"path": name, "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
 
     # ---- builds -----------------------------------------------------------------------------------------------------------------
