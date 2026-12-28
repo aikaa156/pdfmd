@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.5b — 2026-12-28
+
+Pre-edit state: commit `e8e6084a`.
+
+**Fix Windows config path in `tests/test_mdz.py`.** `Runs.setUp()` set `XDG_CONFIG_HOME`,
+`XDG_CACHE_HOME` and `XDG_DATA_HOME` without `APPDATA` or `LOCALAPPDATA`. On Windows
+`config_root()` reads `APPDATA`, so `test_limits_are_the_persons_own_settings` wrote its
+`config.yaml` where `pdfmd.py` did not look (the only failure across all five Windows jobs
+in CI run `52172490351`). Added `APPDATA` and `LOCALAPPDATA` to `Runs.setUp()`.
+
 ## v3.36.5a — 2026-12-28
 
 Pre-edit state: commit `41f9bf23`.

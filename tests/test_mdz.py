@@ -241,6 +241,7 @@ class Runs(Base):
         self.home.mkdir()
         self.work.mkdir()
         self.env = {**os.environ, "XDG_CONFIG_HOME": str(self.home / "c"), "XDG_CACHE_HOME": str(self.home / "k"), "XDG_DATA_HOME": str(self.home / "d"),
+                    "APPDATA": str(self.home / "c"), "LOCALAPPDATA": str(self.home / "d"),
                     "TMPDIR": str(self.home), "PDFMD_NO_PROMPT": "1"}
         self.env.pop("PDFMD_CONFIG", None)
 
