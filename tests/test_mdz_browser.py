@@ -27,13 +27,13 @@ PLACES = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Appl
 
 
 @functools.lru_cache(maxsize=None)
-def missing() -> str:
+def missing(pandoc: bool = True) -> str:
     """What this computer lacks, else "" (the browser is `browser()`)."""
     if os.environ.get("CI") and not os.environ.get("PDFMD_TEST_BROWSER"):
         return "a CI run names the browser in PDFMD_TEST_BROWSER"
     node = shutil.which("node")
-    if not node or not shutil.which("pandoc"):
-        return "needs node and Pandoc"
+    if not node or pandoc and not shutil.which("pandoc"):
+        return "needs node and Pandoc" if pandoc else "needs node"
     said = subprocess.run([node, "-p", "typeof WebSocket"], capture_output=True, text=True, encoding="utf-8", timeout=30).stdout.strip()
     return "needs node 22 or newer" if said != "function" else "" if browser() else "needs Chrome, Chromium or Edge"
 

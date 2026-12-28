@@ -135,7 +135,7 @@ the checks, the live render of an edited text. Not here: files on disk, git, cli
 - A window without a title bar of its own (the Mac's, the Windows shell's) sets `window.__colophonFrame = {left or right, height}`, the room its buttons take, and calls `appFrame(room)` when that changes (`null` in a full screen). The page's bar is then the title bar: a press on an empty place of it sends `{type: "bar", twice}`, and the window moves or zooms. `appSay(message, stays)` shows what such a window has to say.
 - A window whose browser store does not last (the Mac's) sets `window.__colophonKept = {name: value}` before the page loads and gets `{type: "keep", key, value}` (`value` is JSON, null = back to the default) for each change of a setting (`set.KEY`), `layout` and `side`.
 - `js/selftest.js`: open `index.html#selftest`; it drives the page like a person and writes `ok` / `FAIL` lines into `#selftest`. Headless:
-  `Edge --headless=new --window-size=1400,900 --remote-debugging-port=0 'file://.../index.html#selftest'`, read through the port: the PDF part needs the real clock, so not with `--virtual-time-budget`.
+  `Edge --headless=new --window-size=1400,900 --remote-debugging-port=0 'file://.../index.html#selftest'`, read through the port: the PDF part needs the real clock, so not with `--virtual-time-budget`. `tests/test_page_selftest.py` runs it so, in a wide and in a narrow window.
 
 ## Findings that the core (S1) must answer
 - Pandoc's source positions exist only for the `commonmark` and `gfm` readers, **not** for pdfmd's own `markdown` reader, and then without citations: the live view

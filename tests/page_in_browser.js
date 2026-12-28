@@ -1,9 +1,9 @@
-// node page_in_browser.js BROWSER URL [SCREENSHOT] < SCRIPT: opens URL in a browser without a window, with a profile of its own that is taken away again, runs SCRIPT in the
+// node page_in_browser.js BROWSER URL [SCREENSHOT] < SCRIPT: opens URL in a browser without a window (PAGE_SIZE, 1280,800), with a profile of its own that is taken away again, runs SCRIPT in the
 // page (the body of an async function; what it returns is printed as JSON) and ends the browser. Needs node 22 or newer (its WebSocket) and Chrome, Chromium or Edge.
 const {spawn} = require("node:child_process"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const [browser, url, shot] = process.argv.slice(2), script = fs.readFileSync(0, "utf8"), LIMIT = +(process.env.PAGE_SECONDS || 60) * 1000;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "page-")), run = spawn(browser, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
-  "--disable-background-networking", "--disable-component-update", "--disable-sync", "--window-size=1280,800", "about:blank"], {stdio: ["ignore", "ignore", "pipe"]});
+  "--disable-background-networking", "--disable-component-update", "--disable-sync", "--window-size=" + (process.env.PAGE_SIZE || "1280,800"), "about:blank"], {stdio: ["ignore", "ignore", "pipe"]});
 const late = setTimeout(() => { console.error("no answer in time"); end(3); }, LIMIT);
 function end(code) { clearTimeout(late); run.once("exit", () => { try { fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}); } catch { /* a helper still writes in it: the system's temp folder */ } process.exit(code); }); run.kill(); }
 let said = "";

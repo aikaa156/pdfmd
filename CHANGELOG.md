@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.39a — 2026-12-28 — Colophon 0.6.31
+
+Pre-edit state: commit `2c1feab1`.
+
+**The page's self-test passes in a window of any width.**
+
+- **Fixed: "without the sidebar and the result their buttons stay" failed in a browser without a
+  window.** Nothing was wrong on the page: below about 1,300 pixels the menus fold into
+  one Menu button, and the check allowed for the width of the open menus only.
+- Tests: `tests/test_page_selftest.py` runs the whole self-test in a browser without a window, 1,400
+  and 1,280 pixels wide (tried with Microsoft Edge); the narrow one failed before.
+
 ## v3.36.39 — 2026-12-28 — Colophon 0.6.30
 
 Pre-edit state: commit `d8ebe9db`.
