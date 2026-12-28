@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.4a — 2026-12-28
+
+Pre-edit state: commit `729f7373`.
+
+**Transparent floating-sheets README logo.** Reworked `scripts/brand_gif.py` and regenerated
+`docs/brand/logo.gif` so the animated README mark shows the three tilted sheets floating on
+a transparent background (256x256, 110 frames, 4.4s, 900 KB, down from 2.2 MB), with a
+subtle slate border on the cream front sheet so it reads cleanly on both light and dark
+pages. The dark-blue gradient squircle stays reserved for the macOS Dock app icon
+(`docs/brand/mark.svg` and `.icns`). Verified frame disposal (`0 / 65536` alpha mismatch
+pixels between rest frames) and inspected rendered light and dark previews; not verified
+by hand on GitHub.
+
 ## v3.36.4 — 2026-12-28 — Colophon 0.6.10
 
 Pre-edit state: commit `2772bef7`.
