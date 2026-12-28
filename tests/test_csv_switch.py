@@ -147,7 +147,7 @@ class RealRuns(unittest.TestCase):
 
     def build(self, options: str, body: str, *flags: str, environment: dict | None = None):
         (self.directory / "d.md").write_text(f"---\ntitle: T\n{options}---\n\n{body}", encoding="utf-8")
-        env = {**os.environ, "PDFMD_CONFIG": ""}
+        env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_BUILD_LOG": "on"}      # its records know the outputs of an earlier run
         env.pop(pdfmd.CSV_ENABLED_ENV, None)
         env.update(environment or {})
         done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "d.md", "--to", "native", "-o", "out.native", "--no-stamp",
@@ -176,7 +176,7 @@ class RealRuns(unittest.TestCase):
                 source = self.directory / "ragged.md"
                 source.write_text('---\ntitle: CSV\n---\n\n::: {.csv delimiter="comma" ' +
                                   attributes + '}\n```\n' + data + '```\n:::\n', encoding="utf-8")
-                env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1",
+                env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1", "PDFMD_BUILD_LOG": "on",
                        "XDG_CONFIG_HOME": str(self.directory / "config"),
                        "XDG_CACHE_HOME": str(self.directory / "cache"), "XDG_DATA_HOME": str(self.directory / "data")}
                 done = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"), str(source),

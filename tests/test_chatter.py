@@ -47,7 +47,8 @@ class Chatter(unittest.TestCase):
                     "--no-build-time", "--path-style", "relative", *args, "--no-auto", "font", "unicode"]
         return subprocess.run(
             command,
-            cwd=self.folder, env={**os.environ, "PDFMD_CONFIG": str(self.config), "PDFMD_NO_PROMPT": "1"},
+            cwd=self.folder, env={**os.environ, "PDFMD_CONFIG": str(self.config), "PDFMD_NO_PROMPT": "1",
+                                  "PDFMD_BUILD_LOG": "on"},          # its records know the outputs of an earlier run
             capture_output=True, encoding="utf-8", timeout=90)
 
     def test_console_levels_and_status(self):

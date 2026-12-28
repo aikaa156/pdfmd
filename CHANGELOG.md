@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.35a — 2026-12-28
+
+Pre-edit state: commit `3e073528`.
+
+Tests only. Four modules build the same output several times and count the warnings: `test_chatter`,
+`test_csv_switch`, `test_ranking_generated` and `test_scaffold_probe`. The test runner switches the
+build records off, so since 3.36.40 every second build kept a copy of the first output and said so
+(`output-kept`). These modules now run with records, as a real build does, and say nothing.
+
 ## v3.36.35 — 2026-12-28
 
 Pre-edit state: commit `2b8cdedc`.

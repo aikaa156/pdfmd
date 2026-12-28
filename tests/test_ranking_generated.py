@@ -45,7 +45,7 @@ class Folder(unittest.TestCase):
         return path
 
     def run_pdfmd(self, *args):
-        env = {**os.environ, "NO_COLOR": "1", "PDFMD_CONFIG": self.config}
+        env = {**os.environ, "NO_COLOR": "1", "PDFMD_CONFIG": self.config, "PDFMD_BUILD_LOG": "on"}     # its records know an earlier output
         return subprocess.run([sys.executable, str(PDFMD), *args, "--stop-at", "markdown"], cwd=self.dir, env=env,
                               capture_output=True, text=True, encoding="utf-8")
 

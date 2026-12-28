@@ -24,7 +24,7 @@ class ScaffoldProbe(unittest.TestCase):
         self.project = self.root / "course" / "project"
         self.project.mkdir(parents=True)
         self.write(self.project / "paper.md", "---\ntitle: Paper\n---\n\nDocument body.\n")
-        self.env = {**os.environ, "XDG_CONFIG_HOME": str(self.root / "config"),
+        self.env = {**os.environ, "PDFMD_BUILD_LOG": "on", "XDG_CONFIG_HOME": str(self.root / "config"),
                     "XDG_CACHE_HOME": str(self.root / "cache"), "XDG_DATA_HOME": str(self.root / "data"),
                     "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1"}
 
