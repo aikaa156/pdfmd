@@ -145,6 +145,8 @@ enum WebSmoke {
         c.quitAnswer = .discard; quit = nil
         WebStudioController.reviewBeforeQuit { quit = $0 }
         check("... Don't Save lets it quit", PDFSmoke.wait(5) { quit != nil } && quit == true, "\(quit.map(String.init) ?? "nil")")
+        check("... and takes no more words, because the app is as good as gone", js(c, "document.body.inert") as? Bool == true)
+        c.holdArchive(false)       // here it goes on
         var asked: Bool?
         c.state["dirty"] = false   // as if the page's last message were a key press late
         c.askDirty { asked = $0 }

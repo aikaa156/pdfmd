@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.42b — 2026-12-29
+
+Pre-edit state: commit `da86b096`.
+
+**`--smoke-web` unlocks the window that it "quit".** Since 3.36.42 a folder's window takes
+no more words once it has answered the question before quitting. The app ends right after
+it, the check goes on with the same window, and its autosave check failed. It looks at the
+lock now and then takes it off. No shipped code changed.
+
 ## v3.36.42a — 2026-12-29
 
 Pre-edit state: commit `08ccf2ef`.
