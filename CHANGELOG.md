@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.37 — 2026-12-28
+
+Pre-edit state: commit `d55757fc`.
+
+**`-i` in a batch leaves out the file that it names, and no other.** Since 3.36.45
+`-i a.md` or `-i a` also left `a.rst` out of a batch, because the rule of a report was
+used, which compares names without their endings. `-i a.md` is there to protect an
+unreadable `a.md` from the output of `a.rst` (3.35.184), so `a.rst` has to be built. In a
+batch the whole name counts now; only a Markdown file may be named without its ending, and
+a name with a folder means the file in that folder.
+
+Tests: `test_a_batch_keeps_an_unread_file_left_out_by_name` in
+`tests/test_undecodable_input.py` failed since 3.36.45 and passes;
+`test_ignore_means_the_file_that_it_names` is new. `tests/test_pyyaml.py` no longer looks
+for `yaml` in `pdfmd_check.lint`, which has not needed it since 3.36.45.
+
 ## v3.36.36 — 2026-12-28
 
 Pre-edit state: commit `93676aa4`.

@@ -153,12 +153,10 @@ import pdfmd
 from pdfmd_yaml_support import yaml
 assert yaml.__name__ == 'pdfmd_yaml'
 assert pdfmd.yaml is yaml
-import importlib
-lint = importlib.import_module('pdfmd_check.lint')
 from pdfmd_history import backups
 from pdfmd_restore import yaml as restored_yaml
 from pdfmd_office import build
-assert lint.yaml is backups.yaml is restored_yaml is build.yaml is yaml
+assert backups.yaml is restored_yaml is build.yaml is yaml
 from pdfmd_kits.discovery import _declared_name
 from pdfmd_kits.kitfile import _yaml
 from pathlib import Path

@@ -1297,7 +1297,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "metadata.yaml (pdfmd --setup) is below both. Also `options: {metadata-precedence: first}` "
                              "in the config (pdfmd --setup). Explicit -y files use their selected order for duplicate citation keys.")
     parser.add_argument("-i", "--ignore", "--exclude", action="append", default=[], metavar="FILE",
-                        help="exclude a file from report/book or batch input (extension optional)")
+                        help="exclude a file from report/book or batch input (the extension of a Markdown file is optional)")
     parser.add_argument("--exclude-unnumbered", action="store_true",
                         help="exclude Markdown files without a chapter field in report/book mode")
     parser.add_argument("--section", "--only", action="append", default=[], metavar="NAME",

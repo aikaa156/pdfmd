@@ -44,8 +44,6 @@ def collect_inputs(core, paths: list[Path], recursive: bool = False, include_nev
                    deferred_note: list | None = None, ignored: list[str] = ()) -> list[Path]:
     """Expand folders as before; keep explicit Pandoc inputs once, comparing resolved paths. ``ignored``: the names of `-i`,
     which leave a file out whether it was named or found, as in a report."""
-    from pdfmd_metadata import excluded_by_cli
-
     suffixes = input_suffixes(core)
     files, skipped, seen, left_out = [], [], set(), []
     explicit = {path.resolve() for path in paths if path.is_file() and path.suffix.lower() in suffixes}
@@ -67,7 +65,7 @@ def collect_inputs(core, paths: list[Path], recursive: bool = False, include_nev
             candidates = []
         for file in candidates:
             if file not in seen:
-                (left_out if excluded_by_cli(file, ignored) else files).append(file)
+                (left_out if named_by_ignore(file, ignored) else files).append(file)
                 seen.add(file)
     if left_out:
         emit("note", "batch-ignored", "NOTE  left out by -i: " + ", ".join(core.display_path(path) for path in left_out))
@@ -122,6 +120,16 @@ def prepare_epubs(core, args, files: list[Path], output: Path | None) -> dict[Pa
             file = document.path[0]
         destinations[file] = destination
     return destinations
+
+
+def named_by_ignore(path: Path, names: list[str]) -> bool:
+    """Whether `-i` names this input of a batch: by its whole name, or a Markdown file without its ending. `-i a` and `-i a.md` leave
+    `a.rst` in, whose output they protect (`unread_by_name`). A name with a folder means the file in that folder."""
+    from pdfmd_profile import MARKDOWN_SUFFIXES
+
+    own = {path.name.casefold()} | ({path.stem.casefold()} if path.suffix.lower() in MARKDOWN_SUFFIXES else set())
+    return any(name.name.casefold() in own and (len(name.parts) == 1 or name.parent.resolve() == path.parent.resolve())
+               for name in map(Path, names))
 
 
 def unread_by_name(path: Path, names: list[str]) -> bool:

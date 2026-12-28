@@ -18,7 +18,7 @@ import isolation_support  # noqa: E402,F401  (the run's own cache, config and da
 from env_support import can_symlink  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 PANDOC = shutil.which("pandoc")
 
 
@@ -63,6 +63,15 @@ class LeftOutOfABatch(Project):
         self.run_pdfmd("-b", "a.md", "b.md", "-i", "b.md", "--engine", "inkmd", "--to", "pdf")       # a file that is named, too
         self.assertFalse((self.root / "b.pdf").exists())
         self.assertIn("No buildable input files", self.run_pdfmd("-b", "b.md", "-i", "b.md", "--engine", "inkmd", "--to", "pdf", code=1))
+
+
+    def test_ignore_means_the_file_that_it_names(self):
+        from pdfmd_batch import named_by_ignore
+        for file, name, out in (("a.md", "a", True), ("a.md", "A.MD", True), ("v1.2.md", "v1.2", True), ("sub/a.md", "a.md", True),
+                                ("a.rst", "a.rst", True), ("a.rst", "a", False), ("a.rst", "a.md", False), ("a.md", "a.txt", False),
+                                ("sub/a.md", "sub/a.md", True), ("sub/a.md", "./sub/a", True), ("a.md", "sub/a.md", False)):
+            with self.subTest(file=file, name=name):
+                self.assertEqual(named_by_ignore(Path(file), [name]), out)
 
 
 class LinkThatLeadsNowhere(Project):
