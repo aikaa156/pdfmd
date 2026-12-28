@@ -339,7 +339,88 @@ class Rows(Checks):
         part = self.write("a.md", "A")
         pdfmd.folder_walk.cache_clear()
         rows = {row.name: row for row in share.plan_share(self.source, parts=[part], keep_deltas={}).rows}
-        self.assertEqual((rows["./"].files, rows["parts"].files), (("report.md",), ("a.md",)))
+        self.assertEqual((rows["./"].files, rows["parts"].files), (("report.md", "index.md"), ("a.md",)))
+
+    def with_parts(self, *names: str, keep=None, with_=(), without=()):
+        self.source = self.write("report.md", "---\npdfmd-options:\n  parts: [" + ", ".join(names) + "]\n---\n")
+        parts = [self.write(name, "text of " + name + "\n") if not (self.folder / name).is_file() else self.folder / name for name in names]
+        pdfmd.folder_walk.cache_clear()
+        plan = share.plan_share(self.source, parts=parts, keep_deltas=keep or {}, share_with=with_, share_without=without)
+        self.rows = {row.name: row for row in plan.rows}
+        return plan
+
+    def packed(self, plan) -> dict[str, int]:
+        """The files of the copy that are not pdfmd's own notes, with their sizes."""
+        self.copy.unlink(missing_ok=True)       # what an earlier copy recorded counts for the next one
+        share.write_shared_mdz(plan.source, self.copy, plan=plan, check_build=False)
+        with zipfile.ZipFile(self.copy) as zf:
+            return {info.filename: info.file_size for info in zf.infolist() if info.filename != "manifest.json" and not info.filename.startswith("pdfmd/")}
+
+    def test_the_page_that_the_copy_makes_is_named(self):
+        plan = self.with_parts("a.md", "b.md")
+        row = self.rows["./"]
+        self.assertEqual((row.files, row.always, row.made), (("report.md", "index.md"), ("report.md", "index.md"), ("index.md",)))
+        self.assertEqual(row.to_dict()["made"], ["index.md"])
+        packed = self.packed(plan)
+        self.assertIn("index.md", packed)
+        self.assertEqual(plan.total_bytes, sum(packed.values()))
+        self.assertEqual(plan.total_bytes, row.size_bytes + self.rows["parts"].size_bytes)
+        self.write("index.md", "my own page\n")
+        for without in ((), ("index.md",)):
+            with self.subTest(without=without):
+                plan = self.with_parts("a.md", "b.md", without=without)
+                packed = self.packed(plan)
+                self.assertEqual(self.rows["./"].made, ("contents.md",))
+                self.assertIn("contents.md", packed)
+                self.assertEqual("index.md" in packed, not without, "a file that is left out gives its name to no other")
+                self.assertEqual(plan.total_bytes, sum(packed.values()))
+        plan = self.with_parts("a.md", "b.md", with_=["parts=joined"])
+        self.assertEqual(self.rows["./"].made, ())
+        self.assertNotIn("contents.md", self.packed(plan))
+        self.source = self.write("other.md", "text")
+        self.plan()
+        self.assertEqual(self.rows["./"].made, (), "one Markdown document needs none")
+
+    def test_a_page_of_an_earlier_copy_stays_as_it_was_changed(self):
+        plan = self.with_parts("a.md")
+        self.packed(plan)
+        with zipfile.ZipFile(self.copy) as zf:
+            manifest, page = zf.read("manifest.json"), zf.read("index.md")
+        (self.folder / "manifest.json").write_bytes(manifest)
+        for text in (page, page + b"\nmine\n"):
+            (self.folder / "index.md").write_bytes(text)
+            plan = self.with_parts("a.md")
+            self.assertEqual(self.rows["./"].made, ())
+            packed = self.packed(plan)
+            self.assertEqual(packed["index.md"], len(text))
+            self.assertNotIn("contents.md", packed)
+
+    def test_a_folder_of_parts_that_is_left_out_has_its_row(self):
+        names = ("parts/a.md", "parts/b.md")
+        self.with_parts(*names)
+        self.assertNotIn("parts/", self.rows)
+        whole = self.rows["parts"].size_bytes
+        self.assertGreater(whole, 0)
+        plan = self.with_parts(*names, keep={"folders": {"parts": "out"}})
+        self.assertEqual((self.rows["parts/"].choice, self.rows["parts"].size_bytes, self.rows["parts"].left_out), ("out", 0, names))
+        self.assertEqual(plan.total_bytes, self.rows["./"].size_bytes)
+        self.with_parts(*names, without=["parts/a.md"])
+        self.assertEqual((self.rows["parts/"].choice, self.rows["parts/"].left_out, self.rows["parts"].left_out), ("in", names[:1], names[:1]))
+        self.assertLess(self.rows["parts"].size_bytes, whole)
+        self.assertGreater(self.rows["parts"].size_bytes, 0)
+
+    def test_a_folder_ends_what_was_remembered_of_its_files(self):
+        for name in ("notes/a.txt", "notes/b.txt", "other/a.txt", "top.txt"):
+            self.write(name, "x")
+        keep = {"files": {"notes/a.txt": "out", "other/a.txt": "out", "top.txt": "out"}}
+        self.assertEqual(self.plan(keep=keep).excluded_project_rels, {"notes/a.txt", "other/a.txt", "top.txt"})
+        self.assertEqual(self.plan(with_=["notes"], keep=keep).excluded_project_rels, {"other/a.txt", "top.txt"})
+        self.assertEqual(self.plan(with_=["./"], keep=keep).excluded_project_rels, {"notes/a.txt", "other/a.txt"})
+        plan = self.plan(without=["notes"], keep={"files": {"notes/a.txt": "in"}})
+        self.assertEqual((plan.excluded_project_rels, plan.deltas), ({"notes/a.txt", "notes/b.txt"}, {"folders": {"notes": "out"}}))
+        plan = self.plan(with_=["notes/b.txt"], without=["notes"], keep={"files": {"notes/a.txt": "in"}})
+        self.assertEqual(plan.excluded_project_rels, {"notes/a.txt"}, "one that is named in the same request counts on top")
+        self.assertEqual(plan.deltas, {"folders": {"notes": "out"}, "files": {"notes/b.txt": "in"}})
 
     def test_backups_are_shown_once(self):
         self.write(".backups/report.hst", "h")

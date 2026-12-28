@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.28 — 2026-12-28 — Colophon 0.6.17
+
+Pre-edit state: commit `ebbbc87a`.
+
+**Save for Sharing names every file, and its servers never take each other's folder.** `[mdz]`
+
+- **Fixed: a server could delete the folder that another one had just made** in
+  `studio/shared/`: the lock was given back before the folder was deleted. It is held until
+  the folder is gone; Windows, which deletes no open file, renames the folder first to a name
+  that no server takes. A server whose folder was deleted makes a new one instead of failing.
+- **Fixed: the page of contents that a copy opens with** (`index.md`, for a document with
+  parts or one that is no Markdown) was in no row and not in the sum. It is shown with the
+  files beside the document (`made` in `--share-list --json`). When an `index.md` of the
+  project is left out, the page has another name, so nobody takes it for that file.
+- **Fixed: a folder that only holds parts had no row when it was left out**, so nothing
+  showed why, and "Parts" counted parts that stay out.
+- **Fixed: ticking a folder did not bring back a file in it that was remembered as left out**
+  (and the other way round). A folder is meant as a whole now, and single files named in the
+  same request, or on the same command line, count on top.
+- The dialog says which code the check left out, and what a copy lacks, in its own words.
+- Tests: 4 in `tests/test_mdz_share_check.py`, 2 in `tests/test_serve_share.py` (six
+  processes at once), 1 in `tests/test_web_share.py`.
+- Not verified: Windows (the renamed folder), the native windows.
+
 ## v3.36.27 — 2026-12-28
 
 Pre-edit state: commit `7f3a22ae`.

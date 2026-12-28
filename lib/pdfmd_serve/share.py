@@ -28,11 +28,12 @@ FAILED, SKIPPED, CODE, NOT_KEPT = "mdz-share-check-failed", "mdz-share-check-ski
 
 LOCK = "lock"
 OURS = re.compile("[0-9a-f]{16}")               # what a server calls its folder
+GONE = "gone-"                                  # before the name of one that is being deleted
 
 
-def _lock(folder: Path):
+def _lock(folder: Path, *, make: bool = True):
     """The open lock file of a server's folder, or None when a server that lives has it."""
-    handle = (folder / LOCK).open("a+b")
+    handle = (folder / LOCK).open("a+b") if make else (folder / LOCK).open("r+b")
     try:
         if os.name == "nt":
             import msvcrt
@@ -51,8 +52,33 @@ def _lock(folder: Path):
     return handle
 
 
+def _take_away(folder: Path, lock) -> None:
+    """Deletes a server's folder. Its lock is held until it is gone, so no other server can take it for its own meanwhile. Windows deletes and renames no
+    folder with an open file: there the folder gets a name that no server takes first, which fails when another one has the lock file open by then."""
+    if os.name == "nt":
+        if lock is not None:
+            lock.close()
+        gone = folder.with_name(GONE + folder.name)
+        try:
+            folder.rename(gone)
+        except OSError:
+            return                              # a later share tries again
+        shutil.rmtree(gone, ignore_errors=True)
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    if lock is not None:
+        lock.close()
+
+
 def _home(studio) -> Path:
-    """This server's folder for its copies. A name is never used twice, so one whose lock was free belongs to nobody any more."""
+    """This server's folder for its copies. A name is never used twice, so one whose lock was free belongs to nobody any more. One that somebody deleted is
+    made anew."""
+    if studio.share_home is not None:
+        folder, lock = studio.share_home
+        if not (folder / LOCK if lock is not None else folder).exists():
+            if lock is not None:
+                lock.close()
+            studio.share_home = None
     while studio.share_home is None:
         folder = studio.shares / secrets.token_hex(8)
         folder.mkdir(mode=0o700, parents=True)
@@ -72,16 +98,18 @@ def _home(studio) -> Path:
 
 def _tidy(studio) -> None:
     """Takes away the folders of servers that were killed. One without a lock file is not known to be a server's, or is being made just now."""
-    for folder in studio.shares.iterdir() if studio.shares.is_dir() else ():
+    for folder in list(studio.shares.iterdir()) if studio.shares.is_dir() else ():
+        if folder.name.startswith(GONE) and OURS.fullmatch(folder.name[len(GONE):]) and not folder.is_symlink():
+            shutil.rmtree(folder, ignore_errors=True)
+            continue
         if not OURS.fullmatch(folder.name) or folder.is_symlink() or not (folder / LOCK).is_file():
             continue
         try:
-            lock = _lock(folder)
+            lock = _lock(folder, make=False)         # no new lock file in a folder that another server deletes just now
         except OSError:
             continue
         if lock is not None:
-            lock.close()                        # Windows deletes no open file
-            shutil.rmtree(folder, ignore_errors=True)
+            _take_away(folder, lock)
 
 
 class ShareJob(Job):
@@ -210,6 +238,4 @@ def end(studio) -> None:
     if studio.share_home is not None:
         folder, lock = studio.share_home
         studio.share_home = None
-        if lock is not None:
-            lock.close()
-        shutil.rmtree(folder, ignore_errors=True)
+        _take_away(folder, lock)

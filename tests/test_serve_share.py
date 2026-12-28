@@ -13,6 +13,7 @@ import threading
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import unquote
 
@@ -23,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401
 from pdfmd_mdz import FOREIGN, HELD, trust, workspace  # noqa: E402
-from pdfmd_serve import Server  # noqa: E402
+from pdfmd_serve import Server, share  # noqa: E402
 from pdfmd_serve.commands import serve_core, unsaved_place  # noqa: E402
 
 ENGINE = next((name for name in ("typst", "tectonic", "xelatex") if shutil.which(name)), None)
@@ -271,6 +272,49 @@ sys.stdin.read()
         self.assertEqual(self.copies(), ["My report.mdz"])
         self.core.close()
         self.assertEqual([path.name for path in self.place.iterdir()], ["my notes"], "only what a server made")
+
+    def test_a_folder_that_somebody_deleted_is_made_anew(self):
+        self.project("alone", fake=True)
+        self.share()
+        shutil.rmtree(self.place)
+        self.assertTrue(self.share()["ok"])
+        self.assertEqual(self.copies(), ["My report.mdz"])
+        self.core.close()
+        self.assertEqual(list(self.place.iterdir()), [])
+
+    def test_many_servers_at_once_take_nothing_from_each_other(self):
+        place = self.root / "shares"
+        script = """import sys
+from types import SimpleNamespace
+sys.path[:0] = sys.argv[1:3]
+import pdfmd
+from pathlib import Path
+from pdfmd_serve import share
+print("ready", flush=True); sys.stdin.readline()
+for turn in range(int(sys.argv[4])):
+    me = SimpleNamespace(shares=Path(sys.argv[3]), share_home=None, share_folders=[], shared=None)
+    share._tidy(me)
+    copy = share._home(me) / "copy"
+    copy.mkdir()
+    share._tidy(me)
+    if not copy.is_dir():
+        sys.exit("another one took the folder of a server that lives")
+    if turn % 2:
+        share.end(me)
+    elif me.share_home[1] is not None:
+        me.share_home[1].close()        # as if it was killed
+"""
+        servers = [subprocess.Popen([sys.executable, "-c", script, str(ROOT), str(ROOT / "lib"), str(place), "150"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    encoding="utf-8", env={**os.environ}) for _ in range(6)]
+        for server in servers:
+            server.stdout.readline()
+        for server in servers:
+            server.stdin.write("go\n")
+            server.stdin.flush()
+        said = [server.communicate(timeout=60)[1] for server in servers]
+        self.assertEqual([server.returncode for server in servers], [0] * len(servers), "".join(said))
+        share._tidy(SimpleNamespace(shares=place))
+        self.assertEqual(list(place.iterdir()), [])
 
     def test_a_name_no_header_can_hold(self):
         name = "Отчёт 100% (é)" + ("" if os.name == "nt" else ' "a"\r\nX: y')

@@ -156,11 +156,11 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
   opens it is asked first.
 - **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
   `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
-- **The window** is built for the page (3.36.22, Colophon 0.6.14; 3.36.25, Colophon 0.6.15): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the
+- **The window** is built for the page (3.36.22, Colophon 0.6.14; 3.36.25, Colophon 0.6.15; 3.36.28, Colophon 0.6.16): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. A folder that is ticked or unticked is meant as a whole: what was remembered of single files in it is over (3.36.28). The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the
   command as a job, keeps the copy in its data folder (`studio/shared/`) and never in the project, and hands it over by `GET /api/share`; the page (`gui/web/js/share.js`, `tests/test_web_share.py`) shows the
   rows, asks for the plan again after each change, and gives out a copy that did not build by itself only after "Save It Anyway". What else there is to say (nothing could compare the PDFs, the choices could not be
   remembered) is said before the copy is handed over, so every window says it. A document in a folder below makes a copy of that folder, named after it, and the dialog says which. Each server keeps a lock in its
-  folder in `studio/shared/`; one whose server was killed goes at the next share. A browser downloads it; a native window is told `shared` and has the
+  folder in `studio/shared/`; one whose server was killed goes at the next share, with its lock held until it is gone, and a server whose folder was deleted makes a new one (3.36.28). A browser downloads it; a native window is told `shared` and has the
   panel (the windows' side is not built). A package goes in with all of its files or not at all, as in the command.
 
 ## 5. Saving

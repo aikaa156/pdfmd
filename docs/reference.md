@@ -979,11 +979,14 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   the row table (`pictures`, `./` for the files beside the document, project folders, `outside:...`, `package:...` with licence lines, `history`, `backups`,
   `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive;
   a folder's row names in `left_out` those of its `files` that stay out (v3.36.22), and `./` in `always` the document itself, which
-  cannot be left out (v3.36.25). `.backups/` has no row of its own: its files are those of `history` and `backups`, and
+  cannot be left out (v3.36.25). A page of contents that only the copy has (`index.md` for a document with parts) is a file of `./` too, named in
+  `made`; it never takes the name of a file that is left out (v3.36.28). `parts` counts what goes in, with `left_out`, and a folder of
+  parts has a row of its own when something in it is chosen otherwise. `.backups/` has no row of its own: its files are those of `history` and `backups`, and
   `--share-with .backups` means both.
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
   (`pictures=used`, `parts=joined`). A folder or file whose name is one of these words is chosen as `outside/` or `./pictures=used`,
-  as the rows show it; `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
+  as the rows show it. A folder that is named ends what was remembered of single files in it, and a file named in the same
+  command counts on top of its folder (v3.36.28); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,

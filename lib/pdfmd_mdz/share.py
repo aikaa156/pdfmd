@@ -31,6 +31,7 @@ from .manifest import MARKDOWN, NAME, parse
 from .route import PICTURES, RUN_NAMES, entry_of, limits, readable, runs_by_itself
 from .trust import CodeItem, inspect_code
 from .writer import (
+    CONTENTS_PAGES,
     SKIP_DIRS,
     SKIP_NAMES,
     _collect_external_used,
@@ -38,7 +39,11 @@ from .writer import (
     _find_sibling_files,
     _is_relative_to,
     _is_temp_part,
+    _load_existing_manifest,
+    _recorded_pages,
     _same_path,
+    contents_page,
+    needs_contents,
     write_mdz,
 )
 from .yaml_block import with_block
@@ -88,8 +93,9 @@ class ShareRow:
     options: tuple[str, ...]
     size_bytes: int = 0
     files: tuple[str, ...] = ()
-    left_out: tuple[str, ...] = ()      # those of a folder's `files` that do not go in now
-    always: tuple[str, ...] = ()        # those that cannot be left out: the document itself
+    left_out: tuple[str, ...] = ()      # those of a folder's or the parts' `files` that do not go in now
+    always: tuple[str, ...] = ()        # those that cannot be left out: the document itself, and `made`
+    made: tuple[str, ...] = ()          # the page of contents that the copy has and the project has not
     note: str = ""
     licence: str = ""
 
@@ -106,6 +112,10 @@ class ShareRow:
         if self.kind == "folder":
             item["left_out"] = list(self.left_out)
             item["always"] = list(self.always)
+        if self.kind == "parts":
+            item["left_out"] = list(self.left_out)
+        if self.made:
+            item["made"] = list(self.made)
         if self.note:
             item["note"] = self.note
         if self.licence:
@@ -774,11 +784,20 @@ def plan_share(
     for label in outside_choices:
         outside_by_basename.setdefault(Path(label).name, []).append(label)
 
+    asked_files: dict[str, str] = {}            # single files that this request names: they count on top of its folders
+
+    def choose_folder(folder: str, state: str) -> None:
+        """A folder as a whole: what was remembered of single files in it is over."""
+        if folder in folder_choices:
+            folder_choices[folder] = state
+        for rel in [rel for rel in file_overrides if (rel.partition("/")[0] if "/" in rel else BESIDE) == folder]:
+            del file_overrides[rel]
+
     def apply_toggle(token: str, turning_on: bool) -> None:
         nonlocal history_mode, backups_mode
         state = "in" if turning_on else "out"
         if token.strip() == BESIDE:
-            folder_choices[BESIDE] = state
+            choose_folder(BESIDE, state)
             return
         if token.startswith("./") or token.endswith("/") or not _like_a_row(token):
             exact = token[2:] if token.startswith("./") else token
@@ -786,16 +805,17 @@ def plan_share(
                 folder = name.rstrip("/")
                 if folder == ".backups" and any(rel.startswith(".backups/") for rel in known_rels):
                     history_mode = backups_mode = state
+                    choose_folder(folder, state)
                     return
                 if folder in folder_choices:
-                    folder_choices[folder] = state
+                    choose_folder(folder, state)
                     return
                 if name == main_rel:
                     if not turning_on:
                         raise UsageError(f"{main_rel} is the document itself: a copy without it cannot be made")
                     return
                 if name in known_rels:
-                    file_overrides[name] = state
+                    asked_files[name] = state
                     return
         key, val = _parse_toggle(token)
         if key == "pictures":
@@ -862,6 +882,7 @@ def plan_share(
         apply_toggle(token, True)
     for token in share_without:
         apply_toggle(token, False)
+    file_overrides.update(asked_files)
 
     # Resolve inclusion for every project file
     used_abs = {Path(os.path.abspath(p)) for p in used_files}
@@ -952,6 +973,21 @@ def plan_share(
 
     selected_packages = {stem for stem, state in package_choices.items() if state == "in"}
 
+    # The page of contents that the copy opens with, which only the copy has
+    page_rel, page_size = None, 0
+    if needs_contents(source, parts) and not (parts_mode == "joined" and parts):
+        def prefixed(rel: str) -> str:
+            return f"{root_prefix}/{rel}" if root_prefix else rel
+
+        earlier, archived = _load_existing_manifest(base, output_abs)
+        lying = {prefixed(rel): full.read_bytes() if rel in CONTENTS_PAGES and os.access(full, os.R_OK) else b"" for rel, full, _s in project_files if rel in included_project_rels}
+        name, page, _made = contents_page(source, parts, base, meta, prefixed, lying, {prefixed(rel) for rel in excluded_project_rels}, _recorded_pages(earlier), archived)
+        if name in lying:
+            file_sizes[name[len(root_prefix) + 1:] if root_prefix else name] = len(page)
+        else:
+            page_rel, page_size = name[len(root_prefix) + 1:] if root_prefix else name, len(page)
+    made = (_file_word(page_rel),) if page_rel else ()
+
     # Build rows
     rows: list[ShareRow] = []
 
@@ -970,8 +1006,9 @@ def plan_share(
 
     for folder in (BESIDE, *top_folders):
         f_rels = beside_files if folder == BESIDE else folder_files.get(folder, [])
-        if folder == "parts" and parts and all(Path(os.path.abspath(base / r)) in part_abs for r in f_rels):
-            continue
+        if (folder == "parts" and parts and all(Path(os.path.abspath(base / r)) in part_abs for r in f_rels)
+                and folder_choices[folder] == default_folders[folder] and not any(r in file_overrides for r in f_rels)):
+            continue                            # the row "parts" shows the same files; a choice about them needs its own
         f_size = sum(file_sizes[r] for r in f_rels if r in included_project_rels)
         row_name = f"{folder}/" if _like_a_row(folder) else folder
         rows.append(ShareRow(
@@ -980,10 +1017,11 @@ def plan_share(
             default=default_folders[folder],
             choice=folder_choices[folder],
             options=("in", "out"),
-            size_bytes=f_size,
-            files=tuple(_file_word(r) for r in sorted(f_rels)),
+            size_bytes=f_size + (page_size if folder == BESIDE else 0),
+            files=tuple(_file_word(r) for r in sorted(f_rels)) + (made if folder == BESIDE else ()),
             left_out=tuple(_file_word(r) for r in sorted(f_rels) if r in excluded_project_rels),
-            always=(_file_word(main_rel),) if folder == BESIDE else (),
+            always=(_file_word(main_rel), *made) if folder == BESIDE else (),
+            made=made if folder == BESIDE else (),
         ))
 
     for label, path in (*sibling_labels, *ext_used_items):
@@ -1043,14 +1081,16 @@ def plan_share(
         size_bytes=newest_pdf_size if newest_pdf_mode == "in" else 0,
         files=(newest_pdf_rel,) if newest_pdf_rel else (),
     ))
+    part_rels = tuple(Path(os.path.relpath(p, base)).as_posix() for p in parts)
     rows.append(ShareRow(
         name="parts",
         kind="parts",
         default=default_parts,
         choice=parts_mode,
         options=("as-is", "joined"),
-        size_bytes=sum(file_sizes[Path(os.path.relpath(p, base)).as_posix()] for p in parts if Path(os.path.relpath(p, base)).as_posix() in file_sizes) if parts_mode == "as-is" else 0,
-        files=tuple(Path(os.path.relpath(p, base)).as_posix() for p in parts),
+        size_bytes=sum(file_sizes[rel] for rel in part_rels if rel in included_project_rels),
+        files=part_rels,
+        left_out=tuple(rel for rel in part_rels if rel in excluded_project_rels) if parts_mode == "as-is" else (),
     ))
     rows.append(ShareRow(
         name="comments",
@@ -1064,7 +1104,7 @@ def plan_share(
     ))
 
     # Total bytes across unique included files (no double-counting)
-    total_bytes = sum(file_sizes[r] for r in included_project_rels)
+    total_bytes = sum(file_sizes[r] for r in included_project_rels) + page_size
     total_bytes += sum(_file_size(p) for p in included_siblings)
     total_bytes += sum(_file_size(p) for p in included_used_paths)
     for stem in selected_packages:

@@ -109,6 +109,16 @@ class SaveForSharing(unittest.TestCase):
   assert.equal(describe(row("a/", "folder", "in", {files: []})).label, "Folder a");
 });''')
 
+    def test_what_the_check_left_out_and_what_the_copy_makes(self):
+        self.run_js(r'''run(async () => {
+  const {why, describe} = window.AppShare, left = "; code that did not run for the document was not part of the check: old/x.lua";
+  made = {ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: false, says: "isolated build matches: 1 page" + left}};
+  let m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "made"); assert.match(m.view().says[0], /did not run for your document either: old\/x\.lua\.$/); assert.deepEqual(delivered, []);
+  assert.equal(why("the copy lacks what the document has: Could not fetch resource a.png" + left), "Something is missing in it that your document has: Could not fetch resource a.png");
+  assert.match(why("page count differs: original 2, shared 1" + left), /^Its PDF has 1 page, yours has 2\.$/);
+  assert.match(describe(row("parts", "parts", "as-is", {options: ["as-is", "joined"], files: ["a.md", "b.md"], left_out: ["a.md"]})).note, /1 of 2 parts left out/);
+});''')
+
     def test_stop_and_close(self):
         self.run_js(r'''run(async () => {
   let end; api.share = () => new Promise(r => { end = r; });

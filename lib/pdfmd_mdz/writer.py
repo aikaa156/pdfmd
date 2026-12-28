@@ -82,7 +82,7 @@ def _is_temp_part(name: str) -> bool:
     return name.startswith(".pdfmd-mdz-") and name.endswith(".part")
 
 
-def _load_existing_manifest(base: Path, output: Path) -> tuple[dict | None, dict[str, bytes]]:
+def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | None, dict[str, bytes]]:
     """Existing manifest dict (from `base/manifest.json` or existing `output`), plus any TOC bytes from `output`."""
     archived_files: dict[str, bytes] = {}
     disk_manifest = base / NAME
@@ -92,7 +92,7 @@ def _load_existing_manifest(base: Path, output: Path) -> tuple[dict | None, dict
             return parsed.data, archived_files
         except (MdzError, OSError):
             pass
-    if output.is_file():
+    if output is not None and output.is_file():
         try:
             with open_zip(output) as zf:
                 if NAME in zf.namelist():
@@ -106,6 +106,13 @@ def _load_existing_manifest(base: Path, output: Path) -> tuple[dict | None, dict
         except (MdzError, OSError, zipfile.BadZipFile):
             pass
     return None, archived_files
+
+
+def _recorded_pages(manifest: dict | None) -> dict:
+    """The SHA-256 of each page that an earlier archive says it made."""
+    ours = manifest.get("pdfmd") if isinstance(manifest, dict) else None
+    pages = ours.get("generated") if isinstance(ours, dict) else None
+    return pages if isinstance(pages, dict) else {}
 
 
 def _effective_metadata(source: Path, metadata_files: list[Path]) -> dict:
@@ -144,6 +151,39 @@ def _part_label(part: Path) -> str:
     if match:
         return match.group(1).strip()
     return part.stem
+
+
+CONTENTS_PAGES = ("index.md", "contents.md", "pdfmd-contents.md")      # then contents-2.md and so on
+
+
+def needs_contents(source: Path, parts: list[Path]) -> bool:
+    """Whether the archive opens with a page of contents of its own: another program shows Markdown, and one file."""
+    return bool(parts) or source.suffix.lower() not in MARKDOWN
+
+
+def contents_page(source: Path, parts: list[Path], base: Path, meta: dict, prefixed, entries: dict[str, bytes], passed_over: set[str], recorded: dict,
+                  archived: dict[str, bytes]) -> tuple[str, bytes, bool]:
+    """The page of contents: its name in the archive, its text, and whether that is made now (else it is the page as the person changed it). ``entries`` is what
+    goes in so far, ``passed_over`` the names of files that stay out, which the page never takes: it would look like the file itself. ``recorded`` and
+    ``archived`` tell of the page that an earlier archive had."""
+    title = meta.get("title") if isinstance(meta.get("title"), str) and meta.get("title").strip() else source.stem
+    if parts:
+        targets = [(_part_label(part), Path(os.path.relpath(part, base)).as_posix()) for part in parts]
+    else:
+        targets = [(source.name, Path(os.path.relpath(source, base)).as_posix())]
+    page = _toc_content(title, targets)
+    lowered = {name.casefold() for name in (*entries, *passed_over)}
+    for name in map(prefixed, CONTENTS_PAGES):
+        lying = entries.get(name) if name in entries else archived.get(name) if name.casefold() not in lowered else None
+        known = recorded.get(name)
+        if lying is not None and isinstance(known, str):
+            return (name, page, True) if hashlib.sha256(lying).hexdigest() == known else (name, lying, False)
+        if name.casefold() not in lowered:
+            return name, page, True
+    index = 2
+    while prefixed(f"contents-{index}.md").casefold() in lowered:
+        index += 1
+    return prefixed(f"contents-{index}.md"), page, True
 
 
 def _toc_content(title: str, targets: list[tuple[str, str]]) -> bytes:
@@ -557,13 +597,7 @@ def write_mdz(
 
     meta = _effective_metadata(source, metadata_files)
     existing_manifest, archived_toc_bytes = _load_existing_manifest(base, output)
-    existing_generated = (
-        existing_manifest.get("pdfmd", {}).get("generated", {})
-        if isinstance(existing_manifest, dict) and isinstance(existing_manifest.get("pdfmd"), dict)
-        else {}
-    )
-    if not isinstance(existing_generated, dict):
-        existing_generated = {}
+    existing_generated = _recorded_pages(existing_manifest)
 
     siblings, _up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
     if skip_sibling is not None and siblings:
@@ -581,6 +615,7 @@ def write_mdz(
 
     # Pack project folder byte-for-byte (including hidden files, skipping junk & target archive).
     archive_entries: dict[str, tuple[bytes, tuple[int, int, int, int, int, int]]] = {}
+    passed_over: set[str] = set()
     symlinks: dict[str, str] = {}
     archive_paths_by_resolved: dict[Path, str] = {}
 
@@ -611,9 +646,10 @@ def write_mdz(
             if skipped_part_paths and Path(os.path.abspath(full)) in skipped_part_paths:
                 continue
             rel = Path(os.path.relpath(full, base)).as_posix()
-            if skip_file is not None and skip_file(rel, full):
-                continue
             arc_path = prefixed(rel)
+            if skip_file is not None and skip_file(rel, full):
+                passed_over.add(arc_path)
+                continue
             if arc_path == NAME:
                 continue  # manifest.json is written fresh (merging unknown fields from existing)
             if full.is_symlink():
@@ -668,63 +704,16 @@ def write_mdz(
     main_arc = prefixed(main_rel)
     if override_main_bytes is not None and main_arc in archive_entries:
         archive_entries[main_arc] = (override_main_bytes, archive_entries[main_arc][1])
-    needs_toc = (not skip_toc) and (bool(parts) or source.suffix.lower() not in MARKDOWN)
+    needs_toc = not skip_toc and needs_contents(source, parts)
     generated: dict[str, str] = {}
     entry_point = main_arc
 
     if needs_toc:
-        title = meta.get("title") if isinstance(meta.get("title"), str) and meta.get("title").strip() else source.stem
-        if parts:
-            targets = [(_part_label(part), Path(os.path.relpath(part, base)).as_posix()) for part in parts]
-        else:
-            targets = [(source.name, main_rel)]
-        toc_bytes = _toc_content(title, targets)
-
-        # Pick TOC path: index.md, then contents.md, then safe fallback.
-        # Respect existing user-edited generated TOC (hash mismatch keeps user's bytes).
-        lowered_existing = {key.casefold(): key for key in archive_entries}
-        candidates = ["index.md", "contents.md", "pdfmd-contents.md"]
-        chosen_arc: str | None = None
-        keep_user_bytes: bytes | None = None
-
-        for rel_cand in candidates:
-            arc_cand = prefixed(rel_cand)
-            on_disk = arc_cand in archive_entries
-            existing_key = lowered_existing.get(arc_cand.casefold())
-            recorded_hash = existing_generated.get(arc_cand)
-            if not on_disk and existing_key is None:
-                if arc_cand in archived_toc_bytes and isinstance(recorded_hash, str):
-                    actual_hash = hashlib.sha256(archived_toc_bytes[arc_cand]).hexdigest()
-                    if actual_hash != recorded_hash:
-                        chosen_arc = arc_cand
-                        keep_user_bytes = archived_toc_bytes[arc_cand]
-                        break
-                chosen_arc = arc_cand
-                break
-            if on_disk and isinstance(recorded_hash, str):
-                actual_hash = hashlib.sha256(archive_entries[arc_cand][0]).hexdigest()
-                if actual_hash == recorded_hash:
-                    chosen_arc = arc_cand
-                    break
-                # Hash mismatch: user edited the generated TOC; keep theirs.
-                chosen_arc = arc_cand
-                keep_user_bytes = archive_entries[arc_cand][0]
-                break
-
-        if chosen_arc is None:
-            index = 2
-            while True:
-                arc_cand = prefixed(f"contents-{index}.md")
-                if arc_cand.casefold() not in lowered_existing:
-                    chosen_arc = arc_cand
-                    break
-                index += 1
-
-        if keep_user_bytes is not None:
-            archive_entries[chosen_arc] = (keep_user_bytes, archive_entries.get(chosen_arc, (b"", DEFAULT_ZIP_TIME))[1])
-        else:
-            archive_entries[chosen_arc] = (toc_bytes, DEFAULT_ZIP_TIME)
-            generated[chosen_arc] = hashlib.sha256(toc_bytes).hexdigest()
+        chosen_arc, page, made = contents_page(source, parts, base, meta, prefixed, {arc: held[0] for arc, held in archive_entries.items()}, passed_over,
+                                               existing_generated, archived_toc_bytes)
+        archive_entries[chosen_arc] = (page, DEFAULT_ZIP_TIME if made else archive_entries.get(chosen_arc, (b"", DEFAULT_ZIP_TIME))[1])
+        if made:
+            generated[chosen_arc] = hashlib.sha256(page).hexdigest()
         entry_point = chosen_arc
 
     # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/
