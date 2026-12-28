@@ -211,7 +211,7 @@ body[data-file=off] #status > :not(.grow, #stBuild, #stCore) { visibility: hidde
 #live .cmt { color: var(--dim); opacity: .65; font: italic .85em var(--mono); }
 #live .pending { color: var(--dim); } /* an unfinished **bold is closed for display and shown dimmed until it is really closed */
 #live [data-pos] { border-radius: 3px; transition: background .12s; } #live .mirror { background: var(--mirror); box-shadow: 0 0 0 3px var(--mirror); } #live tr.mirror { box-shadow: none; }
-#live math { font-size: 1.12em; }
+#live math { font-size: 1.12em; } #live :is(img, video) { max-width: 100%; height: auto; object-fit: contain; }      /* a picture never makes the view scroll sideways */
 .cm-mirror { background: var(--ed-mirror); }
 #outsideNotice:not([hidden]) { flex-wrap: nowrap; padding: 6px 10px; background: var(--bg2); font-size: 12px; } #outsideNotice span { flex: 1; }
 /* what another program changed: a bar beside the lines, a light ground under them, and the other version in a card */

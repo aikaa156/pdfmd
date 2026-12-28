@@ -546,6 +546,19 @@
     check("the text reaches the bottom of its pane", Math.abs(pane.bottom - area.bottom) < 2, Math.round(area.bottom) + " of " + Math.round(pane.bottom));
     check("what is hidden takes no room", $$("[hidden]").every(e => e.getClientRects().length === 0), $$("[hidden]").filter(e => e.getClientRects().length).map(e => "#" + e.id).join(" "));
 
+    // a picture wider than the pane, and a file in front that is no text
+    { const v = $("#liveView"), svg = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1500"/>', real = api.renderLive, start = S.cur, order = [...S.tabs];
+      api.renderLive = async path => { api.lastRender = { live: true }; return "<p>" + path + "</p><figure><img></figure><p><img height='1500'></p><p><img style='height: 1500px'></p><table><tr><td>a</td><td><img></td></tr></table>"; };
+      const pictures = async () => { $$("#live img").forEach(i => { i.src = svg; }); await Promise.all($$("#live img").map(i => i.decode().catch(() => {}))); };
+      const layout = S.layout, view = S.view; window.appCommand("view.split"); $("#viewSeg [data-view=html]").click();
+      await window.appOpen("report.md"); await soon(() => $$("#live img").length === 4); await pictures(); const [one, two, styled] = $$("#live img").map(i => i.getBoundingClientRect());
+      check("a wide picture is made to fit the live view, in its proportions", v.scrollWidth <= v.clientWidth && [one, two].every(r => r.width > 100 && Math.abs(r.width - 2 * r.height) < 2) && styled.width <= two.width + 1, [v.scrollWidth, v.clientWidth, one.width, one.height, two.width, two.height].join());
+      await window.appOpen("small.png"); await sleep(60); const front = $("#live").textContent; check("with a picture in front the live view shows no other file's text", !front.includes("report.md") && /shows a document/.test(front), front);
+      await window.appOpen("report.md"); await soon(() => $("#live").textContent.startsWith("report.md")); check("... and the text again when it is in front", $("#live").textContent.startsWith("report.md"));
+      const kept = S.tabs; S.tabs = ["small.png", "report.md"]; await window.appOpen("report.md"); window.appCommand("file.closeTab"); await soon(() => S.cur === "small.png"); await sleep(60); check("... nor the text of a tab that was closed", S.cur === "small.png" && !$("#live").textContent.includes("report.md"), S.cur + ": " + $("#live").textContent);
+      api.renderLive = real; S.tabs = kept.filter(p => p !== "report.md"); for (const p of order) await window.appOpen(p); await window.appOpen(start); window.appCommand("view.reload"); await sleep(200);
+      delete S.files["small.png"]; S.tabs = order; await window.appOpen(start); $(`#viewSeg [data-view=${view}]`).click(); window.appCommand({ editor: "view.editorOnly", preview: "view.previewOnly" }[layout] || "view.split"); }
+
     // an answer of the live view that comes late: for a file that is no longer in front, or after the answer to a newer text
     { const real = api.renderLive, start = S.cur, order = [...S.tabs], wait = { "notes.md": 300, "report.md": 20 }, shown = () => $("#live").textContent;
       api.renderLive = async (path, text) => { await sleep(wait[path]); api.lastRender = { live: true, kept: 0, rendered: 0 }; return "<p>" + path + " " + text.length + "</p>"; };

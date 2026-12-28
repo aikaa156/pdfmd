@@ -1076,8 +1076,6 @@ with lone CRs, the handover between editor and studio, and the discovery and cal
 
 ### Known faults
 Read from the code; not run unless said.
-- Live view (seen on Windows, 26 December 2026): a picture wider than the pane is shown at full size, so the whole view scrolls sideways. With a file in front that is no text, the view
-  goes on showing the last text, even when its tab is closed.
 - One huge line: an 8 MB single line costs about 1 s per layout and per typed character in both text engines (measured;
   a framework limit), and `highlightMaxMB` is 0, so colouring has no size limit.
 - Left on purpose for now (26 December 2026): the file's date and size are asked for on the main thread in several places, so a dead share would

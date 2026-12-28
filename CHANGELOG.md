@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.39b — 2026-12-28 — Colophon 0.6.32
+
+Pre-edit state: commit `9dcd36fe`.
+
+**The live view fits its pane, and shows no text that is not in front.**
+
+- **Fixed: a picture wider than the live view made the whole view scroll sideways.** It is made
+  smaller to fit, in its proportions, also with a height of its own; a smaller one keeps its size.
+- **Fixed: with a picture, a PDF or another file that is no text in front, the live view went on
+  showing the last text**, also after its tab was closed. It says now what it is for.
+- Tests: 4 checks in the page's self-test, run by `tests/test_page_selftest.py` in a
+  hidden Microsoft Edge; three of them failed before. Not verified: Safari's engine, which
+  the Mac app uses.
+
 ## v3.36.39a — 2026-12-28 — Colophon 0.6.31
 
 Pre-edit state: commit `2c1feab1`.

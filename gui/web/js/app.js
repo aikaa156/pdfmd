@@ -589,7 +589,11 @@
   let asked = 0, drawn = 0;                       // live views asked for, and the newest that is on the screen
   async function renderLive(fromSave, force = false) {
     const f = file(); if (!f) return;
-    if (f.view) { $("#liveWait").hidden = true; if (!S.renderedFor) $("#live").replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here.")); return; }      // else the last document's stays
+    if (f.view) {
+      const live = $("#live"); $("#liveWait").hidden = true; banner(""); live.replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here."));
+      liveBlocks = null; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
+      return;
+    }
     const text = S.editor.getText();
     if (kindOf(S.cur) !== "markdown") { renderOther(text); return; }
     const unchanged = text === f.original, path = S.cur, turn = ++asked;
