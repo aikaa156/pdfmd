@@ -237,6 +237,19 @@ class Faked(Checks):
         self.assertTrue(self.check(source).ok)
         self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], True)
 
+    def test_a_trusted_folder_allows_the_tools_of_its_own_settings_only(self):
+        source = self.write("report.md", "text")
+        self.write("filters/a.lua", "-- x")
+        folders = mock.Mock()
+        folders.name = "trusted-folders.txt"
+        with mock.patch("pdfmd_config.trust.FOLDERS", "trusted-folders.txt"), mock.patch("pdfmd_config.trust.trusted_folder_entries", return_value=[(self.folder, folders)]):
+            self.assertTrue(self.check(source).ok)
+            self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], True)
+            self.write(".pdfmd/metadata.yaml", "pandoc-path: /elsewhere/pandoc\n", self.folder.parent)
+            pdfmd.folder_walk.cache_clear()
+            self.assertTrue(self.check(source).ok)
+            self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], False, "the folder above is not trusted, and its settings are in the copy")
+
     def test_the_check_of_a_copy_allows_no_tool_by_its_path(self):
         from pdfmd_mdz import route
 
@@ -421,6 +434,20 @@ class Rows(Checks):
         plan = self.plan(with_=["notes/b.txt"], without=["notes"], keep={"files": {"notes/a.txt": "in"}})
         self.assertEqual(plan.excluded_project_rels, {"notes/a.txt"}, "one that is named in the same request counts on top")
         self.assertEqual(plan.deltas, {"folders": {"notes": "out"}, "files": {"notes/b.txt": "in"}})
+
+    def test_history_and_backups_end_what_was_remembered_of_their_files(self):
+        self.write(".backups/report.hst", "h")
+        self.write(".backups/report-1.md", "b")
+        for row, name in (("backups", ".backups/report-1.md"), ("history", ".backups/report.hst")):
+            with self.subTest(row):
+                keep = {"files": {name: "in"}}
+                self.assertIn(name, self.plan(keep=keep).included_project_rels)
+                self.assertEqual((self.rows[row].choice, self.rows[row].left_out, self.rows[row].to_dict()["left_out"]), ("out", (), []), "the row shows that it goes in")
+                plan = self.plan(without=[row], keep=keep)
+                self.assertNotIn(name, plan.included_project_rels)
+                self.assertEqual((self.rows[row].left_out, plan.deltas), ((name,), {}))
+                self.assertIn(name, self.plan(with_=[name], without=[row]).included_project_rels, "one that is named in the same request counts on top")
+                self.assertIn(name, self.plan(with_=[row], keep={"files": {name: "out"}}).included_project_rels)
 
     def test_backups_are_shown_once(self):
         self.write(".backups/report.hst", "h")
@@ -740,6 +767,17 @@ class RealCode(Checks):
                 result = self.share(source, share_without=["pictures"])
                 self.assertFalse(result.ok, result.message)
                 self.assertIn("a.png", result.message)
+
+    def test_a_picture_that_the_collection_does_not_reach(self):
+        source = self.write("a/b/c/report.md", self.text() + "\n![](../../../img/my%20a.png){width=2cm}\n")
+        self.write("img/a.txt", "x")
+        picture = self.folder / "img" / "my a.png"
+        picture.write_bytes(PNG)
+        result = self.share(source)
+        self.assertFalse(result.ok, "neither build has it, but the document does: " + result.message)
+        self.assertIn("a.png", result.message)
+        picture.unlink()
+        self.assertTrue(self.share(source).ok, "the document lacks it too")
 
     def test_a_picture_that_the_document_misses_too(self):
         result = self.share(self.write("report.md", self.text() + "\n![](images/gone.png)\n"))

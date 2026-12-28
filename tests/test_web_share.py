@@ -111,11 +111,12 @@ class SaveForSharing(unittest.TestCase):
 
     def test_what_the_check_left_out_and_what_the_copy_makes(self):
         self.run_js(r'''run(async () => {
-  const {why, describe} = window.AppShare, left = "; code that did not run for the document was not part of the check: old/x.lua";
+  const {why, describe} = window.AppShare, left = "; code that is not known to have run for the document was not part of the check: old/x.lua";
   made = {ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: false, says: "isolated build matches: 1 page" + left}};
-  let m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "made"); assert.match(m.view().says[0], /did not run for your document either: old\/x\.lua\.$/); assert.deepEqual(delivered, []);
+  let m = make(); await m.ask(); await m.save(); assert.equal(m.view().phase, "made"); assert.match(m.view().says[0], /is not known to have run for your document: old\/x\.lua\.$/); assert.deepEqual(delivered, []);
   assert.equal(why("the copy lacks what the document has: Could not fetch resource a.png" + left), "Something is missing in it that your document has: Could not fetch resource a.png");
   assert.match(why("page count differs: original 2, shared 1" + left), /^Its PDF has 1 page, yours has 2\.$/);
+  assert.equal(describe(row("backups", "backups", "out", {files: [".backups/a.md", ".backups/b.md"], left_out: [".backups/b.md"]})).note, "1 of 2 files in all the same");
   assert.match(describe(row("parts", "parts", "as-is", {options: ["as-is", "joined"], files: ["a.md", "b.md"], left_out: ["a.md"]})).note, /1 of 2 parts left out/);
 });''')
 

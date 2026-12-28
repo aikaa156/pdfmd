@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.29 — 2026-12-28 — Colophon 0.6.18
+
+Pre-edit state: commit `92f3161e`.
+
+**The check of a shared copy: four faults that a review found.** `[mdz]`
+
+- **Fixed: a program that pdfmd had refused for the document was started by the check.** A
+  trusted folder counts for the settings that lie in it. The check took it for every
+  settings file of the copy, those of an untrusted folder above the project included, so a
+  `pandoc-path` there was ignored with a warning and then run. Every settings and text
+  file of the copy has to lie in a trusted folder now, else no program is started by its
+  path (`allow-document-tool-paths` as before).
+- **Fixed: a copy without a file that the collection had missed was called good**, for example a
+  picture three folders above the document: the build that it is compared with is laid out from what
+  was collected, so both builds lacked it. What both report as not found is looked for beside the
+  real document, and the check fails with its name when it is there.
+- **Fixed: a backup went into the copy although "Backups" was not ticked**, when that
+  single file had been remembered with `--share-keep`. `history` and `backups` end such
+  single choices like a folder does, and their rows have `left_out` and say "1 of 2 files
+  in all the same".
+- The result says "code that is not known to have run", not that it did not: a file that a filter
+  loads itself (`dofile`) is in no build's record.
+- Tests: 3 in `tests/test_mdz_share_check.py`, 1 in `tests/test_web_share.py`, all failing before.
+  Tried with a real build, a trusted project below an untrusted folder that names a program: started
+  four times before, never now.
+- Known limit, in `docs/reference.md`: a file outside the project whose absence no build mentions
+  (`\IfFileExists`) is not noticed. Not verified: Windows.
+
 ## v3.36.28 — 2026-12-28 — Colophon 0.6.17
 
 Pre-edit state: commit `ebbbc87a`.

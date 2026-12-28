@@ -985,7 +985,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `--share-with .backups` means both.
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
   (`pictures=used`, `parts=joined`). A folder or file whose name is one of these words is chosen as `outside/` or `./pictures=used`,
-  as the rows show it. A folder that is named ends what was remembered of single files in it, and a file named in the same
+  as the rows show it. A folder, `history` or `backups` that is named ends what was remembered of single files in it, and a file named in the same
   command counts on top of its folder (v3.36.28); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
@@ -995,10 +995,13 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes in a scratch folder,
   whatever was saved meanwhile, so the project is only read (v3.36.26); the PDF beside the document stands in for that build only
   when it is newer than every file of the copy and no code goes in. The check also fails, naming it, when the copy lacks a picture
-  or another file that the document's build found. It never runs code that is not allowed to run: of the files that a build runs
+  or another file that the document's build found, or a file that pdfmd's collection missed and a build says is not there although it
+  lies where the document names it (v3.36.29). A file outside the project that a macro asks for without a word when it is missing
+  (`\IfFileExists`) is not noticed. It never runs code that is not allowed to run: of the files that a build runs
   (`code` in `--share-list --json`, `mdz-share-code` after writing) only those run in the copy that the document's own build ran
   just before, by its record (`code` in the JSON build result). The others, held in an opened archive, switched off in your settings
-  or used by nothing, are named in the result as not part of the check.
+  or used by nothing, are named in the result as not part of the check; so is code that another file loads itself (`dofile`), which no build reports.
+  Programs that settings name by their path start only with the permission `allow-document-tool-paths`, or when every settings file of the copy lies in a folder that you trust (v3.36.29).
   A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
   stays out is named like any other used file.
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not

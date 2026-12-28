@@ -19,6 +19,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 
 import pdfmd_attach
 from pdfmd_base import UsageError, core, emit_json_report
@@ -93,7 +94,7 @@ class ShareRow:
     options: tuple[str, ...]
     size_bytes: int = 0
     files: tuple[str, ...] = ()
-    left_out: tuple[str, ...] = ()      # those of a folder's or the parts' `files` that do not go in now
+    left_out: tuple[str, ...] = ()      # those of `files` that do not go in now: of a folder, the parts, the history, the backups
     always: tuple[str, ...] = ()        # those that cannot be left out: the document itself, and `made`
     made: tuple[str, ...] = ()          # the page of contents that the copy has and the project has not
     note: str = ""
@@ -112,7 +113,7 @@ class ShareRow:
         if self.kind == "folder":
             item["left_out"] = list(self.left_out)
             item["always"] = list(self.always)
-        if self.kind == "parts":
+        if self.kind in ("parts", "history", "backups"):
             item["left_out"] = list(self.left_out)
         if self.made:
             item["made"] = list(self.made)
@@ -790,7 +791,10 @@ def plan_share(
         """A folder as a whole: what was remembered of single files in it is over."""
         if folder in folder_choices:
             folder_choices[folder] = state
-        for rel in [rel for rel in file_overrides if (rel.partition("/")[0] if "/" in rel else BESIDE) == folder]:
+        forget(lambda rel: (rel.partition("/")[0] if "/" in rel else BESIDE) == folder)
+
+    def forget(belongs) -> None:
+        for rel in [rel for rel in file_overrides if belongs(rel)]:
             del file_overrides[rel]
 
     def apply_toggle(token: str, turning_on: bool) -> None:
@@ -834,9 +838,11 @@ def plan_share(
             return
         if key == "history":
             history_mode = state
+            forget(_is_history_rel)
             return
         if key == "backups":
             backups_mode = state
+            forget(_is_backup_rel)
             return
         if key == "newest-pdf":
             nonlocal newest_pdf_mode
@@ -1062,6 +1068,7 @@ def plan_share(
         options=("out", "in"),
         size_bytes=sum(file_sizes[r] for r in history_files if r in included_project_rels),
         files=tuple(sorted(history_files)),
+        left_out=tuple(rel for rel in sorted(history_files) if rel in excluded_project_rels),
     ))
     rows.append(ShareRow(
         name="backups",
@@ -1071,6 +1078,7 @@ def plan_share(
         options=("out", "in"),
         size_bytes=sum(file_sizes[r] for r in backup_files if r in included_project_rels),
         files=tuple(sorted(backup_files)),
+        left_out=tuple(rel for rel in sorted(backup_files) if rel in excluded_project_rels),
     ))
     rows.append(ShareRow(
         name="newest-pdf",
@@ -1396,6 +1404,30 @@ def _losses(record: dict, names: tuple[str, ...]) -> dict[tuple[str, str], str]:
     return found
 
 
+def _lies_there(message: str, folders: list[Path], laid_out: Path, top: Path) -> bool:
+    """Whether what a build in the folder ``laid_out`` did not find is a file of the real project, which ``top`` holds, that nobody laid out there. The words name it as the
+    document does, seen from one of ``folders``, or by its scratch path; blanks may belong to the name."""
+    words = message.split()
+    for start in range(len(words)):
+        for end in range(len(words), start, -1):
+            name = " ".join(words[start:end]).strip("`'\"“”‘’()[]<>,;:")
+            for text in dict.fromkeys((name, name.rstrip("."), unquote(name))):
+                try:
+                    path = Path(text)
+                    if path.is_absolute():
+                        if not path.is_relative_to(laid_out):
+                            continue        # found, or not, in the same place by every build
+                        real = [top / path.relative_to(laid_out)]
+                    else:
+                        real = [folder / path for folder in folders] if text else []
+                    for file in (Path(os.path.abspath(file)) for file in real):
+                        if file.is_file() and not (file.is_relative_to(top) and (laid_out / file.relative_to(top)).exists()):
+                            return True
+                except (OSError, ValueError):
+                    continue
+    return False
+
+
 def _changed(taken: dict[Path, bytes]) -> bool:
     """Whether a file does not hold any more what went into the copy."""
     for path, payload in taken.items():
@@ -1474,7 +1506,7 @@ def verify_shared_build(
     """Build the shared `.mdz` in an isolated environment and compare it with a build of the document. ``taken`` holds the bytes of each file that went into the copy
     (``tex_taken`` those of the packages): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
     code runs in the copy only when that build says it ran it: never while the code of an opened archive is held, nor when the person's settings switch it off."""
-    from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots
+    from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots, trusted_source
 
     source = Path(os.path.abspath(source))
     archive_path = Path(os.path.abspath(archive_path))
@@ -1510,10 +1542,13 @@ def verify_shared_build(
                 raise _BuildFailed(f"{kind} build failed ({_reason(done)})")
             return _record(done)
 
+        laid_out, tops = iso_root / "project", []
+
         def compared() -> subprocess.CompletedProcess:
             """The document's own build, with the person's settings and with what is held for it."""
-            document, folder, top = _as_it_was(source, archive_path, iso_root / "project", taken, list(left_out), held=held)
-            env = {**os.environ, "PDFMD_NO_PROMPT": "1", CHECKED: json.dumps({"folder": str(iso_root / "project"), "real": str(top)})}
+            document, folder, top = _as_it_was(source, archive_path, laid_out, taken, list(left_out), held=held)
+            tops.append(top)
+            env = {**os.environ, "PDFMD_NO_PROMPT": "1", CHECKED: json.dumps({"folder": str(laid_out), "real": str(top)})}
             env.update({name: str(iso_root) for name in (HELD, FOREIGN) if os.environ.get(name)})
             if tex_taken:
                 packages = iso_root / "packages"
@@ -1525,8 +1560,11 @@ def verify_shared_build(
             return build(document, baseline_pdf, folder, env)
 
         # Only a build says what it ran, and the PDF of an opened archive was made where it came from.
-        files = [source, *(parts or ()), *taken, *tex_taken,
-                 *(path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2]) if path is not None and path.is_file())]
+        settings = [path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2]) if path is not None and path.is_file()]
+        files = [source, *(parts or ()), *taken, *tex_taken, *settings]
+        # For the document a trusted folder counts for the settings that lie in it. The copy has one answer for all of its files, so each has to have that trust.
+        roots = trusted_roots(source)
+        tools = granted(TOOL_PATHS) or bool(roots) and all(trusted_source(path, roots) for path in (source, *settings, *(parts or ()), *taken) if not _is_picture_rel(path.name, None))
         fresh = not items and not held and _baseline_is_fresh(beside, files)
         if fresh:
             try:
@@ -1538,7 +1576,7 @@ def verify_shared_build(
             own_record = {} if fresh else ended("baseline", baseline_pdf, compared)
             ran = _that_ran(own_record, items, entry)
             seen = sorted({item.sha256 for item in items if item.sha256 in ran})
-            iso_env[CHECKED] = json.dumps({"ran": seen, "tools": bool(granted(TOOL_PATHS) or trusted_roots(source))})
+            iso_env[CHECKED] = json.dumps({"ran": seen, "tools": tools})
             shared_record = ended("isolated", shared_pdf, lambda: build(archive_path, shared_pdf, iso_root / "work", iso_env, *(["--trust-embedded"] if seen else [])))
             if fresh and _losses(shared_record, ()):        # the PDF beside the document does not say what its build missed
                 own_record = ended("baseline", baseline_pdf, compared)
@@ -1548,8 +1586,9 @@ def verify_shared_build(
         names = (str(archive_path), archive_path.name, source.name)
         lost, had = _losses(shared_record, names), _losses(own_record, names)
         unseen = [item.path for item in items if item.sha256 not in ran]
-        apart = f"; code that did not run for the document was not part of the check: {', '.join(unseen)}" if unseen else ""
-        if missing := [words for key, words in lost.items() if key not in had]:
+        apart = f"; code that is not known to have run for the document was not part of the check: {', '.join(unseen)}" if unseen else ""
+        folders = list(dict.fromkeys(Path(os.path.abspath(path)).parent for path in (source, *(parts or ()))))
+        if missing := [words for key, words in lost.items() if key not in had or tops and _lies_there(had[key], folders, laid_out, tops[-1])]:
             return failed(f"the copy lacks what the document has: {'; '.join(missing)}")
 
         base_info = _extract_pdf_info(baseline_pdf)

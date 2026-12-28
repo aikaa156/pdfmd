@@ -20,17 +20,17 @@
     const build = /^(isolated|baseline) build failed:? \(?\s*(.*?)\)?$/s.exec(says);
     if (build) return (build[1] === "baseline" ? "The document itself does not build: " : "") + build[2];
     if (/^extracted text differs/.test(says)) return "Its PDF does not say the same as yours.";
-    const lacks = /^the copy lacks what the document has: (.*?)(?:; code that did not run .*)?$/s.exec(says);
+    const lacks = /^the copy lacks what the document has: (.*?)(?:; code that is not known .*)?$/s.exec(says);
     if (lacks) return "Something is missing in it that your document has: " + lacks[1];
     const pages = /^page count differs: original (\d+), shared (\d+)/.exec(says);
     return pages ? `Its PDF has ${many(+pages[2], "page")}, yours has ${pages[1]}.` : says;
   }
   // what the person has to know of a copy before it is handed over
   function remarks(r) {
-    const unseen = /code that did not run for the document was not part of the check: (.*)$/s.exec(r.check?.says || "");
+    const unseen = /code that is not known to have run for the document was not part of the check: (.*)$/s.exec(r.check?.says || "");
     const kept = r.not_kept && /not remembered: (.*?)(?:\. The file is as it was)?$/s.exec(r.not_kept);
     return [r.check?.skipped && "Whether the copy builds by itself could not be checked: that needs pypdf or pdftotext, and neither is installed.",
-      unseen && `The check left out code that did not run for your document either: ${unseen[1]}.`,
+      unseen && `The check left out code that is not known to have run for your document: ${unseen[1]}.`,
       r.not_kept && "Your choices were not remembered. The project's settings (.pdfmd/config.yaml) stay as they were: " + (kept ? kept[1] : r.not_kept) + "."].filter(Boolean);
   }
   function describe(row) {
@@ -39,8 +39,9 @@
     let note = row.licence || "";
     if (row.kind === "newest-pdf") note = row.files[0] || "";
     if (row.kind === "package" && !note) note = "It names no licence";
-    if (row.kind === "folder" && row.choice === "in" && row.left_out?.length) note = `${row.left_out.length} of ${many(row.files.length, "file")} left out`;
-    if (row.kind === "folder" && row.choice === "out" && row.left_out?.length < row.files.length) note = `${row.files.length - row.left_out.length} of ${many(row.files.length, "file")} in all the same`;
+    const single = ["folder", "history", "backups"].includes(row.kind);          // rows whose files can have a choice of their own
+    if (single && row.choice === "in" && row.left_out?.length) note = `${row.left_out.length} of ${many(row.files.length, "file")} left out`;
+    if (single && row.choice === "out" && row.left_out?.length < row.files.length) note = `${row.files.length - row.left_out.length} of ${many(row.files.length, "file")} in all the same`;
     if (row.kind === "parts" && row.left_out?.length) note = `${row.left_out.length} of ${many(row.files.length, "part")} left out`;
     if (row.kind === "pictures" && row.note) note = "As the text names them: a picture that a macro places is not found";
     const nothing = HOLDS_FILES.includes(row.kind) && !row.files.length;
