@@ -31,6 +31,9 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     }
 
     private(set) var web: WKWebView
+    /// The answer to "Close Anyway?" for the checks, and what a window asked (every question, in order).
+    var stuckAnswer: (() -> Bool)?
+    static var asked: [String] = []
     var loaded = false
     /// What the page last told: the project, the file, the number of tabs and whether anything is unsaved.
     var state: [String: Any] = [:]
@@ -247,7 +250,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         if wait > 0 {
             let deadline = DispatchWorkItem { [weak self, weak s] in
                 guard let self, let s, self.server === s, !self.ready else { return }
-                self.serverFailed("The studio page did not become ready within \(Int(wait)) s.")
+                self.serverFailed(self.archive != nil && !self.restarting ? StudioServer.tooSlow(wait) : "The studio page did not become ready within \(Int(wait)) s.")
             }
             startupDeadline = deadline
             DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: deadline)
@@ -386,7 +389,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
 
     /// Whether the page has changes that only the person can settle, asked of the page itself, which first saves what its pause in the typing
     /// would save (`appSettle`). What it posted last when the page cannot answer: still starting, served by an older pdfmd, or a save that hangs.
-    /// `late`: called instead of `done` when it does not answer in time.
+    /// `late`: called instead of `done` when it does not answer in time, or cannot.
     func askDirty(late: (() -> Void)? = nil, _ done: @escaping (Bool) -> Void) {
         let told = (state["dirty"] as? Bool) == true
         let page = web
@@ -398,7 +401,9 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         web.callAsyncJavaScript("return window.appSettle ? await window.appSettle() : window.appDirty ? window.appDirty() : null", arguments: [:], in: nil, in: .page) { [weak self] r in
             guard let self, !self.closed else { once(false); return }
             guard self.web === page else { if open { open = false; self.askDirty(late: late, done) }; return }
-            if case .success(let v) = r, let dirty = v as? Bool { once(dirty) } else { once(told) }
+            if case .success(let v) = r, let dirty = v as? Bool { once(dirty) }
+            else if case .failure = r, let late { if open { open = false; late() } }
+            else { once(told) }
         }
     }
 
@@ -416,19 +421,34 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
 
     /// Before the app quits (`AppDelegate.applicationShouldTerminate`; a studio window is no NSDocument, so the document controller's own
     /// review does not see it): each studio window with changes that are not saved asks in turn: Save (every tab of the page), Don't Save,
-    /// or Cancel. `done(false)` keeps the app running: Cancel, or a save that did not go through.
+    /// or Cancel. `done(false)` keeps the app running: Cancel, or a save that did not go through. The .mdz windows close only when every window has let the app
+    /// go; the texts without a place come last, because their Save and Don't Save close them at once.
     static func reviewBeforeQuit(_ done: @escaping (Bool) -> Void) {
-        var queue = all
+        var queue = all.filter { !$0.unsaved } + all.filter { $0.unsaved }, held: [(window: WebStudioController, ending: Ending)] = []
+        func stay() { for one in held { one.window.holdArchive(false) }; done(false) }
+        func end() {
+            guard !held.isEmpty else { done(true); return }
+            let one = held.removeFirst()
+            one.window.endArchive(one.ending, quitting: true) { gone in if gone { end() } else { stay() } }
+        }
         func next() {
-            guard !queue.isEmpty else { done(true); return }
+            guard !queue.isEmpty else { end(); return }
             let c = queue.removeFirst()
-            if c.archive != nil { c.settleArchive { gone in if gone { next() } else { done(false) } }; return }
-            if c.unsaved { c.settleUnsaved { gone in if gone { next() } else { done(false) } }; return }
+            if c.archive != nil {
+                c.decideArchive(quitting: true) { ending in
+                    guard let ending else { stay(); return }
+                    c.holdArchive(true)
+                    held.append((c, ending))
+                    next()
+                }
+                return
+            }
+            if c.unsaved { c.settleUnsaved { gone in if gone { next() } else { stay() } }; return }
             c.askDirty { dirty in
                 guard dirty else { next(); return }
                 switch c.askQuit() {
                 case .discard: next()
-                case .cancel: done(false)
+                case .cancel: stay()
                 case .save:
                     c.saveAll { saved in
                         if saved { next(); return }
@@ -438,7 +458,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
                             a.informativeText = "Colophon stays open; the studio says why."
                             a.runModal()
                         }
-                        done(false)
+                        stay()
                     }
                 }
             }
@@ -449,12 +469,16 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     private var projectName: String { archive?.lastPathComponent ?? (state["project"] as? String) ?? folder?.lastPathComponent ?? window?.title ?? "the studio" }
 
     func askQuit() -> QuitChoice {
+        let gone = archive.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false          // moved or deleted: the window may have the last copy
+        let title = gone ? "“\(projectName)” is not on the disk any more. Do you want to write it again?" : "Do you want to save the changes made in “\(projectName)”?"
+        let text = gone ? "It was moved, renamed or deleted. What this window holds will be lost if you don't write it." : "Your changes will be lost if you don't save them."
+        let save = gone ? "Write It Again" : "Save"
+        Self.asked.append([title, text, save].joined(separator: "\n"))
         if let answer = quitAnswer { return answer }
         showWindow(nil); window?.makeKeyAndOrderFront(nil)
         let a = NSAlert()
-        a.messageText = "Do you want to save the changes made in “\(projectName)”?"
-        a.informativeText = "Your changes will be lost if you don't save them."
-        a.addButton(withTitle: "Save"); a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Don't Save")
+        a.messageText = title; a.informativeText = text
+        a.addButton(withTitle: save); a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Don't Save")
         switch a.runModal() {
         case .alertFirstButtonReturn: return .save
         case .alertThirdButtonReturn: return .discard
@@ -495,6 +519,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         if m["type"] as? String == "openFile" {
             guard let folder, let path = m["path"] as? String, let name = Self.projectFile(for: URL(fileURLWithPath: "/" + path), folder: folder, current: nil) else { return }
             let file = folder.appendingPathComponent(name).resolvingSymlinksInPath()
+            if archive != nil { handOver(file); return }
             openOutside(file, Self.isDocument(file))
             return
         }
@@ -753,6 +778,13 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         return false
     }
     var settling = false
+    /// Closing an .mdz (Archive.swift): which closing is under way, who waits for its answer, since when a save or a restart is awaited, and that the page did not answer.
+    var settleRound = 0
+    var settled: ((Ending?) -> Void)?
+    var waitingSince: Date?
+    var silent = false
+    /// The download mark that the archive had when it was opened.
+    var mark = DownloadMark.none
 
     func windowWillClose(_ notification: Notification) {
         closed = true

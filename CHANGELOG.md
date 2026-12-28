@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.29b — 2026-12-28 — Colophon 0.6.20
+
+Pre-edit state: commit `1002f866`.
+
+**The Mac app closes an `.mdz` without losing anything unasked, and can always be quit.**
+`[mdz]` A review of 0.6.14 found that some endings closed over text, kept text that nobody
+wanted, or waited for ever.
+
+- `gui/mac/Sources/Web/Archive.swift`, `WebStudio.swift`: closing has two steps. Quitting asks
+  every window first and then closes the archives, so a Cancel leaves every window as it was. A
+  refusal by the page or pdfmd (`changed`, `gone`) asks the usual question again; for a file that
+  is gone Save is called Write It Again.
+- A page that does not answer and had changes was closed over them with the words that they were
+  kept, which is true only of what had reached pdfmd. Now the person chooses. A save that never
+  answers offers Close Anyway after `studioSaveTimeout`.
+- Don't Save after the server had stopped for good left the text where it was. pdfmd is told now,
+  by a server started for this if need be. Closing waits for a server that is being restarted.
+- The next start opens only what this app had open, and forgets an archive only when pdfmd names
+  it neither as left nor as open; what is still open is asked about again
+  (`studioReopenDelaySeconds` 2, `studioReopenTries` 5).
+- A file of the archive for another app carries the archive's `com.apple.quarantine`, or is only
+  shown in Finder, as are files that can hold macros. The window refuses it for a protected
+  archive by itself.
+- An `.mdz` that takes too long to unpack is no longer blamed on an old pdfmd. A copy for sharing
+  has the permissions of the file it replaces, else the usual ones.
+- `--smoke-mdz`: 59 checks. It always ends with its line `MDZ SMOKE: ...`, also when it is
+  stopped, and stops by itself after `--limit SECONDS` (300).
+- Not seen failing before the change: the files that can hold macros, and a volume that takes no
+  permissions, which has no check. Not verified by hand: everything on the screen.
+
 ## v3.36.29a — 2026-12-28 — Colophon 0.6.19
 
 Pre-edit state: commit `3ae5f94c`.

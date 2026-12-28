@@ -77,7 +77,7 @@ enum SettingsWords {
         "pdfOpenFit": "Zoom on opening", "pdfThumbnails": "Show the sidebar", "pdfSidebarMode": "It shows", "keySwitchMode": "Switch between Plain Text and Studio",
         "popMode": "A LaTeX snippet is", "popHotkey": "Shortcut from any app", "popLineNumbers": "Line numbers", "popPreambleShown": "Show the preamble", "popMenuBar": "Stay in the menu bar",
         "pdfmdCommand": "Command that runs pdfmd", "tabWidth": "Tab width", "pairMarkOpacity": "Marks at the cursor: strength (%)", "statusSliceChars": "Characters counted at once",
-        "studioServerTimeout": "Wait for pdfmd (s)", "studioRestartLimit": "Start pdfmd again", "studioRestartWindowSeconds": "Count its restarts for (s)", "buildStopGrace": "Time to end by itself (s)",
+        "studioServerTimeout": "Wait for pdfmd (s)", "studioRestartLimit": "Start pdfmd again", "studioRestartWindowSeconds": "Count its restarts for (s)", "studioReopenDelaySeconds": "Look again for a file left open (s)", "studioReopenTries": "How often it looks again", "buildStopGrace": "Time to end by itself (s)",
     ]
 
     /// The sentence under a label; "" = the label says it all.
@@ -135,6 +135,8 @@ enum SettingsWords {
         "studioServerTimeout": "The result beside the text comes from pdfmd; when it has not answered after this time, the window says why.",
         "studioRestartLimit": "When pdfmd's server ends by itself, it is started again this many times; 0 means never.",
         "studioRestartWindowSeconds": "A start again counts for this long.",
+        "studioReopenDelaySeconds": "After a crash an .mdz may still be in use for a moment; Colophon looks again after this time.",
+        "studioReopenTries": "After that it waits for the next start; 0 means it looks once only.",
         "pdfContentsOpenLevels": "When a file is opened: 1 shows the top entries only, 2 their children too.",
         "pdfReloadCoverMs": "While the new ones are being drawn; 0 changes them at once, with a blink.",
         "htmlCoverMs": "While the new one is being drawn; 0 changes it at once, with a blink.",

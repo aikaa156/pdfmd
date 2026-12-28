@@ -21,6 +21,8 @@ final class StudioServer {
     /// The shell that was started (kept after `stop`, for the self-test).
     private(set) var lastPid: pid_t?
 
+    static func tooSlow(_ wait: Double) -> String { "pdfmd did not finish opening it within \(Int(wait)) s. A big file can take longer: give it more time in Settings, Result, “Wait for pdfmd”, and open it again." }
+
     init(folder: URL?, archive: URL? = nil) { self.folder = folder; self.archive = archive }
 
     /// The project folder of a file: its own folder, or the folder above it when it sits in `parts/` (pdfmd builds a file of `parts/` as a part
@@ -139,7 +141,7 @@ final class StudioServer {
             DispatchQueue.global().asyncAfter(deadline: .now() + wait) {
                 lock.lock(); let late = !answered; lock.unlock()
                 guard late, p.isRunning else { return }
-                answer(.failure(Failure(message: "pdfmd --serve did not say where it listens within \(Int(wait)) s (Settings > Studio). Its older versions have no --serve: it needs pdfmd 3.32.36 or newer.")))
+                answer(.failure(Failure(message: self.archive != nil ? Self.tooSlow(wait) : "pdfmd --serve did not say where it listens within \(Int(wait)) s (Settings > Studio). Its older versions have no --serve: it needs pdfmd 3.32.36 or newer.")))
                 PdfmdBuild.killTree(p.processIdentifier)
             }
         }

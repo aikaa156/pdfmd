@@ -1015,7 +1015,7 @@ Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
 
 ### MDZip bundle
 The design of `.mdz`, a whole project in one file, is in [mdz.md](mdz.md): what MDZip's specification asks for, how a project is stored, saving back, files from somebody else, the
-order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.14, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
+order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.14, its endings repaired in 0.6.15, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
 
 ### File icons and CotEditor compatibility
 Partly built (Colophon 0.5.108, `.bak` in 0.5.110, `.qmd` in 0.5.111, six more in 0.5.112, `template` in 0.5.113): a mark of its own for each type of file, on the Mac. Twenty-eight drawings, final (the author, 26 December 2026); `gui/mac/Resources/filetypes/` holds them (`.icns`, and
