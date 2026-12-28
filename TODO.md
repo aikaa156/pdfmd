@@ -142,6 +142,8 @@ is low priority.
 - [ ] PDF viewer: a breadcrumb of the section, the sidebar mode remembered per file [colophon.md: PDF viewer: links, layouts and Print]
 - [ ] Web studio polish: where the native result pane goes [colophon.md: Web studio polish]
 - [ ] Window checks: the result pane’s width on a small screen, Save As forcing an extension and the scroll place after a reload [colophon.md: Checks by hand]
+- [ ] Fix: the page's self-test in a browser without a window fails "without the sidebar and the result their buttons stay" [colophon.md: The window]
+- [ ] Fix: a filter in a stranger's `.mdz` whose name does not end in `.lua` is held, but the studio's question does not list it, so it cannot be allowed there [mdz.md: Colophon and the archive]
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
 
