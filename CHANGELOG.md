@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.46a — 2026-12-29
+
+Pre-edit state: commit `cf0b08b4`.
+
+Tests only. A test of the check of a shared copy builds with `strict`, and failed on a computer that
+has a LaTeX engine but not pdfmd's fonts (GitHub's Linux jobs): the warning about the font used
+instead counted as a failure, as it should. The test mutes these warnings. Tried with XeLaTeX and
+without the fonts: it failed before and passes now.
+
 ## v3.36.46 — 2026-12-29
 
 Pre-edit state: commit `d64b864e`.

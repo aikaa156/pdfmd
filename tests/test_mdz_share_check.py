@@ -734,7 +734,8 @@ class RealCode(Checks):
         self.assertNotIn("report.lua", result.message)
 
     def test_a_filter_that_strict_lets_run_only_where_it_is_known(self):
-        source = self.write("report.md", self.text("  strict: true\n"))
+        # a computer without pdfmd's fonts warns of the ones it uses instead, and with `strict` a warning fails the build
+        source = self.write("report.md", self.text("  strict: true\n  mute: [main-font-missing, mono-font-missing, preferred-font-missing]\n"))
         lua = self.write("report.lua", self.lua)
         result = self.share(source)
         self.assertFalse(result.ok, "the document does not build either")
