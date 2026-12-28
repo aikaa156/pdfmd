@@ -173,6 +173,8 @@ def _collect_external_used(
     metadata_files: list[Path],
     pandoc_options: list[str] | tuple[str, ...],
     archive_paths_by_resolved: dict[Path, str],
+    *,
+    skip_used=None,
 ) -> tuple[dict, dict[str, bytes], dict[str, dict]]:
     """Collect bibliography, csl and reference-doc entries, copying external files into `pdfmd/used/`."""
     from pdfmd_config.pandoc_defaults import option_values
@@ -279,6 +281,8 @@ def _collect_external_used(
         if hit in resolved_to_archive:
             arc_path = resolved_to_archive[hit]
         else:
+            if skip_used is not None and skip_used(hit):
+                continue
             name = _disambiguate_used_name(hit.name, used_names)
             used_names.add(name)
             arc_path = f"pdfmd/used/{name}"
@@ -508,6 +512,14 @@ def write_mdz(
     metadata_files: list[Path] | None = None,
     no_auto: list[str] | None = None,
     pandoc_options: list[str] | tuple[str, ...] = (),
+    skip_file=None,
+    skip_sibling=None,
+    skip_used=None,
+    transform_entry=None,
+    tex_entries_override: tuple[dict[str, bytes], list[str]] | None = None,
+    skip_toc: bool = False,
+    override_main_bytes: bytes | None = None,
+    skip_parts_files: bool = False,
 ) -> Path:
     """Write the project containing ``source`` into ``output`` atomically and verify it."""
     source = Path(os.path.abspath(source))
@@ -548,9 +560,16 @@ def write_mdz(
     if not isinstance(existing_generated, dict):
         existing_generated = {}
 
-    siblings, up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
+    siblings, _up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
+    if skip_sibling is not None and siblings:
+        siblings = [sib for sib in siblings if not skip_sibling(sib)]
+    up = (
+        next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
+        if siblings else 0
+    )
     archive_root = base.parents[up - 1] if up else base
     root_prefix = base.relative_to(archive_root).as_posix() if up else ""
+    skipped_part_paths = {Path(os.path.abspath(p)) for p in parts} if skip_parts_files and parts else set()
 
     def prefixed(rel: str) -> str:
         return f"{root_prefix}/{rel}" if root_prefix else rel
@@ -584,7 +603,11 @@ def write_mdz(
             full = folder_path / filename
             if _same_path(full, output):
                 continue
+            if skipped_part_paths and Path(os.path.abspath(full)) in skipped_part_paths:
+                continue
             rel = Path(os.path.relpath(full, base)).as_posix()
+            if skip_file is not None and skip_file(rel, full):
+                continue
             arc_path = prefixed(rel)
             if arc_path == NAME:
                 continue  # manifest.json is written fresh (merging unknown fields from existing)
@@ -632,7 +655,9 @@ def write_mdz(
 
     main_rel = Path(os.path.relpath(source, base)).as_posix()
     main_arc = prefixed(main_rel)
-    needs_toc = bool(parts) or source.suffix.lower() not in MARKDOWN
+    if override_main_bytes is not None and main_arc in archive_entries:
+        archive_entries[main_arc] = (override_main_bytes, archive_entries[main_arc][1])
+    needs_toc = (not skip_toc) and (bool(parts) or source.suffix.lower() not in MARKDOWN)
     generated: dict[str, str] = {}
     entry_point = main_arc
 
@@ -698,15 +723,27 @@ def write_mdz(
 
     pandoc_block, used_entries, used_meta = _collect_external_used(
         source, base, metadata_files, pandoc_options, archive_paths_by_resolved,
+        skip_used=skip_used,
     )
     for arc_path, payload in used_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
 
-    tex_entries, bundled_packages = _collect_tex_packages(
-        source, parts, base, metadata_files, no_auto, pandoc_options, meta,
-    )
+    if tex_entries_override is not None:
+        tex_entries, bundled_packages = tex_entries_override
+    else:
+        tex_entries, bundled_packages = _collect_tex_packages(
+            source, parts, base, metadata_files, no_auto, pandoc_options, meta,
+        )
     for arc_path, payload in tex_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
+    if transform_entry is not None:
+        transformed: dict[str, tuple[bytes, tuple[int, int, int, int, int, int]]] = {}
+        for arc_path, (payload, ztime) in archive_entries.items():
+            updated = transform_entry(arc_path, payload)
+            if updated is not None:
+                transformed[arc_path] = (updated, ztime)
+        archive_entries = transformed
 
     # Other top-level document candidates in base
     excluded_docs = {main_arc}

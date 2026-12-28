@@ -1,5 +1,52 @@
 # Changelog — pdfmd.py
 
+## v3.36.8 — 2026-12-28
+
+Pre-edit state: commit `1f8f3202`.
+
+**Implement `.mdz` save for sharing and isolated build check (step 3b).** Adds `--share`,
+`--share-list`, `--share-with`, `--share-without`, `--share-keep`, the
+`options.mdz-share-exclude` setting, choice-row planning, delta persistence with privacy
+stripping, and a mandatory isolated post-write build check (`pdfmd.py` stays 799 lines,
+195 startup modules).
+
+- `lib/pdfmd_mdz/share.py`: implements `DEFAULT_SHARE_EXCLUDE` (`.backups`, `*.hst`,
+  `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`, `.windsurf`, `.aider`, `.aider*`,
+  `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`), `share_exclude_patterns()`, `plan_share()`
+  (rows for `pictures` `all`/`used`/`none` using `pdfmd_attach.opened.opened_files()`
+  unioned with text references and a note when no engine list exists; project folders with
+  unique names when matching reserved rows; `outside:...` siblings and external
+  `pdfmd/used/` files; `package:...` personal TeX packages with licence header extraction
+  and sender-responsibility note; `history`; `backups`; `newest-pdf`; `parts`
+  `as-is`/`joined` suppressing `index.md` when joined; and `comments` matching
+  `strip-comments` by default), per-row `size_bytes` and `total_bytes`,
+  `mdz-share-used-excluded` warnings, `save_share_deltas()` persisting only differences
+  under `share:` in `.pdfmd/config.yaml`, privacy stripping of `share:` from the archived
+  `.pdfmd/config.yaml` (omitting the file if `share:` was its only key),
+  `write_shared_mdz()`, `verify_shared_build()` (isolated `XDG_*`, `APPDATA`,
+  `LOCALAPPDATA`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`, `TEXMFHOME`, `PANDOC_DATA_DIR`,
+  `PDFMD_NO_PROMPT=1`, comparing page count and normalised text via `pypdf` or
+  `pdftotext`, emitting `mdz-share-check-failed` / `mdz-share-check-skipped`), and
+  `share_command()` with the `pdfmd --share report.md` argparse pitfall guard and
+  conflicting-output `UsageError`.
+- `lib/pdfmd_mdz/writer.py`: adds optional keyword-only hooks on `write_mdz()`
+  (`skip_file`, `skip_sibling`, `skip_used`, `transform_entry`, `tex_entries_override`,
+  `skip_toc`, `override_main_bytes`, `skip_parts_files`) and `skip_used` on
+  `_collect_external_used()` so `share.py` reuses manifest merging, TOC logic, sidecar
+  packing, atomic writing and `verify_archive()` without touching the final replace block.
+- `lib/pdfmd_args/__init__.py`, `lib/pdfmd_help/__init__.py`,
+  `lib/pdfmd_run/__init__.py`, `lib/pdfmd_result/explain.py`,
+  `lib/pdfmd_setup/inventory.py`, `lib/pdfmd_setup/registry.py`: registers the five CLI
+  flags under help topic `source`, guards modifier flags without `--share`/`--share-list`
+  with `UsageError`, dispatches before the Pandoc check, registers
+  `mdz-share-used-excluded`, `mdz-share-check-failed` and `mdz-share-check-skipped`, and
+  adds the `options.mdz-share-exclude` setup row plus `OPTIONS["share"]` omission.
+- `docs/reference.md`, `docs/design/mdz.md`, `TODO.md` and `docs/generated/` updated.
+- Tests: `tests/test_mdz_share.py` (10 tests, TDD RED -> GREEN). Not verified: an
+  end-to-end LaTeX build compiling a personal package out of `pdfmd/tex/` during
+  `verify_shared_build()` (isolation and comparison are tested with mocked subprocess
+  runs and real minimal PDFs), and Windows runners.
+
 ## v3.36.7 — 2026-12-28
 
 Pre-edit state: commit `f6b7ea26`.

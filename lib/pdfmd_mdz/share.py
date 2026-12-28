@@ -1,0 +1,1542 @@
+"""Save an `.mdz` archive for sharing with choice rows, delta persistence and isolated build check.
+
+Implements Step 3b of `docs/design/mdz.md` (§4 "What goes in" and "The choice for a shared copy").
+Reuses `pdfmd_mdz.writer.write_mdz()` for manifest merging, TOC generation, sidecar packing,
+atomic writing and read-back verification. Strips `share:` from the archived `.pdfmd/config.yaml`
+(omitting the file if `share:` was its only key) so a shared copy never reveals what was left out.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pdfmd_attach
+from pdfmd_base import UsageError, core, emit_json_report
+from pdfmd_log import emit
+from pdfmd_yaml_support import safe_load_settings
+
+from . import SUFFIX
+from .container import MdzError
+from .manifest import MARKDOWN
+from .route import PICTURES, readable
+from .writer import (
+    SKIP_DIRS,
+    SKIP_NAMES,
+    _collect_external_used,
+    _effective_metadata,
+    _find_sibling_files,
+    _is_relative_to,
+    _is_temp_part,
+    _same_path,
+    write_mdz,
+)
+
+DEFAULT_SHARE_EXCLUDE: tuple[str, ...] = (
+    ".backups",
+    "*.hst",
+    "*.bak",
+    ".claude",
+    ".gemini",
+    ".cursor",
+    ".codex",
+    ".windsurf",
+    ".aider",
+    ".aider*",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "AGENTS.md",
+)
+
+LICENCE_LINE_RE = re.compile(
+    r"\b(?:licen[cs]e|lppl|mit|gpl|lgpl|agpl|bsd|apache|cc[ -]?by|public domain)\b",
+    re.IGNORECASE,
+)
+LICENCE_SCAN_LINES = 40
+LICENCE_NOTE = "Package licence compliance is the sender's responsibility."
+NO_OPENED_LIST_NOTE = "No engine opened-file list from the last build; text references alone are used."
+HISTORY_SUFFIXES = (".hst",)
+BACKUP_SUFFIXES = (".bak",)
+IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif", ".heic"})
+PDF_BUILD_CHECK_TIMEOUT = 600
+
+
+@dataclass
+class ShareRow:
+    name: str
+    kind: str
+    default: str
+    choice: str
+    options: tuple[str, ...]
+    size_bytes: int = 0
+    files: tuple[str, ...] = ()
+    note: str = ""
+    licence: str = ""
+
+    def to_dict(self) -> dict:
+        item = {
+            "name": self.name,
+            "kind": self.kind,
+            "default": self.default,
+            "choice": self.choice,
+            "options": list(self.options),
+            "size_bytes": self.size_bytes,
+            "files": list(self.files),
+        }
+        if self.note:
+            item["note"] = self.note
+        if self.licence:
+            item["licence"] = self.licence
+        return item
+
+
+@dataclass
+class SharePlan:
+    source: Path
+    base: Path
+    output: Path | None
+    rows: list[ShareRow]
+    total_bytes: int
+    excluded_used: list[str]
+    warnings: list[str]
+    deltas: dict
+    parts: list[Path] = field(default_factory=list)
+    metadata_files: list[Path] = field(default_factory=list)
+    no_auto: list[str] | None = None
+    pandoc_options: list[str] = field(default_factory=list)
+    meta: dict = field(default_factory=dict)
+    newest_pdf: Path | None = None
+    exclude_patterns: tuple[str, ...] = DEFAULT_SHARE_EXCLUDE
+    pictures_mode: str = "all"
+    parts_mode: str = "as-is"
+    comments_mode: str = "in"
+    history_mode: str = "out"
+    backups_mode: str = "out"
+    newest_pdf_mode: str = "in"
+    included_project_rels: set[str] = field(default_factory=set)
+    excluded_project_rels: set[str] = field(default_factory=set)
+    included_siblings: list[Path] = field(default_factory=list)
+    excluded_siblings: list[Path] = field(default_factory=list)
+    included_used_paths: list[Path] = field(default_factory=list)
+    excluded_used_paths: list[Path] = field(default_factory=list)
+    package_deps: dict[str, list[dict]] = field(default_factory=dict)
+    selected_packages: set[str] = field(default_factory=set)
+    archive_root: Path | None = None
+    root_prefix: str = ""
+    kept_raw: dict = field(default_factory=dict)
+
+
+@dataclass
+class VerifyResult:
+    ok: bool
+    message: str
+    pages: int | None = None
+    skipped: bool = False
+
+
+def share_exclude_patterns(source: Path, metadata_files: list[Path] | None = None) -> tuple[str, ...]:
+    """Effective `options.mdz-share-exclude` pattern tuple."""
+    opts = core.config_options(source)
+    raw = opts.get("mdz-share-exclude")
+    if raw is None:
+        return DEFAULT_SHARE_EXCLUDE
+    if isinstance(raw, str):
+        items = [part.strip() for part in raw.split(",") if part.strip()]
+        return tuple(items)
+    if isinstance(raw, (list, tuple)):
+        items = [str(part).strip() for part in raw if str(part).strip()]
+        return tuple(items)
+    return DEFAULT_SHARE_EXCLUDE
+
+
+def _matches_exclude(rel_posix: str, patterns: tuple[str, ...]) -> bool:
+    parts = rel_posix.split("/")
+    name = parts[-1]
+    for pattern in patterns:
+        if fnmatch.fnmatch(name, pattern) or fnmatch.fnmatch(rel_posix, pattern):
+            return True
+        if any(fnmatch.fnmatch(part, pattern) for part in parts):
+            return True
+    return False
+
+
+def _is_history_rel(rel_posix: str) -> bool:
+    return rel_posix.casefold().endswith(HISTORY_SUFFIXES)
+
+
+def _is_backup_rel(rel_posix: str) -> bool:
+    if _is_history_rel(rel_posix):
+        return False
+    parts = rel_posix.split("/")
+    return parts[0] == ".backups" or rel_posix.casefold().endswith(BACKUP_SUFFIXES)
+
+
+def _is_picture_rel(rel_posix: str, newest_pdf_rel: str | None) -> bool:
+    if newest_pdf_rel is not None and rel_posix == newest_pdf_rel:
+        return False
+    return Path(rel_posix).suffix.casefold() in IMAGE_SUFFIXES
+
+
+def extract_licence(path: Path) -> str:
+    """First licence-like header comment line within the first 40 lines of a TeX package."""
+    try:
+        with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
+            for _ in range(LICENCE_SCAN_LINES):
+                line = handle.readline()
+                if not line:
+                    break
+                stripped = line.lstrip()
+                if not stripped.startswith("%"):
+                    continue
+                cleaned = stripped.lstrip("%").strip()
+                if cleaned and LICENCE_LINE_RE.search(cleaned):
+                    return cleaned
+    except OSError:
+        return ""
+    return ""
+
+
+def _load_kept_deltas(base: Path) -> dict:
+    cfg_path = base / ".pdfmd" / "config.yaml"
+    if not cfg_path.is_file() or core.yaml is None:
+        return {}
+    try:
+        data = safe_load_settings(core.yaml, cfg_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, core.yaml.YAMLError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    share = data.get("share")
+    return share if isinstance(share, dict) else {}
+
+
+def _strip_share_key_from_config(payload: bytes) -> bytes | None:
+    """Remove `share:` from `.pdfmd/config.yaml` bytes; return None if nothing remains."""
+    if core.yaml is None:
+        return payload
+    try:
+        data = safe_load_settings(core.yaml, payload.decode("utf-8-sig"))
+    except (UnicodeDecodeError, core.yaml.YAMLError):
+        return payload
+    if not isinstance(data, dict):
+        return payload
+    if "share" not in data:
+        return payload
+    cleaned = dict(data)
+    cleaned.pop("share", None)
+    if not cleaned:
+        return None
+    dumped = core.yaml.safe_dump(cleaned, allow_unicode=True, sort_keys=False)
+    return dumped.encode("utf-8")
+
+
+def _parse_toggle(token: str) -> tuple[str, str | None]:
+    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes)."""
+    raw = token.strip()
+    if "=" in raw:
+        key, value = raw.split("=", 1)
+        return key.strip(), value.strip()
+    if raw.startswith("parts:"):
+        return "parts", raw.split(":", 1)[1].strip()
+    if raw.startswith("pictures:"):
+        return "pictures", raw.split(":", 1)[1].strip()
+    return raw, None
+
+
+def _file_size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _collect_project_files(base: Path, output: Path | None) -> tuple[list[tuple[str, Path, int]], list[str]]:
+    """All packable project files `(rel_posix, full_path, size)` and top-level folders."""
+    files: list[tuple[str, Path, int]] = []
+    top_folders: set[str] = set()
+    for folder, dirnames, filenames in os.walk(base, followlinks=False):
+        folder_path = Path(folder)
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            if dirname in SKIP_DIRS:
+                continue
+            dir_full = folder_path / dirname
+            if dir_full.is_symlink():
+                if not dir_full.exists():
+                    continue
+                continue
+            kept_dirs.append(dirname)
+            if folder_path == base:
+                top_folders.add(dirname)
+        dirnames[:] = kept_dirs
+        for filename in sorted(filenames):
+            if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+                continue
+            if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
+                continue
+            full = folder_path / filename
+            if output is not None and _same_path(full, output):
+                continue
+            if full.is_symlink() and not full.exists():
+                continue
+            rel = Path(os.path.relpath(full, base)).as_posix()
+            if rel == "manifest.json":
+                continue
+            files.append((rel, full, _file_size(full)))
+            if "/" in rel:
+                top_folders.add(rel.split("/", 1)[0])
+    return files, sorted(top_folders)
+
+
+def _referenced_and_opened(
+    source: Path,
+    parts: list[Path],
+    base: Path,
+    output: Path | None,
+    metadata_files: list[Path],
+    no_auto: list[str] | None,
+    pandoc_options: list[str] | tuple[str, ...],
+) -> tuple[set[Path], set[Path], bool]:
+    """(referenced_or_opened_files, opened_tex_tree_files, has_engine_opened_list)."""
+    preambles: list[Path] = []
+    try:
+        preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
+    except Exception:  # noqa: BLE001
+        preambles = []
+    dummy_out = output if output is not None else source.with_suffix(SUFFIX)
+    found, outside = pdfmd_attach.bundle_files(
+        source,
+        parts,
+        preambles,
+        "referenced",
+        set(),
+        dummy_out,
+        [],
+        base=base,
+        reach=pdfmd_attach.bundle_reach(base),
+        metadata_files=metadata_files,
+    )
+    used: set[Path] = {Path(os.path.abspath(p)) for p in found}
+    for raw in outside:
+        cand = Path(os.path.abspath(raw))
+        if cand.is_file():
+            used.add(cand)
+    # Also scan direct Markdown image references in case bundle_files skipped an extension/path
+    for doc in (source, *parts):
+        if doc.suffix.lower() not in MARKDOWN:
+            continue
+        try:
+            text = core.strip_markdown_comments(doc.read_text(encoding="utf-8-sig", errors="replace"))
+        except OSError:
+            continue
+        for match in core.IMAGE_REF_RE.finditer(text):
+            raw = match.group(1) or match.group(2)
+            if not raw or raw.startswith(("http://", "https://", "data:", "mailto:", "#")):
+                continue
+            cleaned = raw.split("#", 1)[0].split("?", 1)[0]
+            cand = Path(os.path.abspath(doc.parent / cleaned))
+            if cand.is_file():
+                used.add(cand)
+            else:
+                cand_base = Path(os.path.abspath(base / cleaned))
+                if cand_base.is_file():
+                    used.add(cand_base)
+
+    has_opened = core.BUILD.get("read") is not None
+    opened_tree: set[Path] = set()
+    if has_opened:
+        try:
+            from pdfmd_attach.opened import opened_files
+
+            mine, tree = opened_files(source, base)
+            for item in mine:
+                used.add(Path(os.path.abspath(item)))
+            for item in tree:
+                opened_tree.add(Path(os.path.abspath(item)))
+        except Exception:  # noqa: BLE001
+            pass
+    return used, opened_tree, has_opened
+
+
+def _discover_packages(
+    source: Path,
+    parts: list[Path],
+    base: Path,
+    metadata_files: list[Path],
+    no_auto: list[str] | None,
+    pandoc_options: list[str] | tuple[str, ...],
+    meta: dict,
+    opened_tree: set[Path],
+) -> tuple[dict[str, list[dict]], set[str]]:
+    """Personal TeX packages loaded or named by the build, mapped by stem -> list of dep dicts."""
+    enabled, named = pdfmd_attach.bundle_package_names(source, metadata_files)
+    named_set = {Path(pkg).stem for pkg in named} if named else set()
+
+    preambles: list[Path] = []
+    try:
+        preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
+    except Exception:  # noqa: BLE001
+        preambles = []
+    scan_sources = [*preambles]
+    if source.suffix.lower() in pdfmd_attach.TEX_SOURCE_SUFFIXES:
+        scan_sources.append(source)
+    extra_texts: list[str] = []
+    header_text = core.header_includes_text(meta.get("header-includes"))
+    if header_text:
+        extra_texts.append(header_text)
+    try:
+        from pdfmd_tex.references import markdown_tex
+
+        for item in (source, *parts):
+            if item.suffix.lower() in MARKDOWN:
+                extra_texts.append(markdown_tex(item.read_text(encoding="utf-8-sig", errors="replace")))
+    except OSError:
+        pass
+
+    all_deps: list[dict] = []
+    seen_paths: set[Path] = set()
+
+    def record(dep: dict) -> None:
+        resolved = dep["path"].resolve()
+        if resolved in seen_paths or _is_relative_to(resolved, base):
+            return
+        seen_paths.add(resolved)
+        all_deps.append(dep)
+
+    for dep in pdfmd_attach.tex_tree_dependencies(scan_sources, extra_texts, base, include_local=False):
+        record(dep)
+
+    # Also include explicitly named bundle-packages even if not directly scanned
+    for pkg in named:
+        candidates = (pkg,) if Path(pkg).suffix else (pkg, f"{pkg}.sty", f"{pkg}.cls", f"{pkg}.tex")
+        hit = next((found for found in (pdfmd_attach.find_in_tex_tree(c) for c in candidates) if found is not None), None)
+        if hit is not None:
+            kind = {".sty": "package", ".cls": "class"}.get(hit.suffix.lower(), "input")
+            try:
+                raw = hit.read_bytes()
+            except OSError:
+                continue
+            record({
+                "name": hit.name,
+                "kind": kind,
+                "path": hit,
+                "version": None,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            })
+
+    # Include any personal TeX tree files reported by the last build's recorder
+    for item in sorted(opened_tree):
+        if item.suffix.lower() in (".sty", ".cls", ".tex") and item.is_file():
+            kind = {".sty": "package", ".cls": "class"}.get(item.suffix.lower(), "input")
+            try:
+                raw = item.read_bytes()
+            except OSError:
+                continue
+            record({
+                "name": item.name,
+                "kind": kind,
+                "path": item,
+                "version": None,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            })
+
+    by_stem: dict[str, list[dict]] = {}
+    for dep in all_deps:
+        if dep["kind"] in ("package", "class"):
+            stem = Path(dep["name"]).stem
+            bucket = by_stem.setdefault(stem, [])
+            bucket.append(dep)
+            for comp in pdfmd_attach.package_companions([dep], base):
+                bucket.append(comp)
+            try:
+                content = dep["path"].read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
+                content = ""
+            for graphic in pdfmd_attach.graphics_named_in(content):
+                try:
+                    graw = graphic.read_bytes()
+                except OSError:
+                    continue
+                bucket.append({
+                    "name": graphic.name,
+                    "kind": "graphic",
+                    "path": graphic,
+                    "version": None,
+                    "sha256": hashlib.sha256(graw).hexdigest(),
+                })
+
+    default_in: set[str] = set()
+    if enabled:
+        if named:
+            default_in = {stem for stem in by_stem if stem in named_set}
+        else:
+            default_in = set(by_stem)
+    return by_stem, default_in
+
+
+def _resolve_context(source: Path, metadata_files, no_auto, parts):
+    source = Path(os.path.abspath(source))
+    if not source.is_file():
+        raise UsageError(f"{source}: no such file")
+    base = Path(os.path.abspath(source.parent))
+    if no_auto is None:
+        try:
+            no_auto = core.effective_no_auto(source, None)
+        except Exception:  # noqa: BLE001
+            no_auto = None
+    if metadata_files is None:
+        try:
+            metadata_files = core.scaffold_metadata_files(source, None, no_auto=no_auto)
+        except Exception:  # noqa: BLE001
+            metadata_files = []
+    if parts is None:
+        parts = []
+        if source.suffix.lower() in MARKDOWN:
+            try:
+                plan = core.plan_scaffold(source, [], no_auto, None)
+                if plan is not None and plan.scaffold.resolve() == source.resolve():
+                    parts = list(plan.parts)
+            except Exception:  # noqa: BLE001
+                parts = []
+    return source, base, list(parts), list(metadata_files), no_auto
+
+
+def _external_used_paths(
+    source: Path,
+    base: Path,
+    metadata_files: list[Path],
+    pandoc_options: list[str] | tuple[str, ...],
+) -> list[tuple[str, Path]]:
+    """List `(display_name, resolved_path)` for external bibliography/CSL/reference-doc files."""
+    # Re-use writer's resolver by running with an empty archive map.
+    _pandoc, used_entries, used_meta = _collect_external_used(
+        source, base, metadata_files, pandoc_options, {},
+    )
+    if not used_entries:
+        return []
+    # Match each used_entry back to its resolved Path via byte comparison + candidate order
+    from pdfmd_config.pandoc_defaults import option_values
+
+    data_dir = None
+    try:
+        from pdfmd_engines import tools as engine_tools
+
+        data_dir = engine_tools.pandoc_user_data_dir()
+    except Exception:  # noqa: BLE001
+        data_dir = None
+    cwd = base
+    try:
+        cwd = core.metadata_cwd(metadata_files, base)
+    except Exception:  # noqa: BLE001
+        cwd = base
+
+    raw_cands: list[tuple[str, str, Path]] = []
+
+    def add(kind: str, val, origin: Path) -> None:
+        if isinstance(val, str) and val.strip():
+            raw_cands.append((kind, val.strip(), origin))
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, str) and item.strip():
+                    raw_cands.append((kind, item.strip(), origin))
+
+    front: dict = {}
+    if source.suffix.lower() in (".md", ".markdown", ".qmd"):
+        try:
+            front = core.front_matter_dict(source.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            front = {}
+    for key, kind in (("bibliography", "bibliography"), ("csl", "csl"), ("reference-doc", "referenceDoc")):
+        add(kind, front.get(key), base)
+    fopts = front.get("pdfmd-options")
+    if isinstance(fopts, dict) and isinstance(fopts.get("office"), dict):
+        add("referenceDoc", fopts["office"].get("reference-doc"), base)
+    for flag, kind in (("--bibliography", "bibliography"), ("--csl", "csl"), ("--reference-doc", "referenceDoc")):
+        for value in option_values(list(pandoc_options), flag):
+            add(kind, value, Path.cwd())
+    for mpath in (core.metadata_files_by_priority(list(metadata_files)) if metadata_files else []):
+        mdata = core.metadata_file_yaml(mpath)
+        add("bibliography", mdata.get("bibliography"), mpath.parent)
+        add("csl", mdata.get("csl"), mpath.parent)
+        add("referenceDoc", mdata.get("reference-doc"), mpath.parent)
+        mopts = mdata.get("pdfmd-options")
+        if isinstance(mopts, dict) and isinstance(mopts.get("office"), dict):
+            add("referenceDoc", mopts["office"].get("reference-doc"), mpath.parent)
+
+    result: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for kind, raw, origin in raw_cands:
+        if raw.startswith(("http://", "https://", "data:", "mailto:")):
+            continue
+        p = Path(raw).expanduser()
+        names = [p]
+        if kind == "csl" and not p.suffix:
+            names.append(Path(raw + ".csl").expanduser())
+        dirs = [origin, base, cwd]
+        if data_dir is not None:
+            if kind == "csl":
+                dirs.extend((data_dir / "csl", data_dir))
+            elif kind == "referenceDoc":
+                dirs.extend((data_dir / "templates", data_dir))
+            else:
+                dirs.append(data_dir)
+        hit = None
+        for cand in names:
+            if cand.is_absolute():
+                if cand.is_file():
+                    hit = cand.resolve()
+                    break
+            else:
+                for d in dirs:
+                    probe = d / cand
+                    if probe.is_file():
+                        hit = probe.resolve()
+                        break
+                if hit is not None:
+                    break
+        if hit is None or hit in seen or _is_relative_to(hit, base):
+            continue
+        seen.add(hit)
+        result.append((hit.name, hit))
+    # Keep only those that matched writer's external used entries
+    expected_names = {info.get("name") for info in used_meta.values()}
+    return [(name, path) for name, path in result if name in expected_names]
+
+
+def plan_share(
+    source: Path,
+    *,
+    share_with: list[str] | tuple[str, ...] = (),
+    share_without: list[str] | tuple[str, ...] = (),
+    output: Path | None = None,
+    parts: list[Path] | None = None,
+    metadata_files: list[Path] | None = None,
+    no_auto: list[str] | None = None,
+    pandoc_options: list[str] | tuple[str, ...] = (),
+    keep_deltas: dict | None = None,
+) -> SharePlan:
+    """Build the share choice plan with rows, sizes, warnings and deltas."""
+    source, base, parts, metadata_files, no_auto = _resolve_context(source, metadata_files, no_auto, parts)
+    output_abs = Path(os.path.abspath(output)) if output is not None else None
+    meta = _effective_metadata(source, metadata_files)
+    exclude_patterns = share_exclude_patterns(source, metadata_files)
+    kept = _load_kept_deltas(base) if keep_deltas is None else dict(keep_deltas)
+
+    project_files, top_folders = _collect_project_files(base, output_abs)
+    newest_pdf_cand = source.with_suffix(".pdf")
+    newest_pdf = newest_pdf_cand if newest_pdf_cand.is_file() else None
+    newest_pdf_rel = Path(os.path.relpath(newest_pdf, base)).as_posix() if newest_pdf is not None else None
+
+    used_files, opened_tree, has_opened_list = _referenced_and_opened(
+        source, parts, base, output_abs, metadata_files, no_auto, pandoc_options,
+    )
+    siblings, up = _find_sibling_files(
+        source, parts, base, output_abs or source.with_suffix(SUFFIX), metadata_files, no_auto, pandoc_options,
+    )
+    archive_root = base.parents[up - 1] if up else base
+    root_prefix = base.relative_to(archive_root).as_posix() if up else ""
+    sibling_labels: list[tuple[str, Path]] = []
+    for sib in siblings:
+        try:
+            label = sib.relative_to(archive_root).as_posix()
+        except ValueError:
+            label = sib.name
+        sibling_labels.append((label, sib))
+
+    ext_used = _external_used_paths(source, base, metadata_files, pandoc_options)
+    sibling_resolved = {Path(os.path.abspath(s)) for s in siblings}
+    ext_used_items = [(label, path) for label, path in ext_used if Path(os.path.abspath(path)) not in sibling_resolved]
+
+    pkg_deps, pkg_default_in = _discover_packages(
+        source, parts, base, metadata_files, no_auto, pandoc_options, meta, opened_tree,
+    )
+
+    # Defaults
+    default_pictures = "all"
+    default_history = "out"
+    default_backups = "out"
+    default_newest_pdf = "in"
+    default_parts = "as-is"
+    strip_set = core.resolve_strip_comments(source, metadata_files, default=False)
+    default_comments = "out" if "markdown" in strip_set else "in"
+    default_folders: dict[str, str] = {
+        folder: ("out" if _matches_exclude(folder, exclude_patterns) else "in")
+        for folder in top_folders
+    }
+    default_outside: dict[str, str] = {}
+    for label, _p in (*sibling_labels, *ext_used_items):
+        default_outside[label] = "in"
+    default_packages: dict[str, str] = {
+        stem: ("in" if stem in pkg_default_in else "out")
+        for stem in sorted(pkg_deps)
+    }
+
+    # Start from defaults, then apply kept deltas, then CLI --share-with / --share-without
+    pictures_mode = default_pictures
+    history_mode = default_history
+    backups_mode = default_backups
+    newest_pdf_mode = default_newest_pdf
+    parts_mode = default_parts
+    comments_mode = default_comments
+    folder_choices = dict(default_folders)
+    file_overrides: dict[str, str] = {}
+    outside_choices = dict(default_outside)
+    package_choices = dict(default_packages)
+
+    if isinstance(kept.get("pictures"), str) and kept["pictures"] in ("all", "used", "none"):
+        pictures_mode = kept["pictures"]
+    if isinstance(kept.get("history"), str) and kept["history"] in ("in", "out"):
+        history_mode = kept["history"]
+    if isinstance(kept.get("backups"), str) and kept["backups"] in ("in", "out"):
+        backups_mode = kept["backups"]
+    if isinstance(kept.get("newest-pdf"), str) and kept["newest-pdf"] in ("in", "out"):
+        newest_pdf_mode = kept["newest-pdf"]
+    if isinstance(kept.get("parts"), str) and kept["parts"] in ("as-is", "joined"):
+        parts_mode = kept["parts"]
+    if isinstance(kept.get("comments"), str) and kept["comments"] in ("in", "out"):
+        comments_mode = kept["comments"]
+    if isinstance(kept.get("folders"), dict):
+        for fname, val in kept["folders"].items():
+            if fname in folder_choices and val in ("in", "out"):
+                folder_choices[fname] = val
+    if isinstance(kept.get("files"), dict):
+        known_rels = {rel for rel, _f, _s in project_files}
+        for rel, val in kept["files"].items():
+            if rel in known_rels and val in ("in", "out"):
+                file_overrides[rel] = val
+    if isinstance(kept.get("outside"), dict):
+        for label, val in kept["outside"].items():
+            if label in outside_choices and val in ("in", "out"):
+                outside_choices[label] = val
+    if isinstance(kept.get("packages"), dict):
+        for stem, val in kept["packages"].items():
+            if stem in package_choices and val in ("in", "out"):
+                package_choices[stem] = val
+
+    known_rels = {rel for rel, _f, _s in project_files}
+    outside_by_basename = {}
+    for label in outside_choices:
+        outside_by_basename.setdefault(Path(label).name, []).append(label)
+
+    def apply_toggle(token: str, turning_on: bool) -> None:
+        key, val = _parse_toggle(token)
+        state = "in" if turning_on else "out"
+        if key == "pictures":
+            if val is not None:
+                if val not in ("all", "used", "none"):
+                    raise UsageError(f"pictures must be all, used or none (got {val!r})")
+                nonlocal pictures_mode
+                pictures_mode = val
+            else:
+                pictures_mode = "all" if turning_on else "none"
+            return
+        if key == "parts":
+            nonlocal parts_mode
+            if val is not None:
+                if val not in ("as-is", "joined"):
+                    raise UsageError(f"parts must be as-is or joined (got {val!r})")
+                parts_mode = val
+            else:
+                parts_mode = "joined" if turning_on else "as-is"
+            return
+        if key == "history":
+            nonlocal history_mode
+            history_mode = state
+            return
+        if key == "backups":
+            nonlocal backups_mode
+            backups_mode = state
+            return
+        if key == "newest-pdf":
+            nonlocal newest_pdf_mode
+            newest_pdf_mode = state
+            return
+        if key == "comments":
+            nonlocal comments_mode
+            comments_mode = state
+            return
+        if key == "outside":
+            for label in outside_choices:
+                outside_choices[label] = state
+            return
+        if key.startswith("outside:"):
+            target = key[len("outside:"):]
+            if target in outside_choices:
+                outside_choices[target] = state
+            elif target in outside_by_basename and len(outside_by_basename[target]) == 1:
+                outside_choices[outside_by_basename[target][0]] = state
+            return
+        if key.startswith("package:"):
+            target = key[len("package:"):]
+            if target in package_choices:
+                package_choices[target] = state
+            return
+        # Handle explicit trailing-slash folder names (e.g. `parts/` vs the `parts` mode row)
+        if key.endswith("/"):
+            folder_name = key.replace("\\", "/").rstrip("/")
+            if folder_name in folder_choices:
+                folder_choices[folder_name] = state
+            return
+        # Check exact folder, exact relative file, exact outside label, or bare package name
+        norm = key.replace("\\", "/").strip("/")
+        if norm in folder_choices:
+            folder_choices[norm] = state
+        elif norm in known_rels:
+            file_overrides[norm] = state
+        elif norm in outside_choices:
+            outside_choices[norm] = state
+        elif norm in outside_by_basename and len(outside_by_basename[norm]) == 1:
+            outside_choices[outside_by_basename[norm][0]] = state
+        elif norm in package_choices:
+            package_choices[norm] = state
+        else:
+            # Record file override for nonexistent/matching name harmlessly? Wait: ignore unknown silently for resilience.
+            pass
+
+    for token in share_with:
+        apply_toggle(token, True)
+    for token in share_without:
+        apply_toggle(token, False)
+
+    # Resolve inclusion for every project file
+    used_abs = {Path(os.path.abspath(p)) for p in used_files}
+    part_abs = {Path(os.path.abspath(p)) for p in parts}
+
+    included_project_rels: set[str] = set()
+    excluded_project_rels: set[str] = set()
+    file_sizes: dict[str, int] = {}
+    history_files: list[str] = []
+    backup_files: list[str] = []
+    picture_files: list[str] = []
+    folder_files: dict[str, list[str]] = {f: [] for f in top_folders}
+    newest_pdf_size = 0
+
+    for rel, full, size in project_files:
+        file_sizes[rel] = size
+        full_abs = Path(os.path.abspath(full))
+        if "/" in rel:
+            top = rel.split("/", 1)[0]
+            folder_files.setdefault(top, []).append(rel)
+
+        # Determine inclusion
+        if rel in file_overrides:
+            included = file_overrides[rel] == "in"
+        elif newest_pdf_rel is not None and rel == newest_pdf_rel:
+            included = newest_pdf_mode == "in"
+            if included:
+                newest_pdf_size = size
+        elif _is_history_rel(rel):
+            history_files.append(rel)
+            top = rel.split("/", 1)[0] if "/" in rel else None
+            if top == ".backups" and folder_choices.get(".backups") == "in" and default_folders.get(".backups") == "out":
+                included = True
+            else:
+                included = history_mode == "in"
+        elif _is_backup_rel(rel):
+            backup_files.append(rel)
+            top = rel.split("/", 1)[0] if "/" in rel else None
+            if top == ".backups" and folder_choices.get(".backups") == "in" and default_folders.get(".backups") == "out":
+                included = True
+            else:
+                included = backups_mode == "in"
+        else:
+            top = rel.split("/", 1)[0] if "/" in rel else None
+            if top is not None and folder_choices.get(top) == "out":
+                included = False
+            elif _matches_exclude(rel, exclude_patterns):
+                included = False
+            elif _is_picture_rel(rel, newest_pdf_rel):
+                picture_files.append(rel)
+                if pictures_mode == "all":
+                    included = True
+                elif pictures_mode == "used":
+                    included = full_abs in used_abs
+                else:
+                    included = False
+            else:
+                included = True
+
+        # Track picture files even if their parent folder is currently out
+        if _is_picture_rel(rel, newest_pdf_rel) and rel not in picture_files:
+            picture_files.append(rel)
+
+        if parts_mode == "joined" and full_abs in part_abs:
+            # Parts are folded into the main document text rather than packed as separate files
+            included = False
+
+        if included:
+            included_project_rels.add(rel)
+        else:
+            excluded_project_rels.add(rel)
+
+    # Resolve outside files
+    included_siblings: list[Path] = []
+    excluded_siblings: list[Path] = []
+    included_used_paths: list[Path] = []
+    excluded_used_paths: list[Path] = []
+    for label, sib in sibling_labels:
+        if outside_choices.get(label, "in") == "in":
+            included_siblings.append(sib)
+        else:
+            excluded_siblings.append(sib)
+    for label, path in ext_used_items:
+        if outside_choices.get(label, "in") == "in":
+            included_used_paths.append(path)
+        else:
+            excluded_used_paths.append(path)
+
+    selected_packages = {stem for stem, state in package_choices.items() if state == "in"}
+
+    # Build rows
+    rows: list[ShareRow] = []
+
+    pic_included_size = sum(file_sizes[r] for r in picture_files if r in included_project_rels)
+    pic_note = NO_OPENED_LIST_NOTE if (pictures_mode == "used" and not has_opened_list) else ""
+    rows.append(ShareRow(
+        name="pictures",
+        kind="pictures",
+        default=default_pictures,
+        choice=pictures_mode,
+        options=("all", "used", "none"),
+        size_bytes=pic_included_size,
+        files=tuple(sorted(picture_files)),
+        note=pic_note,
+    ))
+
+    reserved_row_names = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})
+    for folder in top_folders:
+        f_rels = folder_files.get(folder, [])
+        if folder == "parts" and parts and all(Path(os.path.abspath(base / r)) in part_abs for r in f_rels):
+            continue
+        f_size = sum(file_sizes[r] for r in f_rels if r in included_project_rels)
+        row_name = f"{folder}/" if folder in reserved_row_names else folder
+        rows.append(ShareRow(
+            name=row_name,
+            kind="folder",
+            default=default_folders[folder],
+            choice=folder_choices[folder],
+            options=("in", "out"),
+            size_bytes=f_size,
+            files=tuple(sorted(f_rels)),
+        ))
+
+    for label, path in (*sibling_labels, *ext_used_items):
+        state = outside_choices[label]
+        rows.append(ShareRow(
+            name=f"outside:{label}",
+            kind="outside",
+            default=default_outside[label],
+            choice=state,
+            options=("in", "out"),
+            size_bytes=_file_size(path) if state == "in" else 0,
+            files=(label,),
+        ))
+
+    for stem in sorted(pkg_deps):
+        deps = pkg_deps[stem]
+        main_dep = next((d for d in deps if d["kind"] in ("package", "class")), deps[0])
+        licence = extract_licence(main_dep["path"])
+        state = package_choices[stem]
+        pkg_size = sum(_file_size(d["path"]) for d in deps) if state == "in" else 0
+        rows.append(ShareRow(
+            name=f"package:{stem}",
+            kind="package",
+            default=default_packages[stem],
+            choice=state,
+            options=("in", "out"),
+            size_bytes=pkg_size,
+            files=tuple(d["name"] for d in deps),
+            note=LICENCE_NOTE,
+            licence=licence,
+        ))
+
+    rows.append(ShareRow(
+        name="history",
+        kind="history",
+        default=default_history,
+        choice=history_mode,
+        options=("out", "in"),
+        size_bytes=sum(file_sizes[r] for r in history_files if r in included_project_rels),
+        files=tuple(sorted(history_files)),
+    ))
+    rows.append(ShareRow(
+        name="backups",
+        kind="backups",
+        default=default_backups,
+        choice=backups_mode,
+        options=("out", "in"),
+        size_bytes=sum(file_sizes[r] for r in backup_files if r in included_project_rels),
+        files=tuple(sorted(backup_files)),
+    ))
+    rows.append(ShareRow(
+        name="newest-pdf",
+        kind="newest-pdf",
+        default=default_newest_pdf,
+        choice=newest_pdf_mode,
+        options=("in", "out"),
+        size_bytes=newest_pdf_size if newest_pdf_mode == "in" else 0,
+        files=(newest_pdf_rel,) if newest_pdf_rel else (),
+    ))
+    rows.append(ShareRow(
+        name="parts",
+        kind="parts",
+        default=default_parts,
+        choice=parts_mode,
+        options=("as-is", "joined"),
+        size_bytes=sum(file_sizes[Path(os.path.relpath(p, base)).as_posix()] for p in parts if Path(os.path.relpath(p, base)).as_posix() in file_sizes) if parts_mode == "as-is" else 0,
+        files=tuple(Path(os.path.relpath(p, base)).as_posix() for p in parts),
+    ))
+    rows.append(ShareRow(
+        name="comments",
+        kind="comments",
+        default=default_comments,
+        choice=comments_mode,
+        options=("in", "out"),
+        size_bytes=0,
+        files=(),
+        note="Matches --attach-source (strip-comments) by default.",
+    ))
+
+    # Total bytes across unique included files (no double-counting)
+    total_bytes = sum(file_sizes[r] for r in included_project_rels)
+    total_bytes += sum(_file_size(p) for p in included_siblings)
+    total_bytes += sum(_file_size(p) for p in included_used_paths)
+    for stem in selected_packages:
+        total_bytes += sum(_file_size(d["path"]) for d in pkg_deps.get(stem, ()))
+
+    # Identify any used/opened file that is currently excluded
+    excluded_used: list[str] = []
+    warnings: list[str] = []
+    for rel, full, _size in project_files:
+        if rel not in excluded_project_rels:
+            continue
+        full_abs = Path(os.path.abspath(full))
+        if parts_mode == "joined" and full_abs in part_abs:
+            continue
+        if full_abs in used_abs:
+            excluded_used.append(rel)
+            warnings.append(f"{rel} is used by the build but excluded; the isolated check may fail on it")
+    for label, path in (*sibling_labels, *ext_used_items):
+        if outside_choices.get(label, "in") == "out":
+            excluded_used.append(label)
+            warnings.append(f"{label} is used by the build but excluded; the isolated check may fail on it")
+
+    deltas = _compute_deltas(
+        pictures_mode=pictures_mode, default_pictures=default_pictures,
+        history_mode=history_mode, default_history=default_history,
+        backups_mode=backups_mode, default_backups=default_backups,
+        newest_pdf_mode=newest_pdf_mode, default_newest_pdf=default_newest_pdf,
+        parts_mode=parts_mode, default_parts=default_parts,
+        comments_mode=comments_mode, default_comments=default_comments,
+        folder_choices=folder_choices, default_folders=default_folders,
+        file_overrides=file_overrides,
+        outside_choices=outside_choices, default_outside=default_outside,
+        package_choices=package_choices, default_packages=default_packages,
+    )
+
+    return SharePlan(
+        source=source,
+        base=base,
+        output=output_abs,
+        rows=rows,
+        total_bytes=total_bytes,
+        excluded_used=excluded_used,
+        warnings=warnings,
+        deltas=deltas,
+        parts=parts,
+        metadata_files=metadata_files,
+        no_auto=no_auto,
+        pandoc_options=list(pandoc_options),
+        meta=meta,
+        newest_pdf=newest_pdf,
+        exclude_patterns=exclude_patterns,
+        pictures_mode=pictures_mode,
+        parts_mode=parts_mode,
+        comments_mode=comments_mode,
+        history_mode=history_mode,
+        backups_mode=backups_mode,
+        newest_pdf_mode=newest_pdf_mode,
+        included_project_rels=included_project_rels,
+        excluded_project_rels=excluded_project_rels,
+        included_siblings=included_siblings,
+        excluded_siblings=excluded_siblings,
+        included_used_paths=included_used_paths,
+        excluded_used_paths=excluded_used_paths,
+        package_deps=pkg_deps,
+        selected_packages=selected_packages,
+        archive_root=archive_root,
+        root_prefix=root_prefix,
+        kept_raw=kept,
+    )
+
+
+def _compute_deltas(
+    *,
+    pictures_mode: str, default_pictures: str,
+    history_mode: str, default_history: str,
+    backups_mode: str, default_backups: str,
+    newest_pdf_mode: str, default_newest_pdf: str,
+    parts_mode: str, default_parts: str,
+    comments_mode: str, default_comments: str,
+    folder_choices: dict[str, str], default_folders: dict[str, str],
+    file_overrides: dict[str, str],
+    outside_choices: dict[str, str], default_outside: dict[str, str],
+    package_choices: dict[str, str], default_packages: dict[str, str],
+) -> dict:
+    deltas: dict = {}
+    if pictures_mode != default_pictures:
+        deltas["pictures"] = pictures_mode
+    if history_mode != default_history:
+        deltas["history"] = history_mode
+    if backups_mode != default_backups:
+        deltas["backups"] = backups_mode
+    if newest_pdf_mode != default_newest_pdf:
+        deltas["newest-pdf"] = newest_pdf_mode
+    if parts_mode != default_parts:
+        deltas["parts"] = parts_mode
+    if comments_mode != default_comments:
+        deltas["comments"] = comments_mode
+    folder_deltas = {k: v for k, v in folder_choices.items() if v != default_folders.get(k)}
+    if folder_deltas:
+        deltas["folders"] = folder_deltas
+    if file_overrides:
+        deltas["files"] = dict(sorted(file_overrides.items()))
+    outside_deltas = {k: v for k, v in outside_choices.items() if v != default_outside.get(k)}
+    if outside_deltas:
+        deltas["outside"] = outside_deltas
+    pkg_deltas = {k: v for k, v in package_choices.items() if v != default_packages.get(k)}
+    if pkg_deltas:
+        deltas["packages"] = pkg_deltas
+    return deltas
+
+
+def save_share_deltas(base: Path, plan: SharePlan) -> Path | None:
+    """Persist ONLY differences from defaults into `<base>/.pdfmd/config.yaml` under `share:`."""
+    cfg_path = base / ".pdfmd" / "config.yaml"
+    existing: dict = {}
+    if cfg_path.is_file() and core.yaml is not None:
+        try:
+            loaded = safe_load_settings(core.yaml, cfg_path.read_text(encoding="utf-8-sig"))
+            if isinstance(loaded, dict):
+                existing = dict(loaded)
+        except (OSError, UnicodeDecodeError, core.yaml.YAMLError):
+            existing = {}
+
+    if plan.deltas:
+        existing["share"] = plan.deltas
+    else:
+        existing.pop("share", None)
+
+    if not existing:
+        if cfg_path.is_file():
+            core.atomic_write_text(cfg_path, "")
+        return cfg_path if cfg_path.is_file() else None
+
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    text = core.yaml.safe_dump(existing, allow_unicode=True, sort_keys=False)
+    core.atomic_write_text(cfg_path, text)
+    return cfg_path
+
+
+def _build_joined_main(plan: SharePlan) -> bytes:
+    """Join main document and parts into a single Markdown text for `parts=joined`."""
+    chunks: list[str] = []
+    sources = [plan.source, *plan.parts]
+    for index, path in enumerate(sources):
+        text = core.strip_location_markers(path.read_text(encoding="utf-8-sig"))
+        if index:
+            text = core.strip_part_front_matter(text)
+        if plan.comments_mode == "out":
+            text = core.strip_markdown_comments(text)
+        chunks.append(text.rstrip("\n") + "\n")
+    return ("\n".join(chunks)).encode("utf-8")
+
+
+def _selected_tex_override(plan: SharePlan) -> tuple[dict[str, bytes], list[str]]:
+    entries: dict[str, bytes] = {}
+    used_names: set[str] = set()
+    package_names: list[str] = []
+    for stem in sorted(plan.selected_packages):
+        for dep in plan.package_deps.get(stem, ()):
+            name = dep["path"].name
+            if name in used_names:
+                idx = 2
+                while f"{Path(name).stem}-{idx}{Path(name).suffix}" in used_names:
+                    idx += 1
+                name = f"{Path(name).stem}-{idx}{Path(name).suffix}"
+            used_names.add(name)
+            try:
+                entries[f"pdfmd/tex/{name}"] = dep["path"].read_bytes()
+            except OSError:
+                continue
+            if dep["kind"] in ("package", "class") and stem not in package_names:
+                package_names.append(stem)
+    package_names.sort()
+    return entries, package_names
+
+
+def _extract_pdf_info(pdf_path: Path) -> tuple[int, str] | None:
+    """Return `(page_count, normalised_text)` via pypdf or pdftotext, or None if unavailable."""
+    pypdf = getattr(core, "pypdf", None)
+    if pypdf is not None:
+        try:
+            reader = pypdf.PdfReader(str(pdf_path))
+            texts = [page.extract_text() or "" for page in reader.pages]
+            return len(reader.pages), " ".join(" ".join(texts).split())
+        except Exception:  # noqa: BLE001 -- fall back to pdftotext
+            pass
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext:
+        try:
+            done = subprocess.run(
+                [pdftotext, str(pdf_path), "-"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+            if done.returncode == 0:
+                pages = max(1, done.stdout.count("\f"))
+                if done.stdout.endswith("\f"):
+                    pages = done.stdout.count("\f")
+                return pages, " ".join(done.stdout.split())
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def _isolated_env(iso_root: Path) -> dict[str, str]:
+    for sub in ("config", "config/pdfmd", "cache", "data", "appdata", "localappdata", "kits", "texmfhome", "pandoc", "work"):
+        (iso_root / sub).mkdir(parents=True, exist_ok=True)
+    return {
+        **os.environ,
+        "XDG_CONFIG_HOME": str(iso_root / "config"),
+        "XDG_CACHE_HOME": str(iso_root / "cache"),
+        "XDG_DATA_HOME": str(iso_root / "data"),
+        "APPDATA": str(iso_root / "appdata"),
+        "LOCALAPPDATA": str(iso_root / "localappdata"),
+        "PDFMD_CONFIG": str(iso_root / "config" / "pdfmd" / "config.yaml"),
+        "PDFMD_KITS_DIR": str(iso_root / "kits"),
+        "TEXMFHOME": str(iso_root / "texmfhome"),
+        "PANDOC_DATA_DIR": str(iso_root / "pandoc"),
+        "PDFMD_NO_PROMPT": "1",
+    }
+
+
+def _baseline_is_fresh(source: Path, parts: list[Path], candidate: Path) -> bool:
+    if not candidate.is_file():
+        return False
+    try:
+        pdf_mtime = candidate.stat().st_mtime
+        src_mtime = max(p.stat().st_mtime for p in (source, *parts) if p.is_file())
+        return pdf_mtime >= src_mtime
+    except (OSError, ValueError):
+        return False
+
+
+def verify_shared_build(
+    source: Path,
+    archive_path: Path,
+    *,
+    parts: list[Path] | None = None,
+    pandoc_options: list[str] | tuple[str, ...] = (),
+) -> VerifyResult:
+    """Build the shared `.mdz` in an isolated environment and compare against baseline PDF."""
+    source = Path(os.path.abspath(source))
+    archive_path = Path(os.path.abspath(archive_path))
+    parts = list(parts or ())
+    pdfmd_py = Path(__file__).resolve().parents[2] / "pdfmd.py"
+
+    with tempfile.TemporaryDirectory(prefix="pdfmd-share-check-") as tmp:
+        iso_root = Path(tmp).resolve()
+        iso_env = _isolated_env(iso_root)
+
+        baseline_cand = source.with_suffix(".pdf")
+        if _baseline_is_fresh(source, parts, baseline_cand):
+            baseline_pdf = baseline_cand
+        else:
+            baseline_pdf = iso_root / "baseline.pdf"
+            base_cmd = [sys.executable, str(pdfmd_py), str(source), "-o", str(baseline_pdf), *pandoc_options]
+            try:
+                base_done = subprocess.run(
+                    base_cmd,
+                    cwd=source.parent,
+                    env={**os.environ, "PDFMD_NO_PROMPT": "1"},
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    stdin=subprocess.DEVNULL,
+                    timeout=PDF_BUILD_CHECK_TIMEOUT,
+                )
+            except (OSError, subprocess.SubprocessError) as error:
+                msg = f"baseline build failed: {error}"
+                emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                     file=sys.stderr, source=archive_path)
+                return VerifyResult(ok=False, message=msg)
+            if base_done.returncode != 0 or not baseline_pdf.is_file():
+                detail = (base_done.stderr or base_done.stdout).strip().splitlines()
+                excerpt = detail[-1] if detail else f"exit {base_done.returncode}"
+                msg = f"baseline build failed ({excerpt})"
+                emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                     file=sys.stderr, source=archive_path)
+                return VerifyResult(ok=False, message=msg)
+
+        shared_pdf = iso_root / "shared.pdf"
+        share_cmd = [sys.executable, str(pdfmd_py), str(archive_path), "-o", str(shared_pdf), *pandoc_options]
+        try:
+            share_done = subprocess.run(
+                share_cmd,
+                cwd=iso_root / "work",
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdin=subprocess.DEVNULL,
+                timeout=PDF_BUILD_CHECK_TIMEOUT,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            msg = f"isolated build failed: {error}"
+            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                 file=sys.stderr, source=archive_path)
+            return VerifyResult(ok=False, message=msg)
+        if share_done.returncode != 0 or not shared_pdf.is_file():
+            detail = (share_done.stderr or share_done.stdout).strip().splitlines()
+            excerpt = detail[-1] if detail else f"exit {share_done.returncode}"
+            msg = f"isolated build failed ({excerpt})"
+            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                 file=sys.stderr, source=archive_path)
+            return VerifyResult(ok=False, message=msg)
+
+        base_info = _extract_pdf_info(baseline_pdf)
+        share_info = _extract_pdf_info(shared_pdf)
+        if base_info is None or share_info is None:
+            msg = "no PDF text extractor available (install pypdf or pdftotext); isolated build check skipped"
+            emit("warning", "mdz-share-check-skipped", f"WARN  {core.display_path(archive_path)}: {msg}",
+                 file=sys.stderr, source=archive_path)
+            return VerifyResult(ok=True, message=msg, skipped=True)
+
+        base_pages, base_text = base_info
+        share_pages, share_text = share_info
+        if base_pages != share_pages:
+            msg = f"page count differs: original {base_pages}, shared {share_pages}"
+            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                 file=sys.stderr, source=archive_path)
+            return VerifyResult(ok=False, message=msg, pages=share_pages)
+        if base_text != share_text:
+            msg = "extracted text differs between original and shared isolated build"
+            emit("error", "mdz-share-check-failed", f"ERROR  {core.display_path(archive_path)}: {msg}",
+                 file=sys.stderr, source=archive_path)
+            return VerifyResult(ok=False, message=msg, pages=share_pages)
+
+        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}"
+        emit("result", None, f"CHECK {core.display_path(archive_path)}: {msg}")
+        return VerifyResult(ok=True, message=msg, pages=share_pages)
+
+
+def write_shared_mdz(
+    source: Path,
+    output: Path,
+    *,
+    plan: SharePlan | None = None,
+    share_with: list[str] | tuple[str, ...] = (),
+    share_without: list[str] | tuple[str, ...] = (),
+    check_build: bool = True,
+    pandoc_options: list[str] | tuple[str, ...] = (),
+) -> tuple[Path, VerifyResult | None]:
+    """Write a shared `.mdz` according to ``plan`` and optionally verify via isolated build."""
+    if plan is None:
+        plan = plan_share(
+            source,
+            share_with=share_with,
+            share_without=share_without,
+            output=output,
+            pandoc_options=pandoc_options,
+        )
+    output = Path(os.path.abspath(output))
+
+    for warning in plan.warnings:
+        emit("warning", "mdz-share-used-excluded", f"WARN  {warning}", file=sys.stderr, source=plan.source)
+
+    excluded_sib_abs = {Path(os.path.abspath(p)) for p in plan.excluded_siblings}
+    excluded_used_abs = {Path(os.path.abspath(p)) for p in plan.excluded_used_paths}
+
+    def skip_file(rel: str, _full: Path) -> bool:
+        return rel in plan.excluded_project_rels
+
+    def skip_sibling(path: Path) -> bool:
+        return Path(os.path.abspath(path)) in excluded_sib_abs
+
+    def skip_used(path: Path) -> bool:
+        return Path(os.path.abspath(path)) in excluded_used_abs
+
+    def transform_entry(arc_path: str, payload: bytes) -> bytes | None:
+        # CRITICAL privacy strip: never let `.pdfmd/config.yaml`'s `share:` key travel in the shared archive.
+        norm = arc_path.replace("\\", "/")
+        if norm == ".pdfmd/config.yaml" or (plan.root_prefix and norm == f"{plan.root_prefix}/.pdfmd/config.yaml"):
+            return _strip_share_key_from_config(payload)
+        if plan.comments_mode == "out" and Path(norm).suffix.lower() in MARKDOWN:
+            try:
+                text = payload.decode("utf-8-sig")
+                return core.strip_markdown_comments(text).encode("utf-8")
+            except UnicodeDecodeError:
+                return payload
+        return payload
+
+    joined_bytes = _build_joined_main(plan) if (plan.parts_mode == "joined" and plan.parts) else None
+    tex_override = _selected_tex_override(plan)
+
+    write_mdz(
+        plan.source,
+        output,
+        parts=plan.parts,
+        metadata_files=plan.metadata_files,
+        no_auto=plan.no_auto,
+        pandoc_options=plan.pandoc_options,
+        skip_file=skip_file,
+        skip_sibling=skip_sibling,
+        skip_used=skip_used,
+        transform_entry=transform_entry,
+        tex_entries_override=tex_override,
+        skip_toc=bool(joined_bytes is not None),
+        override_main_bytes=joined_bytes,
+        skip_parts_files=bool(joined_bytes is not None),
+    )
+
+    check = None
+    if check_build:
+        check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options)
+    return output, check
+
+
+def share_plan_dict(plan: SharePlan) -> dict:
+    return {
+        "source": str(plan.source),
+        "total_bytes": plan.total_bytes,
+        "rows": [row.to_dict() for row in plan.rows],
+        "excluded_used": list(plan.excluded_used),
+        "warnings": list(plan.warnings),
+        "deltas": dict(plan.deltas),
+    }
+
+
+def format_share_list(plan: SharePlan) -> str:
+    lines = []
+    for row in plan.rows:
+        size = readable(row.size_bytes)
+        extra = ""
+        if row.licence:
+            extra += f"  [{row.licence}]"
+        if row.note:
+            extra += f"  ({row.note})"
+        lines.append(f"{row.name:<28} {row.choice:<8} {size:>10}{extra}")
+    lines.append(f"{'Total':<28} {'':<8} {readable(plan.total_bytes):>10}")
+    for warning in plan.warnings:
+        lines.append(f"WARN  {warning}")
+    return "\n".join(lines)
+
+
+def _resolve_cli_source_and_output(args) -> tuple[Path, Path | None]:
+    paths = [Path(p) for p in args.path or []]
+    share_arg = getattr(args, "share", None)
+
+    # Argparse pitfall guard: `pdfmd --share report.md` consumes report.md as args.share
+    if not paths and isinstance(share_arg, str) and share_arg:
+        cand = Path(share_arg)
+        if cand.suffix.casefold() != SUFFIX and cand.is_file():
+            paths = [cand]
+            share_arg = ""
+
+    if len(paths) > 1 or args.batch or args.report:
+        raise UsageError("--share takes one project document: pdfmd report.md --share shared.mdz")
+    if not paths:
+        candidates = sorted(Path.cwd().glob("*.md"), key=lambda p: p.name.casefold())
+        if len(candidates) != 1:
+            raise UsageError("name the main document to share: pdfmd report.md --share shared.mdz")
+        source = candidates[0]
+    else:
+        source = paths[0]
+
+    # Resolve output path and reject conflicting --share FILE vs -o OTHER
+    out_from_share = Path(share_arg) if (isinstance(share_arg, str) and share_arg) else None
+    out_from_o = args.out
+    if out_from_share is not None and out_from_o is not None:
+        if not _same_path(out_from_share, out_from_o):
+            raise UsageError(f"conflicting output paths: --share {out_from_share} and -o {out_from_o}")
+        out = out_from_share
+    else:
+        out = out_from_share if out_from_share is not None else out_from_o
+
+    if args.share_list and share_arg is None:
+        return source, out
+
+    if out is None:
+        out = source.with_suffix(SUFFIX)
+    elif out.is_dir():
+        out = out / (source.stem + SUFFIX)
+    elif not out.suffix:
+        out = out.with_suffix(SUFFIX)
+    return source, out
+
+
+def share_command(args) -> int:
+    """CLI handler for `--share`, `--share-list`, `--share-with`, `--share-without`, `--share-keep`."""
+    source, out = _resolve_cli_source_and_output(args)
+    if not source.is_file():
+        emit("error", "mdz-write-error", f"ERROR  {core.display_path(source)}: no such file", file=sys.stderr, source=source)
+        return 1
+
+    no_auto = None
+    try:
+        no_auto = core.effective_no_auto(source, args.no_auto)
+    except Exception:  # noqa: BLE001
+        no_auto = args.no_auto
+    metadata_files = None
+    if args.metadata_file is not None:
+        try:
+            metadata_files = core.scaffold_metadata_files(source, args.metadata_file, no_auto=no_auto)
+        except Exception:  # noqa: BLE001
+            metadata_files = None
+
+    plan = plan_share(
+        source,
+        share_with=list(getattr(args, "share_with", None) or ()),
+        share_without=list(getattr(args, "share_without", None) or ()),
+        output=out if not args.share_list else None,
+        metadata_files=metadata_files,
+        no_auto=no_auto,
+        pandoc_options=list(getattr(args, "pandoc_options", None) or ()),
+    )
+
+    if args.share_keep:
+        save_share_deltas(plan.base, plan)
+
+    if args.share_list:
+        if args.json:
+            emit_json_report(share_plan_dict(plan))
+        else:
+            print(format_share_list(plan))
+        return 0
+
+    assert out is not None
+    try:
+        _written, check = write_shared_mdz(source, out, plan=plan, check_build=True)
+    except (MdzError, OSError, UsageError) as error:
+        emit("error", "mdz-write-error", f"ERROR  {core.display_path(out)}: could not write shared .mdz ({error})",
+             file=sys.stderr, source=source)
+        return 1
+
+    emit("result", None, f"OK    {core.display_path(source)} > {core.display_path(out)}")
+    if check is not None and not check.ok:
+        return 1
+    return 0

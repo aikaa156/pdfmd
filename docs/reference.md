@@ -958,6 +958,17 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.
+- Save for sharing (v3.36.8): `pdfmd report.md --share [shared.mdz]` writes a shared `.mdz` omitting default-excluded paths
+  (`options.mdz-share-exclude`, defaulting to `.backups`, `*.hst`, `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`,
+  `.windsurf`, `.aider`, `.aider*`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`). `--share-list` (with optional `--json`) prints
+  the row table (`pictures`, project folders, `outside:...`, `package:...` with licence lines, `history`, `backups`,
+  `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive.
+  `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
+  (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`.
+  The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
+  read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
+  `TEXMFHOME` and `PANDOC_DATA_DIR`, comparing page count and normalised text via `pypdf` (or `pdftotext`); mismatches or
+  failures emit `mdz-share-check-failed` and exit 1 while leaving the `.mdz` on disk for inspection.
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.

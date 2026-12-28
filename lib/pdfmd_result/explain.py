@@ -720,6 +720,15 @@ def catalogue():
     add("mdz-write-error",
         "Writing or read-back verifying the .mdz failed; any existing archive was left untouched.",
         "Check free space, permissions, path limits and mdz-max-... settings, then try again.")
+    add("mdz-share-used-excluded",
+        "A file that the document references or that the last build opened is excluded from the shared .mdz.",
+        "Include the file with --share-with NAME (or --share-with pictures=all), or expect the isolated build check to fail.")
+    add("mdz-share-check-failed",
+        "The isolated build check on the written shared .mdz failed or differed from the original PDF.",
+        "Inspect the written .mdz (kept on disk), include any missing used files or packages, and run --share again.")
+    add("mdz-share-check-skipped",
+        "Neither pypdf nor pdftotext is available, so the isolated build check could not compare PDF page count and text.",
+        "Install pypdf or poppler (pdftotext) to verify shared .mdz builds automatically.")
     add("tool-path-unusable",
         "A PATH entry for a tool exists but cannot be run (for example a link without .exe on Windows).",
         "Remove or rename the entry, or name the real tool with the tool-path setting or flag.")

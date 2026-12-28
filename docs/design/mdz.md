@@ -1,8 +1,8 @@
 # Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 (reading) is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); step 3a (writing and sidecar round-trip) is built in 3.36.7 (`lib/pdfmd_mdz/writer.py`, `tests/test_mdz_write.py`); checked against 3.36.7.
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 (reading) is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); step 3a (writing and sidecar round-trip) is built in 3.36.7 (`lib/pdfmd_mdz/writer.py`, `tests/test_mdz_write.py`); step 3b (save for sharing and isolated build check) is built in 3.36.8 (`lib/pdfmd_mdz/share.py`, `tests/test_mdz_share.py`); checked against 3.36.8.
 
 ## 1. Current truth (one screen)
-- `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7). Save-for-sharing (step 3b) and Colophon open/save are not built yet.
+- `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7). `pdfmd report.md --share [shared.mdz]` writes a shared copy using the choice table, `options.mdz-share-exclude`, delta persistence under `share:` (stripped from the archived `.pdfmd/config.yaml`) and mandatory isolated post-write build check (3.36.8). Colophon open/save and first-use trust prompts are not built yet.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
@@ -103,7 +103,7 @@ report.mdz
 - The specification has an open proposal for declaring extensions (`profiles`, its issue 25). Until it is accepted a field of our own is the way, as `pandoc` is.
 
 ### What goes in
-Not built. Two commands, one way of writing: both store the folder, the second leaves some of it out.
+Built (3.36.8) in `lib/pdfmd_mdz/share.py` (tests in `tests/test_mdz_share.py`). Two commands, one way of writing: both store the folder, the second leaves some of it out.
 
 | | Save | Save for sharing |
 |---|---|---|
@@ -126,7 +126,7 @@ Not built. Two commands, one way of writing: both store the folder, the second l
 - The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
 
 ### The choice for a shared copy
-Not built. The rows, what is chosen without a word from the person, and what each can be:
+Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a word from the person, and what each can be:
 
 | Row | Chosen at first | Can be |
 |---|---|---|
@@ -219,13 +219,13 @@ it goes as there, in two steps that are kept apart:
 ## 7. Steps and their size
 
 ### Order of the work
-Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6) and step 3a (writing and sidecar round-trip in 3.36.7). By size against each other, not in days:
+Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 3a (writing and sidecar round-trip in 3.36.7) and step 3b (save for sharing and isolated build check in 3.36.8). By size against each other, not in days:
 
 | Step | Size | Holds |
 |---|---|---|
 | 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4. In 3.36.0 nothing runs without `--trust-embedded`; the question and its memory are left |
-| 3. pdfmd writes | 3a built (3.36.7), 3b left | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: the shared copy with its list and its isolated build check |
+| 3. pdfmd writes | built (3a 3.36.7, 3b 3.36.8) | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: `--share`, `--share-list`, `--share-with`/`--share-without`, `--share-keep` and isolated build check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |

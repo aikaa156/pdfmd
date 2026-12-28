@@ -590,6 +590,13 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             raise SystemExit(routed)
     elif args.entry or args.mdz_lenient:
         raise UsageError("--entry and --mdz-lenient go with an .mdz: pdfmd project.mdz --entry NAME.md")
+    if (args.share_with or args.share_without or args.share_keep) and args.share is None and not args.share_list:
+        raise UsageError("--share-with, --share-without and --share-keep require --share or --share-list")
+    if args.share is not None or args.share_list:
+        if agent and args.share is not None:
+            profiles.require_markdown(args.path or [], args.from_format)
+        args.pandoc_options = pandoc_options
+        raise SystemExit(core.load_package("pdfmd_mdz.share").share_command(args))
     mdz_to = bool(args.to and args.to.casefold() == "mdz")
     mdz_out = (not args.to and args.out is not None and not args.batch and args.out.suffix.casefold() == ".mdz")
     if (mdz_to or mdz_out) and len(args.to_many or ()) <= 1 and not (args.list_only or args.check or args.unpack):

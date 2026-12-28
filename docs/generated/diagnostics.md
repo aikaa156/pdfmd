@@ -329,8 +329,11 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-project` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-read` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-refused` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-share-check-failed` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-share-check-skipped` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-share-used-excluded` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-unpack-exists` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
-| `mdz-write-error` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
+| `mdz-write-error` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py), [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `metadata-alias` | [lib/pdfmd_args/metadata.py](../../lib/pdfmd_args/metadata.py) |
 | `metadata-read` | [lib/pdfmd_metadata/__init__.py](../../lib/pdfmd_metadata/__init__.py) |
 | `mono-font-missing` | [lib/pdfmd_unicode/fonts_choice.py](../../lib/pdfmd_unicode/fonts_choice.py) |

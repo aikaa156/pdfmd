@@ -96,6 +96,7 @@ UNSET = {
     "options.engine-error-scan-kib": "64 KiB at each end",
     "options.mdz-max-files": "100000", "options.mdz-max-file-mb": "1024 MB", "options.mdz-max-total-mb": "4096 MB",
     "options.mdz-max-ratio": "1000", "options.mdz-ratio-from-mb": "1 MB", "options.mdz-max-manifest-mb": "16 MB",
+    "options.mdz-share-exclude": ".backups, *.hst, *.bak, .claude, .gemini, .cursor, .codex, .windsurf, .aider, .aider*, CLAUDE.md, GEMINI.md, AGENTS.md",
     "options.tex-repair": "auto: a broken TeX installation is mended for the run, with a NOTE",
     "options.html.self-contained": "off", "options.html.math": "MathML", "options.css-scope": "html", "options.css": "none",
     "options.odt.engine": "auto",
@@ -190,6 +191,7 @@ FOLDER_OPTIONS = frozenset({
     "options.header-max-kib", "options.wikilink-embed-depth",
     "options.engine-card-timeout",
     "options.no-auto", "options.auto.explicit-only", "options.auto.on", "options.kit", "options.kit-stack", "options.metadata-append", "options.metadata-parents",
+    "options.mdz-share-exclude",
     "options.path-style", "options.path-up", "options.ranking.by", "options.ranking.names",
 })
 # metadata rows whose value is a path: Pandoc takes it from the metadata file's own folder, which for a folder's setup is
@@ -1128,6 +1130,10 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
              "Checks and limits", "config", "number"),
         text("options.mdz-max-manifest-mb", "Largest manifest.json of an .mdz (MB)", "A number, default 16; 0 is no limit.",
              "Checks and limits", "config", "number"),
+        text("options.mdz-share-exclude", "Paths left out of a shared .mdz by default",
+             "Comma-separated glob patterns (default: .backups, *.hst, *.bak, .claude, .gemini, .cursor, .codex, "
+             ".windsurf, .aider, .aider*, CLAUDE.md, GEMINI.md, AGENTS.md). Used by --share and --share-list.",
+             "Checks and limits", "config", "list"),
         text("options.image-dpi", "Raster image resolution (pixels per inch)",
              "A number above 0 and up to 2400. SVG images and raster diagrams default to 192 (the existing diagram resolution); "
              "exported pages (--to png, jpg, tiff, webp) default to 300. Per run: --image-dpi. "
