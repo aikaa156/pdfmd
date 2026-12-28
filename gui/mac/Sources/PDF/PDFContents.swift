@@ -211,6 +211,7 @@ final class PDFContentsView: NSObject, NSOutlineViewDataSource, NSOutlineViewDel
     var rowCount: Int { outline.numberOfRows }
     /// Whether a row's title is cut, and whether the pointer on it would show it whole.
     func title(ofRow row: Int) -> (cut: Bool, shownWhole: Bool) {
+        guard (0..<rowCount).contains(row) else { return (false, false) }          // AppKit ends the app over a row that is not there
         outline.layoutSubtreeIfNeeded()
         guard let field = (outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView)?.textField, let cell = field.cell else { return (false, false) }
         field.layoutSubtreeIfNeeded()

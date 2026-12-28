@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.29g — 2026-12-28 — Colophon 0.6.25
+
+Pre-edit state: commit `a02a83b2`.
+
+**The check of the PDF window no longer ends the app over a short table of contents.**
+`--smoke-pdf` asked for the second row of the contents also when they show one row only, and AppKit
+ends the program over a row that is not there. Only the check asks that; the app was not affected.
+
+- `gui/mac/Sources/PDF/PDFContents.swift`: `title(ofRow:)` gives "neither cut nor shown" for a row
+  outside the table. `Checks/PDFSmoke.swift`: the check of long titles needs two rows, and says
+  that it was skipped where there is one.
+- Tried with a PDF of one heading, which aborted before, and with PDFs of two and of forty.
+
 ## v3.36.29f — 2026-12-28 — Colophon 0.6.24
 
 Pre-edit state: commit `626e70ad`.
