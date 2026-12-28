@@ -394,26 +394,28 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     /// `late`: called instead of `done` when it does not answer in time, or cannot.
     func askDirty(late: (() -> Void)? = nil, _ done: @escaping (Bool) -> Void) {
         let told = (state["dirty"] as? Bool) == true
-        let page = web
-        var open = true
-        let once = { (dirty: Bool) in if open { open = false; done(dirty) } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, Settings.number("studioSaveTimeout"))) {
-            if open, let late { open = false; late() } else { once(true) }
-        }
-        web.callAsyncJavaScript("return window.appSettle ? await window.appSettle() : window.appDirty ? window.appDirty() : null", arguments: [:], in: nil, in: .page) { [weak self] r in
+        // both are let go with the first answer: WebKit keeps what waits for a page that gives none, and that would keep the closed window
+        var waiting: (done: (Bool) -> Void, late: (() -> Void)?)? = (done, late)
+        let once = { (dirty: Bool) in let go = waiting; waiting = nil; go?.done(dirty) }
+        let slow = { if let go = waiting, let late = go.late { waiting = nil; late() } else { once(true) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, Settings.number("studioSaveTimeout"))) { slow() }
+        web.callAsyncJavaScript("return window.appSettle ? await window.appSettle() : window.appDirty ? window.appDirty() : null", arguments: [:], in: nil, in: .page) { [weak self, weak page = web] r in
             guard let self, !self.closed else { once(false); return }
-            guard self.web === page else { if open { open = false; self.askDirty(late: late, done) }; return }
+            guard self.web === page else { if let go = waiting { waiting = nil; self.askDirty(late: go.late, go.done) }; return }
             if case .success(let v) = r, let dirty = v as? Bool { once(dirty) }
-            else if case .failure = r, let late { if open { open = false; late() } }
+            else if case .failure = r, waiting?.late != nil { slow() }
             else { once(told) }
         }
     }
 
     /// The page saves every tab that has changes; `done(true)` when nothing is unsaved afterwards.
     func saveAll(_ done: @escaping (Bool) -> Void) {
-        let page = web, s = server
-        web.callAsyncJavaScript("return window.appSaveAll ? await window.appSaveAll() : null", arguments: [:], in: nil, in: .page) { [weak self] r in
-            guard let self, !self.closed, self.web === page, self.server === s else { done(false); return }
+        saves += 1
+        let mine = saves
+        saving[mine] = done
+        web.callAsyncJavaScript("return window.appSaveAll ? await window.appSaveAll() : null", arguments: [:], in: nil, in: .page) { [weak self, weak page = web, weak s = server] r in
+            guard let self, let done = self.saving.removeValue(forKey: mine) else { return }
+            guard !self.closed, self.web === page, self.server === s else { done(false); return }
             if case .success(let v) = r, let o = v as? [String: Any], let dirty = o["dirty"] as? Bool {
                 self.state["dirty"] = dirty
                 done(!dirty)
@@ -790,6 +792,9 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         return false
     }
     var settling = false
+    /// Who waits for a save, by its number. Kept here and not by WebKit, which would keep a closed window for a page that never answers.
+    private var saving: [Int: (Bool) -> Void] = [:]
+    private var saves = 0
     /// Closing an .mdz (Archive.swift): which closing is under way, who waits for its answer, since when a save or a restart is awaited, and that the page did not answer.
     var settleRound = 0
     var settled: ((Ending?) -> Void)?
@@ -800,6 +805,9 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
 
     func windowWillClose(_ notification: Notification) {
         closed = true
+        let unanswered = saving.values
+        saving = [:]
+        if !unanswered.isEmpty { DispatchQueue.main.async { unanswered.forEach { $0(false) } } }
         settingsWatch.map(NotificationCenter.default.removeObserver)
         startupDeadline?.cancel()
         WebStudioController.all.removeAll { $0 === self }

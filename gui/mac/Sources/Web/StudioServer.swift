@@ -13,8 +13,8 @@ final class StudioServer {
     private(set) var folder: URL?
     /// The .mdz that is opened instead of a folder; pdfmd says where its working folder is.
     private(set) var archive: URL?
-    /// The first pdfmd whose `--serve` takes an .mdz.
-    static let archivesFrom = "3.36.18"
+    /// The first pdfmd that opens an .mdz and names those that are in use (`open` in `/api/mdz/left`): without that an archive in use would be forgotten.
+    static let archivesFrom = "3.36.20"
     private var process: Process?
     private var stopped = false
     private let guardProcess = NSLock()

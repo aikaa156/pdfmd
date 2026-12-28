@@ -265,6 +265,26 @@ enum ArchiveSmoke {
         t4.window?.close()
         Settings.set("studioSaveTimeout", nil)
 
+        // a closed window is let go, also when the page still owes an answer
+        func letGo(_ hung: String?) -> Bool {
+            weak var gone: WebStudioController?
+            autoreleasepool {
+                let (c, _) = mine("held by \(hung ?? "nothing").mdz", "Slow. ")
+                gone = c
+                if let hung { _ = js(c, "window.\(hung) = () => new Promise(r => { (window.never ||= []).push(r); }); 0") }
+                c.quitAnswer = hung == "appSaveAll" ? .save : .discard
+                c.stuckAnswer = { true }
+                _ = c.windowShouldClose(c.window!); WebSmoke.spin(1.3)
+                if !c.closed { _ = c.windowShouldClose(c.window!) }
+                _ = PDFSmoke.wait(5) { c.closed }
+            }
+            return PDFSmoke.wait(5) { gone == nil }
+        }
+        Settings.set("studioSaveTimeout", 1)
+        let freed = letGo(nil), kept = ["appSettle", "appSaveAll", "appCloseArchive"].filter { !letGo($0) }
+        Settings.set("studioSaveTimeout", nil)
+        check("a window closed over a page that never answers is let go like any other", freed && kept.isEmpty, "\(freed) \(kept)")
+
         // a server that has stopped
         let (t5, again) = mine("again.mdz", "Before. ")
         kill9(t5)
@@ -319,6 +339,27 @@ enum ArchiveSmoke {
             pack(file, "# \(name)\n")
             return (WebStudioController.open(archive: file, serveCommand: "sh '\(gated.path)'"), file)
         }
+
+        // a second Close, or a Quit, while the window is busy: never without a word, and never with an untrue one
+        openGate()
+        let (t10, _) = behindGate("busy closing.mdz")
+        _ = PDFSmoke.wait(long) { t10.ready }
+        edit(t10, "Busy. "); _ = inFolder(t10, "Busy. ")
+        _ = js(t10, "{ const save = window.appSaveAll; window.appSaveAll = async () => { await new Promise(r => { window.go = r; }); return { dirty: true }; }; } 0")
+        t10.quitAnswer = .save; leaves = nil
+        _ = t10.windowShouldClose(t10.window!)
+        _ = PDFSmoke.wait(8) { js(t10, "!!window.go") as? Bool == true }
+        WebStudioController.reviewBeforeQuit { leaves = $0 }
+        check("a Quit while a Close is still saving says why Colophon stays", PDFSmoke.wait(3) { leaves != nil } && leaves == false && t10.window?.subtitle.contains("still being saved") == true, t10.window?.subtitle ?? "")
+        _ = js(t10, "window.go(); 0"); _ = PDFSmoke.wait(5) { !t10.settling }
+        Settings.set("studioSaveTimeout", 1)
+        shutGate(); kill9(t10); _ = PDFSmoke.wait(8) { t10.restarting }
+        WebStudioController.asked = []; t10.stuckAnswer = { true }
+        _ = t10.windowShouldClose(t10.window!); WebSmoke.spin(1.3)
+        _ = t10.windowShouldClose(t10.window!)
+        check("a wait for the server is not called a save", PDFSmoke.wait(3) { t10.closed } && WebStudioController.asked.last?.contains("started again") == true && WebStudioController.asked.last?.contains("still at it") == false, "\(WebStudioController.asked)")
+        t10.window?.close()
+        Settings.set("studioSaveTimeout", nil)
 
         // each wait counts from its own beginning
         openGate()
@@ -387,7 +428,7 @@ enum ArchiveSmoke {
 
         // a file of the archive for another app
         let marked = dir.appendingPathComponent("marked.mdz"), mark = "0081;00000000;Safari;"
-        pack(marked, "# Marked\n", more: ["letter.docx", "locked.docx", "macro.docm", "old.xls"])
+        pack(marked, "# Marked\n", more: ["letter.docx", "locked.docx", "old.xls", "old.xlw"])
         _ = setxattr(marked.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0)
         let v = opened(marked)
         var handed: [String] = []
@@ -396,16 +437,30 @@ enum ArchiveSmoke {
         func hand(_ name: String) { _ = js(v, "webkit.messageHandlers.colophon.postMessage({type: 'openFile', path: '\(name)'}); 0"); _ = PDFSmoke.wait(3) { !handed.isEmpty } }
         hand("letter.docx")
         check("no file of a protected archive is handed to another app, whatever the page says", handed.isEmpty, "\(handed)")
+        check("... with the reason", v.window?.subtitle.contains("Enable Editing first") == true, v.window?.subtitle ?? "")
+        if let folder = v.folder { try! "written by another program\n".write(to: folder.appendingPathComponent("report.md"), atomically: true, encoding: .utf8) }
+        _ = js(v, "document.querySelector('#toast').textContent = ''; 0")          // the sentence above is the same
+        v.quitAnswer = .save
+        _ = v.windowShouldClose(v.window!)
+        check("Save of a protected archive whose folder another program changed says why it does nothing", PDFSmoke.wait(long) { !v.settling } && !v.closed && WebStudioController.asked.last?.contains("marked.mdz") == true
+              && (js(v, "document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent") as? String)?.contains("Enable Editing first") == true, "\(v.closed) \(js(v, "document.querySelector('#toast').textContent") ?? "")")
         press(v, "Enable Editing"); _ = PDFSmoke.wait(8) { !bar(v).contains("Enable Editing") }
+        let known = v.pageURL
+        handed = []; v.pageURL = URL(string: "http://127.0.0.1:9/?t=x"); v.window?.subtitle = ""; hand("letter.docx")
+        check("without an answer of the server nothing is handed over, and it is not blamed on the archive", handed.isEmpty && v.window?.subtitle.contains("does not answer") == true && v.window?.subtitle.contains("read only") == false, "\(handed) \(v.window?.subtitle ?? "")")
+        v.pageURL = known
         handed = []; hand("letter.docx")
         check("a file handed over carries the archive's download mark", handed.count == 1 && handed[0].hasPrefix("letter.docx opens 0081;"), "\(handed)")
         if let locked = v.folder?.appendingPathComponent("locked.docx") { removexattr(locked.path, "com.apple.quarantine", 0); chmod(locked.path, 0o444) }
         handed = []; hand("locked.docx")
         check("... and one that cannot be marked is only shown", handed.count == 1 && handed[0].hasPrefix("locked.docx in the Finder"), "\(handed)")
-        handed = []; hand("macro.docm")
-        check("... as is one that can hold macros", handed.count == 1 && handed[0].hasPrefix("macro.docm in the Finder"), "\(handed)")
-        handed = []; hand("old.xls")
-        check("... also in the older formats, whose name does not say it", handed.count == 1 && handed[0].hasPrefix("old.xls in the Finder"), "\(handed)")
+        for old in ["old.xls", "old.xlw"] {          // the system calls both a document
+            handed = []; hand(old)
+            check("... as is one that can hold macros: \(old)", WebStudioController.isDocument(URL(fileURLWithPath: old)) && handed.count == 1 && handed[0].hasPrefix("\(old) in the Finder"), "\(handed)")
+        }
+        // whether the system calls these documents depends on the apps that are installed, so the list itself is asked
+        let holders = ["docm", "xlsm", "pptm", "xlsb", "DOCM"].filter { !WebStudioController.canHoldMacros(URL(fileURLWithPath: "a." + $0)) }
+        check("... and the newer ones that say so in their name", holders.isEmpty && !WebStudioController.canHoldMacros(URL(fileURLWithPath: "a.docx")), "\(holders)")
         v.window?.close()
 
         // refused
@@ -416,9 +471,9 @@ enum ArchiveSmoke {
         check("a file that is no archive is refused with pdfmd's own sentence, and leaves no window", n.closed == true && WebStudioController.informed.count == told + 1 && WebStudioController.informed.last?.hasPrefix("“broken.mdz” was not opened.\n") == true
               && WebStudioController.informed.last?.contains("broken.mdz:") == true && WebStudioController.informed.last?.contains("status") == false && WebStudioController.all.isEmpty && docs.noted.last?.lastPathComponent != "broken.mdz", WebStudioController.informed.last ?? "")
         let old = dir.appendingPathComponent("old")
-        try! "#!/bin/sh\necho pdfmd 3.36.17\n".write(to: old, atomically: true, encoding: .utf8)
+        try! "#!/bin/sh\necho pdfmd 3.36.19\n".write(to: old, atomically: true, encoding: .utf8)
         let o = WebStudioController.open(archive: second, serveCommand: "sh '\(old.path)'")
-        check("a pdfmd that is too old is named, with the version that is needed", PDFSmoke.wait(long) { o.closed } && WebStudioController.informed.last?.contains("3.36.17") == true && WebStudioController.informed.last?.contains("3.36.18") == true, WebStudioController.informed.last ?? "")
+        check("a pdfmd that is too old is named, with the version that is needed", PDFSmoke.wait(long) { o.closed } && WebStudioController.informed.last?.contains("3.36.19") == true && WebStudioController.informed.last?.contains("3.36.20") == true, WebStudioController.informed.last ?? "")
 
         let sleepy = dir.appendingPathComponent("sleepy")
         try! "#!/bin/sh\n[ \"$1\" = --version ] && echo pdfmd 99.0.0 && exit\nexec sleep 30\n".write(to: sleepy, atomically: true, encoding: .utf8)

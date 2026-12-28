@@ -1389,7 +1389,7 @@
     await saveAll(); await saveMarks();
     const waiting = S.tabs.find(p => S.files[p]?.lost || outsideOf(p).both), lost = S.files[waiting]?.lost;
     if (waiting) { if (waiting !== S.cur) await openFile(waiting); toast(lost ? waiting + LOST[lost] + "." + ONLY_HERE : "Choose between your lines and the other program's in " + waiting + " first", 4500); }
-    else if (S.mdz && !S.mdz.readOnly()) await S.mdz.save();
+    else if (S.mdz && (S.mdz.dirty() || !S.mdz.readOnly()) && !S.mdz.refuse()) await S.mdz.save();      // one open to read only may have been changed by another program: the page says why it is not written
     return { dirty: window.appDirty() };
   };
   // ---------- a file that another program changed: js/merge.js says what becomes of it, the editor marks it ----------------------

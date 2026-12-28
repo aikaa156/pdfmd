@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.29d — 2026-12-28 — Colophon 0.6.22
+
+Pre-edit state: commit `09a7a687`.
+
+**The Mac's `.mdz` window says why it does nothing, and says it truthfully.** `[mdz]` The smaller
+findings of the same review.
+
+- `gui/web/js/app.js`: Save on an archive that is open to read only, whose folder another program
+  changed, did nothing without a word, and closing with Save kept the window. The page says now
+  that editing has to be enabled first.
+- `gui/mac/Sources/Web/Archive.swift`: a file for another app was refused with "open to read only"
+  also when the server had given no answer; a wait for the server was called a save; a Quit soon
+  after a Close whose save was still running was cancelled in silence. Each has its own sentence.
+- `.xlw` (an Excel 4 workbook, which can hold macros) is only shown in Finder.
+- `StudioServer.swift`: pdfmd 3.36.20 is the oldest one taken for `.mdz`. The two before it do not
+  name the archives in use, so one of those was forgotten at the next start.
+- `WebStudio.swift`: a window closed over a page that never answered stayed in memory, held by the
+  question that WebKit kept. Who waits is let go with the first answer, or when the window closes.
+- `--smoke-mdz`: 71 checks; the new ones failed before the change (that a window is let go after a
+  question or a closing without an answer: with the fault put back). The check of the files that
+  can hold macros asks the list itself where the system does not call the type a document, and
+  passed before without the list. `tests/test_web_mdz.py`: Save on a protected archive.
+- Not verified by hand: everything on the screen.
+
 ## v3.36.29c — 2026-12-28 — Colophon 0.6.21
 
 Pre-edit state: commit `1f4c0f4c`.

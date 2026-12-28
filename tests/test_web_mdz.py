@@ -140,6 +140,9 @@ class OpenedArchive(unittest.TestCase):
   await save(); assert.equal((await window.appCloseArchive(false)).closed, true); assert.equal(document.body.inert, true, "nothing is typed into a closed one"); document.body.inert = false; sent = [1, 2, 3];
   // protected: no command that changes something does anything
   there = state({protected: true, why: "not-saved-here"}); openArchive({...there}); assert.equal(locked, true);
+  const toast = document.querySelector("#toast"); toast.textContent = ""; assert.equal((await window.appSaveAll()).dirty, false); assert.equal(toast.textContent, "", "nothing to save, nothing to say");
+  there.changed = "text"; await window.appSettle(); assert.equal((await window.appSaveAll()).dirty, true, "another program wrote into its folder");
+  assert.match(toast.textContent, /Enable Editing/); assert.equal(sent.length, 3); there.changed = ""; await window.appSettle();
   let made = 0; context.api.createFile = async () => { made++; }; context.api.build = async () => { made++; return {ok: true}; }; S.editor.replaceSelection = () => { made++; };
   S.editor.undo = S.editor.redo = () => { made++; };
   for (const id of ["file.newTab", "file.build", "file.buildWhole", "file.save", "edit.undo", "edit.redo", "edit.replace", "format.bold", "insert.comment", "insert.image"]) { assert.ok(COMMANDS[id], id); await COMMANDS[id](); }

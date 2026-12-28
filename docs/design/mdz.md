@@ -212,6 +212,7 @@ this order: a save that failed; a second copy that was made; open to read only, 
 - Nothing new since the last save writes nothing, so a file that another program changed gets no second copy for nothing.
 - **A document's own HTML** is cleaned before it is shown, for every project: a redirect (`<meta http-equiv>`) took the whole window to another address, which the server's policy does not stop. The styles of a foreign
   archive are left out too, and nothing in the live view can lie over the window's controls: either could hide the line that says whose file it is. This passes T-016 of the specification, the recommendations included.
+- **Save on a protected archive** whose folder another program changed writes nothing and says that editing has to be enabled first (Colophon 0.6.17); before, it did nothing in silence.
 - **No other program gets a file of a protected archive**: "Open in Its Own App" says that editing has to be enabled first, since what the program saved would be lost with the folder.
 - For the native windows: `appDirty` counts the archive, `appSaveAll` writes it, `appCloseArchive(discard)` ends the opening. It takes no typing from its call on and refuses (`code: "changed"`) when something was typed
   after the last save.
@@ -227,10 +228,12 @@ switch to a plain window is off. Closing and quitting ask as for any text. Since
 - **A page that does not answer** is closed without a question only when it last said that nothing was unsaved. Else the person chooses, and is told that only what has reached pdfmd is kept.
 - **A save has no limit** (the page may ask about links), but it never holds the app: after `studioSaveTimeout` a second Close, or a quit by itself, offers Close Anyway. A server that is being started again is waited for, also when it
   died while the question was on the screen; each wait counts from its own beginning (0.6.16).
+  A second Close or a Quit that comes too early for that question says why nothing happens. A closed window is let go although its page never answered (0.6.17).
 - **Don't Save** is done by pdfmd alone: through the page, else the window's own server, else one that is started for this. If that fails, the person is told that the text is still there.
-- **The next start** opens only what this app remembers. An archive is forgotten when pdfmd names it neither under `left` nor under `open`.
+- **The next start** opens only what this app remembers. An archive is forgotten when pdfmd names it neither under `left` nor under `open`. `open` came with 3.36.20, so that is
+  the oldest pdfmd the window takes (0.6.17).
 - **A file of the archive for another app** is refused while the archive is protected (the server is asked, not the page). It carries the archive's download mark (`com.apple.quarantine`), so that Word opens it protected;
-  one that cannot be marked, or that can hold macros, is only shown in Finder. A save writes the archive without that mark, so after the next opening its files have none (open).
+  one that cannot be marked, or that can hold macros, is only shown in Finder. Without an answer of the server nothing is handed over. A save writes the archive without that mark, so after the next opening its files have none (open).
 
  A copy for sharing is fetched from the window's own server and put into
 the place that the panel gave, never over a file that is open, with the permissions of the file it replaces.

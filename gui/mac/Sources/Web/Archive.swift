@@ -103,7 +103,8 @@ extension WebStudioController {
         guard !closed else { done(.leave); return }
         if settling {
             // a second Close or Quit while a save is awaited
-            guard let since = waitingSince, -since.timeIntervalSinceNow >= Self.saveWait, askWaiting(), let first = settled, waitingSince != nil else { done(nil); return }
+            guard let since = waitingSince, -since.timeIntervalSinceNow >= Self.saveWait else { sayBusy(quitting); done(nil); return }
+            guard askWaiting(), let first = settled, waitingSince != nil else { done(nil); return }
             endWaiting()
             first(.leave); done(.leave)
             return
@@ -152,7 +153,7 @@ extension WebStudioController {
                     end(nil); return
                 }
                 wait()          // no limit on the save itself: the page may ask about links, and a big file takes its time
-                saveAll { saved in end(saved ? .clean : nil) }          // when it fails the page says why
+                saveAll { saved in end(saved ? .clean : nil) }          // when it fails, or may not be done, the page says why
             }
         }
         func look() {
@@ -192,8 +193,16 @@ extension WebStudioController {
         askStuck("The window of “\(archive?.lastPathComponent ?? "")” does not answer.", "It has changes that are not in the file. If you close it, only what has reached pdfmd is kept: that is here again the next time. What you typed last can be lost.", stay: "Keep Open")
     }
 
+    /// Why a second Close, or a Quit, does nothing yet.
+    private func sayBusy(_ quitting: Bool) {
+        if quitting, !Settings.checking { showWindow(nil); window?.makeKeyAndOrderFront(nil) }
+        let name = archive?.lastPathComponent ?? ""
+        say((restarting ? "pdfmd's server is being started again" : waitingSince != nil ? "\(name) is still being saved" : "\(name) is still being closed") + ": try again in a moment")
+    }
+
     private func askWaiting() -> Bool {
-        askStuck("“\(archive?.lastPathComponent ?? "")” is not saved yet.", "pdfmd is still at it. If you close the window now, the file can stay as it was before, and only what has reached pdfmd is kept: that is here again the next time.", stay: "Keep Waiting")
+        if restarting { return askStuck("“\(archive?.lastPathComponent ?? "")” is waiting for pdfmd's server.", "The server stopped and is being started again. If you close the window now, only what has reached pdfmd is kept: that is here again the next time. What you typed last can be lost.", stay: "Keep Waiting") }
+        return askStuck("“\(archive?.lastPathComponent ?? "")” is not saved yet.", "pdfmd is still at it. If you close the window now, the file can stay as it was before, and only what has reached pdfmd is kept: that is here again the next time.", stay: "Keep Waiting")
     }
 
     /// Its first start is under way, so nobody has typed in it.
@@ -236,10 +245,7 @@ extension WebStudioController {
             if ending == .discard { giveUp(done) } else { window?.close(); done(true) }          // the server ended meanwhile: nothing is given up that nobody gave up
             return
         }
-        var open = true
         func answered(_ answer: [String: Any]?) {
-            guard open else { return }
-            open = false
             guard !closed else { done(true); return }
             settling = false
             if let answer, answer["closed"] as? Bool == true || answer["code"] as? String == "closed" { gone(answer); return }
@@ -247,9 +253,11 @@ extension WebStudioController {
             if ["changed", "gone"].contains(answer?["code"] as? String) { anew(asked: true); return }
             window?.close(); done(true)          // no answer, and nothing unsaved: the server tidies up when it ends
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveWait) { answered(nil) }
+        var waiting: (([String: Any]?) -> Void)? = answered          // let go with the first answer: WebKit keeps what waits for a page that gives none
+        let once = { (answer: [String: Any]?) in let go = waiting; waiting = nil; go?(answer) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveWait) { once(nil) }
         web.callAsyncJavaScript("return await window.appCloseArchive(discard)", arguments: ["discard": ending == .discard], in: nil, in: .page) { r in
-            if case .success(let v) = r { answered(v as? [String: Any]) } else { answered(nil) }
+            if case .success(let v) = r { once(v as? [String: Any]) } else { once(nil) }
         }
     }
 
@@ -314,7 +322,7 @@ extension WebStudioController {
 
     /// Files whose own app can run what is written in them. The older binary types say nothing about it in their name, so they are all here.
     static func canHoldMacros(_ file: URL) -> Bool {
-        ["docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "pptm", "potm", "ppsm", "ppam", "sldm", "doc", "dot", "xls", "xlt", "xla", "ppt", "pot", "pps", "ppa"].contains(file.pathExtension.lowercased())
+        ["docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "pptm", "potm", "ppsm", "ppam", "sldm", "doc", "dot", "xls", "xlt", "xla", "xlw", "ppt", "pot", "pps", "ppa"].contains(file.pathExtension.lowercased())
     }
 
     /// Hands a file of the working folder over as what it is: a part of a file that may have come from the net. Not while the archive is protected; the server is asked, not the page.
@@ -322,7 +330,8 @@ extension WebStudioController {
         guard let archive, let pageURL else { return }
         Self.tell(pageURL, "GET", "/api/mdz") { [weak self] answer in
             guard let self, !self.closed else { return }
-            guard answer?["protected"] as? Bool == false else { self.say("\(archive.lastPathComponent) is open to read only: choose Enable Editing first"); return }
+            guard let held = answer?["protected"] as? Bool else { self.say("pdfmd's server does not answer now, so \(file.lastPathComponent) was not opened"); return }
+            guard !held else { self.say("\(archive.lastPathComponent) is open to read only: choose Enable Editing first"); return }
             var opens = Self.isDocument(file) && !Self.canHoldMacros(file)
             switch self.mark {
             case .none: break
