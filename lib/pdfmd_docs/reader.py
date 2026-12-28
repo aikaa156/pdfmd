@@ -21,11 +21,11 @@ from pdfmd_base import pandoc_run
 from pdfmd_log import emit
 
 DOCUMENTS = {
-    "readme": ("README.md", "README.md", "the manual: every feature, with examples"),
+    "readme": ("README.md", "README.md", "overview, quick start and links to the guides"),
     "recipes": ("recipes.md", "docs/recipes.md", "short worked examples"),
     "agents": ("agents.md", "docs/agents.md", "a short guide for a program or an AI assistant that runs pdfmd"),
     "changelog": ("CHANGELOG.md", "CHANGELOG.md", "what changed in every version"),
-    "reference": ("reference.md", "docs/reference.md", "the full reference for formats, settings and rendering"),
+    "reference": ("reference.md", "docs/reference.md", "the full manual and reference for formats, settings and rendering"),
     "templates": ("templates.md", "docs/templates.md", "sharing and installing Pandoc templates"),
     "windows": ("windows.md", "docs/windows.md", "troubleshooting pdfmd on Windows"),
     "generated": ("generated/README.md", "docs/generated/README.md", "the generated reference index"),
@@ -33,6 +33,7 @@ DOCUMENTS = {
     "generated/settings": ("generated/settings.md", "docs/generated/settings.md", "settings, defaults and setup rows"),
     "generated/help-topics": ("generated/help-topics.md", "docs/generated/help-topics.md", "help topics and their flags"),
     "generated/diagnostics": ("generated/diagnostics.md", "docs/generated/diagnostics.md", "diagnostic IDs and sources"),
+    "generated/install": ("generated/install.md", "docs/generated/install.md", "optional install kinds, sizes and targets"),
     "generated/gaps": ("generated/gaps.md", "docs/generated/gaps.md", "documentation and test coverage gaps"),
 }
 

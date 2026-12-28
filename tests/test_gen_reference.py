@@ -72,10 +72,21 @@ class GeneratedReference(unittest.TestCase):
         self.assertIn("`--picture` | Hidden | `None` | Local setting. only for this run | —", options)
         self.assertIn("[limits(draft.md](../../docs/design/limits%28draft.md)", pages["settings.md"])
         self.assertIn("[test_widgets.py](../../tests/test_widgets.py)", pages["settings.md"])
+        self.assertIn("| `widget.mode` | `options.widget.mode` | auto |", pages["settings.md"])
         self.assertIn("Choose widgets", pages["help-topics.md"])
         self.assertIn("[lib/widget.py](../../lib/widget.py)", pages["diagnostics.md"])
         self.assertEqual(gaps, {"option-doc --picture", "key-test widget.shape"})
         self.assertIn("`key-test widget.shape`", pages["gaps.md"])
+
+    def test_install_page_lists_every_kind_portably_without_home_paths(self):
+        import pdfmd
+        install_page = (ROOT / "docs" / "generated" / "install.md").read_text(encoding="utf-8")
+        self.assertNotIn("/Users/", install_page)
+        self.assertNotIn("/home/", install_page)
+        self.assertNotIn("C:\\Users\\", install_page)
+        for kind in pdfmd.INSTALL_SIZES:
+            with self.subTest(kind=kind):
+                self.assertIn(f"| `{kind}` |", install_page)
 
     def test_a_name_wrapped_at_a_hyphen_is_joined(self):
         # Python before 3.13 wraps help text at a hyphen; the pages must not depend on which Python wrote them.

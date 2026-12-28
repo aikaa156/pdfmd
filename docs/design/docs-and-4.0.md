@@ -1,4 +1,5 @@
 # Design: the documentation programme and the road to 4.0 (draft 1, public-safe body)
+True as of pdfmd 3.36.5 (2026-12-28, three-phase documentation plan, slim README, generated install catalogue).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.34.638 (2026-12-08, rendered index freshness).
 True as of pdfmd 3.34.630 (2026-12-08, offline links from the rendered index).
@@ -16,14 +17,16 @@ searchable wiki), D142 (no debut before 4.0), D153 (order of work), D63 (the cha
 generator), D229 (only add before 4.0), D294-D297 (the knowledge base in `docs/site/`).
 
 ## 1. Current truth (one screen)
-- The documents today, in lines: `README.md` about 4,500 (pitch, quick start, reference and changelog at once; a first
-  reader's reaction was that nothing was clear), `docs/reference.md` about 4,400 (also bundled for
-  `pdfmd --doc reference`), `docs/recipes.md` about 1,100 (outdated: nobody keeps it current), `docs/agents.md` about
-  450 (agent guide), `docs/windows.md` about 200 (environment problems on Windows, 16 numbered sections, bundled for
-  `pdfmd --doc windows`), `docs/templates.md` about 60, `--help` (19 topics; `--help all` about 134 KB),
-  `CHANGELOG.md` (one entry per commit, 1,876 version headings, about 34,800 lines), `TODO.md`, `AGENTS.md`/`CLAUDE.md`
-  (process). [exists]
-- A new knowledge base is being written in `docs/site/` (section 4): 7 pages so far, 1 marked verified. [exists]
+- The documents today, in lines: `README.md` about 150 (front door: promise, quick start, highlights, Colophon
+  preview, documentation index; the former manual moved verbatim into `docs/reference.md` on 2026-12-28),
+  `docs/reference.md` about 9,000 (also bundled for `pdfmd --doc reference`), `docs/recipes.md` about 1,100
+  (outdated: nobody keeps it current), `docs/agents.md` about 465 (agent guide), `docs/windows.md` about 200
+  (environment problems on Windows, 16 numbered sections, bundled for `pdfmd --doc windows`), `docs/templates.md`
+  about 64, `docs/generated/` (7 generated pages including `install.md`), `--help` (19 topics; `--help all` about
+  134 KB), `CHANGELOG.md` (one entry per commit, 1,876 version headings, about 34,800 lines), `TODO.md`,
+  `AGENTS.md`/`CLAUDE.md` (process). [exists]
+- A knowledge base scaffold exists in `docs/site/` (section 4): 7 pages so far, 1 marked verified; `QUEUE.md` page
+  writing is **paused until 4.0 feature freeze (`4.0.0rc1`)** under the approved three-phase plan (2026-12-28). [exists]
 - GitHub Pages was NOT enabled when last checked (the API answered 404 on 2026-11-30); nothing is indexed by search
   engines.
 - The three-way split is the main rot: for one topic the README, reference.md and the `--setup` registry each hold a
@@ -83,11 +86,15 @@ docs mentions, importers) with core-versus-kit decisions, and a compile-every-ki
   files. Stage a new source file before regenerating. The gaps page shows options without a guide
   or design mention and keys without a test mention. Remove resolved gaps from
   `tests/generated_gaps.txt`. The test rejects new gaps.
-- The checkout, wheel and zipapp expose the six generated pages offline. `--doc generated`
-  reads the index and `--doc generated/options` reads the option inventory. The document
-  list and search include all six pages. The rendered index links to the five generated
-  HTML pages in the versioned cache. A newly rendered sibling invalidates the
-  cached index so the next visit can update its link. Hosting is later work.
+- The checkout, wheel and zipapp expose the seven generated pages offline (`options.md`, `settings.md`,
+  `help-topics.md`, `diagnostics.md`, `install.md`, `gaps.md`, and `README.md`). `--doc generated` reads the index,
+  `--doc generated/options` reads the option inventory, and `--doc generated/install` reads the portable install
+  catalogue (sizes, sources, default targets, removal, font packs, OCR language packs and destination flags).
+  `settings.md` includes a `Default / unset` column on the `pdfmd-options` keys table. The document list and search
+  include all seven pages. The rendered index links to the six generated HTML pages in the versioned cache. A newly
+  rendered sibling invalidates the cached index so the next visit can update its link. Hosting is later work.
+- The `README.md` header uses a transparent floating-sheets animation (`scripts/brand_gif.py` -> `docs/brand/logo.gif`);
+  the dark-blue gradient squircle stays reserved for the macOS Dock app icon (`docs/brand/mark.svg`, `.icns`).
 - `docs/windows.md` is wired into `pdfmd --doc` (`lib/pdfmd_docs/reader.py`).
 - The `examples` CI job builds `examples/` on Windows, macOS and Linux (`.github/workflows/test.yml`).
 - `docs/site/` exists: a parts book (`site.md` plus `parts/`) with its rules, queue, outline and page templates. Build
@@ -132,9 +139,24 @@ for it, because the v3 line breaks nothing and version 4 does.
 - Open: an urgent fix for 3.x users while `main` holds candidates needs a branch of its own, and `publish.yml` publishes
   from `main` only.
 
+### Approved three-phase documentation plan (2026-12-28)
+Writing ~50 manually line-pinned `docs/site/` pages while features are still churning is unsustainable (and the local
+writer experiment is dropped). The programme runs in three phases instead:
+1. **Phase 1 (done at 3.36.5):** Slim `README.md` (~4,568 lines) down to a short front door linking
+   `docs/reference.md`, `docs/recipes.md`, `docs/agents.md`, `docs/windows.md`, `docs/templates.md`,
+   `docs/generated/` and `gui/*/README.md` (moving unique manual sections verbatim into `docs/reference.md` first);
+   expand `scripts/gen_reference.py` to generate volatile inventories (CLI flags, `pdfmd-options` keys with defaults,
+   diagnostic IDs, and the portable `--install` catalogue) checked via `--check` in `tests/test_gen_reference.py`;
+   replace the gradient-squircle README `docs/brand/logo.gif` with transparent floating sheets.
+2. **Phase 2 (until 4.0 feature freeze):** Pause `docs/site/QUEUE.md` page writing. Keep `docs/design/*.md`,
+   `docs/reference.md`, `docs/recipes.md`, and `docs/generated/*` updated with feature commits.
+3. **Phase 3 (at 4.0 feature freeze / `4.0.0rc1`):** Build a lean site of ~12–15 topic guides paired with the
+   generated reference pages, validated by executable doc tests (like `TableExamples` in
+   `tests/test_docs_consistency.py`) instead of manual `path:line@commit` pins and `reviewed.tsv` ledgers.
+
 ### Writing the knowledge base in `docs/site/`
-Not built: most pages are still to be written. At 3.35.90 the queue has 60 rows, 8 done; 7 pages, 1 marked verified and
-6 draft.
+Paused until 4.0 feature freeze (`4.0.0rc1`) under the three-phase plan above. At 3.35.90 the queue had 60 rows, 8
+done; 7 pages, 1 marked verified and 6 draft.
 - `docs/site/GEMINI.md` is the rule file for that work (page format, front matter, pins, ownership, findings, commits);
   `QUEUE.md` is the order, `OUTLINE.md` the tree of pages, `SOURCES.tsv` the headings of the old documents. Other agents
   do not edit the tree.
@@ -245,16 +267,11 @@ Not built for the documentation: only `examples/` is built by CI.
   is costly.
 
 ### Layered README
-Not built.
-- Top screen: a one-sentence promise, the install command, `pdfmd report.md` and a picture of the result. Then about six
-  recipes of three lines each with their output (a report, slides, a thesis with citations, a Word file, a
-  table-heavy document). Everything else is a link. `docs/recipes.md` is replaced by the site.
-- Beginner test: a clean machine, only the README and a stopwatch, ideally a Windows user who has never seen pdfmd.
-  Every stuck point becomes a fix in the docs or in a `--doctor` message.
-- The opening can be rewritten before the site exists (D225): a short readable pitch in prose (what pdfmd grew from, its
-  main capability areas, hard figures), not a feature list. Lead with what the present opening buries: kits, the
-  calculator and `\md{}`, the routes and the PDF round trip. The design files are the true source; the feature sections
-  stay. Never quote PyPI download totals as users: they are release-day spikes, CI and bots.
+Built as Phase 1 (2026-12-28): `README.md` is now a short front door (~150 lines) with the promise, install command,
+`pdfmd lecture` output preview, capability highlights, common commands, Colophon preview and links to the guides and
+generated reference. A beginner test on a clean machine (Windows especially) still remains open: every stuck point
+becomes a fix in the docs or in a `--doctor` message. Never quote PyPI download totals as users: they are release-day
+spikes, CI and bots.
 
 ### Surfaces for agents
 Not built in full. There today: `--help agent` (unattended builds, the JSON receipt, exit codes), `--explain CODE` (also

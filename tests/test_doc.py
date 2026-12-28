@@ -189,7 +189,8 @@ class Render(unittest.TestCase):
             html = generated.read_text(encoding="utf-8")
             self.assertIn("Generated reference", html)
             links = re.findall(r'<a href="([^":/#]+)">', html)
-            self.assertEqual(links, ["options.html", "settings.html", "help-topics.html", "diagnostics.html", "gaps.html"])
+            self.assertEqual(links, ["options.html", "settings.html", "help-topics.html", "diagnostics.html",
+                                     "install.html", "gaps.html"])
             for link in links:
                 self.assertIn("<body>", (generated.parent / link).read_text(encoding="utf-8"))
             removed = generated.parent / "settings.html"

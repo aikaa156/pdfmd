@@ -34,7 +34,9 @@ DOCUMENTS = (("README.md", "README.md"), ("CHANGELOG.md", "CHANGELOG.md"), ("doc
              ("docs/windows.md", "windows.md"), ("docs/generated/README.md", "generated/README.md"),
              ("docs/generated/options.md", "generated/options.md"), ("docs/generated/settings.md", "generated/settings.md"),
              ("docs/generated/help-topics.md", "generated/help-topics.md"),
-             ("docs/generated/diagnostics.md", "generated/diagnostics.md"), ("docs/generated/gaps.md", "generated/gaps.md"))
+             ("docs/generated/diagnostics.md", "generated/diagnostics.md"),
+             ("docs/generated/install.md", "generated/install.md"),
+             ("docs/generated/gaps.md", "generated/gaps.md"))
 DEPENDENCIES = ("pypdf",)
 SKIP_DIRS = {"__pycache__", "tests", "test", ".git"}
 SKIP_SUFFIXES = (".so", ".pyd", ".dylib", ".pyc", ".pyo")

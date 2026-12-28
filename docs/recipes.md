@@ -120,7 +120,7 @@ pdfmd --init slides talk && pdfmd talk/talk -p
 
 Yours go in a `templates/` folder of the config folder (a folder, or one `.md` file), or are named by path
 (`pdfmd --init ~/templates/lab-sheet sheet-3`). `{{name}}`, `{{title}}`, `{{author}}`, `{{date}}` and `{{year}}` are
-filled in; nothing that exists is overwritten ([README](../README.md#start-from-a-template)).
+filled in; nothing that exists is overwritten ([README](reference.md#start-from-a-template)).
 
 ### 1.9 Turn the paragraph indent off (or on) for a stretch of text
 
@@ -301,7 +301,7 @@ Metadata layers, strongest first: command line, document front matter or `% titl
 nearest first, `.pdfmd/metadata.yaml` layers nearest first, kits, global metadata. `--metadata-precedence first` only
 changes file order within each layer. `pdfmd LR1/report.md --verbose` names the files discovered;
 `pdfmd LR1/report.md --show-config` lists the metadata sources without building. See the README's
-[Project files](../README.md#project-files) for the YAML selection rule and the off switches.
+[Project files](reference.md#project-files) for the YAML selection rule and the off switches.
 
 ### 2.2 Settings inside the document
 
@@ -627,11 +627,11 @@ pdfmd report --check --max-asset-mb 5                  # only list the images ov
 ```
 
 Or once for the document: `pdfmd-options: {max-asset-mb: 5, max-output-mb: 20}`. With `--strict` the warnings fail the
-build ([README](../README.md#a-size-budget-for-images-and-output)).
+build ([README](reference.md#a-size-budget-for-images-and-output)).
 
 A PDF is also made smaller by default: its last step rewrites it losslessly with object streams (qpdf, pikepdf or mutool,
 whichever is installed; about a tenth smaller). `--no-shrink` or `pdfmd-options: {shrink: false}` leaves it as built
-([README](../README.md#smaller-pdfs-losslessly-shrink)).
+([README](reference.md#smaller-pdfs-losslessly-shrink)).
 
 ### 5.2a Diagrams as code
 
@@ -645,7 +645,7 @@ digraph { sample -> reaction -> product }
 `npm install -g @mermaid-js/mermaid-cli`) in the format of the output: PDF for LaTeX, SVG inside an HTML file, PNG in Word.
 `--to gfm` links an SVG, but leaves a Mermaid block for GitHub to draw. No tool installed: the block stays as code with
 one warning. `caption=`, `width=`, `engine=` (Graphviz), `theme=` (Mermaid), `layout=` (D2); `--no-auto diagrams` stops it
-([README](../README.md#diagrams-written-as-code)).
+([README](reference.md#diagrams-written-as-code)).
 
 ### 5.3 Raw HTML, LaTeX, Typst and Word inside Markdown
 
@@ -679,7 +679,7 @@ pdfmd report --no-raw                       # off for this run
 - A syntax a family does not list is dropped, its own included; a family not mentioned is left to Pandoc. `raw: all`,
   a list, or a mapping with a `default:` key are accepted.
 
-More in the README: [HTML, LaTeX, Typst and Word pieces inside Markdown](../README.md#html-latex-typst-and-word-pieces-inside-markdown).
+More in the README: [HTML, LaTeX, Typst and Word pieces inside Markdown](reference.md#html-latex-typst-and-word-pieces-inside-markdown).
 
 ---
 
@@ -1076,7 +1076,7 @@ Each call runs the command-line tool, so a document builds exactly as `pdfmd` wo
 6. **`pdfmd --clear-cache`** starts over.
 7. **`pdfmd doc --check`** reads the source without building and lists a missing image, a link or `#anchor` to nowhere,
    a duplicate `{#id}`, a `@fig:x` or `\ref{x}` nothing defines, a citation the bibliography lacks, a skipped heading
-   level, a fence or `<!--` that is never closed ([README](../README.md#check-a-document-before-you-build-it)).
+   level, a fence or `<!--` that is never closed ([README](reference.md#check-a-document-before-you-build-it)).
 8. **A table or section will not be found?** `pdfmd doc --list-parts`.
 9. **Which engine built it?** The closing line names it: `OK    doc.md  (typst; lualatex failed)` means LaTeX failed
    and Typst made the file. `pdfmd doc --strict` turns that, and any other warning (an image or citation that was not

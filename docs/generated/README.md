@@ -2,10 +2,11 @@
 
 # Generated reference
 
-The pages use the CLI, help, setup and diagnostic registries. Coverage shows exact-word mentions in tracked sources, with the first matching design and test file where applicable.
+The pages use the CLI, help, setup, install and diagnostic registries. Coverage shows exact-word mentions in tracked sources, with the first matching design and test file where applicable.
 
 - [Command-line options](options.md)
 - [Settings](settings.md)
 - [Help topics](help-topics.md)
 - [Diagnostic IDs](diagnostics.md)
+- [Install catalogue](install.md)
 - [Coverage gaps](gaps.md)

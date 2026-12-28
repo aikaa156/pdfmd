@@ -66,7 +66,8 @@ class Readme(unittest.TestCase):
         self.text = (ROOT / "README.md").read_text(encoding="utf-8")
 
     def test_diagram_svg_conversion_has_its_own_timeout(self):
-        line = next(line for line in self.text.splitlines() if "LibreOffice diagram converter" in line)
+        reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+        line = next(line for line in reference.splitlines() if "LibreOffice diagram converter" in line)
         self.assertIn("`diagram-timeout`", line)
 
     def test_the_contents_list_every_section_with_its_anchor(self):
@@ -285,7 +286,8 @@ if __name__ == "__main__":
 class LiveBoundary(unittest.TestCase):
     def test_live_view_documents_the_document_boundary_and_trusted_project_code(self):
         from pdfmd_serve import contain
-        for name, text in (("README", (ROOT / "README.md").read_text(encoding="utf-8").split("Every answer carries", 1)[1].split("### Other command names", 1)[0]), ("contain", contain.__doc__)):
+        reference_text = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+        for name, text in (("reference", reference_text.split("Every answer carries", 1)[1].split("### Other command names", 1)[0]), ("contain", contain.__doc__)):
             with self.subTest(document=name):
                 text = " ".join(text.lower().split())
                 self.assertIn("project filters are trusted code", text)

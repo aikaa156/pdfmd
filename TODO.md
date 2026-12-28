@@ -108,9 +108,9 @@ is low priority.
 ## Before 4.0
 
 - [ ] Coloured links on by default in LaTeX and Typst, with the other default flips; the `colorlinks` setup row is the opt-in until then [docs-and-4.0.md: Coloured links by default; Defaults to review at 4.0]
-- [ ] The project site from `docs/site/`, published from `main` by Actions in two stages (pages, menu and sitemap, then search), with checked examples, a layered README, the agent pages and a test for names that collide [docs-and-4.0.md: Publishing the project site; Examples that are built and checked; Layered README; Surfaces for agents; Names that can be confused]
+- [ ] The project site from `docs/site/` (paused until `4.0.0rc1`), published from `main` by Actions in two stages (pages, menu and sitemap, then search), with checked examples, a clean-machine beginner test, the agent pages and a test for names that collide [docs-and-4.0.md: Publishing the project site; Examples that are built and checked; Layered README; Surfaces for agents; Names that can be confused]
 - [ ] The README, the guides, `--help` and messages say "document", not "report", for what parts belong to, with examples of other kinds [docs-and-4.0.md: "Report" where any document is meant]
-- [ ] Write the pages of `docs/site/`; their order is in `docs/site/QUEUE.md` [docs-and-4.0.md: Writing the knowledge base in `docs/site/`]
+- [ ] At `4.0.0rc1`, build the lean site (~12–15 topic guides + generated reference + executable doc tests); `docs/site/QUEUE.md` is paused until then [docs-and-4.0.md: Writing the knowledge base in `docs/site/`]
 - [ ] **decide** The site checker, before any old document moves onto the site: it waits for the author's go [docs-and-4.0.md: The site checker, and moving the old documents onto the site]
 - [ ] A troubleshooting section in the recipes [docs-and-4.0.md: Troubleshooting in the recipes]
 - [ ] A small `pdfmd --doc` and an optional documentation pack (`pdfmd --install docs:NAME`); `CHANGELOG.md` becomes a devlog outside the wheel and a lean user-facing changelog replaces it around 4.0 [docs-and-4.0.md: A small `--doc` and a documentation pack; Changelog split: devlog and user changelog]
@@ -188,7 +188,6 @@ is low priority.
 - [ ] Decide and build the `--verify` checks for PDF pages, extractable text and embedded fonts [agents.md: `--verify`]
 - [ ] Extend excerpt import beyond PDF and Skim highlights to Zotero and BibDesk [citations.md: Excerpt import from Zotero, BibDesk and comment lines]
 - [ ] Extend excerpt checks to flag citations without excerpt coverage and compare stored passages with their source PDF pages [citations.md: Excerpt coverage and record-against-PDF checks]
-- [ ] Rewrite the README opening as a short readable pitch drawn from the design files, with kits, the calculator, the routes and the PDF round trip first [docs-and-4.0.md: Layered README]
 - [ ] At the v4 transition, review which opt-in toggles become defaults, so the v3 line stays unchanged [docs-and-4.0.md: Defaults to review at 4.0]
 - [ ] v4 candidates, nothing removed before v4: stay in core the read-cap provenance and path policy; move out the Obsidian transforms (a dialect kit) and the Office bridge (an engine kit) once their fallbacks can travel; later fix runs add their lines here [docs-and-4.0.md: Candidates to remove or move out at 4.0]
 

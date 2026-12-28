@@ -1,5 +1,43 @@
 # Changelog — pdfmd.py
 
+## v3.36.5 — 2026-12-28
+
+Pre-edit state: commit `5668fe8e`.
+
+**Docs Phase 1: slim README front door and generated install catalogue.** Reorganised the
+documentation under the approved three-phase plan (`docs/design/docs-and-4.0.md`):
+
+- `README.md` slimmed from 4,568 lines to a 146-line front door covering the promise,
+  install command, quick start, key highlights, common commands, Colophon preview,
+  documentation index and licence.
+- Moved all unique manual sections (`## Why` through `## Build stamps, history and
+  snapshots`, plus the `FOUND`/`DEFAULTS`/`AUTO:`, path-style and tie-breaking notes from
+  the former README intro) verbatim into `docs/reference.md` before `## Licence`,
+  rewriting repo-root links and updating `../README.md#...` links in `docs/reference.md`
+  and `docs/recipes.md`.
+- `scripts/gen_reference.py`: added a portable, OS- and home-independent
+  `docs/generated/install.md` covering every `--install` kind, size, source, default
+  target and removal rule (from `lib/pdfmd_install/catalogue.py` and `pdf_tools.py`),
+  font groups and packs, OCR language packs and destination override flags; added a
+  `Default / unset` column to the `pdfmd-options` keys table in
+  `docs/generated/settings.md`. Wired `generated/install` into `lib/pdfmd_docs/reader.py`,
+  `setup.py`, `scripts/build_zipapp.py` and `docs/generated/README.md`, and updated the
+  `readme`/`reference` descriptions in `lib/pdfmd_docs/reader.py`.
+- `docs/design/docs-and-4.0.md` and `TODO.md`: recorded the three-phase documentation plan
+  (`docs/site/QUEUE.md` paused until `4.0.0rc1`, lean ~12-15 topic guides + generated
+  reference + executable doc tests at freeze) and removed the completed README-opening
+  item.
+- `tests/test_docs_consistency.py`: pointed `test_diagram_svg_conversion_has_its_own_timeout`
+  and `LiveBoundary` at `docs/reference.md` where those sections now live.
+- `tests/test_gen_reference.py`: checked `Default / unset` in `settings.md`, every
+  `INSTALL_SIZES` kind in `install.md`, and absence of home paths.
+- `tests/test_doc.py`: included `install.html` in the rendered generated index link list.
+
+Verified with `tests.test_docs_consistency`, `tests.test_gen_reference` (with and without
+Pandoc on `PATH`), `tests.test_doc`, `tests.test_packaging`, `tests.test_diagnostic_ids`,
+`tests.test_old_python_syntax`, `tests.test_encoding_guard` and
+`scripts/wrap_changelog.py --check`.
+
 ## v3.36.4a — 2026-12-28
 
 Pre-edit state: commit `729f7373`.

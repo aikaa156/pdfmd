@@ -229,7 +229,158 @@ def primary_flag(flags):
     return next((flag for flag in flags if flag.startswith("--")), flags[0])
 
 
-def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, sources):
+def _portable_path(label):
+    class PortablePath:
+        def __init__(self, text):
+            self.text = text
+
+        def __truediv__(self, other):
+            return PortablePath(f"{self.text}/{other}")
+
+        def absolute(self):
+            return self
+
+        def __str__(self):
+            return self.text
+
+        def __eq__(self, other):
+            return isinstance(other, PortablePath) and self.text == other.text
+
+        def __hash__(self):
+            return hash(self.text)
+
+    return PortablePath(label)
+
+
+def _format_bytes(size):
+    if size is None:
+        return "?"
+    if size >= 1024 * 1024:
+        return f"{size / (1024 * 1024):.1f} MB"
+    if size >= 1024:
+        return f"{size / 1024:.0f} kB"
+    return f"{size} B"
+
+
+def _portable_install_data(pdfmd_mod):
+    """Collect OS- and home-independent --install catalogue, font packs, OCR data and destination settings."""
+    from unittest import mock
+    from pdfmd_config import destinations
+    from pdfmd_install import catalogue, pdf_tools
+    from pdfmd_unicode import install as font_install, tessdata
+
+    roots = {
+        "typst": _portable_path("<data>/bin"),
+        "diagram": _portable_path("<data>/bin"),
+        "graphviz": _portable_path("<data>/graphviz"),
+        "katex": _portable_path("<data>/katex"),
+        "mathjax": _portable_path("<data>/mathjax"),
+        "emoji": _portable_path("<data>/fonts"),
+        "ocr-data": _portable_path("<data>/tessdata"),
+        "templates": _portable_path("<config>/templates"),
+        "csl": _portable_path("<cache>/csl"),
+        "kits": _portable_path("<config>/kits"),
+        "calibre": _portable_path("<data>/calibre"),
+        "calibre-app": _portable_path("<home>/Applications"),
+    }
+
+    def fake_destination(kind):
+        return roots.get(kind, _portable_path(f"<data>/{kind}"))
+
+    with mock.patch.object(sys, "platform", "linux"), \
+            mock.patch.object(catalogue, "destination", side_effect=fake_destination), \
+            mock.patch.object(catalogue, "python_setting", return_value=None), \
+            mock.patch.object(pdfmd_mod, "tools_directory", return_value=_portable_path("<data>/bin")), \
+            mock.patch.object(pdfmd_mod, "fonts_directory", return_value=_portable_path("<data>/fonts")):
+        raw = catalogue.table("")
+
+    rows = []
+    in_table = False
+    for line in raw.splitlines():
+        if line == "Kind | Size | Fetch / source | Target | Removal":
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        if not line.strip():
+            break
+        parts = [part.strip() for part in line.split(" | ")]
+        if len(parts) != 5:
+            continue
+        kind, size, source, target, removal = parts
+        if kind in pdf_tools.PACKAGES:
+            formula, winget_name = pdf_tools.PACKAGES[kind]
+            if winget_name is None:
+                source = f"macOS: brew install {formula}; Windows: GitHub release ({pdf_tools.GHOSTSCRIPT})"
+                removal = f"remove with brew or Windows installed apps"
+            else:
+                source = f"macOS: brew install {formula}; Windows: winget install --source winget --exact --name {winget_name}"
+                removal = "remove with brew or Windows installed apps"
+        elif kind == "calibre":
+            target = "<data>/calibre (macOS: <home>/Applications/calibre.app; Windows: winget)"
+        rows.append((kind, size, source, target, removal))
+
+    font_groups = [(group, ", ".join(members)) for group, members in sorted(font_install.GROUPS.items())]
+    font_packs = [
+        (key, info["title"], _format_bytes(info.get("size")), info.get("license", "—"))
+        for key, info in sorted(font_install.PACKAGES.items())
+    ]
+    ocr_packs = [(code, _format_bytes(size)) for code, (_, size) in sorted(tessdata.LANGUAGES.items())]
+    dir_settings = [(f"--{key}", desc) for key, desc in sorted(destinations.SETTINGS.items())]
+    return {
+        "kinds": rows,
+        "font_groups": font_groups,
+        "font_packs": font_packs,
+        "ocr_always": tuple(tessdata.ALWAYS),
+        "ocr_packs": ocr_packs,
+        "dir_settings": dir_settings,
+    }
+
+
+def render_install_page(install_data):
+    kinds_table = table(
+        ("Kind", "Size", "Fetch / source", "Default target", "Removal"),
+        [(code(kind), cell(size), cell(source), cell(target), cell(removal))
+         for kind, size, source, target, removal in install_data["kinds"]],
+    )
+    groups_table = table(
+        ("Group", "Packages"),
+        [(code(group), cell(members)) for group, members in install_data["font_groups"]],
+    )
+    fonts_table = table(
+        ("Pack", "Title", "Size", "Licence"),
+        [(code(key), cell(title), cell(size), cell(licence))
+         for key, title, size, licence in install_data["font_packs"]],
+    )
+    ocr_table = table(
+        ("Code", "Download size"),
+        [(code(lang), cell(size)) for lang, size in install_data["ocr_packs"]],
+    )
+    dirs_table = table(
+        ("Flag", "Description"),
+        [(code(flag), cell(desc)) for flag, desc in install_data["dir_settings"]],
+    )
+    always = ", ".join(code(item) for item in install_data["ocr_always"])
+    body = "\n\n".join((
+        "## Optional pieces",
+        "Targets use portable placeholders (`<data>`, `<config>`, `<cache>`, `<home>`); run `pdfmd --install` for "
+        "your machine's resolved paths and `pdfmd --install KIND` to preview one piece before fetching.",
+        kinds_table,
+        "## Font groups (`--install fonts:GROUP`)",
+        groups_table,
+        "## Font packs (`--install fonts:NAME`)",
+        fonts_table,
+        "## OCR language packs (`--install ocr:LANG`)",
+        f"Installing any OCR language also fetches {always}.",
+        ocr_table,
+        "## Destination overrides",
+        dirs_table,
+    ))
+    return page("Install catalogue", "Optional downloads, sizes, default targets and removal from pdfmd's install "
+                "registries (`lib/pdfmd_install/`, `lib/pdfmd_unicode/`, `lib/pdfmd_config/destinations.py`).", body)
+
+
+def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, sources, install_data=None):
     actions = sorted((action for action in parser._actions if action.option_strings),
                      key=lambda action: primary_flag(action.option_strings))
     names = {*keys, *(flag for action in actions for flag in action.option_strings)}
@@ -258,13 +409,21 @@ def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, s
     settings_page = table(("Setting", "Title", "Section", "Store", "Scope", "Kind", "Choices",
                            "Default", "When unset", "Help"), settings)
 
+    rows_by_key = {row.key: row for row in rows}
     key_rows = []
     for name, entry in sorted(keys.items()):
-        covered = coverage(index, (name,), isinstance(entry, str) and entry in row_keys)
+        linked_row = rows_by_key.get(entry) if isinstance(entry, str) else None
+        covered = coverage(index, (name,), linked_row is not None)
         if "Tests" not in covered:
             gaps.add(f"key-test {name}")
-        key_rows.append((code(name), setting_cell(entry, reasons), coverage_cell(covered)))
-    settings_page += "\n\n## `pdfmd-options` keys\n\n" + table(("Key", "Setup or omission", "Coverage"), key_rows)
+        default_text = "—"
+        if linked_row is not None:
+            if linked_row.default:
+                default_text = code(linked_row.default)
+            elif linked_row.unset:
+                default_text = cell(linked_row.unset)
+        key_rows.append((code(name), setting_cell(entry, reasons), default_text, coverage_cell(covered)))
+    settings_page += "\n\n## `pdfmd-options` keys\n\n" + table(("Key", "Setup or omission", "Default / unset", "Coverage"), key_rows)
     help_rows = [(code(topic), cell(summary), ", ".join(map(code, sorted(aliases))))
                  for topic, (summary, aliases) in sorted(topics.items())]
     diagnostic_rows = [(code(name), ", ".join(link(path, f"../../{path}") for path in sorted(paths)))
@@ -282,10 +441,14 @@ def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, s
                         "keys without a mention in a test.", "\n".join(f"- {code(gap)}" for gap in sorted(gaps))),
     }
     paths = [("Command-line options", "options.md"), ("Settings", "settings.md"),
-             ("Help topics", "help-topics.md"), ("Diagnostic IDs", "diagnostics.md"), ("Coverage gaps", "gaps.md")]
+             ("Help topics", "help-topics.md"), ("Diagnostic IDs", "diagnostics.md"),
+             ("Coverage gaps", "gaps.md")]
+    if install_data is not None:
+        pages["install.md"] = render_install_page(install_data)
+        paths.insert(4, ("Install catalogue", "install.md"))
     pages["README.md"] = page(
         "Generated reference",
-        "The pages use the CLI, help, setup and diagnostic registries. Coverage shows exact-word mentions in "
+        "The pages use the CLI, help, setup, install and diagnostic registries. Coverage shows exact-word mentions in "
         "tracked sources, with the first matching design and test file where applicable.",
         "\n".join(f"- {link(title, path)}" for title, path in paths),
     )
@@ -343,8 +506,10 @@ def generate(max_tracked_files=MAX_TRACKED_FILES):
         for ident, name in LUA_WARNING_FILTERS.items():
             package = "pdfmd_office" if name == "office.lua" else "pdfmd_lua"
             diagnostics[ident].add(f"lib/{package}/{name}")
+        install_data = _portable_install_data(pdfmd)
         return render(parser, settings_for(pdfmd.NO_AUTO_KINDS), inventory.FLAGS, inventory.OPTIONS,
-                      inventory.REASONS, topics, help_text, diagnostics, tracked_sources(ROOT, max_tracked_files))
+                      inventory.REASONS, topics, help_text, diagnostics, tracked_sources(ROOT, max_tracked_files),
+                      install_data=install_data)
 
 
 def stale_pages(folder, pages):
