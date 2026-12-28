@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.29h — 2026-12-28 — Colophon 0.6.26
+
+Pre-edit state: commit `f017cd40`.
+
+**A stopped `--smoke-studio` leaves no process behind.** The check starts a small server that
+stands in for the net (0.6.19). When the check itself was killed, by a time limit for one, that
+server went on for ever. It ends by itself now when the program that started it is gone.
+
+- `gui/mac/Sources/Checks/StudioSmoke.swift`. Tried by killing the check while its server ran.
+- The entry of 3.36.20f counted 18 new checks; there are 17.
+
 ## v3.36.29g — 2026-12-28 — Colophon 0.6.25
 
 Pre-edit state: commit `a02a83b2`.

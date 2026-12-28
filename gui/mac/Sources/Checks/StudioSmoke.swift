@@ -33,7 +33,11 @@ enum StudioSmoke {
 
         let standIn = dir.appendingPathComponent("net.py"), log = dir.appendingPathComponent("net.log")
         try! """
-        import http.server, sys
+        import http.server, os, sys, threading, time
+        def watch(app):          # a check that is stopped from outside cannot stop its stand-in
+            while os.getppid() == app: time.sleep(0.5)
+            os._exit(0)
+        threading.Thread(target=watch, args=(int(sys.argv[2]),), daemon=True).start()
         class H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 with open(sys.argv[1], "a", encoding="utf-8") as f: f.write(self.path + "\\n")
@@ -43,7 +47,7 @@ enum StudioSmoke {
         """.write(to: standIn, atomically: true, encoding: .utf8)
         fm.createFile(atPath: log.path, contents: nil)
         let p = Process(), said = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.arguments = ["python3", standIn.path, log.path]; p.standardOutput = said; p.standardError = FileHandle.nullDevice
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.arguments = ["python3", standIn.path, log.path, String(getpid())]; p.standardOutput = said; p.standardError = FileHandle.nullDevice
         try! p.run()
         defer { p.terminate() }
         let net = "http://127.0.0.1:" + String(decoding: said.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
