@@ -173,7 +173,7 @@ FOLDER_OPTIONS = frozenset({
     "options.bibliography-line-spacing",
     "options.properties.show", "options.properties.hide", "options.properties.labels",
     "options.properties.place", "options.properties.style",
-    "options.csv.enabled", "options.csv.rows", "options.csv.cols", "options.csv.cut", "options.csv.note", "options.csv.delimiter", "options.table-keep", "options.table-ascii", "options.cell-align", "options.table-tag-brackets", "options.table-align", "options.table-valign", "options.table-height-mode", "options.table-height-shrink", "options.table-height-shrink-min", "options.md-macro", "options.linebreak", "options.table-captions", "options.table-caption-label", "options.table-caption-need-label", "options.table-caption-colon-words", "options.table-caption-words", "options.pager", "options.pager_command",
+    "options.csv.enabled", "options.csv.rows", "options.csv.cols", "options.csv.cut", "options.csv.note", "options.csv.delimiter", "options.table-keep", "options.table-ascii", "options.cell-align", "options.table-tag-brackets", "options.table-align", "options.table-valign", "options.table-height-mode", "options.table-height-shrink", "options.table-height-shrink-min", "options.md-macro", "options.linebreak", "options.table-captions", "options.table-caption-label", "options.table-caption-need-label", "options.table-caption-colon-words", "options.table-caption-words", "options.pager", 
     "options.code-wrap", "options.line-numbers", "options.line-number-step", "options.office.latex", "options.office.labels",
     "options.keep-source", "options.hybrid", "options.shrink", "options.shrink-timeout", "options.odt.engine",
     "options.stamp.enabled", "options.stamp.store", "options.stamp.mode", "options.stamp.scope", "options.stamp.packages",
@@ -689,8 +689,8 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
                "Through $PDFMD_PAGER, $PAGER, the command below or less when stdout is a terminal. Per run: --pager / --no-pager.",
                "Reading in the terminal"),
         text("options.pager_command", "The pager command for --view",
-             "A command with its flags, e.g. `bat --paging=always` or `less -R`. $PDFMD_PAGER and $PAGER win over it, so one "
-             "shell can override a project's choice. Empty: `less -FRX` (it quits at once when the text fits the screen).",
+             "A command with its flags, e.g. `bat --paging=always` or `less -R`. $PDFMD_PAGER and $PAGER win over it. A "
+             "document or a folder can name one only with the permission for tool paths. Empty: `less -FRX` (it quits at once when the text fits the screen).",
              "Reading in the terminal"),
         # -- PDF extras
         text("options.header", "Page header", "A template: {title}, {page}, {pages}, {date}, {header}.", "PDF finishing"),

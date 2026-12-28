@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.45 — 2026-12-29
+
+Pre-edit state: commit `a6c1f917`.
+
+**A stranger's `.mdz` finds the kits and packages of the person's own TeX tree again.**
+v3.36.44 counted their filters as lying outside the archive and left them out. After an
+installation with pip it also took a `.lua` of any other Python package for one of pdfmd's
+own; now only pdfmd's packages count. `--setup` for a folder no longer offers the pager
+command, which a folder may not set.
+
+Tests: tests/test_mdz_trust.py; tests/test_setup_folder.py names each tool by a name that a folder
+may use since v3.36.43. The full test suite was run on v3.36.44: that test was its only failure.
+
 ## v3.36.44 — 2026-12-29
 
 Pre-edit state: commit `79e77f56`.

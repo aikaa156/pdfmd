@@ -763,6 +763,16 @@ class AYesIsForTheFilesThatWereShownTests(TrustBase):
                     said = self.answered({"index.md": f"---\npdfmd-options:\n  {options}\n---\n\n# Hi\n"}, answer, *target)
                     self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options and "yaml" not in options else [], said)
 
+    def test_a_file_in_the_persons_own_places_is_not_strange(self):
+        self.use_isolated_env()
+        folder, tree = self.root / "in", self.root / "texmf"
+        packages = Path(pdfmd_mdz.__file__).resolve().parents[1]
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": str(folder)}), mock.patch("pdfmd_office.build.in_user_tex_tree", side_effect=lambda path: tree in path.parents):
+            for path, strange in ((folder / "a.lua", False), (self.cfg / "a.lua", False), (tree / "tex" / "house.lua", False), (packages / "pdfmd_lua" / "a.lua", False),
+                                  (packages / "another" / "a.lua", True), (self.work / "a.lua", True)):
+                self.assertEqual(pdfmd_mdz.strange(path), strange, path)
+        self.assertFalse(pdfmd_mdz.strange(self.work / "a.lua"), "no archive, no limit")
+
     def test_always_for_a_quarto_file_is_for_the_very_same_archive(self):
         """`_quarto.yml` names scripts of its own, which the question does not list."""
         self.use_isolated_env()

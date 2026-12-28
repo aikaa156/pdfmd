@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402
 from pdfmd_yaml_support import yaml  # noqa: E402
 import pdfmd_setup  # noqa: E402
+from pdfmd_engines.tools import FOUND_TOOLS  # noqa: E402
 from pdfmd_setup import registry  # noqa: E402
 
 
@@ -32,6 +33,9 @@ SCREEN, _ = pdfmd_setup.folder_settings(pdfmd_setup.settings_for(pdfmd.NO_AUTO_K
 
 def number(key: str) -> int:
     return [setting.key for setting in SCREEN].index(key) + 1
+
+
+TOOL_NAMES = {key: programs[0] for key, programs, *_ in FOUND_TOOLS.values() if key}
 
 
 class Tree(unittest.TestCase):
@@ -117,7 +121,7 @@ class Reading(Tree):
             node = data
             for part in path[:-1]:
                 node = node.setdefault(part, {})
-            node[path[-1]] = "from-folder"
+            node[path[-1]] = TOOL_NAMES.get(path[-1], "from-folder")       # a folder names a tool by the tool's own name alone
             self.put("a", "config.yaml", yaml.safe_dump({"options": data}))
             pdfmd.folder_walk.cache_clear()
             top = path[0]

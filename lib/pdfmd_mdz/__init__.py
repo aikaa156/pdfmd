@@ -107,7 +107,7 @@ def vouch(path: Path) -> None:
 
 def strange(path: Path) -> bool:
     """Whether code lies outside the archive whose code is held or was allowed file by file, and is not the person's own either: what their settings name, what lies
-    in their configuration or in the folders of their kits, and pdfmd's own filters. An archive could name any file of this computer, and the question shows only
+    in their configuration, in the folders of their kits or in their TeX tree, and pdfmd's own filters. An archive could name any file of this computer, and the question shows only
     what came in the archive."""
     if not os.environ.get(HELD) and limited_folder() is None:
         return False
@@ -117,8 +117,12 @@ def strange(path: Path) -> bool:
     if path in VOUCHED:
         return False
     inside = (os.environ.get(HELD), os.environ.get(FOREIGN), (checking() or {}).get("real"))
-    own = (core.config_root(), Path(__file__).parents[1], *(place.folder for place in core.kit_locations(project=False)))
-    return not any(path.is_relative_to(Path(folder).resolve()) for folder in (*filter(None, inside), *own))
+    packages = Path(__file__).resolve().parents[1]              # the folder of every Python package when pdfmd was installed with pip
+    if path.is_relative_to(packages) and path.relative_to(packages).parts[0].startswith("pdfmd_"):
+        return False
+    own = (core.config_root(), *(place.folder for place in core.kit_locations(project=False)))
+    return not (any(path.is_relative_to(Path(folder).resolve()) for folder in (*filter(None, inside), *own))
+                or core.deferred("pdfmd_office.build", "in_user_tex_tree")(path))
 
 
 def may_run(folder: Path, path: Path) -> bool:
