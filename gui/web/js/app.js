@@ -717,7 +717,8 @@
   // Image and Table ask first (js/attach.js); the text's own templates in commands.json are for a window without the panel.
   function place(command, instead = false) {
     const ed = S.editor, sel = ed.selection(), text = ed.getText(), at = instead ? sel.from : sel.to, e = AppInsert.edit(command, text.slice(0, at) + text.slice(sel.to), at, at, null, indent());
-    ed.replaceRange(at, sel.to, e.put, e.selFrom, e.selTo); S.last = null; ed.focus();
+    if (instead) ed.replaceRange(at, sel.to, e.put, e.selFrom, e.selTo); else ed.replaceRange(e.from, e.to, e.put, e.selFrom, e.selTo);
+    S.last = null; ed.focus();
   }
   // [character, LaTeX]: the document stays ASCII-only by default (setting symbolInsert = ascii: `$\\alpha$`, or `\\alpha` when the cursor is already in math)
   const SYMBOLS = {

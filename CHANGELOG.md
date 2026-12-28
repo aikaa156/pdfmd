@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.41a — 2026-12-28 — Colophon 0.6.34
+
+Pre-edit state: commit `b7ce5800`.
+
+**A table put in at a selection inside bold leaves the bold whole.**
+
+- **Fixed: a table put in while text inside `**` was selected stood between the marks and
+  split the bold.** A block that takes no selected text (Table, a CSV file, Calculation,
+  Page Break) goes below the bold, italic, struck or code text it would stand in. A
+  picture takes the place of the selected text and stays in the line, as before.
+- The Mac editor (`gui/mac/Sources/Editor/Insert.swift`) does not do this yet.
+- Tests: `test_command_table` (16 texts: nested marks, `__`, code, marked stars, marks that never
+  close, another paragraph, a line of 160,000 characters), and one in the page's
+  self-test in a hidden Microsoft Edge.
+
 ## v3.36.41 — 2026-12-28
 
 Pre-edit state: commit `52e86e79`.

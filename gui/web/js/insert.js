@@ -1,12 +1,12 @@
 // INSERT AND FORMAT: what one of these commands does to the text. Pure functions, no page. What a command puts in stands in commands.json, for every client:
 //   text    the template; "¦" is where the cursor goes, "§" where the selected text goes in one that does not wrap
 //   wraps   the selection goes between what stands left and right of "¦"; around marks that are there already, the command takes them off
-//   block   it stands on lines of its own: blank lines are added where the text around needs them
+//   block   it stands on lines of its own: blank lines are added where the text around needs them, and one that takes no selected text goes below the bold or italic it is in
 //   lines   goes in front of every selected line; when all of them have it, it is taken away
 //   heading makes the line a heading of this level (0 = plain text)
 //   shift   moves the selected lines by one tab: 1 to the right, -1 to the left
 // `indent` = {width, spaces}: a tab is that many characters wide, and Tab and Shift Right put in spaces or a tab character.
-// The Mac editor does the same (gui/mac/Sources/Editor/Insert.swift); tests/fixtures/insert-cases.json holds the cases both run.
+// The Mac editor does the same (gui/mac/Sources/Editor/Insert.swift), but for a block in the middle of bold or italic, which it still splits; tests/fixtures/insert-cases.json holds the cases both run.
 (function (root) {
   "use strict";
   const lineStart = (text, at) => text.lastIndexOf("\n", at - 1) + 1, lineEnd = (text, at) => { const e = text.indexOf("\n", at); return e < 0 ? text.length : e; };
@@ -16,6 +16,32 @@
     const start = lineStart(text, from), end = lineEnd(text, to), before = text.slice(start, from).trim(), after = text.slice(to, end).trim();
     const above = start > 0 && text.slice(lineStart(text, start - 1), start - 1).trim(), below = end < text.length && text.slice(end + 1, lineEnd(text, end + 1)).trim();
     return [before ? "\n\n" : above ? "\n" : "", after ? "\n\n" : below ? "\n" : ""];
+  }
+
+  // Where the marks end that `at` is inside of (bold, italic, struck, code, one in another), else `at`: a block put between them would split them. Read in its paragraph only.
+  function outside(text, at) {
+    let top = lineStart(text, at), bottom = lineEnd(text, at); const line = (a, b) => text.slice(a, b).trim();
+    while (top > 0 && line(lineStart(text, top - 1), top - 1)) top = lineStart(text, top - 1);
+    while (bottom < text.length && line(bottom + 1, lineEnd(text, bottom + 1))) bottom = lineEnd(text, bottom + 1);
+    const part = text.slice(top, bottom), place = at - top, open = { "*": [], _: [], "~": [] }, codes = new Set(), runs = /\\[^]|`+|\*+|_+|~~/g; let end = place, m;
+    const wide = c => /[\p{L}\p{N}]/u.test(c || " "), blank = c => !c || /\s/.test(c), covers = (from, to) => { if (from < place && place < to) end = Math.max(end, to); };
+    while ((m = runs.exec(part))) {
+      const from = m.index, mark = m[0][0]; let left = m[0].length, to = from + left;
+      if (mark === "\\") continue;
+      if (mark === "`") {                                  // code: up to as many ` as opened it
+        if (codes.has(left)) continue;
+        const rest = /`+/g; let hit; rest.lastIndex = to; while ((hit = rest.exec(part)) && hit[0].length !== left);
+        if (hit) { covers(from, rest.lastIndex); runs.lastIndex = rest.lastIndex; } else codes.add(left);
+        continue;
+      }
+      const before = part[from - 1], after = part[to], stack = open[mark];
+      if (!blank(before) && !(mark === "_" && wide(after))) while (left && stack.length) {
+        const last = stack[stack.length - 1], n = Math.min(left, last.left); last.left -= n; left -= n;
+        covers(last.from + last.left, to - left); if (!last.left) stack.pop();
+      }
+      if (left && !blank(after) && !(mark === "_" && wide(before))) stack.push({ from: to - left, left });
+    }
+    return top + end;
   }
 
   // `last` = what this command's edit gave as `last` when it was the one before in this text (else null): the same command again, in what it put in, takes it out.
@@ -54,10 +80,10 @@
         const inner = chosen.slice(pre.length, chosen.length - post.length); return { from, to, put: inner, selFrom: from, selTo: from + inner.length, last: null };
       }
     }
-    const takes = command.wraps || command.text.includes("§"), start = takes ? from : to;               // one that has no place for the selected text goes after it
-    const [above, below] = command.block ? room(text, start, to) : ["", ""], tail = post.replace("§", () => chosen);
+    const takes = command.wraps || command.text.includes("§"), start = takes ? from : command.block ? outside(text, to) : to, stop = takes ? to : start;       // one that has no place for the selected text goes after it
+    const [above, below] = command.block ? room(text, start, stop) : ["", ""], tail = post.replace("§", () => chosen);
     const put = above + pre + (command.wraps ? chosen : "") + tail + below, caret = start + above.length + pre.length;
-    return { from: start, to, put, selFrom: caret, selTo: caret + (command.wraps ? chosen.length : 0),
+    return { from: start, to: stop, put, selFrom: caret, selTo: caret + (command.wraps ? chosen.length : 0),
              last: { from: start, put, was: takes ? chosen : "", selFrom: 0, selTo: takes ? chosen.length : 0 } };
   }
   // How much of the white space at the start of a line is one tab wide.

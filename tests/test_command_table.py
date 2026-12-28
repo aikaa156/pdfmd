@@ -69,6 +69,25 @@ class CommandTable(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_block_goes_below_the_marks_that_its_place_is_in(self):
+        """A table put in at a selection inside `**` splits the bold in two. Of the page only: the Mac editor does not do this yet, so these are not among the shared cases."""
+        script = r"""
+        require(process.argv[1] + '/js/insert.js'); const assert = require('assert'), table = { text: '|¦|', block: true };
+        const put = (shown, command = table) => { const text = shown.replace('«', '').replace('»', ''), e = AppInsert.edit(command, text, shown.indexOf('«'), shown.indexOf('»') - 1, null);
+          return text.slice(0, e.from) + e.put + text.slice(e.to); };
+        for (const [text, want] of [
+          ['**«word»**', '**word**\n\n||'], ['a **one «two» three** b', 'a **one two three**\n\n||\n\n b'], ['*«a»* b', '*a*\n\n||\n\n b'], ['***«a»***', '***a***\n\n||'],
+          ['__«a»__', '__a__\n\n||'], ['~~«a»~~', '~~a~~\n\n||'], ['`«a»`', '`a`\n\n||'], ['**a *«b»* c**', '**a *b* c**\n\n||'], ['**one\n«two»**\n\nx', '**one\ntwo**\n\n||\n\nx'],
+          ['**a** «b» **c**', '**a** b\n\n||\n\n **c**'], ['«**a**» b', '**a**\n\n||\n\n b'], ['2 * «3» * 4', '2 * 3\n\n||\n\n * 4'], ['a_«b»_c', 'a_b\n\n||\n\n_c'],
+          ['\\*«a»\\*', '\\*a\n\n||\n\n\\*'], ['**«a»', '**a\n\n||'], ['**x\n\n«a»**', '**x\n\na\n\n||\n\n**']])
+          assert.equal(put(text), want, text);
+        assert.equal(put('**«a»**', { text: '`¦`', wraps: true }), '**`a`**', 'what goes around the selected text stays there');
+        const long = 'word* **'.repeat(20000), from = performance.now(); put(long + '«a»'); assert.ok(performance.now() - from < 3000, 'a very long line takes too long');
+        """
+        done = subprocess.run(["node", "-e", script, str(WEB)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_places_of_go_to_line_in_the_page(self):
         """The Mac editor runs the same cases (`--smoke-insert`)."""
         script = """
