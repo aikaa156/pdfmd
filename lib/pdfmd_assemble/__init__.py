@@ -903,6 +903,9 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
             raise UsageError(f"{core.display_path(first)}: its front matter does not parse as YAML "
                              f"({str(error).splitlines()[0]}); --embed-metadata cannot merge into it")
         document = loaded if isinstance(loaded, dict) else {}
+        core.deferred("pdfmd_metadata.left_out", "warn")(text, first)
+    if "metadata" in kinds:
+        core.deferred("pdfmd_metadata.left_out", "metadata_files")(plan.metadata_files)
     to_embed: list[Path] = list(plan.lua_filters) if plan.lua_mode == "embed" else []
     applied: list[Path] = []
     gated: list[Path] = []

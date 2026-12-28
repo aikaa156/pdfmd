@@ -105,6 +105,7 @@ def ansi_without_pandoc(md_path: Path, output: Path, metadata_files=()) -> "tupl
 
         source = core.read_text_best_effort(md_path)
         core.deferred("pdfmd_metadata.left_out", "warn")(source, md_path)
+        core.deferred("pdfmd_metadata.left_out", "metadata_files")(metadata_files)
         source = core.block_comment_source(source, md_path, metadata_files)
         source = native_text_for(source, md_path, metadata_files)
         source = core.deferred("pdfmd_filters.hidden", "native_text")(source, md_path, metadata_files)

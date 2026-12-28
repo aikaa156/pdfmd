@@ -2137,7 +2137,11 @@ horizontal rule and the text below it prose. What is not `key: value` lines (a
 sentence, a number or a list between two rules) is text too, as in Pandoc.
 A block whose YAML does not parse stops a build with Pandoc's error when it opens the document. At the top
 of a part, a later chapter or an embedded note it is left out, with the warning `front-matter-left-out`,
-which names the file, the line and the mistake and makes `--strict` fail.
+which names the file, the line and the mistake and makes `--strict` fail. A value that begins with braces
+(`title: {{title}}`) is such a mistake: it needs quotes.
+Pandoc also refuses a block that gives one key twice. Where Pandoc does not get the block (a part, a later
+chapter, an embedded note, a build without Pandoc, `--embed-metadata`) the last one counts, and the warning
+`front-matter-duplicate` names the key and both lines; `config-duplicate` does so for pdfmd's settings files.
 
 A document that already has front matter is assumed to already target
 Pandoc and is left on the default reader -- as is anything given

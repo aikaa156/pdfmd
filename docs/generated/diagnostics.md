@@ -102,6 +102,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `column-measure-unsupported` | [lib/pdfmd_tables/measure.py](../../lib/pdfmd_tables/measure.py) |
 | `comment-block-unclosed` | [lib/pdfmd_filters/hidden.py](../../lib/pdfmd_filters/hidden.py) |
 | `comments-unsupported` | [lib/pdfmd_lua/markup.lua](../../lib/pdfmd_lua/markup.lua) |
+| `config-duplicate` | [lib/pdfmd_config/__init__.py](../../lib/pdfmd_config/__init__.py) |
 | `config-not-mapping` | [lib/pdfmd_config/__init__.py](../../lib/pdfmd_config/__init__.py) |
 | `config-read-failed` | [lib/pdfmd_config/__init__.py](../../lib/pdfmd_config/__init__.py) |
 | `config-setting-unknown` | [lib/pdfmd_config/__init__.py](../../lib/pdfmd_config/__init__.py) |
@@ -219,6 +220,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `folder-config-read-failed` | [lib/pdfmd_config/__init__.py](../../lib/pdfmd_config/__init__.py) |
 | `font-download` | [lib/pdfmd_unicode/download.py](../../lib/pdfmd_unicode/download.py) |
 | `font-retry` | [lib/pdfmd_build/__init__.py](../../lib/pdfmd_build/__init__.py) |
+| `front-matter-duplicate` | [lib/pdfmd_metadata/left_out.py](../../lib/pdfmd_metadata/left_out.py) |
 | `front-matter-left-out` | [lib/pdfmd_metadata/left_out.py](../../lib/pdfmd_metadata/left_out.py) |
 | `fullcite-block-missing` | [lib/pdfmd_lua/fullcite.lua](../../lib/pdfmd_lua/fullcite.lua) |
 | `fullcite-inline-missing` | [lib/pdfmd_lua/fullcite.lua](../../lib/pdfmd_lua/fullcite.lua) |

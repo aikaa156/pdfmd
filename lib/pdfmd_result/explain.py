@@ -87,6 +87,9 @@ def catalogue():
     add("output-kept",
         "No build record says that pdfmd wrote the file that this output replaced, so a copy of it was kept.",
         "Nothing is lost: the message names the copy. Choose another name with -o to leave such a file alone.")
+    add("config-duplicate",
+        "A settings file gives one key twice, and the last one counts.",
+        "Remove one of the two lines.")
     add("batch-generated-skipped batch-output-skipped",
         "Batch selection excluded a generated file or output.",
         "Pass the intended source by name and keep outputs in a separate folder.")

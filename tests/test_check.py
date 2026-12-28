@@ -149,6 +149,9 @@ class Reading(unittest.TestCase):
             with self.subTest(block):                                        # blank lines may come first
                 self.assertEqual([(item.line, item.code) for item in
                                   lint([Source("doc.md", None, "\n \n" + block + "\n# A\n")])], [(line, code)])
+        nested = lint([Source("d.md", None, "---\npdfmd-options:\n  toc: true\n  toc: false\n---\n\n# A\n")])
+        self.assertEqual([(item.line, item.code) for item in nested], [(4, "front-matter-duplicate")])
+        self.assertEqual(codes("---\ntitle: {{title}}\n---\n\n# A\n"), ["front-matter"])
         self.assertEqual(codes("---\n\n# A\n\ntext\n"), [])                 # a rule, not metadata
         problem = lint([Source("d.md", None, "---\ntitle: T\nbad: [x\n---\n\n# A\n")])[0]
         self.assertEqual((problem.line, problem.severity), (3, "error"))

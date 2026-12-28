@@ -8,7 +8,7 @@ import os
 import re
 import sys
 from pdfmd_base import core, default_data_root
-from pdfmd_base.markdown import FRONT_LINES_RE, FRONT_MATTER_RE, METADATA_FENCE_RE
+from pdfmd_base.markdown import FRONT_LINES_RE, FRONT_MATTER_RE, METADATA_FENCE_RE, yaml_duplicates
 from pdfmd_base import spelling
 from pdfmd_log import emit
 from pdfmd_yaml_support import safe_load_settings
@@ -158,7 +158,8 @@ def read_config(path: Path | None) -> dict:
     if path is None or core.yaml is None or not path.is_file():
         return {}
     try:
-        data = safe_load_settings(core.yaml, path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
+        data = safe_load_settings(core.yaml, text)
     except (OSError, UnicodeDecodeError, core.yaml.YAMLError) as error:
         emit("warning", "config-read-failed", f"WARN  config {path}: cannot be read ({error}); ignoring it", file=sys.stderr)
         return {}
@@ -173,7 +174,18 @@ def read_config(path: Path | None) -> dict:
              f"WARN  config {path}: unknown setting{'s' if len(unknown) > 1 else ''} "
               f"{', '.join(unknown)} (known: {', '.join(CONFIG_KEYS)}); `options:` holds pdfmd-options",
               file=sys.stderr)
+    note_duplicates(path, text)
     return data
+
+
+def note_duplicates(path: Path, text: str) -> None:
+    """Name each key that a settings file gives twice, once in a run."""
+    if f"{path}:twice" in FOLDER_WARNED:
+        return
+    FOLDER_WARNED.add(f"{path}:twice")
+    for line, key, first in yaml_duplicates(text):
+        emit("warning", "config-duplicate", f"WARN  {core.display_path(path)}:{line}: {key} is given twice, first in line {first}; "
+             "the last one counts", file=sys.stderr, source=path, line=line)
 
 
 @lru_cache(maxsize=None)
@@ -435,7 +447,8 @@ def folder_file_data(path: Path):
                 FOLDER_WARNED.add(str(path))
                 emit("warning", "folder-config-owner-mismatch", f"WARN  {path}: belongs to another user; not read", file=sys.stderr)
             return None
-        data = safe_load_settings(core.yaml, path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
+        data = safe_load_settings(core.yaml, text)
     except (OSError, UnicodeDecodeError, core.yaml.YAMLError) as error:
         emit("warning", "folder-config-read-failed", f"WARN  {path}: cannot be read ({error}); ignoring it", file=sys.stderr)
         return None
@@ -444,6 +457,7 @@ def folder_file_data(path: Path):
     if not isinstance(data, dict):
         emit("warning", "folder-config-not-mapping", f"WARN  {path}: expected a mapping of settings; ignoring it", file=sys.stderr)
         return None
+    note_duplicates(path, text)
     return data
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from pdfmd_base.markdown import (BLANK_LINES, DISPLAY_MATH, FENCE_RE, FRONT_MATTER, FrontPattern, LIST_MARKER_RE,
-                                 PARAGRAPH_BOUNDARY_RE, continue_containers, escaped_opener, open_containers)
+                                 PARAGRAPH_BOUNDARY_RE, continue_containers, escaped_opener, open_containers, yaml_duplicates)
 
 try:
     from pdfmd_yaml_support import yaml
@@ -650,15 +650,9 @@ def front_matter(analysis: Analysis, findings: Findings) -> None:
             reason = (getattr(error, "problem", None) or str(error)).split("\n")[0]
             findings.add(analysis, (mark.line if mark else 0) + analysis.front_start_line, "front-matter",
                          f"YAML does not parse: {reason}")
-    seen: dict[str, int] = {}
-    for offset, line in enumerate(analysis.front_yaml.split("\n")):
-        key = re.match(r"([A-Za-z_][\w-]*)\s*:", line)
-        if key:
-            if key.group(1) in seen:
-                findings.add(analysis, offset + analysis.front_start_line, "front-matter-duplicate",
-                             f"'{key.group(1)}' is set twice in the front matter (line {seen[key.group(1)]}); "
-                             "the last one wins")
-            seen.setdefault(key.group(1), offset + analysis.front_start_line)
+    for line, key, first in yaml_duplicates(analysis.front_yaml):
+        findings.add(analysis, line - 1 + analysis.front_start_line, "front-matter-duplicate",
+                     f"'{key}' is set twice in the front matter (line {first - 1 + analysis.front_start_line}); the last one wins")
 
 
 def document_ids(analyses: list[Analysis], findings: Findings) -> set[str]:

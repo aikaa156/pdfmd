@@ -209,7 +209,10 @@ def _yaml_problem(yaml, block: str) -> tuple[int, str] | None:
     Pandoc have it; PyYAML's own composer refuses that."""
     anchors, documents = set(), 0
     try:
-        for event in yaml.parse(block, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+        for event, is_key, _ in _yaml_events(yaml, block):
+            if is_key and isinstance(event, yaml.CollectionStartEvent):
+                kind = "mapping" if isinstance(event, yaml.MappingStartEvent) else "list"
+                return event.start_mark.line, f"found a {kind} in the place of a key (a value that begins with a brace or bracket needs quotes)"
             if isinstance(event, yaml.AliasEvent) and event.anchor not in anchors:
                 return event.start_mark.line, f"found undefined alias {event.anchor!r}"
             anchors.add(getattr(event, "anchor", None))
@@ -223,6 +226,54 @@ def _yaml_problem(yaml, block: str) -> tuple[int, str] | None:
     except (RecursionError, ValueError) as error:
         return 0, str(error).split("\n")[0]
     return None
+
+
+def _yaml_events(yaml, block: str):
+    """(event, whether it stands where a mapping has a key, the number of its mapping or list) for each event of ``block``."""
+    open_nodes, count = [], 0                                    # [its number, whether a key comes next; None in a list]
+    for event in yaml.parse(block, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+        if isinstance(event, yaml.CollectionEndEvent):
+            open_nodes.pop()
+        node = open_nodes[-1] if open_nodes else [0, None]
+        is_node = isinstance(event, yaml.NodeEvent)
+        yield event, bool(is_node and node[1]), node[0]
+        if is_node and node[1] is not None:
+            node[1] = not node[1]
+        if isinstance(event, yaml.CollectionStartEvent):
+            count += 1
+            open_nodes.append([count, True if isinstance(event, yaml.MappingStartEvent) else None])
+
+
+def yaml_duplicates(block: str) -> list[tuple[int, str, int]]:
+    """(line, key, line of the first one), lines from 1, for each key that one mapping of a YAML text has already; [] for a text
+    that does not parse. PyYAML takes the last one without a word; Pandoc refuses the block."""
+    from pdfmd_yaml_support import yaml
+    if yaml is None:
+        return []
+    for reading in _pandoc_readings(block):
+        first, found = {}, []
+        try:
+            for event, is_key, mapping in _yaml_events(yaml, reading):
+                if not is_key or not isinstance(event, yaml.ScalarEvent) or event.value == "<<":     # `<<` merges, any number of times
+                    continue
+                line = event.start_mark.line + 1
+                if (mapping, event.value) in first:
+                    found.append((line, event.value, first[mapping, event.value]))
+                else:
+                    first[mapping, event.value] = line
+        except (yaml.YAMLError, RecursionError, ValueError):
+            continue
+        return found
+    return []
+
+
+def front_matter_duplicates(text: str, metadata_file: bool = False) -> list[tuple[int, str, int]]:
+    """`yaml_duplicates` of leading YAML front matter, or of a ``metadata_file`` with or without its rules, with the lines of ``text``."""
+    front = (METADATA_FENCE_RE if metadata_file else FRONT_MATTER_RE).match(text)
+    if front is None:
+        return yaml_duplicates(text) if metadata_file else []
+    above = text.count("\n", 0, front.start("yaml"))
+    return [(line + above, key, first + above) for line, key, first in yaml_duplicates(front["yaml"])]
 
 
 def front_line_count(lines: list[str]) -> int:

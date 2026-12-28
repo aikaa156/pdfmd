@@ -715,7 +715,8 @@ class OneFrontMatterRule(unittest.TestCase):
                 for block, line in (("a:\tb: c", 2), ("a:\n\tb: @x", 3), ("a:\n  b: 1\n\tc: 2", 4), ("\ta: 1\nb: 2", 3), ("t:\tx\nb: @x", 3),
                                     ("a: x\u0085y\nb: @x", 3), ("a: &x 1\nb: &x 2\nc: *y", 4), ('a: "\\ud83d\\ude00"\nb: @x', 3),
                                     (": x\nb: @x", 3), ("a: {: x}\nb: @x", 3), ("a: {: x", 2), ("a: x {: y}", 2), ("a: {,: x}", 2),
-                                    ("a: {b: 1,, : x}", 2), ("a: {b: c : d}", 2), ("title: &nbsp;", 2), ("title: &amp; x", 2)):       # Pandoc drops the `&nbsp;`
+                                    ("a: {b: 1,, : x}", 2), ("a: {b: c : d}", 2), ("title: &nbsp;", 2), ("title: &amp; x", 2),
+                                    ("a: 1\ntitle: {{title}}", 3), ("title: {{ a.b }}", 2), ("a: [{{x}}]", 2), ("a:\n  ? [b]\n  : c", 3)):       # Pandoc drops the `&nbsp;`
                     with self.subTest(loader=loader.__name__, refuses=block):
                         self.assertEqual((front_matter_mistake(f"---\n{block}\n---\n") or (0,))[0], line)
         for text in (self.FRONT, self.PROSE, "---\nprose\n---\n", "---\n# c\n---\n", "---\n---\n", "Text.\n", "---\na: [b\n"):
@@ -761,6 +762,72 @@ class OneFrontMatterRule(unittest.TestCase):
             done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "s.md", "--to", "plain", "-o", "json.txt", "--json"], cwd=root, capture_output=True, encoding="utf-8")
             warning, = json.loads(done.stdout)["warnings"]
             self.assertEqual((warning["id"], warning["line"], Path(warning["source"]).name), ("front-matter-left-out", 3, "01.md"))
+
+    def test_a_key_given_twice_is_found_at_every_depth(self):
+        from pdfmd_base.markdown import front_matter_duplicates
+
+        import pdfmd_yaml
+        import pdfmd_yaml_support
+
+        for loader in (pdfmd_yaml_support.yaml, pdfmd_yaml):
+            with mock.patch.object(pdfmd_yaml_support, "yaml", loader):
+                for block, found in (("title: A\ntitle: B", [(3, "title", 2)]), ("title: A\n'title': B", [(3, "title", 2)]),
+                                     ("a: 1\npdfmd-options:\n  toc: true\n  toc: false", [(5, "toc", 4)]), ("a: {b: 1, b: 2}", [(2, "b", 2)]),
+                                     ("- x: 1\n  x: 2", []), ("k:\n- x: 1\n  x: 2\n- x: 3", [(4, "x", 3)]), ("a: 1\na: 2\na: 3", [(3, "a", 2), (4, "a", 2)]),
+                                     ("title:\tA\ntitle:\tB", [(3, "title", 2)]),
+                                     ("a: a\nb: {a: 1}\nc: [a, a]\nd: a", []), ("x: &x {a: 1}\ny:\n  <<: *x\n  a: 2", []),
+                                     ("t: |\n  a: 1\n  a: 2", []), ("a: [b\na: 1", []), ("# a: 1\na: 1", [])):
+                    with self.subTest(loader=loader.__name__, block=block):
+                        self.assertEqual(front_matter_duplicates(f"---\n{block}\n---\n"), found)
+        self.assertEqual(front_matter_duplicates("---\n\na: 1\na: 2\n\n---\n"), [])                  # two rules, no front matter
+
+    def test_a_key_given_twice_is_said_where_pandoc_does_not_see_the_block(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("parts", "set/.pdfmd"):
+                (root / name).mkdir(parents=True)
+            twice = "---\ntitle: A\ntitle: B\n---\n\n# One\n\nText.\n"
+            for name, text in (("a.md", "# First\n\nText.\n"), ("d.md", twice), ("parts/01.md", twice),
+                               ("s.md", "---\ntitle: T\npdfmd-options: {parts: true}\n---\n\nStart.\n"),
+                               ("n.md", "---\ntitle: T\npdfmd-options: {flavour: obsidian}\n---\n\n![[d]]\n\n![[d]]\n"),
+                               ("set/x.md", "# X\n\nText.\n"), ("set/metadata.yaml", "---\nlang: en-GB\nlang: en-US\n---\n"),
+                               ("set/.pdfmd/config.yaml", "options:\n  toc: true\n  toc: false\n")):
+                (root / name).write_text(text, encoding="utf-8")
+
+            def run(*arguments):
+                done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), *arguments], cwd=root, capture_output=True, encoding="utf-8")
+                return done.returncode, (done.stdout + done.stderr).replace("\\", "/")
+
+            native = ("--engine", "inkmd", "--to", "pdf")
+            cases = [(("d.md", *native, "-o", "1.pdf"), ("d.md:3: title",)), (("set/x.md", *native, "-o", "2.pdf"),
+                                                                               ("metadata.yaml:3: lang", "config.yaml:3: toc")),
+                     (("s.md", *native, "-o", "3.pdf"), ("parts/01.md:3: title",))]
+            if shutil.which("pandoc"):
+                plain = ("--to", "plain")
+                cases += [(("s.md", *plain, "-o", "4.txt"), ("parts/01.md:3: title",)), (("n.md", *plain, "-o", "5.txt"), ("d.md:3: title",)),
+                          (("-r", "a.md", "d.md", *plain, "-o", "6.txt"), ("d.md:3: title",)), (("a.md", *plain, "-o", "7.txt"), ()),
+                          (("d.md", "--assemble-only", "--embed-metadata", "-o", "w.md"), ("d.md:3: title",))]
+            for arguments, said in cases:
+                with self.subTest(arguments=arguments):
+                    code, output = run(*arguments)
+                    self.assertEqual(code, 0, output)
+                    self.assertEqual(output.count("is given twice"), len(said), output)
+                    for place in said:
+                        self.assertIn(f"{place} is given twice", output)
+            self.assertEqual(run("d.md", *native, "-o", "8.pdf", "--strict")[0], 1)
+            self.assertEqual(run("d.md", *native, "-o", "9.pdf", "--strict", "--mute", "front-matter-duplicate")[0], 0)
+
+    @needs_pandoc(3, 1, 3)
+    def test_braces_that_yaml_takes_for_a_mapping_are_said_in_a_later_chapter(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "a.md").write_text("# First\n\nText.\n", encoding="utf-8")
+            (root / "b.md").write_text("---\nlang: en\ntitle: {{title}}\n---\n\n# Two\n\nText.\n", encoding="utf-8")
+            for arguments in (("-r", "a.md", "b.md", "--to", "plain", "-o", "r.txt"), ("b.md", "--engine", "inkmd", "--to", "pdf", "-o", "b.pdf")):
+                with self.subTest(arguments=arguments):
+                    done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), *arguments], cwd=root, capture_output=True, encoding="utf-8")
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertRegex(done.stderr, r"WARN  b\.md:3: the block between the rules at the top is left out.*quotes")
 
     @needs_pandoc(3, 1, 3)
     def test_a_block_that_does_not_parse_is_not_said_where_it_is_not_built(self):

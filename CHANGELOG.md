@@ -1,5 +1,27 @@
 # Changelog — pdfmd.py
 
+## v3.36.32 — 2026-12-28
+
+Pre-edit state: commit `604fba9d`.
+
+**A key given twice, and `{{title}}`, are no longer dropped without a word.** Pandoc refuses a YAML
+block with a key given twice and names it. Where Pandoc does not get the block, PyYAML took the last
+one silently: a part, a later chapter, an embedded note, a build without Pandoc and
+`--embed-metadata`. The warning `front-matter-duplicate` (the name that `--check` uses) now gives
+the key and both lines, at every depth. Which one counts is unchanged: the last. pdfmd's own
+settings files say it as `config-duplicate`.
+
+`title: {{title}}` in the block of a later chapter is a mapping with a mapping for a key: PyYAML
+parses that, then drops the whole block. Pandoc refuses it. It now counts as a mistake, so
+`front-matter-left-out` names it and says that the value needs quotes.
+
+`--check` finds keys given twice below the first level as well.
+
+Tests: in `tests/test_reader.py` two tests of duplicate keys (with and without PyYAML's C part) and
+one of the braces, four more blocks in the test of mistakes, and `test_front_matter` in
+`tests/test_check.py`; all failed before. The verdicts were compared with Pandoc on this machine;
+an older Pandoc was not tried.
+
 ## v3.36.31 — 2026-12-28
 
 Pre-edit state: commit `9584312b`.

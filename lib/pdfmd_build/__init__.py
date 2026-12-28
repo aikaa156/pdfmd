@@ -297,6 +297,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         result_event("route", "native")
         if source_override is None and md_path.suffix.lower() in core.MARKDOWN_LIKE_SUFFIXES:     # no Pandoc to name a mistake; no top in a section
             core.deferred("pdfmd_metadata.left_out", "warn")(md_path.read_text(encoding="utf-8-sig"), md_path)
+        core.deferred("pdfmd_metadata.left_out", "metadata_files")(metadata_files)
         native_source, temporaries = md_path, []
         if parts_inputs or source_override is not None:
             # The renderers read one Markdown file: the parts are joined after the document and a section is

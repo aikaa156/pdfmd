@@ -124,7 +124,7 @@ is low priority.
 
 ## Faults of pdfmd seen in passing
 
-- [ ] Fix: keys dropped without a word [flavour.md: Known faults of reading]
+- [ ] Fix: Obsidian comments, tags and links inside a prose block stay as typed [flavour.md: Known faults of reading]
 - [ ] Fix: a good build with Tectonic prints one warning for each font file [routes.md: Known faults of the cache, folders and names]
 - [ ] Fix: `--restore` after `--attach-source` [routes.md: Known faults of the cache, folders and names]
 - [ ] **decide** An output with an ending that no writer has: an error instead of a web page [routes.md: An output over a file of the project]
