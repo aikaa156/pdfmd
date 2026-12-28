@@ -260,7 +260,11 @@ final class StudioController: NSObject {
 
     // MARK: showing and hiding
 
-    func toggle() { isShown ? hide() : show(growWindow: true) }
+    /// By the person's hand: the next window opens as this one is.
+    func toggle() {
+        isShown ? hide() : show(growWindow: true)
+        Settings.set("startupWindow", isShown ? 1 : 0)
+    }
 
     /// What another tab of the window showed: the window has its size already.
     func take(shown: Bool, width: CGFloat, grewBy grown: CGFloat) {

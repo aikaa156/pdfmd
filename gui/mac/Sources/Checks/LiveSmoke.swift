@@ -222,6 +222,11 @@ enum LiveSmoke {
             m.studio.setMode(pdf: true)
             check("beside a PDF the button is not there", m.studio.pane!.more.isHidden)
             m.studio.setMode(pdf: false)
+            m.studio.toggle()
+            check("hiding the result is remembered for the next window", Settings.int("startupWindow") == 0 && !m.studio.isShown)
+            m.studio.toggle()
+            check("... and showing it", Settings.int("startupWindow") == 1 && m.studio.isShown)
+            Settings.set("startupWindow", nil)
             m.studio.hide()
             (m.document as? NSDocument)?.close()
         } else { check("the mixed text opens", false) }

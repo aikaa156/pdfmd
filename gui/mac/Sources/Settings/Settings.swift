@@ -1,6 +1,6 @@
 import Foundation
 
-let appVersion = "0.6.28"
+let appVersion = "0.6.29"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:
@@ -98,7 +98,7 @@ enum Settings {
         Item(key: "previewBreaks", value: 0, label: "Keep single line breaks", help: "1 = a line break inside a paragraph is shown as one, as Obsidian does; 0 = the paragraph runs on, as Pandoc sets it", tab: "Preview", kind: .flag),
         Item(key: "previewSourceSize", value: 12, label: "Size of the source (px)", help: "the size of the letters in the preview's source view; its font and colours are the editor's", tab: "Preview"),
         Item(key: "previewMaxKB", value: 2000, label: "Read at most (KB)", help: "a longer file is shown up to here, and a line at its end says so", tab: "Preview"),
-        Item(key: "startupWindow", value: 0, label: "A new editor window starts as", help: "0 = the plain editor; 1 = with the result beside the text (slower to open: pdfmd starts with it)", tab: "Studio", kind: .choice([0, 1])),
+        Item(key: "startupWindow", value: 0, label: "A new editor window starts as", help: "0 = the plain editor; 1 = with the result beside the text (slower to open: pdfmd starts with it). Showing or hiding the result sets it", tab: "Studio", kind: .choice([0, 1])),
         Item(key: "studioPaneMode", value: 0, label: "The result shows", help: "0 = the live view (pdfmd, or pandoc alone where pdfmd cannot run; it follows the typing); 1 = the PDF of the last build (command return). The pane's switch sets it", tab: "Studio", kind: .choice([0, 1])),
         Item(key: "studioPreviewDelayMs", value: 300, label: "Pause before the live view updates (ms)", help: "the live view is made again after the typing has paused this long", tab: "Studio"),
         Item(key: "studioFollow", value: 1, label: "Text and live view scroll together", help: "1 = whichever of the two is scrolled, the other one shows the same place at its top (pandoc's own page only follows the text, by the fraction of the way down)", tab: "Studio", kind: .flag),

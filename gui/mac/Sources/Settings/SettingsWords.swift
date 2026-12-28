@@ -105,7 +105,7 @@ enum SettingsWords {
         "themeCanvas": "Text, background, cursor and selection. Otherwise only the colours of the syntax.",
         "themeWindow": "The window is dark around a dark theme and light around a light one, whatever the system has.",
         "htmlOpenAs": "", "htmlAutoReload": "It stays at the same place on the page. Otherwise it waits for Reload.",
-        "startupWindow": "The result takes a moment longer to open.", "studioPaneMode": "The live view follows your typing; the PDF is what Build made.",
+        "startupWindow": "As the last one was: showing or hiding the result changes this.", "studioPaneMode": "The live view follows your typing; the PDF is what Build made.",
         "studioFollow": "Whichever of the two is moved, the other one follows. Also in the View menu.",
         "studioMark": "A block under the pointer marks its lines in the text, and a selection marks its part of the live view. Also in the View menu.",
         "buildArguments": "As typed in the Terminal, for example --engine typst. Exports use them as well.",

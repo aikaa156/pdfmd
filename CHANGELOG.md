@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.29k — 2026-12-28 — Colophon 0.6.29
+
+Pre-edit state: commit `4a9eefb7`.
+
+**A window opens as the last one was: with the result beside the text, or without.** The
+files' panel was remembered and the result was not, so with `startupWindow` at 0 it had to
+be opened by hand each time.
+
+- Showing or hiding the result (the button, View > Show Result, ⌥⌘P) sets `startupWindow`.
+  What the app does by itself does not: Build opening the pane, or a window that closes.
+- `Studio.toggle()`; `gui/mac/README.md`; `--smoke-live` checks both ways.
+
 ## v3.36.29j — 2026-12-28 — Colophon 0.6.28
 
 Pre-edit state: commit `d633d052`.

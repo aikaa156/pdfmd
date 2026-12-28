@@ -190,7 +190,7 @@ saved or not, drawn after the typing has paused (`studioPreviewDelayMs`; about 0
 
 *PDF* shows the last build: ⌘↩ builds, and while the pane is open the PDF appears in it instead of a window of its own. The line at the top says when the PDF is older than the text.
 
-`startupWindow` = 1 (Settings > Result) opens every new editor window with the result. Each window's temporary files are removed when it closes, also while a page is being made.
+A new editor window opens with the result or without it, as it was shown or hidden last (`startupWindow`, also in Settings > Result). Each window's temporary files are removed when it closes, also while a page is being made.
 
 **Build (⌘↩ in an editor window and in the studio).** File > Build saves the file (an untitled one asks where) and runs pdfmd on it: a file of
 `parts/` alone, or, with Shift (⇧⌘↩, Build the Whole Document), all of the document it belongs to (`pdfmd --whole`, 3.35.105 or newer). It runs the newest pdfmd
