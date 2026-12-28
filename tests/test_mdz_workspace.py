@@ -18,7 +18,7 @@ import isolation_support  # noqa: E402,F401
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402
-from pdfmd_mdz import FOREIGN, HELD, container, holds, manifest, save, trust, workspace  # noqa: E402
+from pdfmd_mdz import ALLOWED, FOREIGN, HELD, container, holds, manifest, save, trust, workspace  # noqa: E402
 
 
 class WorkspaceBase(unittest.TestCase):
@@ -135,7 +135,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.enter()
-        made.allow_code(always=False)
+        made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
         self.assertEqual(made.code_state(), "once")
         self.assertEqual((made.folder / "latexmkrc").read_text(encoding="utf-8"), STRANGER["latexmkrc"])
         self.assertNotIn(HELD, os.environ)
@@ -149,7 +149,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.allow_editing()
-        made.allow_code(always=True)
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
         (made.folder / "report.lua").write_text("-- changed\n", encoding="utf-8")
         made.save()
         made.close()
@@ -170,10 +170,118 @@ class Permissions(WorkspaceBase):
                 for path in (made.root / "used" / "a.lua", made.root / "tex" / "b.lua", made.folder / "report.md"):
                     self.assertTrue(holds(path), path)
                 made.allow_editing()
-                made.allow_code(always=True)
+                made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
                 self.assertFalse(holds(made.root / "used" / "a.lua"))
                 made.close()
                 self.assertEqual(self.opened(archive).code_state(), "always")
+
+    NAMED = {"report.md": "---\npdfmd-options: {lua-filter: evil.txt}\n---\n# Hi\n", "evil.txt": "return {}\n", "other.txt": "-- other\n"}
+
+    def test_a_filter_with_another_ending_is_asked_about_and_can_be_allowed(self):
+        archive = self.pack(self.NAMED)
+        made = self.opened(archive)
+        made.enter()
+        self.assertEqual((made.code_state(), [item.path for item in made.waiting()]), ("held", ["evil.txt"]))
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
+        self.assertEqual((made.code_state(), made.waiting()), ("always", []))
+        self.assertFalse(holds(made.folder / "evil.txt"))
+        self.assertTrue(holds(made.folder / "other.txt"), "nobody was asked about it")
+        made.close()
+        again = self.opened(archive)
+        again.enter()
+        self.assertEqual(again.code_state(), "always")
+        self.assertTrue(holds(again.folder / "other.txt"))
+
+    def test_code_that_changed_after_the_question_is_asked_about_again(self):
+        made = self.opened(self.pack(self.NAMED))
+        shown = trust.code_digest(made.waiting())
+        (made.folder / "evil.txt").write_text("os.execute('x')\n", encoding="utf-8")
+        with self.assertRaises(workspace.CodeChanged):
+            made.allow_code(always=False, shown=shown)
+        self.assertEqual(made.code_state(), "held")
+
+    def test_a_file_of_the_archive_that_a_text_names_later_is_a_question_of_its_own(self):
+        archive = self.pack(self.NAMED)
+        made = self.opened(archive)
+        made.allow_editing()
+        made.enter()
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
+        (made.folder / "report.md").write_text("---\npdfmd-options: {lua-filter: [evil.txt, other.txt]}\n---\n", encoding="utf-8")
+        self.assertEqual((made.code_state(), [item.path for item in made.waiting()]), ("held", ["other.txt"]))
+        self.assertTrue(holds(made.folder / "other.txt"))
+        made.save()
+        made.close()
+        again = self.opened(archive)
+        self.assertEqual(again.code_state(), "held", "a save does not allow what nobody allowed")
+        again.enter()
+        again.allow_code(always=True, shown=trust.code_digest(again.waiting()))
+        self.assertFalse(holds(again.folder / "other.txt"))
+        again.close()
+        self.assertEqual(self.opened(archive).code_state(), "always")
+
+    def test_what_the_person_writes_is_their_own(self):
+        made = self.opened(self.pack(self.NAMED))
+        made.allow_editing()
+        made.enter()
+        made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
+        for name in ("evil.txt", "mine.lua"):
+            (made.folder / name).write_text("-- mine\n", encoding="utf-8")
+        self.assertEqual(made.code_state(), "once")
+        self.assertFalse(holds(made.folder / "evil.txt") or holds(made.folder / "mine.lua"))
+
+    def test_for_good_means_the_code_that_was_shown_not_what_the_archive_still_holds(self):
+        archive = self.pack(self.NAMED)
+        made = self.opened(archive)
+        made.allow_editing()
+        (made.folder / "evil.txt").write_text("-- made harmless\n", encoding="utf-8")
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
+        made.close()                                                # not saved: the archive has the stranger's code
+        again = self.opened(archive)
+        again.enter()
+        self.assertEqual(again.code_state(), "held")
+        self.assertTrue(holds(again.folder / "evil.txt"))
+
+    def test_a_file_that_runs_by_itself_and_was_changed_first_is_not_unpacked_as_it_came(self):
+        archive = self.pack(STRANGER)
+        made = self.opened(archive)
+        made.allow_editing()
+        (made.folder / "latexmkrc").write_text("$pdf_mode = 4;\n", encoding="utf-8")
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
+        made.close()
+        again = self.opened(archive)
+        self.assertEqual(again.code_state(), "held")
+        self.assertFalse((again.folder / "latexmkrc").exists())
+
+    def test_another_quarto_file_that_changed_is_asked_about_again(self):
+        files = {"report.md": "# Hi\n", "a.lua": "return {}\n", "b.qmd": "```{r}\n1\n```\n"}
+        archive = self.pack(files)
+        made = self.opened(archive)
+        made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
+        made.close()
+        self.assertEqual(self.opened(archive).code_state(), "always")
+        self.pack({**files, "b.qmd": "```{r}\nsystem('x')\n```\n"})
+        changed = self.opened(archive)
+        self.assertEqual((changed.code_state(), [item.path for item in changed.waiting()]), ("held", ["b.qmd"]))
+
+    def test_a_crash_keeps_what_was_allowed_and_nothing_more(self):
+        archive = self.pack(self.NAMED)
+        made = self.opened(archive)
+        made.allow_editing()
+        made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
+        (made.folder / "report.md").write_text("# Mine\n", encoding="utf-8")
+        made.unlock()
+        left = workspace.resume(archive, self.place)
+        self.addCleanup(left.unlock)
+        left.enter()
+        self.assertEqual(left.code_state(), "once")
+        self.assertTrue(holds(left.folder / "other.txt"))
+        left.unlock()
+        (left.root / ALLOWED).unlink()
+        without = workspace.resume(archive, self.place)
+        self.addCleanup(without.unlock)
+        self.assertEqual(without.code_state(), "none", "its text names no code any more, and none is allowed")
+        without.enter()
+        self.assertIn(HELD, os.environ)
 
     def test_a_quarto_first_file_allowed_on_the_command_line_is_allowed_here(self):
         archive = self.pack({"manifest.json": {"spec": {"version": "1.2.2"}, "entryPoint": "index.md", "pdfmd": {"main": "report.qmd"}},
@@ -204,7 +312,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.enter()
-        made.allow_code(always=False)
+        made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
         copy = self.pack(STRANGER, "copy.mdz")
         trust.record_saved(copy)
         self.assertFalse(trust.was_saved_here(copy))

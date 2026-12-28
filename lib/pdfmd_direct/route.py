@@ -196,7 +196,7 @@ def convert_qmd(source: Path, output: Path, target_format: str,
     Quarto install available there) -- it follows Quarto's documented CLI,
     but please flag anything that doesn't match your installed version.
     """
-    if os.environ.get("PDFMD_MDZ_HELD"):
+    if os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN"):
         from pdfmd_mdz import holds
 
         if holds(source):

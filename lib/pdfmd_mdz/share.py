@@ -26,7 +26,7 @@ from pdfmd_base import UsageError, core, emit_json_report
 from pdfmd_log import emit
 from pdfmd_yaml_support import safe_load_settings
 
-from . import CHECKED, FOREIGN, HELD, SUFFIX
+from . import ALLOWED, CHECKED, FOREIGN, HELD, SUFFIX
 from .container import MdzError, read, read_file
 from .manifest import MARKDOWN, NAME, parse
 from .route import PICTURES, RUN_NAMES, entry_of, limits, readable, runs_by_itself
@@ -1550,6 +1550,9 @@ def verify_shared_build(
             tops.append(top)
             env = {**os.environ, "PDFMD_NO_PROMPT": "1", CHECKED: json.dumps({"folder": str(laid_out), "real": str(top)})}
             env.update({name: str(iso_root) for name in (HELD, FOREIGN) if os.environ.get(name)})
+            limited = Path(os.environ.get(FOREIGN) or iso_root) / ALLOWED
+            if limited.parent != iso_root and limited.is_file():
+                shutil.copyfile(limited, iso_root / ALLOWED)       # what the person was not asked about is held here too
             if tex_taken:
                 packages = iso_root / "packages"
                 packages.mkdir()

@@ -19,12 +19,13 @@ from pathlib import Path
 
 from pdfmd_base import core
 
-from . import FOREIGN, HELD
-from .container import MdzError, read, read_file
+from . import FOREIGN, HELD, allow_only, allowed_in
+from .container import BLOCK, MdzError, read, read_file
 from .manifest import NAME, Manifest, parse
+from .named import FRONT, NOTHING, is_settings, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
-from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, is_trusted_code, may_edit, record_editing, remember_trust
+from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, may_edit, record_editing, remember_trust, trusted_bytes
 
 STATE = "workspace.json"
 LOCK = "lock"
@@ -32,6 +33,10 @@ LOCK = "lock"
 
 class InUse(Exception):
     """The archive is open already: in another window or another program."""
+
+
+class CodeChanged(Exception):
+    """The code is not what the person was asked about."""
 
 
 def _lock(root: Path):
@@ -61,6 +66,7 @@ class Workspace:
         self._code = code                   # "own" | "held" | "once" | "always"
         self.recovered = recovered          # left by a program that ended without closing it
         self._digests: dict[Path, tuple] = {}
+        self._named: dict[tuple, tuple] = {}
 
     @property
     def archive(self) -> Path:
@@ -75,20 +81,59 @@ class Workspace:
     def code(self) -> list[CodeItem]:
         """The code of the project as it is now: what lies in the folder and beside it, and what is held back from it."""
         found: dict[str, CodeItem] = {}
+        files: dict[str, Path] = {}
         for name, entry in self.record.entries.items():
             if entry.get("reason") == "held":
                 found[name] = code_item("auto-run", name, self.record.held(name))
         for top, above in ((self.root / "used", BESIDE[0]), (self.root / "tex", BESIDE[1]), (self.folder, "")):
             for path in sorted(top.rglob("*")):
-                name = above + path.relative_to(top).as_posix()
-                kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold())
-                if kind and path.is_file() and not path.is_symlink():
-                    found[name] = code_item(kind, name, path.read_bytes())
+                if path.is_file() and not path.is_symlink():
+                    files[above + path.relative_to(top).as_posix()] = path
+        # what lies above the project is settings of the archive too; it is read for names under a name of its own
+        above_files = {f"pdfmd/above/{path.relative_to(self.root).as_posix()}": path for path in sorted((self.root / "mdz").rglob("*.yaml"))
+                       if self.folder not in path.parents and path.is_file() and not path.is_symlink()}
+        named = named_code([*files, *above_files], lambda name, settings: self._names({**above_files, **files}[name], name, settings))
+        for name, path in files.items():
+            kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold()) or ("lua" if name in named else None)
+            if kind:
+                found[name] = code_item(kind, name, path.read_bytes())
         return [found[name] for name in sorted(found)]
 
+    def _names(self, path: Path, name: str, settings: bool) -> tuple:
+        """What the file names as code and as settings. A window asks every few seconds, so a file whose size and time stay is not read again."""
+        found = path.stat()
+        stamp = (found.st_size, found.st_mtime_ns, found.st_ino)
+        if self._named.get((path, settings), (None,))[0] != stamp:
+            with path.open("rb") as handle:
+                start = handle.read(BLOCK)
+                says = names_in(name, start + handle.read(), settings=settings) if settings or FRONT.match(start) else NOTHING
+            self._named[path, settings] = (stamp, says)
+        return self._named[path, settings][1]
+
+    def waiting(self) -> list[CodeItem]:
+        """The code that may not run and that a question would show: all of it, or what came in the archive and was not in the question that was answered."""
+        return self._waiting(self.code())
+
+    def _waiting(self, items: list[CodeItem]) -> list[CodeItem]:
+        if self._code == "held":
+            return items
+        limited = allowed_in(self.root) if self._code != "own" else None
+        return [item for item in items if item.sha256 not in limited[0] and (limited[1] is None or item.sha256 in limited[1])] if limited is not None else []
+
+    def _allow(self, digests: set[str]) -> None:
+        allow_only(self.root, digests, came=[entry["sha256"] for entry in self.record.entries.values() if entry.get("sha256")])
+
     def code_state(self) -> str:
-        """"none" (nothing here runs), "own", "held", "once" or "always"."""
-        return self._code if self._code != "held" or self.code() else "none"
+        """"none" (nothing here runs), "own", "held" (something waits for an answer), "once" or "always"."""
+        return self.code_told()[0]
+
+    def code_told(self) -> tuple[str, list[CodeItem]]:
+        """`code_state`, and what goes with it: the code that waits for an answer, else all of it."""
+        if self._code == "own":
+            return "own", []
+        items = self.code()
+        waits = self._waiting(items)
+        return "held" if waits else "none" if self._code == "held" else self._code, waits or items
 
     def allow_editing(self) -> None:
         """The person edits this archive: remembered for the bytes that were shown, not for what may lie there by now."""
@@ -97,21 +142,35 @@ class Workspace:
             record_editing(self.archive, self.record.archive_sha256)
         self._keep()
 
-    def allow_code(self, *, always: bool) -> None:
-        """The person lets the code run, for this opening or for good. Editing is a question of its own."""
+    def allow_code(self, *, always: bool, shown: str) -> None:
+        """The person lets the code run that was shown, for this opening or for good: ``shown`` is the `code_digest` of what was `waiting`. Raises CodeChanged when
+        that is something else by now. What the archive holds besides stays held. Editing is a question of its own."""
         if self._code == "own":
             return
-        if always:
-            found = read(self.archive, limits(), True) if not self.outside() and self.archive.is_file() else None
-            items = inspect_code(found, Manifest(), self.record.entry or "") if found else []
-            if items:
-                remember_trust(self.archive, code_digest(items), self.record.archive_sha256, [item.path for item in items])
-            self.record.code_trusted = True
+        items = self.waiting()
+        if code_digest(items) != shown:
+            raise CodeChanged()
+        before = allowed_in(self.root) if self._code != "held" else None
+        allowed = {item.sha256 for item in items} | (before[0] if before else set())
+        if before and before[1] is not None:
+            allow_only(self.root, allowed, came=before[1])
+        else:
+            self._allow(allowed)
         self._code = "always" if always else "once"
+        self.record.code_trusted = always
+        if always:
+            self._remember(allowed)
         release(self.record)
         self._keep()
         if os.environ.get(FOREIGN) == str(self.root):
             os.environ.pop(HELD, None)
+
+    def _remember(self, shown: set[str]) -> None:
+        """The archive opens with its code allowed from now on, as long as that code stays the same: the bytes in ``shown``, whatever else it holds."""
+        found = read(self.archive, limits(), True) if self.archive.is_file() and not self.outside() else None
+        items = inspect_code(found, Manifest(), self.record.entry or "") if found else []
+        if items:
+            remember_trust(self.archive, code_digest(items), self.record.archive_sha256, [item.path for item in items], shown)
 
     def enter(self) -> None:
         """This process, and every run it starts, works in the folder: what is held, what is somebody else's, and where TeX finds the packed packages."""
@@ -150,7 +209,11 @@ class Workspace:
     def save(self, *, links: str = "keep") -> SaveResult:
         if self.protected:
             raise MdzError("ERR_PROTECTED", "the archive is open to read only")
+        items = self.code() if self._code == "always" else []
+        self.record.code_trusted = self._code == "always" and not self._waiting(items)      # a save remembers no code that waits for an answer
         result = save_back(self.record, symlink_policy=links)
+        if self.record.code_trusted and self.record.foreign:
+            self._remember({item.sha256 for item in items})
         self.recovered = False
         self._keep()
         return result
@@ -187,18 +250,23 @@ def open_archive(archive: Path, place: Path) -> Workspace:
         found = read(archive, limits())
         manifest = parse(read_file(found, NAME)) if NAME in found.files else Manifest()
         foreign, why = is_foreign(archive)
-        code = "own"
+        code, trusted = "own", None
         if foreign:
             try:
                 entry = entry_of(found, manifest, None)
             except MdzError:
                 entry = ""                  # separate documents: none of them is the first
             items = inspect_code(found, manifest, entry)
-            code = "always" if items and is_trusted_code(archive, code_digest(items)) else "held"
+            trusted = trusted_bytes(archive, items) if items else None
+            if trusted is not None and not {item.sha256 for item in items} <= trusted:
+                trusted = None              # the archive still has code that was changed before it was allowed
+            code = "held" if trusted is None else "always"
         records: list[OpenRecord] = []
         layout = unpack_build_layout(found, manifest, root, lambda folder: records.append(
             open_for_editing(archive, folder, hold=runs_by_itself if code == "held" else None)))
         made = Workspace(root, layout.project_dir, records[0], lock, protected=not may_edit(archive), code=code, why=why if foreign else "")
+        if trusted is not None:
+            made._allow(trusted)
         made._keep()
         return made
     except BaseException:
@@ -218,7 +286,7 @@ def _load(root: Path) -> Workspace | None:
         record = load_record(record_path_for(folder))
         if Path(record.work_dir) != folder:
             return None
-        code = state["code"] if state["code"] in ("own", "held", "once", "always") else "held"
+        code = state["code"] if state["code"] in ("own", "held") or state["code"] in ("once", "always") and allowed_in(root) is not None else "held"
     except (OSError, ValueError, KeyError, TypeError, MdzError):
         return None
     lock = _lock(root)

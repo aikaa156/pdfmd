@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import FOREIGN, HELD, SUFFIX, checking
+from . import FOREIGN, HELD, SUFFIX, allow_only, checking
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -156,10 +156,11 @@ def runs_by_itself(name: str) -> bool:
     return last in RUN_NAMES or last.startswith(RUN_STARTS) or last.endswith(RUN_SUFFIXES)
 
 
-def withhold(found: Archive) -> None:
-    """Leave out of a build what a tool would run by itself; --unpack writes it like any other file. The check of a copy keeps what ran for the document."""
+def withhold(found: Archive, allowed=()) -> None:
+    """Leave out of a build what a tool would run by itself; --unpack writes it like any other file. The check of a copy keeps what ran for the document, any other
+    build what was ``allowed``, by its SHA-256."""
     check = checking()
-    ran = (check or {}).get("ran") or ()
+    ran = (check or {}).get("ran") or allowed
     names = [name for name in found.files if runs_by_itself(name) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
     for name in names:
         del found.files[name]
@@ -366,11 +367,13 @@ def route(args) -> int | None:
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
         check = checking()
         if trust_allowed:
-            args.trust_embedded = check is None     # a filter embedded in a text did not run for the document without the person's word
+            # a filter embedded in a text did not run for the document without the person's word, and the question about the code of the archive does not show it
+            args.trust_embedded = check is None and decision.reason in ("flag", "saved-here")
             if check is None or check.get("tools") is True:
                 core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
-        if not trust_allowed or check is not None:
-            withhold(found)
+        shown = {item.sha256 for item in decision.items} if trust_allowed and decision.reason not in ("flag", "saved-here") else None
+        if not trust_allowed or check is not None or shown is not None:
+            withhold(found, shown or ())
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
         if not trust_allowed or check is not None:  # `holds()` knows what of a checked copy may run
@@ -379,6 +382,8 @@ def route(args) -> int | None:
             os.environ.pop(HELD, None)
             if decision.reason != "saved-here":
                 os.environ[FOREIGN] = str(scratch)  # what this run packs again is still somebody else's
+                if shown is not None:
+                    allow_only(scratch, shown)      # what the question did not show stays held, and so does an archive that changed since
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:

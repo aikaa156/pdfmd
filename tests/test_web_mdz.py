@@ -59,12 +59,21 @@ class OpenedArchive(unittest.TestCase):
 
     def test_the_code_is_asked_about_when_a_build_needs_it(self):
         self.run_js(r'''run(async () => {
-  let m = make({code: {state: "held", files: FILES}});
+  let m = make({code: {state: "held", files: FILES, shown: "d1"}});
   assert.match(m.bar().says, /latexmkrc, report\.lua/); assert.equal(asked.length, 0, "not at once");
   assert.equal(await m.mayBuild(), false, "closed without an answer"); assert.equal(asked[0][2][0][0], "without", "the usual answer runs nothing"); assert.match(asked[0][1], /latexmkrc/);
   answers = ["without"]; assert.equal(await m.mayBuild(), true); assert.equal(await m.mayBuild(), true); assert.equal(asked.length, 2, "asked once"); assert.deepEqual(sent, []);
-  answers = ["always"]; await press(m, "Decide…"); assert.deepEqual(sent, [["PUT", {code: "always"}]]); assert.deepEqual(allowed, ["code"]); assert.equal(m.bar(), null);
+  answers = ["always"]; await press(m, "Decide…"); assert.deepEqual(sent, [["PUT", {code: "always", shown: "d1"}]]); assert.deepEqual(allowed, ["code"]); assert.equal(m.bar(), null);
   for (const s of ["none", "own", "once", "always"]) { asked = []; m = make({code: {state: s, files: []}}); assert.equal(await m.mayBuild(), true); assert.equal(asked.length, 0); }
+});''')
+
+    def test_code_that_changed_while_the_question_stood_is_asked_about_again(self):
+        self.run_js(r'''run(async () => {
+  const m = make({code: {state: "held", files: FILES, shown: "d1"}}), real = api.allowMdz;
+  api.allowMdz = async what => { if (what.shown !== there.code.shown) { sent.push(what.shown); throw refusal(409, "code_changed", "the code changed"); } return real(what); };
+  there.code = {state: "held", files: [FILES[0], {kind: "lua", path: "new.txt", preview: "x"}], shown: "d2"};
+  answers = ["once", "without"]; assert.equal(await m.mayBuild(), true);
+  assert.equal(asked.length, 2); assert.match(asked[1][1], /new\.txt/, "the second question names what is there now"); assert.deepEqual(sent, ["d1"], "the first answer allowed nothing");
 });''')
 
     def test_a_save_writes_the_archive_after_the_texts(self):

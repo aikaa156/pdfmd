@@ -124,7 +124,7 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
     ``strict`` a new or edited one outside a trusted folder is skipped, with a WARN."""
     if not filters:
         return filters
-    if os.environ.get("PDFMD_MDZ_HELD"):
+    if os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN"):
         from pdfmd_mdz import holds
 
         held = [path for path in filters if holds(path)]

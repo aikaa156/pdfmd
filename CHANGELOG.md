@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.39 — 2026-12-28 — Colophon 0.6.30
+
+Pre-edit state: commit `d8ebe9db`.
+
+**The question about a stranger's code names every filter, and the answer is for what it
+showed.** `[mdz]`
+
+- **Fixed: a filter in a foreign `.mdz` whose name does not end in `.lua` was held, but
+  the question did not list it**, so on the command line and in the studio it could not be
+  allowed, or ran unseen when something else was allowed. The question now lists what the
+  archive's texts, settings and kits name as a filter or a Word profile, whatever the
+  ending (`lib/pdfmd_mdz/named.py`).
+- **Changed: only the code that was shown may run.** An answer used to open the whole
+  archive. Now it leaves the SHA-256 of the files shown, and any other file of the archive
+  that a build wants to run stays held with the usual warning: a name that the search
+  missed, an archive that was replaced between question and build, a filter embedded in a
+  text. `--trust-embedded` runs everything, as before.
+- In the studio the page sends back which code it showed; when that changed meanwhile,
+  nothing is allowed and the question comes again (409 `code_changed`; `PUT /api/mdz`
+  needs `shown` beside `code`). A file of the archive that a text names as a filter later
+  is a question of its own. What the person writes or changes there is theirs.
+- **Fixed: "always" remembered the archive's code although the person had changed it before
+  allowing it**, so the next opening ran bytes that nobody had seen. A changed second `.qmd` is
+  asked about again too.
+- Tests: `tests/test_mdz_trust.py` (25 ways to name a filter, a real build with one that
+  the question missed), `tests/test_mdz_workspace.py`, `tests/test_serve_mdz.py`,
+  `tests/test_web_mdz.py`, all failing before. Known limit: a file that an allowed filter
+  loads itself (`dofile`) is not listed. Not verified: Windows, the question in a real
+  window.
+
 ## v3.36.38 — 2026-12-28
 
 Pre-edit state: commit `42df76c2`.

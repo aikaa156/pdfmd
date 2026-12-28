@@ -3,7 +3,7 @@
 `container` checks and unpacks the ZIP, `manifest` reads `manifest.json` and finds the first file; neither knows pdfmd. `route` is the seam: `pdfmd x.mdz`,
 `--list`, `--unpack` and `--check` for one, the settings, and what the manifest says as the lowest layer of metadata. It reads `core.DISPLAY_ALIAS`,
 `core.FORMAT_EXTENSION`, `core.yaml`, `core.display_path` and `core.option_flag_number`. `holds`, `checking` and `really` are what the Lua check and the
-search for trusted folders ask; they load nothing else.
+search for trusted folders ask; they load nothing else. `named` finds what a document names as code.
 `save` writes an unpacked folder back, `workspace` is the folder of an archive that Colophon has open."""
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pathlib import Path
 SUFFIX = ".mdz"
 FOREIGN = "PDFMD_MDZ_FOREIGN"                       # where an archive by somebody else is unpacked, with what lies beside the project, whether its code may run or not
 HELD = "PDFMD_MDZ_HELD"                             # the same for an archive whose code was not allowed, for this process and those it starts
+ALLOWED = "allowed-code.json"                       # in the folder that FOREIGN names: which code the person allowed, by its bytes; without it, all of it
 CHECKED = "PDFMD_MDZ_CHECKED"                       # set for the two builds of the check of a copy for sharing (`checking`)
 
 
@@ -54,11 +55,40 @@ def ran_before(path: Path) -> bool:
 
 
 def holds(path: Path) -> bool:
-    """Whether a file of code came in an archive that the person has not trusted."""
-    folders = [folder for folder in (os.environ.get(HELD), (checking() or {}).get("real")) if folder]
-    if not os.environ.get(HELD):
+    """Whether a file of code came in an archive and may not run: none of it was allowed, or this file was not among the code that the person was shown."""
+    top = os.environ.get(HELD) or os.environ.get(FOREIGN)
+    if not top:
         return False
+    folders = [folder for folder in (top, (checking() or {}).get("real")) if folder]
     try:
-        return any(Path(folder) in (path.resolve(), *path.resolve().parents) for folder in folders) and not ran_before(path)
+        if not any(Path(folder) in (path.resolve(), *path.resolve().parents) for folder in folders) or ran_before(path):
+            return False
+        return bool(os.environ.get(HELD)) or not may_run(Path(top), path)
     except OSError:
         return True
+
+
+def allow_only(folder: Path, digests, came=None) -> None:
+    """Of the archive that is unpacked in ``folder`` only the code with these SHA-256 may run. ``came``: those of the archive's other files, when files of the
+    person's own may lie there too: these may run."""
+    (folder / ALLOWED).write_text(json.dumps({"allowed": sorted(digests), "came": None if came is None else sorted(set(came) - set(digests))}), encoding="utf-8")
+
+
+def allowed_in(folder: Path) -> tuple[set, set | None] | None:
+    """What `allow_only` wrote: (the allowed, what came in the archive besides), or None when nothing limits the code of ``folder``."""
+    try:
+        found = json.loads((folder / ALLOWED).read_text(encoding="utf-8"))
+        return set(found["allowed"]), None if found["came"] is None else set(found["came"])
+    except FileNotFoundError:
+        return None
+    except (ValueError, KeyError, TypeError):
+        return set(), None                          # it cannot be read: nothing was allowed
+
+
+def may_run(folder: Path, path: Path) -> bool:
+    limited = allowed_in(folder)
+    if limited is None or not path.is_file():
+        return True
+    allowed, came = limited
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return digest in allowed or came is not None and digest not in came

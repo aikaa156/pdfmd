@@ -120,6 +120,15 @@ def _profile_unusable(document, path, reason):
              file=sys.stderr, source=document)
 
 
+def _held(path: Path) -> bool:
+    """A profile is Lua too: one that came in an .mdz runs when the person was asked about it."""
+    if not (os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN")):
+        return False
+    from pdfmd_mdz import holds
+
+    return holds(path)
+
+
 def select_office_profile(md_path, metadata_files, options, packages, *, source, no_auto):
     """Return the selected file and whether it is the opt-in user fallback."""
     from pdfmd_config import ISOLATED
@@ -146,6 +155,8 @@ def select_office_profile(md_path, metadata_files, options, packages, *, source,
         roots = () if isolated or user_layer or path is None else trusted_roots(md_path)
         allowed = user_layer or not isolated and (granted(TOOL_PATHS)
                   or path is not None and trusted_source(origin, roots) and trusted_source(path, roots))
+        if path is not None and allowed and _held(path):
+            allowed = False
         if path is not None and allowed:
             if not path.is_file():
                 settings = f" in {core.display_path(origin)}" if origin is not None else ""

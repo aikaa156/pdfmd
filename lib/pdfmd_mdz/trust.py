@@ -1,7 +1,7 @@
 """First-use trust prompt, system marks, saved-archive registry and trust memory for `.mdz` (docs/design/mdz.md, step 2).
 
-An `.mdz` archive is made to be passed on, so code inside it (a `.qmd` entry, files that a tool runs by itself, and project `.lua` files) runs only
-when one of the following holds: `--trust-embedded` was passed, the archive is unquarantined and its exact SHA-256 was recorded locally when pdfmd
+An `.mdz` archive is made to be passed on, so code inside it (a `.qmd` entry, files that a tool runs by itself, `.lua` files, and whatever a text or a
+settings file names as a filter) runs only when one of the following holds: `--trust-embedded` was passed, the archive is unquarantined and its exact SHA-256 was recorded locally when pdfmd
 wrote it (`mdz-saved.txt`), the person remembered trust for this exact file path and code digest (`trusted-mdz.json`), or the person answered `[y]` or
 `[a]` at an interactive terminal prompt. Quarantine / Mark-of-the-Web attributes always override `mdz-saved.txt`.
 
@@ -25,8 +25,9 @@ from pdfmd_base import core
 from pdfmd_log import emit
 
 from . import FOREIGN, HELD
-from .container import Archive, read_file
+from .container import Archive, contents, open_zip
 from .manifest import Manifest
+from .named import FRONT, NOTHING, named_code, names_in
 
 SAVED_FILE = "mdz-saved.txt"
 EDITED_FILE = "mdz-edited.txt"
@@ -75,24 +76,31 @@ def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
 
 
 def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeItem]:
-    """Detect code surfaces inside ``found``: `.qmd` entry, auto-run tool files and `.lua` files, of the project and of what is unpacked beside it."""
+    """Detect code surfaces inside ``found``: `.qmd` entry, auto-run tool files, `.lua` files and what is named as a filter, of the project and of what is unpacked beside it."""
     from .route import BESIDE, is_sidecar, runs_by_itself
 
     del manifest  # reserved for future manifest-level code checks
     items: list[CodeItem] = []
     entry_is_qmd = Path(entry).suffix.casefold() == ".qmd"
-    for name in sorted(found.files):
-        if is_sidecar(name) and not name.startswith(BESIDE):
-            continue
-        if entry_is_qmd and name == entry:
-            kind = "quarto"
-        elif runs_by_itself(name):
-            kind = "auto-run"
-        elif Path(name).suffix.casefold() == ".lua":
-            kind = "lua"
-        else:
-            continue
-        items.append(code_item(kind, name, read_file(found, name)))
+    with open_zip(found.path) as archive:
+        def names_of(name: str, settings: bool):
+            blocks = contents(archive, found.files[name], name)
+            start = next(blocks, b"")
+            return names_in(name, start + b"".join(blocks), settings=settings) if settings or FRONT.match(start) else NOTHING
+
+        named = named_code(found.files, names_of)
+        for name in sorted(found.files):
+            if entry_is_qmd and name == entry:
+                kind = "quarto"
+            elif name not in named and is_sidecar(name) and not name.startswith(BESIDE):
+                continue
+            elif runs_by_itself(name):
+                kind = "auto-run"
+            elif name in named or Path(name).suffix.casefold() == ".lua":
+                kind = "lua"
+            else:
+                continue
+            items.append(code_item(kind, name, b"".join(contents(archive, found.files[name], name))))
     return items
 
 
@@ -272,8 +280,17 @@ def is_trusted_code(path: Path, digest: str) -> bool:
     return isinstance(entry, dict) and entry.get("code_hash") == digest
 
 
-def remember_trust(path: Path, digest: str, arc_digest: str, files: list[str]) -> None:
-    """Persist per-archive trust bound to ``digest`` (the code digest) in `trusted-mdz.json`."""
+def trusted_bytes(path: Path, items: list[CodeItem]) -> set[str] | None:
+    """The SHA-256 of the code that the person let run for good, when the archive's code (``items``) is still the same; None when it is not."""
+    if not is_trusted_code(path, code_digest(items)):
+        return None
+    shown = _load_trusted_map(_trusted_path()).get(str(Path(path).resolve()), {}).get("sha256")
+    return {item.sha256 for item in items} if shown is None else {str(digest) for digest in shown} if isinstance(shown, list) else set()
+
+
+def remember_trust(path: Path, digest: str, arc_digest: str, files: list[str], shown=None) -> None:
+    """Persist per-archive trust bound to ``digest`` (the code digest) in `trusted-mdz.json`. ``shown``: the SHA-256 of each file that the person was shown,
+    when that is not just the code which ``digest`` stands for."""
     if _is_isolated():
         return
     key = str(Path(path).resolve())
@@ -281,7 +298,7 @@ def remember_trust(path: Path, digest: str, arc_digest: str, files: list[str]) -
     target = root / TRUSTED_FILE
     with _lock_store(root):
         data = _load_trusted_map(target)
-        data[key] = {"code_hash": digest, "archive_hash": arc_digest, "files": list(files)}
+        data[key] = {"code_hash": digest, "archive_hash": arc_digest, "files": list(files), **({} if shown is None else {"sha256": sorted(shown)})}
         core.atomic_write_text(target, json.dumps(data, indent=2, sort_keys=True) + "\n", newline="\n")
 
 
@@ -332,7 +349,8 @@ def decide_trust(
     if not foreign:
         return TrustDecision(allowed=True, reason="saved-here", items=items, code_hash=digest, foreign_reason=foreign_reason)
 
-    if is_trusted_code(path, digest):
+    trusted = trusted_bytes(path, items)
+    if trusted is not None and {item.sha256 for item in items} <= trusted:
         emit("note", "mdz-trust-remembered", f"NOTE  {core.display_path(path)}: running remembered code ({len(items)} file(s), matching hash)",
              source=path)
         return TrustDecision(allowed=True, reason="remembered", items=items, code_hash=digest, foreign_reason=foreign_reason)

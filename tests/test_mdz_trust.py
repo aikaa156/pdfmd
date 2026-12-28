@@ -25,6 +25,7 @@ from pandoc_support import needs_pandoc  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401
+import pdfmd_mdz  # noqa: E402
 from pdfmd_mdz import container, manifest, route, trust, writer  # noqa: E402
 
 
@@ -135,6 +136,55 @@ class InspectCodeTests(TrustBase):
         # When entry is index.md, chapter.qmd is NOT reported as a quarto code item
         md_items = trust.inspect_code(found, parsed, "index.md")
         self.assertNotIn("chapter.qmd", {item.path for item in md_items})
+
+    def listed(self, files: dict, entry: str = "index.md") -> set[str]:
+        return {item.path for item in trust.inspect_code(*self.open_archive(self.pack(files)), entry)}
+
+    def test_a_filter_is_listed_by_what_names_it_whatever_its_ending(self):
+        """Every place whose YAML can name a filter, and the ways to write its name."""
+        front = "---\npdfmd-options:\n  %s\n---\n# Hi\n"
+        kit = "kit-format: 1\nname: k\nlua: [f.txt]\n"
+        for what, files, named in (
+            ("front matter", {"index.md": front % "lua-filter: evil.txt"}, "evil.txt"),
+            ("a list", {"index.md": front % "lua-filter: [a.lua, evil.txt]"}, "evil.txt"),
+            ("added", {"index.md": front % "lua-filter+: evil.txt"}, "evil.txt"),
+            ("added, the other sign", {"index.md": front % "lua-filter+=: [evil.txt]"}, "evil.txt"),
+            ("before the citations", {"index.md": front % "lua-filter-before-citeproc: evil.txt"}, "evil.txt"),
+            ("grouped", {"index.md": front % "metadata: {lua: evil.txt}"}, "evil.txt"),
+            ("without an ending", {"index.md": front % "lua-filter: evil"}, "evil"),
+            ("the key written another way", {"index.md": front % '"l\\u0075a-filter": evil.txt'}, "evil.txt"),
+            ("by an alias", {"index.md": "---\nx: &a evil.txt\npdfmd-options: {lua-filter: *a}\n---\n"}, "evil.txt"),
+            ("a mark and blank lines before it", {"index.md": "\ufeff\n\n" + front % "lua-filter: evil.txt"}, "evil.txt"),
+            ("Windows line ends", {"index.md": (front % "lua-filter: evil.txt").replace("\n", "\r\n")}, "evil.txt"),
+            ("dots in the path", {"index.md": front % "lua-filter: ./a/../code/evil.txt"}, "code/evil.txt"),
+            ("backslashes", {"index.md": front % "lua-filter: code\\evil.txt"}, "code/evil.txt"),
+            ("another case", {"index.md": front % "lua-filter: Evil.TXT"}, "evil.txt"),
+            ("seen from its own folder", {"index.md": "# Hi\n", "sub/part.md": front % "lua-filter: ../evil.txt"}, "evil.txt"),
+            ("a metadata file", {"index.md": "# Hi\n", "metadata/x.yaml": "pdfmd-options: {lua-filter: evil.txt}\n"}, "metadata/evil.txt"),
+            ("a fenced metadata file", {"index.md": "# Hi\n", "x.yml": "---\npdfmd-options: {lua-filter: evil.txt}\n---\n"}, "evil.txt"),
+            ("a metadata file with another ending", {"index.md": front % "yaml: [set.txt]", "set.txt": "pdfmd-options: {lua-filter: evil.md5}\n"}, "evil.md5"),
+            ("the folder's settings", {"index.md": "# Hi\n", ".pdfmd/config.yaml": "options: {lua-filter: ../evil.txt}\n"}, "evil.txt"),
+            ("a kit", {"index.md": "---\nkit: k\n---\n", "kits/k/.kit": kit}, "kits/k/f.txt"),
+            ("a kit with a name", {"index.md": "---\nkit: ./m\n---\n", "m/k.kit": kit, "m/lua/x": "x"}, "m/f.txt"),
+            ("a package's helper", {"index.md": "# Hi\n", "tex/mine-pdfmd.yaml": "lua: evil.txt\n"}, "tex/evil.txt"),
+            ("the profile of a Word file", {"index.md": front % "office: {profile: evil.txt}"}, "evil.txt"),
+            ("the profile in a package's file", {"index.md": "# Hi\n", "tex/mine-office.yaml": "profile: evil.txt\n"}, "tex/evil.txt"),
+            ("the document itself", {"index.md": front % "lua-filter: index.md"}, "index.md"),
+        ):
+            with self.subTest(what):
+                files = {named: "return {}\n", **files, "notes.txt": "mine\n"}
+                self.assertEqual(self.listed(files), {named})
+
+    def test_what_is_named_beside_the_project_is_found_there(self):
+        ours = {"spec": {"version": "1.2.2"}, "entryPoint": "index.md", "pdfmd": {"layout": 1, "main": "index.md"}}
+        self.assertEqual(self.listed({"manifest.json": ours, "index.md": "# Hi\n", "pdfmd/above/0/metadata.yaml": "pdfmd-options: {lua-filter: ../used/evil.txt}\n",
+                                      "pdfmd/used/evil.txt": "return {}\n"}), {"pdfmd/used/evil.txt"})
+
+    def test_what_names_no_file_of_it_or_cannot_be_read_lists_nothing(self):
+        for text in ("---\npdfmd-options: {lua-filter: gone.txt}\n---\n", "---\npdfmd-options: [lua-filter: evil.txt\n---\n", "# lua-filter: evil.txt\n",
+                     "---\nabstract: a lua-filter, evil.txt\n---\n", "---\na: &a {lua: *a}\n---\n", "---\npdfmd-options: {lua-filter: [{evil.txt: 1}, null, 3]}\n---\n"):
+            with self.subTest(text):
+                self.assertEqual(self.listed({"index.md": text, "evil.txt": "return {}\n"}), set())
 
     def test_long_preview_line_is_truncated(self):
         arc = self.pack({
@@ -551,7 +601,7 @@ class SideRoutesTests(TrustBase):
         ran = self.root / "RAN"
         code = f"local f = io.open([[{ran}]], 'w'); if f then f:close() end\nreturn {{}}\n"
         ours = {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", "pdfmd": {"layout": 1, "main": "report.md"}}
-        for place, name, listed in (("used", "evil.lua", True), ("tex", "evil.lua", True), ("used", "evil.txt", False)):
+        for place, name in (("used", "evil.lua"), ("tex", "evil.lua"), ("used", "evil.txt")):
             with self.subTest(place=place, name=name):
                 archive = self.pack({"manifest.json": ours, f"pdfmd/{place}/{name}": code,
                                      "report.md": f"---\npdfmd-options:\n  lua-filter: [../../../../{place}/{name}]\n---\n# Hi\n"})
@@ -563,7 +613,93 @@ class SideRoutesTests(TrustBase):
                 self.assertFalse(ran.exists())
                 self.assertIn("was not run", said)
                 found, parsed = self.open_archive(archive)
-                self.assertEqual([item.path for item in trust.inspect_code(found, parsed, "report.md")], [f"pdfmd/{place}/{name}"] if listed else [])
+                self.assertEqual([item.path for item in trust.inspect_code(found, parsed, "report.md")], [f"pdfmd/{place}/{name}"])
+
+
+class TheseBytesOnlyTests(TrustBase):
+    """What was allowed is what was shown: code that nobody was asked about is held, also when the rest may run."""
+
+    def canary(self, name: str) -> str:
+        return f"local f = io.open([[{(self.root / name).as_posix()}]], 'w'); f:close()\nreturn {{}}\n"
+
+    def remember(self, archive: Path) -> None:
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            items = trust.inspect_code(*self.open_archive(archive), "index.md")
+            trust.remember_trust(archive, trust.code_digest(items), trust.archive_digest(archive), [item.path for item in items])
+
+    @needs_pandoc(3, 1, 3)
+    def test_a_named_filter_runs_when_it_was_allowed(self):
+        archive = self.pack({"index.md": "---\npdfmd-options: {lua-filter: evil.txt}\n---\n# Hi\n", "evil.txt": self.canary("RAN")})
+        self.assertIn("was not run", self.run_pdfmd("x.mdz", "--to", "html"))
+        self.assertFalse((self.root / "RAN").exists())
+        self.remember(archive)
+        self.assertIn("remembered code (1 file(s)", self.run_pdfmd("x.mdz", "--to", "html"))
+        self.assertTrue((self.root / "RAN").exists())
+
+    @needs_pandoc(3, 1, 3)
+    def test_a_filter_that_was_not_shown_stays_held_when_the_rest_may_run(self):
+        archive = self.pack({"index.md": "---\npdfmd-options: {lua-filter: evil.txt}\n---\n# Hi\n", "evil.txt": self.canary("RAN"), "index.lua": self.canary("SHOWN")})
+        self.use_isolated_env()
+        real = trust.inspect_code
+        script = ("import sys, runpy; from unittest import mock; sys.path[:0] = [%r, %r]; import pdfmd; from pdfmd_mdz import trust; real = trust.inspect_code\n"
+                  "trust.inspect_code = lambda *a, **k: [item for item in real(*a, **k) if item.path != 'evil.txt']\n"
+                  "trust.is_foreign = lambda path: (True, 'x'); decide = trust.decide_trust\n"
+                  "trust.decide_trust = lambda *a, **k: decide(*a, input_fn=lambda prompt: 'y', interactive=True)\n"
+                  "sys.argv = ['pdfmd', 'x.mdz', '--to', 'html']; sys.exit(pdfmd.main())") % (str(ROOT), str(ROOT / "lib"))
+        done = subprocess.run([sys.executable, "-c", script], cwd=self.work, env=self.env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue((self.root / "SHOWN").exists(), done.stdout + done.stderr)
+        self.assertFalse((self.root / "RAN").exists())
+        self.assertIn("evil.txt", done.stderr)
+        self.assertEqual({item.path for item in real(*self.open_archive(archive), "index.md")}, {"evil.txt", "index.lua"})
+
+    def test_only_the_allowed_bytes_are_let_through(self):
+        folder = self.root / "in"
+        (folder / "p").mkdir(parents=True)
+        shown, other = folder / "p" / "a.txt", folder / "p" / "b.txt"
+        shown.write_bytes(b"-- shown")
+        other.write_bytes(b"-- other")
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(folder)}):
+            os.environ.pop("PDFMD_MDZ_HELD", None)
+            self.assertFalse(pdfmd_mdz.holds(other), "--trust-embedded: all of it")
+            pdfmd_mdz.allow_only(folder, {hashlib.sha256(b"-- shown").hexdigest()})
+            self.assertFalse(pdfmd_mdz.holds(shown))
+            self.assertTrue(pdfmd_mdz.holds(other))
+            shown.write_bytes(b"-- shown, then changed")
+            self.assertTrue(pdfmd_mdz.holds(shown))
+            if hasattr(os, "symlink") and os.name != "nt":
+                (self.root / "link.txt").symlink_to(other)
+                self.assertTrue(pdfmd_mdz.holds(self.root / "link.txt"))
+            self.assertFalse(pdfmd_mdz.holds(self.root / "x.mdz"), "outside of it")
+            (folder / pdfmd_mdz.ALLOWED).write_text("{", encoding="utf-8")
+            self.assertTrue(pdfmd_mdz.holds(other), "a list that cannot be read allows nothing")
+
+    def test_the_profile_of_a_word_file_is_code_too(self):
+        self.use_isolated_env()
+        document, profile = self.work / "index.md", self.work / "house.txt"
+        document.write_text("# Hi\n", encoding="utf-8")
+        profile.write_bytes(b"return {}\n")
+        def chosen():
+            with redirect_stderr(io.StringIO()), mock.patch("pdfmd_config.limits.granted", return_value=True):
+                return pdfmd.find_office_profile(document, [], {"profile": "house.txt"}, source=(document, False))
+        self.assertEqual(chosen(), profile)
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(self.work)}):
+            pdfmd_mdz.allow_only(self.work, set())
+            self.assertIsNone(chosen())
+            pdfmd_mdz.allow_only(self.work, {hashlib.sha256(b"return {}\n").hexdigest()})
+            self.assertEqual(chosen(), profile)
+
+    def test_a_filter_embedded_in_a_text_was_not_shown_either(self):
+        archive = self.pack({"index.md": "# Hi\n", "index.lua": "return {}\n"})
+        for reason, embedded in (("once", False), ("remembered", False), ("saved-here", True), ("flag", True)):
+            with self.subTest(reason), mock.patch.dict(os.environ, self.env), redirect_stdout(io.StringIO()):
+                args = Namespace(path=[archive], batch=False, report=None, to_many=False, to="html", list_only=False, check=False, unpack=False, entry=None, mdz_lenient=False,
+                                 trust_embedded=False, out=self.work / "out.html", self_contained=None, **{name: None for name in route.NOT_YET})
+                old = pdfmd.ALLOW_DOCUMENT_LIMITS_CLI
+                with mock.patch.object(trust, "decide_trust", return_value=trust.TrustDecision(True, reason, [], "", "")):
+                    route.route(args)
+                pdfmd.ALLOW_DOCUMENT_LIMITS_CLI = old
+                self.assertEqual(args.trust_embedded, embedded)
 
 
 class RepositoryOfAStrangerTests(TrustBase):

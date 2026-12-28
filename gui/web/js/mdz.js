@@ -27,9 +27,13 @@ window.AppMdz = { start(o) {
     try { take(await o.api.allowMdz({ editing: true })); o.allowed("editing"); } catch (e) { o.toast(e.message); }
   }
   async function decide() {
-    const said = await o.ask(`Run the code that came in ${now.file}?`, o.files(now.code.files), ANSWERS);
+    const shown = now.code.shown, said = await o.ask(`Run the code that came in ${now.file}?`, o.files(now.code.files), ANSWERS);
     if (said === "without") without = true;
-    else if (said) try { take(await o.api.allowMdz({ code: said })); o.allowed("code"); } catch (e) { o.toast(e.message); return ""; }
+    else if (said) try { take(await o.api.allowMdz({ code: said, shown })); o.allowed("code"); } catch (e) {
+      o.toast(e.message);
+      if (e.code !== "code_changed") return "";
+      await refresh(); return now.code.shown !== shown && held() ? decide() : "";
+    }
     return said;
   }
   // true (and said so): nothing may be changed

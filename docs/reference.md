@@ -945,7 +945,9 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   build. Archives saved locally by pdfmd (`mdz-saved.txt`, checked by SHA-256 and never by `manifest.json`) run without
   prompting unless marked by the OS (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows).
   A foreign archive with code prompts on an interactive terminal (`[y] once / [a] always for this file / [n] no`, remembering
-  exact code hashes per file path in `trusted-mdz.json`); without a terminal or with `PDFMD_NO_PROMPT`, code stays held and
+  exact code hashes per file path in `trusted-mdz.json`). The question names every file that the archive's texts, settings and
+  kits name as a filter or profile, whatever its ending (v3.36.60), and the answer is for the files it showed, as they were: any
+  other code of the archive stays held, a filter embedded in a text too (`--trust-embedded` runs all). Without a terminal or with `PDFMD_NO_PROMPT`, code stays held and
   the message names `--trust-embedded`. A lasting permission for tool paths and a trusted folder do not count for an archive.
   Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.

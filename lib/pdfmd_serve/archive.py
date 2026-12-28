@@ -34,10 +34,12 @@ def _opened(studio):
 def told(studio) -> dict:
     """What a window shows of the archive. `changed`: what a save would write, "" nothing, "results" only what builds left, "text" more."""
     archive = studio.archive
-    state = archive.code_state()
-    files = [{"kind": item.kind, "path": item.path, "preview": item.preview} for item in archive.code()] if state != "own" else []
+    from pdfmd_mdz.trust import code_digest
+
+    state, items = archive.code_told()
+    files = [{"kind": item.kind, "path": item.path, "preview": item.preview} for item in items]
     return {"file": archive.archive.name, "place": studio.display(archive.archive.parent), "protected": archive.protected, "why": archive.why,
-            "code": {"state": state, "files": files}, "changed": archive.changed(), "outside": archive.outside(),
+            "code": {"state": state, "files": files, "shown": code_digest(items)}, "changed": archive.changed(), "outside": archive.outside(),
             "gone": not archive.archive.is_file(), "recovered": archive.recovered, "links": list(archive.record.symlinks)}
 
 
@@ -48,15 +50,22 @@ def state(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def allow(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`PUT /api/mdz {editing: true}` or `{code: "once" | "always"}`: two permissions, each asked for by itself."""
+    """`PUT /api/mdz {editing: true}` or `{code: "once" | "always", shown}`: two permissions, each asked for by itself. `shown` is the one of `code` that came with
+    the files that the person saw; when the code is another by now nothing is allowed (409 `code_changed`)."""
+    from pdfmd_mdz.workspace import CodeChanged
+
     archive = _opened(studio)
-    if not body or body.keys() - {"editing", "code"} or body.get("editing", True) is not True or body.get("code", "once") not in ("once", "always"):
-        raise ApiError(400, "body", '`editing` is true, or `code` is "once" or "always"')
+    if (not body or body.keys() - {"editing", "code", "shown"} or body.get("editing", True) is not True or body.get("code", "once") not in ("once", "always")
+            or ("code" in body) != isinstance(body.get("shown"), str)):
+        raise ApiError(400, "body", '`editing` is true, or `code` is "once" or "always" and `shown` says which code')
     with studio.lock:
+        if "code" in body:
+            try:
+                archive.allow_code(always=body["code"] == "always", shown=body["shown"])
+            except CodeChanged:
+                raise ApiError(409, "code_changed", f"the code in {archive.archive.name} has changed since you were asked: look at it again") from None
         if "editing" in body:
             archive.allow_editing()
-        if "code" in body:
-            archive.allow_code(always=body["code"] == "always")
         return 200, told(studio)
 
 

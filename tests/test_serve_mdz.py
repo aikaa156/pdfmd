@@ -109,12 +109,26 @@ class Protected(Served):
         self.assertIn(HELD, os.environ)
 
     def test_the_code_is_a_question_of_its_own(self):
-        state = self.ask("PUT", "/api/mdz", {"code": "once"})
+        shown = self.ask("GET", "/api/mdz")["code"]["shown"]
+        state = self.ask("PUT", "/api/mdz", {"code": "once", "shown": shown})
         self.assertEqual((state["protected"], state["code"]["state"]), (True, "once"))
         self.assertNotIn(HELD, os.environ)
 
+    def test_an_answer_is_about_the_code_that_was_shown(self):
+        shown = self.ask("GET", "/api/mdz")["code"]["shown"]
+        (self.space.folder / "report.lua").write_text("-- other\n", encoding="utf-8")
+        self.assertEqual(self.ask("PUT", "/api/mdz", {"code": "always", "shown": shown}, 409)["code"], "code_changed")
+        self.assertEqual(self.ask("GET", "/api/mdz")["code"]["state"], "held")
+
+    def test_a_filter_with_another_ending_is_in_the_question(self):
+        self.space.close()
+        self.serve(self.pack({"report.md": "---\npdfmd-options: {lua-filter: evil.txt}\n---\n# Hi\n", "evil.txt": "return {}\n"}))
+        code = self.ask("GET", "/api/mdz")["code"]
+        self.assertEqual((code["state"], [item["path"] for item in code["files"]]), ("held", ["evil.txt"]))
+        self.assertEqual(self.ask("PUT", "/api/mdz", {"code": "once", "shown": code["shown"]})["code"]["state"], "once")
+
     def test_what_is_no_answer_is_refused(self):
-        for body in ({}, {"editing": False}, {"editing": 1}, {"code": "yes"}, {"code": True}, {"trust": "always"}):
+        for body in ({}, {"editing": False}, {"editing": 1}, {"code": "yes"}, {"code": True}, {"code": "once"}, {"code": "once", "shown": 1}, {"editing": True, "shown": "x"}, {"trust": "always"}):
             self.ask("PUT", "/api/mdz", body, 400)
         self.assertTrue(self.space.protected)
 
