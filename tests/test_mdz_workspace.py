@@ -18,7 +18,7 @@ import isolation_support  # noqa: E402,F401
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402
-from pdfmd_mdz import FOREIGN, HELD, container, manifest, save, trust, workspace  # noqa: E402
+from pdfmd_mdz import FOREIGN, HELD, container, holds, manifest, save, trust, workspace  # noqa: E402
 
 
 class WorkspaceBase(unittest.TestCase):
@@ -101,7 +101,7 @@ class Permissions(WorkspaceBase):
         self.assertEqual({item.path for item in made.code()}, {"report.lua", "latexmkrc"})
         self.assertFalse((made.folder / "latexmkrc").exists(), "a file that a program runs by itself lies in the folder")
         made.enter()
-        self.assertEqual((os.environ[HELD], os.environ[FOREIGN]), (str(made.folder), str(made.folder)))
+        self.assertEqual((os.environ[HELD], os.environ[FOREIGN]), (str(made.root), str(made.root)))
 
     def test_editing_does_not_allow_the_code(self):
         archive = self.pack(STRANGER)
@@ -139,7 +139,7 @@ class Permissions(WorkspaceBase):
         self.assertEqual(made.code_state(), "once")
         self.assertEqual((made.folder / "latexmkrc").read_text(encoding="utf-8"), STRANGER["latexmkrc"])
         self.assertNotIn(HELD, os.environ)
-        self.assertEqual(os.environ[FOREIGN], str(made.folder))       # what a run packs from here is not the person's own
+        self.assertEqual(os.environ[FOREIGN], str(made.root))       # what a run packs from here is not the person's own
         made.allow_editing()
         made.save()
         made.close()
@@ -156,6 +156,24 @@ class Permissions(WorkspaceBase):
         again = self.opened(archive)
         self.assertEqual(again.code_state(), "always")
         self.assertTrue((again.folder / "latexmkrc").is_file())
+
+    def test_code_packed_beside_the_project_is_held_and_asked_about(self):
+        ours = {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", "pdfmd": {"layout": 1, "main": "report.md"}}
+        for name, head in (("with pdfmd's manifest", {"manifest.json": ours}), ("without one", {})):
+            with self.subTest(name):
+                archive = self.pack({**head, "report.md": "# Hi\n", "pdfmd/used/a.lua": "-- a\n", "pdfmd/tex/b.lua": "-- b\n", "pdfmd/tex/mine.sty": "% mine\n"},
+                                    f"{len(head)}.mdz")
+                made = self.opened(archive)
+                made.enter()
+                self.assertEqual(made.code_state(), "held")
+                self.assertEqual([item.path for item in made.code()], ["pdfmd/tex/b.lua", "pdfmd/used/a.lua"])
+                for path in (made.root / "used" / "a.lua", made.root / "tex" / "b.lua", made.folder / "report.md"):
+                    self.assertTrue(holds(path), path)
+                made.allow_editing()
+                made.allow_code(always=True)
+                self.assertFalse(holds(made.root / "used" / "a.lua"))
+                made.close()
+                self.assertEqual(self.opened(archive).code_state(), "always")
 
     def test_a_quarto_first_file_allowed_on_the_command_line_is_allowed_here(self):
         archive = self.pack({"manifest.json": {"spec": {"version": "1.2.2"}, "entryPoint": "index.md", "pdfmd": {"main": "report.qmd"}},

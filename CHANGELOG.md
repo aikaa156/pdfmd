@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.21 — 2026-12-28
+
+Pre-edit state: commit `afd893a1`.
+
+**Code that a stranger packed beside the project is held too.** `[mdz]` An `.mdz` keeps files from
+outside the project in `pdfmd/used/` and TeX packages in `pdfmd/tex/`. They are unpacked beside the
+project's folder, and only that folder counted as held: a document that named a Lua file there by
+its path (`../../../../used/x.lua`) ran it without a question, on the command line and in the
+studio. The list of code that the question shows left these files out as well.
+
+- `PDFMD_MDZ_HELD` and `PDFMD_MDZ_FOREIGN` name the whole folder an archive is unpacked to.
+- `trust.inspect_code()` and `Workspace.code()` list the code in both places. So an archive that
+  packs a kit with a Lua filter now asks once, and "always" given to such a file is asked again.
+
+Tests: `tests/test_mdz_trust.py` (`SideRoutesTests`: `.lua` and another ending, each with a control
+that runs it) and `tests/test_mdz_workspace.py`, with and without pdfmd's own manifest; seen
+failing before. Three tests that stated the old rule were changed. Not tried: Windows, a real
+Quarto.
+
 ## v3.36.20 — 2026-12-28 — Colophon 0.6.13
 
 Pre-edit state: commit `e522cb09`.

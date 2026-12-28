@@ -75,14 +75,14 @@ def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
 
 
 def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeItem]:
-    """Detect code surfaces inside ``found`` (excluding `pdfmd/` sidecar): `.qmd` entry, auto-run tool files and project `.lua` files."""
-    from .route import is_sidecar, runs_by_itself
+    """Detect code surfaces inside ``found``: `.qmd` entry, auto-run tool files and `.lua` files, of the project and of what is unpacked beside it."""
+    from .route import BESIDE, is_sidecar, runs_by_itself
 
     del manifest  # reserved for future manifest-level code checks
     items: list[CodeItem] = []
     entry_is_qmd = Path(entry).suffix.casefold() == ".qmd"
     for name in sorted(found.files):
-        if is_sidecar(name):
+        if is_sidecar(name) and not name.startswith(BESIDE):
             continue
         if entry_is_qmd and name == entry:
             kind = "quarto"

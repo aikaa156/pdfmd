@@ -22,7 +22,7 @@ from pdfmd_base import core
 from . import FOREIGN, HELD
 from .container import MdzError, read, read_file
 from .manifest import NAME, Manifest, parse
-from .route import entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
+from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
 from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, is_trusted_code, may_edit, record_editing, remember_trust
 
@@ -73,16 +73,17 @@ class Workspace:
     # ---- what may be done --------------------------------------------------------------------------------------------------
 
     def code(self) -> list[CodeItem]:
-        """The code of the project as it is now: what lies in the folder, and what is held back from it."""
+        """The code of the project as it is now: what lies in the folder and beside it, and what is held back from it."""
         found: dict[str, CodeItem] = {}
         for name, entry in self.record.entries.items():
             if entry.get("reason") == "held":
                 found[name] = code_item("auto-run", name, self.record.held(name))
-        for path in sorted(self.folder.rglob("*")):
-            name = path.relative_to(self.folder).as_posix()
-            kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold())
-            if kind and path.is_file() and not path.is_symlink():
-                found[name] = code_item(kind, name, path.read_bytes())
+        for top, above in ((self.root / "used", BESIDE[0]), (self.root / "tex", BESIDE[1]), (self.folder, "")):
+            for path in sorted(top.rglob("*")):
+                name = above + path.relative_to(top).as_posix()
+                kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold())
+                if kind and path.is_file() and not path.is_symlink():
+                    found[name] = code_item(kind, name, path.read_bytes())
         return [found[name] for name in sorted(found)]
 
     def code_state(self) -> str:
@@ -109,14 +110,14 @@ class Workspace:
         self._code = "always" if always else "once"
         release(self.record)
         self._keep()
-        if os.environ.get(FOREIGN) == str(self.folder):
+        if os.environ.get(FOREIGN) == str(self.root):
             os.environ.pop(HELD, None)
 
     def enter(self) -> None:
         """This process, and every run it starts, works in the folder: what is held, what is somebody else's, and where TeX finds the packed packages."""
         for name, on in ((HELD, self._code == "held"), (FOREIGN, self.record.foreign)):
             if on:
-                os.environ[name] = str(self.folder)
+                os.environ[name] = str(self.root)
             else:
                 os.environ.pop(name, None)
         if (self.root / "tex").is_dir():

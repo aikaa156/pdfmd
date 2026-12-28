@@ -170,7 +170,7 @@ send it) and never shared by two archives.
   tells the process and its runs where TeX finds the packed packages.
 - **A file that a program runs by itself is not in the folder** while the code is held: it is listed in the question, kept by every save, and comes into the folder when its code may run (`save.release()`). A file that
   the person writes under such a name, or under that of the generated page of contents, takes its place in the archive.
-- `PDFMD_MDZ_HELD` names the folder while its code is held, `PDFMD_MDZ_FOREIGN` as long as the archive is somebody else's: what a run packs out of it (`--to mdz`, `--share`) is not the person's own either. A Quarto file
+- `PDFMD_MDZ_HELD` names everything that was unpacked, `used/` and `tex/` included, while the code is held (until 3.36.20 the project alone, so a packed Lua file ran when a document named it by its path), `PDFMD_MDZ_FOREIGN` as long as the archive is somebody else's: what a run packs out of it (`--to mdz`, `--share`) is not the person's own either. A Quarto file
   of a held folder is not run.
 - **What a save would write** (`Workspace.changed()`) is told in three words: nothing, `results` (a PDF or another result beside a document of its name, the build history, backups) or `text`. Closing asks only for
   `text`; mere results are saved without a question, unless another program changed the archive meanwhile. In a protected folder nothing builds, so any change is `text`.

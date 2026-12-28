@@ -81,6 +81,9 @@ def opened(path: Path, args) -> tuple[Archive, Manifest]:
     return found, manifest
 
 
+BESIDE = ("pdfmd/used/", "pdfmd/tex/")              # unpacked beside the project (`unpack_build_layout()`), where a document can name a file by its path
+
+
 def is_sidecar(name: str) -> bool:
     """Whether ``name`` lies inside pdfmd's archive sidecar folder (`pdfmd/`)."""
     return name == "pdfmd" or name.startswith("pdfmd/")
@@ -367,11 +370,11 @@ def route(args) -> int | None:
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
         if not trust_allowed:
-            os.environ[HELD] = str(folder)          # a second pdfmd that this run starts (for a Word file) holds it back as well
+            os.environ[HELD] = str(scratch)         # with what lies beside the project; a second pdfmd that this run starts (for a Word file) holds it back too
         else:
             os.environ.pop(HELD, None)
             if decision.reason != "saved-here":
-                os.environ[FOREIGN] = str(folder)   # what this run packs again is still somebody else's
+                os.environ[FOREIGN] = str(scratch)  # what this run packs again is still somebody else's
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:

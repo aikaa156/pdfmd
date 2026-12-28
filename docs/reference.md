@@ -939,7 +939,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
   mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
 - The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
-- Not run without trust (v3.36.9): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
+- Not run without trust (v3.36.9; also in `pdfmd/used/` and `pdfmd/tex/` since v3.36.21): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
   build would run by itself (`.latexmkrc`, `.puppeteerrc*`, `puppeteer.config.*`, `.git/config` and hooks (v3.36.16), Windows programs
   and scripts), which are left out of the
   build. Archives saved locally by pdfmd (`mdz-saved.txt`, checked by SHA-256 and never by `manifest.json`) run without

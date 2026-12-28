@@ -99,7 +99,7 @@ class TrustBase(unittest.TestCase):
 
 
 class InspectCodeTests(TrustBase):
-    def test_detects_lua_qmd_entry_and_auto_run_excluding_sidecar(self):
+    def test_detects_lua_qmd_entry_and_auto_run_of_the_project_and_beside_it(self):
         long_line = "return " + "a" * 140
         arc = self.pack({
             "index.md": "# Hi\n",
@@ -119,7 +119,7 @@ class InspectCodeTests(TrustBase):
 
         self.assertEqual(
             set(by_path),
-            {"chapter.qmd", "index.lua", "filters/named.lua", ".latexmkrc", "tools/helper.exe"},
+            {"chapter.qmd", "index.lua", "filters/named.lua", ".latexmkrc", "tools/helper.exe", "pdfmd/tex/pkg.lua", "pdfmd/used/other.lua"},
         )
         self.assertEqual(by_path["chapter.qmd"].kind, "quarto")
         self.assertEqual(by_path["chapter.qmd"].preview, "```{python}")
@@ -545,6 +545,25 @@ class SideRoutesTests(TrustBase):
                         zf.write(folder / path, path)
                 self.assertTrue(self.built("report.md", folder), "the control: this way does run it")
                 self.assertFalse(self.built(str(archive), self.root))
+
+    @needs_pandoc(3, 1, 3)
+    def test_code_packed_beside_the_project_is_held_and_asked_about(self):
+        ran = self.root / "RAN"
+        code = f"local f = io.open([[{ran}]], 'w'); if f then f:close() end\nreturn {{}}\n"
+        ours = {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", "pdfmd": {"layout": 1, "main": "report.md"}}
+        for place, name, listed in (("used", "evil.lua", True), ("tex", "evil.lua", True), ("used", "evil.txt", False)):
+            with self.subTest(place=place, name=name):
+                archive = self.pack({"manifest.json": ours, f"pdfmd/{place}/{name}": code,
+                                     "report.md": f"---\npdfmd-options:\n  lua-filter: [../../../../{place}/{name}]\n---\n# Hi\n"})
+                ran.unlink(missing_ok=True)
+                self.run_pdfmd(str(archive), "-o", str(self.root / "out.html"), "--trust-embedded")
+                self.assertTrue(ran.exists(), "the control: this way does run it")
+                ran.unlink()
+                said = self.run_pdfmd(str(archive), "-o", str(self.root / "out.html"))
+                self.assertFalse(ran.exists())
+                self.assertIn("was not run", said)
+                found, parsed = self.open_archive(archive)
+                self.assertEqual([item.path for item in trust.inspect_code(found, parsed, "report.md")], [f"pdfmd/{place}/{name}"] if listed else [])
 
 
 class RepositoryOfAStrangerTests(TrustBase):

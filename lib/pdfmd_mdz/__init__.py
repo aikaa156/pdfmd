@@ -11,8 +11,8 @@ import os
 from pathlib import Path
 
 SUFFIX = ".mdz"
-FOREIGN = "PDFMD_MDZ_FOREIGN"                       # the folder of an unpacked archive by somebody else, whether its code may run or not
-HELD = "PDFMD_MDZ_HELD"                             # the folder of an unpacked archive whose code was not allowed, for this process and those it starts
+FOREIGN = "PDFMD_MDZ_FOREIGN"                       # where an archive by somebody else is unpacked, with what lies beside the project, whether its code may run or not
+HELD = "PDFMD_MDZ_HELD"                             # the same for an archive whose code was not allowed, for this process and those it starts
 
 
 def holds(path: Path) -> bool:
