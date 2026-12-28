@@ -344,19 +344,26 @@ def route(args) -> int | None:
         if args.unpack:
             return unpack_command(path, found, manifest, args)
         entry = entry_of(found, manifest, args.entry)
-        if Path(entry).suffix.casefold() == ".qmd" and not args.trust_embedded:
+        from .trust import decide_trust
+
+        decision = decide_trust(path, found, manifest, entry, args)
+        trust_allowed = decision.allowed
+        if Path(entry).suffix.casefold() == ".qmd" and not trust_allowed:
             raise MdzError("ERR_ENTRYPOINT_INVALID", f"{entry} is a Quarto file, whose code would run. Read it first (--unpack), then add --trust-embedded")
         tell(path, found, manifest)
         scratch = Path(mkdtemp(prefix="pdfmd-mdz-")).resolve()
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
-        if not args.trust_embedded:
-            withhold(found)
-        else:
+        if trust_allowed:
+            args.trust_embedded = True
             core.ALLOW_DOCUMENT_LIMITS_CLI = (*core.ALLOW_DOCUMENT_LIMITS_CLI, ("tool-paths",))
+        else:
+            withhold(found)
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
-        if not args.trust_embedded:
+        if not trust_allowed:
             os.environ[HELD] = str(folder)          # a second pdfmd that this run starts (for a Word file) holds it back as well
+        else:
+            os.environ.pop(HELD, None)
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:

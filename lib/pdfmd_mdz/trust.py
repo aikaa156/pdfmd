@@ -1,0 +1,351 @@
+"""First-use trust prompt, system marks, saved-archive registry and trust memory for `.mdz` (docs/design/mdz.md, step 2).
+
+An `.mdz` archive is made to be passed on, so code inside it (a `.qmd` entry, files that a tool runs by itself, and project `.lua` files) runs only
+when one of the following holds: `--trust-embedded` was passed, the archive is unquarantined and its exact SHA-256 was recorded locally when pdfmd
+wrote it (`mdz-saved.txt`), the person remembered trust for this exact file path and code digest (`trusted-mdz.json`), or the person answered `[y]` or
+`[a]` at an interactive terminal prompt. Quarantine / Mark-of-the-Web attributes always override `mdz-saved.txt`.
+
+Reads `core.atomic_write_text`, `core.config_root` and `core.display_path` through `pdfmd_base.core`."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from pdfmd_base import core
+from pdfmd_log import emit
+
+from .container import Archive, read_file
+from .manifest import Manifest
+
+SAVED_FILE = "mdz-saved.txt"
+TRUSTED_FILE = "trusted-mdz.json"
+LOCK_FILE = ".mdz-trust.lock"
+CHUNK_SIZE = 1 << 16
+PREVIEW_LIMIT = 100
+_ZONE_ID_RE = re.compile(r"(?im)^\s*ZoneId\s*=\s*(\d+)\s*$")
+
+
+@dataclass(frozen=True)
+class CodeItem:
+    """One code-bearing entry discovered inside an `.mdz` archive."""
+
+    kind: str       # "quarto" | "auto-run" | "lua"
+    path: str
+    sha256: str
+    preview: str
+
+
+@dataclass(frozen=True)
+class TrustDecision:
+    """Result of deciding whether code inside an `.mdz` archive may run."""
+
+    allowed: bool
+    reason: str     # "flag" | "no-code" | "saved-here" | "remembered" | "once" | "always" | "declined" | "non-tty"
+    items: list[CodeItem]
+    code_hash: str
+    foreign_reason: str
+
+
+def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
+    if b"\x00" in raw[:1024]:
+        return "binary file"
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return "binary file"
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            if len(stripped) > limit:
+                return stripped[:limit - 3].rstrip() + "..."
+            return stripped
+    return "(empty)"
+
+
+def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeItem]:
+    """Detect code surfaces inside ``found`` (excluding `pdfmd/` sidecar): `.qmd` entry, auto-run tool files and project `.lua` files."""
+    from .route import is_sidecar, runs_by_itself
+
+    del manifest  # reserved for future manifest-level code checks
+    items: list[CodeItem] = []
+    entry_is_qmd = Path(entry).suffix.casefold() == ".qmd"
+    for name in sorted(found.files):
+        if is_sidecar(name):
+            continue
+        if entry_is_qmd and name == entry:
+            kind = "quarto"
+        elif runs_by_itself(name):
+            kind = "auto-run"
+        elif Path(name).suffix.casefold() == ".lua":
+            kind = "lua"
+        else:
+            continue
+        raw = read_file(found, name)
+        items.append(CodeItem(kind=kind, path=name, sha256=hashlib.sha256(raw).hexdigest(), preview=_preview(raw)))
+    return items
+
+
+def code_digest(items: list[CodeItem]) -> str:
+    """Deterministic SHA-256 over sorted ``(item.path, item.sha256)`` pairs."""
+    payload = "\n".join(f"{item.path}\0{item.sha256}" for item in sorted(items, key=lambda item: (item.path, item.sha256)))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def archive_digest(path: Path) -> str:
+    """Streamed SHA-256 hex digest of an `.mdz` file."""
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _darwin_quarantine(path: Path) -> str | None:
+    attr = "com.apple.quarantine"
+    if hasattr(os, "getxattr"):
+        try:
+            os.getxattr(path, attr)
+            return attr
+        except (OSError, AttributeError):
+            return None
+    try:
+        import ctypes
+        import ctypes.util
+
+        libname = ctypes.util.find_library("c") or "libc.dylib"
+        libc = ctypes.CDLL(libname)
+        getxattr = libc.getxattr
+        getxattr.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+        getxattr.restype = ctypes.c_ssize_t
+        size = getxattr(os.fsencode(path), attr.encode("ascii"), None, 0, 0, 0)
+        return attr if size >= 0 else None
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def _windows_zone_identifier(path: Path) -> str | None:
+    try:
+        with open(f"{path}:Zone.Identifier", encoding="utf-8", errors="ignore") as handle:
+            content = handle.read(4096)
+    except OSError:
+        return None
+    match = _ZONE_ID_RE.search(content)
+    if match and int(match.group(1)) >= 3:
+        return "Zone.Identifier"
+    return None
+
+
+def has_system_mark(path: Path) -> str | None:
+    """Return the OS download/quarantine mark name if present on ``path``, otherwise ``None``."""
+    if sys.platform == "darwin":
+        return _darwin_quarantine(path)
+    if os.name == "nt":
+        return _windows_zone_identifier(path)
+    return None
+
+
+def _is_isolated() -> bool:
+    return bool(core.load_package("pdfmd_config").ISOLATED.get())
+
+
+@contextmanager
+def _lock_store(root: Path):
+    """Serialise updates to `.mdz` trust files across processes."""
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / LOCK_FILE).open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+def _saved_path() -> Path:
+    return core.config_root() / SAVED_FILE
+
+
+def _trusted_path() -> Path:
+    return core.config_root() / TRUSTED_FILE
+
+
+def record_saved(path: Path) -> None:
+    """Atomically record ``<sha256> <resolved_path>`` in `mdz-saved.txt`."""
+    if _is_isolated():
+        return
+    resolved = str(Path(path).resolve())
+    if "\n" in resolved or "\r" in resolved:
+        return
+    digest = archive_digest(Path(path))
+    line = f"{digest} {resolved}"
+    root = core.config_root()
+    target = root / SAVED_FILE
+    with _lock_store(root):
+        try:
+            existing = target.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            existing = ""
+        lines = [item for item in existing.splitlines() if item.strip()]
+        if line in lines:
+            return
+        lines.append(line)
+        core.atomic_write_text(target, "\n".join(lines) + "\n", newline="\n")
+
+
+def was_saved_here(path: Path, digest: str | None = None) -> bool:
+    """Return ``True`` iff the archive's current SHA-256 is recorded in `mdz-saved.txt`."""
+    if _is_isolated():
+        return False
+    target = _saved_path()
+    try:
+        content = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    wanted = digest if digest is not None else archive_digest(Path(path))
+    for line in content.splitlines():
+        recorded, sep, _name = line.strip().partition(" ")
+        if sep and recorded == wanted:
+            return True
+    return False
+
+
+def is_foreign(path: Path) -> tuple[bool, str]:
+    """Classify an `.mdz` archive as foreign or locally saved. Quarantine marks always win."""
+    mark = has_system_mark(path)
+    if mark:
+        return True, mark
+    if was_saved_here(path):
+        return False, "saved-here"
+    return True, "not-saved-here"
+
+
+def _load_trusted_map(target: Path) -> dict:
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def is_trusted_code(path: Path, digest: str) -> bool:
+    """Return ``True`` iff ``path`` (resolved) is stored in `trusted-mdz.json` with exact ``code_hash == digest``."""
+    if _is_isolated():
+        return False
+    key = str(Path(path).resolve())
+    data = _load_trusted_map(_trusted_path())
+    entry = data.get(key)
+    return isinstance(entry, dict) and entry.get("code_hash") == digest
+
+
+def remember_trust(path: Path, digest: str, arc_digest: str, files: list[str]) -> None:
+    """Persist per-archive trust bound to ``digest`` (the code digest) in `trusted-mdz.json`."""
+    if _is_isolated():
+        return
+    key = str(Path(path).resolve())
+    root = core.config_root()
+    target = root / TRUSTED_FILE
+    with _lock_store(root):
+        data = _load_trusted_map(target)
+        data[key] = {"code_hash": digest, "archive_hash": arc_digest, "files": list(files)}
+        core.atomic_write_text(target, json.dumps(data, indent=2, sort_keys=True) + "\n", newline="\n")
+
+
+def forget_trust(path: Path) -> bool:
+    """Remove any remembered trust entry for ``path`` (resolved). Returns ``True`` if an entry was removed."""
+    if _is_isolated():
+        return False
+    key = str(Path(path).resolve())
+    root = core.config_root()
+    if not root.exists():
+        return False
+    target = root / TRUSTED_FILE
+    with _lock_store(root):
+        data = _load_trusted_map(target)
+        if key not in data:
+            return False
+        del data[key]
+        core.atomic_write_text(target, json.dumps(data, indent=2, sort_keys=True) + "\n", newline="\n")
+        return True
+
+
+def _foreign_label(reason: str) -> str:
+    if reason == "not-saved-here":
+        return "not saved on this computer"
+    return reason
+
+
+def decide_trust(
+    path: Path,
+    found: Archive,
+    manifest: Manifest,
+    entry: str,
+    args,
+    *,
+    input_fn=None,
+    interactive: bool | None = None,
+) -> TrustDecision:
+    """Decide whether code inside ``found`` may run, prompting on an interactive terminal when needed."""
+    if getattr(args, "trust_embedded", False):
+        return TrustDecision(allowed=True, reason="flag", items=[], code_hash="", foreign_reason="")
+
+    items = inspect_code(found, manifest, entry)
+    if not items:
+        return TrustDecision(allowed=False, reason="no-code", items=[], code_hash="", foreign_reason="")
+
+    digest = code_digest(items)
+    foreign, foreign_reason = is_foreign(path)
+    if not foreign:
+        return TrustDecision(allowed=True, reason="saved-here", items=items, code_hash=digest, foreign_reason=foreign_reason)
+
+    if is_trusted_code(path, digest):
+        emit("note", "mdz-trust-remembered", f"NOTE  {core.display_path(path)}: running remembered code ({len(items)} file(s), matching hash)",
+             source=path)
+        return TrustDecision(allowed=True, reason="remembered", items=items, code_hash=digest, foreign_reason=foreign_reason)
+
+    if interactive is None:
+        is_tty = bool(sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("PDFMD_NO_PROMPT"))
+    else:
+        is_tty = bool(interactive)
+
+    if not is_tty:
+        return TrustDecision(allowed=False, reason="non-tty", items=items, code_hash=digest, foreign_reason=foreign_reason)
+
+    shown = core.display_path(path)
+    print(f"\n{shown} contains code and is treated as foreign ({_foreign_label(foreign_reason)}):", file=sys.stderr)
+    for item in items:
+        print(f"  [{item.kind}] {item.path}: {item.preview}", file=sys.stderr)
+    prompt = "Run this code? [y] once / [a] always for this file / [n] no [n]: "
+    try:
+        if input_fn is not None:
+            answer = input_fn(prompt)
+        else:
+            sys.stderr.write(prompt)
+            sys.stderr.flush()
+            answer = input()
+    except (EOFError, KeyboardInterrupt):
+        print("", file=sys.stderr)
+        answer = ""
+
+    choice = (answer or "").strip().casefold()
+    if choice in ("y", "yes"):
+        return TrustDecision(allowed=True, reason="once", items=items, code_hash=digest, foreign_reason=foreign_reason)
+    if choice in ("a", "always"):
+        remember_trust(path, digest, archive_digest(path), [item.path for item in items])
+        return TrustDecision(allowed=True, reason="always", items=items, code_hash=digest, foreign_reason=foreign_reason)
+
+    emit("note", "mdz-trust-declined", f"NOTE  {shown}: code was declined and will not run", source=path)
+    return TrustDecision(allowed=False, reason="declined", items=items, code_hash=digest, foreign_reason=foreign_reason)

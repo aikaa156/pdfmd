@@ -1,8 +1,8 @@
 # Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 (reading) is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); step 3a (writing and sidecar round-trip) is built in 3.36.7 (`lib/pdfmd_mdz/writer.py`, `tests/test_mdz_write.py`); step 3b (save for sharing and isolated build check) is built in 3.36.8 (`lib/pdfmd_mdz/share.py`, `tests/test_mdz_share.py`); checked against 3.36.8.
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 (reading) is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); step 3a (writing and sidecar round-trip) is built in 3.36.7 (`lib/pdfmd_mdz/writer.py`, `tests/test_mdz_write.py`); step 3b (save for sharing and isolated build check) is built in 3.36.8 (`lib/pdfmd_mdz/share.py`, `tests/test_mdz_share.py`); step 2 (first-use trust prompt & trust memory) is built in 3.36.9 (`lib/pdfmd_mdz/trust.py`, `tests/test_mdz_trust.py`); checked against 3.36.9.
 
 ## 1. Current truth (one screen)
-- `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7). `pdfmd report.md --share [shared.mdz]` writes a shared copy using the choice table, `options.mdz-share-exclude`, delta persistence under `share:` (stripped from the archived `.pdfmd/config.yaml`) and mandatory isolated post-write build check (3.36.8). Colophon open/save and first-use trust prompts are not built yet.
+- `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code in a foreign archive does not run without trust (3.36.0, first-use prompt and trust memory in 3.36.9). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7), recording its SHA-256 locally in `mdz-saved.txt` (3.36.9). `pdfmd report.md --share [shared.mdz]` writes a shared copy using the choice table, `options.mdz-share-exclude`, delta persistence under `share:` (stripped from the archived `.pdfmd/config.yaml`) and mandatory isolated post-write build check (3.36.8). Colophon open/save is not built yet.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
@@ -192,10 +192,7 @@ folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixt
 ## 6. Files from somebody else
 
 ### Opening a foreign file safely
-Partly built (3.36.0). Every `.mdz` given to the command is treated as foreign: Lua filters and readers, Word profiles and `.qmd` files do not run without `--trust-embedded`, and files that a tool
-would run by itself (latexmk's Perl settings, the JavaScript settings of Mermaid's browser, Windows programs, which Windows looks for in the working folder first) are left out of the build. Permissions
-that were given for good (`allow-document-tool-paths`, a trusted folder) do not reach an archive. Processes that the run starts are told by an environment variable. Names, sizes and the lone
-folder below are built. Not built: the question at first use, remembering an answer, the marks of the system, the list of files that this computer saved, and everything in Colophon.
+Partly built (3.36.0, 3.36.9). For CLI builds, `lib/pdfmd_mdz/trust.py` checks OS download marks (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows) and the local saved-archive registry (`mdz-saved.txt`, written by `write_mdz()` and never trusting `manifest.json`); a quarantine mark always overrides `mdz-saved.txt`. When a foreign archive carries code (`.qmd` entry, `runs_by_itself()` files, or project `.lua` files outside `pdfmd/`), pdfmd checks per-file + code-hash trust memory (`trusted-mdz.json`) and, on an interactive TTY without `PDFMD_NO_PROMPT`, prompts `[y] once / [a] always for this file / [n] no`. Non-interactive runs hold the code without prompting and name `--trust-embedded`. Permissions that were given for good (`allow-document-tool-paths`, a trusted folder) do not reach a foreign archive. Processes that the run starts are told by an environment variable. Names, sizes and the lone folder below are built. Not built: everything in Colophon (protected read-only view, Enable Editing, GUI prompt).
 
 An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is, and
 it goes as there, in two steps that are kept apart:
@@ -219,12 +216,12 @@ it goes as there, in two steps that are kept apart:
 ## 7. Steps and their size
 
 ### Order of the work
-Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 3a (writing and sidecar round-trip in 3.36.7) and step 3b (save for sharing and isolated build check in 3.36.8). By size against each other, not in days:
+Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 2 (CLI trust prompt & memory in 3.36.9), step 3a (writing and sidecar round-trip in 3.36.7) and step 3b (save for sharing and isolated build check in 3.36.8). By size against each other, not in days:
 
 | Step | Size | Holds |
 |---|---|---|
 | 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
-| 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4. In 3.36.0 nothing runs without `--trust-embedded`; the question and its memory are left |
+| 2. No unasked code | built for CLI (3.36.9) | first-use prompt (`[y]/[a]/[n]`), OS marks (`com.apple.quarantine`, `Zone.Identifier`), `mdz-saved.txt` local save registry, and `trusted-mdz.json` code-hash trust memory in `lib/pdfmd_mdz/trust.py`; GUI prompt belongs to step 4 |
 | 3. pdfmd writes | built (3a 3.36.7, 3b 3.36.8) | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: `--share`, `--share-list`, `--share-with`/`--share-without`, `--share-keep` and isolated build check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |

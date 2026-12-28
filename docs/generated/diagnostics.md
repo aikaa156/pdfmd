@@ -332,6 +332,8 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-share-check-failed` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-check-skipped` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-used-excluded` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-trust-declined` | [lib/pdfmd_mdz/trust.py](../../lib/pdfmd_mdz/trust.py) |
+| `mdz-trust-remembered` | [lib/pdfmd_mdz/trust.py](../../lib/pdfmd_mdz/trust.py) |
 | `mdz-unpack-exists` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-write-error` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py), [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `metadata-alias` | [lib/pdfmd_args/metadata.py](../../lib/pdfmd_args/metadata.py) |

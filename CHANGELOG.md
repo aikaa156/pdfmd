@@ -1,5 +1,36 @@
 # Changelog — pdfmd.py
 
+## v3.36.9 — 2026-12-28
+
+Pre-edit state: commit `2a8e62a2`.
+
+**Implement `.mdz` first-use trust prompt and trust memory (step 2).** Adds OS download
+mark checks, a local saved-archive registry, per-archive code-hash trust memory and an
+interactive terminal prompt for foreign `.mdz` archives (`pdfmd_mdz` remains lazy-loaded
+at startup; `pdfmd.py` stays 799 lines).
+
+- `lib/pdfmd_mdz/trust.py`: added `CodeItem`, `TrustDecision`, `inspect_code()` (`.qmd`
+  entry, `runs_by_itself()` files and project `.lua` files excluding `pdfmd/` sidecar),
+  `code_digest()`, `archive_digest()`, `has_system_mark()` (`com.apple.quarantine` via
+  `os.getxattr` or `ctypes` `libc` on macOS, `Zone.Identifier` with `ZoneId >= 3` on
+  Windows), locked atomic `mdz-saved.txt` (`record_saved()`, `was_saved_here()`),
+  `is_foreign()` (quarantine always overrides saved-here), locked atomic
+  `trusted-mdz.json` (`is_trusted_code()`, `remember_trust()`, `forget_trust()`) and
+  `decide_trust()` (`[y] once / [a] always / [n] no` on interactive TTY without
+  `PDFMD_NO_PROMPT`; non-TTY holds code without prompting).
+- `lib/pdfmd_mdz/route.py`: calls `decide_trust()` after `entry_of()`, gates `.qmd`
+  refusal, `withhold(found)`, `os.environ[HELD]` (popped when allowed to avoid stale
+  in-process state), `args.trust_embedded` and `core.ALLOW_DOCUMENT_LIMITS_CLI` on
+  `decision.allowed`.
+- `lib/pdfmd_mdz/writer.py`: calls `record_saved(output)` after atomic replace inside a
+  `try`/`except OSError` guard so read-only config directories never break writing.
+- `lib/pdfmd_result/explain.py` and `docs/generated/diagnostics.md`: registered
+  `mdz-trust-remembered` and `mdz-trust-declined`.
+- `docs/reference.md`, `docs/design/mdz.md`, `docs/design/security.md` and `TODO.md`
+  updated.
+- Tests: `tests/test_mdz_trust.py` (20 methods, TDD RED -> GREEN). Not verified: real
+  Windows NTFS `Zone.Identifier` streams (mocked only) and GUI Colophon prompt (step 4).
+
 ## v3.36.8 — 2026-12-28
 
 Pre-edit state: commit `1f8f3202`.

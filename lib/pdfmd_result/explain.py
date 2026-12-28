@@ -702,6 +702,12 @@ def catalogue():
     add("mdz-code-held",
         "Code that came in the .mdz (a filter, or a file that a tool runs by itself) was not run.",
         "Read it with pdfmd --unpack FILE.mdz, then add --trust-embedded to run it.")
+    add("mdz-trust-remembered",
+        "Code in the .mdz ran because its exact code hash was previously trusted for this file.",
+        "Remove its entry from trusted-mdz.json in your pdfmd config folder to prompt again.")
+    add("mdz-trust-declined",
+        "You declined to run code inside the .mdz at the trust prompt.",
+        "Run again and answer y or a, or add --trust-embedded after inspecting with --unpack.")
     add("mdz-project",
         "The .mdz holds separate documents, and a build makes one of them.",
         "Name another one with --entry; --list shows them.")

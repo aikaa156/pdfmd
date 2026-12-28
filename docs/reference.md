@@ -939,10 +939,14 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
   mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
 - The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
-- Not run without `--trust-embedded`: Lua filters and readers, Word profiles, `.qmd` files, and files that a tool of the
+- Not run without trust (v3.36.9): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
   build would run by itself (`.latexmkrc`, `.puppeteerrc*`, `puppeteer.config.*`, Windows programs and scripts), which are left out of the
-  build. A lasting permission for tool paths and a trusted folder do not count for an archive. Raw LaTeX and Typst are
-  read as in any document, so a PDF of a stranger's file can take in text files of this computer.
+  build. Archives saved locally by pdfmd (`mdz-saved.txt`, checked by SHA-256 and never by `manifest.json`) run without
+  prompting unless marked by the OS (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows).
+  A foreign archive with code prompts on an interactive terminal (`[y] once / [a] always for this file / [n] no`, remembering
+  exact code hashes per file path in `trusted-mdz.json`); without a terminal or with `PDFMD_NO_PROMPT`, code stays held and
+  the message names `--trust-embedded`. A lasting permission for tool paths and a trusted folder do not count for an archive.
+  Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
   For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
   sidecar folder and any generated table-of-contents file whose SHA-256 still matches `pdfmd.generated` (if edited, it is
@@ -4945,7 +4949,10 @@ pdfmd --unpack project.mdz            # its folder, as project/ (or -o FOLDER)
 
 Which file is first is what the archive says, never a guess: with several and no word about it, pdfmd lists them and stops. The
 archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
-Mermaid's tools would run) is not run, and named; read it, then add `--trust-embedded`. An archive that would unpack to very
+Mermaid's tools would run) is not run unasked for a foreign archive (one with an OS download mark or not recorded locally in
+`mdz-saved.txt`): on a terminal pdfmd prompts `[y] once / [a] always for this file / [n] no` (remembering exact code hashes in
+`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. An
+archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
 programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,
 `pdfmd/used/` and `pdfmd/tex/` beside it, and verifies the archive by reading it back before replacing the destination.

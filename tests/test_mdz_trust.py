@@ -1,0 +1,507 @@
+"""First-use trust prompt, system marks, saved-archive registry and trust memory for `.mdz` (docs/design/mdz.md, step 2)."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+import warnings
+import zipfile
+from argparse import Namespace
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
+from pandoc_support import needs_pandoc  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import pdfmd  # noqa: E402,F401
+from pdfmd_mdz import container, manifest, route, trust, writer  # noqa: E402
+
+
+class TrustBase(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name).resolve()
+        self.home = self.root / "home"
+        self.cfg = self.home / "c" / "pdfmd"
+        self.data = self.home / "d"
+        self.work = self.root / "work"
+        self.home.mkdir()
+        self.cfg.mkdir(parents=True)
+        self.data.mkdir(parents=True)
+        self.work.mkdir()
+        self.env = {
+            **os.environ,
+            "XDG_CONFIG_HOME": str(self.home / "c"),
+            "XDG_CACHE_HOME": str(self.home / "k"),
+            "XDG_DATA_HOME": str(self.data),
+            "APPDATA": str(self.home / "c"),
+            "LOCALAPPDATA": str(self.data),
+            "TMPDIR": str(self.home),
+            "PDFMD_NO_PROMPT": "1",
+        }
+        self.env.pop("PDFMD_CONFIG", None)
+        self.env.pop("PDFMD_MDZ_HELD", None)
+
+    def use_isolated_env(self):
+        patcher = mock.patch.dict(os.environ, self.env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        pdfmd.load_config.cache_clear()
+        pdfmd.folder_walk.cache_clear()
+        self.addCleanup(pdfmd.load_config.cache_clear)
+        self.addCleanup(pdfmd.folder_walk.cache_clear)
+
+    def pack(self, files: dict, name: str = "x.mdz") -> Path:
+        path = self.work / name
+        with warnings.catch_warnings(), zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            warnings.simplefilter("ignore")
+            for key, value in files.items():
+                if isinstance(value, dict):
+                    zf.writestr(key, json.dumps(value))
+                else:
+                    zf.writestr(key, value)
+        return path
+
+    def open_archive(self, path: Path) -> tuple[container.Archive, manifest.Manifest]:
+        found = container.read(path, container.Limits())
+        parsed = manifest.Manifest()
+        if manifest.NAME in found.files:
+            parsed = manifest.parse(container.read_file(found, manifest.NAME))
+        return found, parsed
+
+    def run_pdfmd(self, *args, status: int = 0, env: dict | None = None) -> str:
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "pdfmd.py"), *args],
+            cwd=self.work,
+            env=env if env is not None else self.env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def make_args(self, *, trust_embedded: bool = False) -> Namespace:
+        return Namespace(trust_embedded=trust_embedded)
+
+
+class InspectCodeTests(TrustBase):
+    def test_detects_lua_qmd_entry_and_auto_run_excluding_sidecar(self):
+        long_line = "return " + "a" * 140
+        arc = self.pack({
+            "index.md": "# Hi\n",
+            "chapter.qmd": "\n\n```{python}\nprint(1)\n```\n",
+            "other.qmd": "```{r}\n1 + 1\n```\n",
+            "index.lua": f"\n  -- comment\n{long_line}\n",
+            "filters/named.lua": b"\xff\xfe\x00\x01binary",
+            ".latexmkrc": "$pdf_mode = 1;\n",
+            "tools/helper.exe": b"MZ\x90\x00\x03\x00\x00\x00",
+            "pdfmd/tex/pkg.lua": "return {}\n",
+            "pdfmd/above/run.exe": b"MZ",
+            "pdfmd/used/other.lua": "return {}\n",
+        })
+        found, parsed = self.open_archive(arc)
+        items = trust.inspect_code(found, parsed, "chapter.qmd")
+        by_path = {item.path: item for item in items}
+
+        self.assertEqual(
+            set(by_path),
+            {"chapter.qmd", "index.lua", "filters/named.lua", ".latexmkrc", "tools/helper.exe"},
+        )
+        self.assertEqual(by_path["chapter.qmd"].kind, "quarto")
+        self.assertEqual(by_path["chapter.qmd"].preview, "```{python}")
+        self.assertEqual(by_path["index.lua"].kind, "lua")
+        self.assertEqual(by_path["index.lua"].preview, "-- comment")
+        self.assertEqual(by_path["filters/named.lua"].kind, "lua")
+        self.assertEqual(by_path["filters/named.lua"].preview, "binary file")
+        self.assertEqual(by_path[".latexmkrc"].kind, "auto-run")
+        self.assertEqual(by_path[".latexmkrc"].preview, "$pdf_mode = 1;")
+        self.assertEqual(by_path["tools/helper.exe"].kind, "auto-run")
+        self.assertEqual(by_path["tools/helper.exe"].preview, "binary file")
+
+        # When entry is index.md, chapter.qmd is NOT reported as a quarto code item
+        md_items = trust.inspect_code(found, parsed, "index.md")
+        self.assertNotIn("chapter.qmd", {item.path for item in md_items})
+
+    def test_long_preview_line_is_truncated(self):
+        arc = self.pack({
+            "index.md": "# Hi\n",
+            "long.lua": "-- " + "x" * 200 + "\n",
+        })
+        found, parsed = self.open_archive(arc)
+        items = trust.inspect_code(found, parsed, "index.md")
+        self.assertEqual(len(items), 1)
+        self.assertLessEqual(len(items[0].preview), 100)
+        self.assertTrue(items[0].preview.endswith("..."))
+
+    def test_code_digest_deterministic_and_sensitive_to_one_byte(self):
+        a = trust.CodeItem("lua", "a.lua", hashlib.sha256(b"one").hexdigest(), "one")
+        b = trust.CodeItem("lua", "b.lua", hashlib.sha256(b"two").hexdigest(), "two")
+        a_changed = trust.CodeItem("lua", "a.lua", hashlib.sha256(b"onE").hexdigest(), "onE")
+        self.assertEqual(trust.code_digest([a, b]), trust.code_digest([b, a]))
+        self.assertNotEqual(trust.code_digest([a, b]), trust.code_digest([a_changed, b]))
+
+    def test_archive_digest_matches_sha256(self):
+        arc = self.pack({"index.md": "hello\n"})
+        self.assertEqual(trust.archive_digest(arc), hashlib.sha256(arc.read_bytes()).hexdigest())
+
+
+class SystemMarkTests(TrustBase):
+    def test_darwin_getxattr_quarantine(self):
+        arc = self.pack({"index.md": "x\n"})
+        with mock.patch.object(sys, "platform", "darwin"):
+            with mock.patch.object(os, "getxattr", return_value=b"0081;...", create=True):
+                self.assertEqual(trust.has_system_mark(arc), "com.apple.quarantine")
+            with mock.patch.object(os, "getxattr", side_effect=OSError("no attr"), create=True):
+                self.assertIsNone(trust.has_system_mark(arc))
+
+    def test_windows_zone_identifier(self):
+        arc = self.pack({"index.md": "x\n"})
+        fake_open = mock.mock_open(read_data="[ZoneTransfer]\nZoneId=3\n")
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "name", "nt"), mock.patch("builtins.open", fake_open):
+            self.assertEqual(trust.has_system_mark(arc), "Zone.Identifier")
+        fake_open_high = mock.mock_open(read_data="[ZoneTransfer]\r\nZoneId=4\r\n")
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "name", "nt"), mock.patch("builtins.open", fake_open_high):
+            self.assertEqual(trust.has_system_mark(arc), "Zone.Identifier")
+        fake_open_local = mock.mock_open(read_data="[ZoneTransfer]\nZoneId=2\n")
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "name", "nt"), mock.patch("builtins.open", fake_open_local):
+            self.assertIsNone(trust.has_system_mark(arc))
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "name", "nt"), mock.patch("builtins.open", side_effect=FileNotFoundError()):
+            self.assertIsNone(trust.has_system_mark(arc))
+
+    @unittest.skipUnless(sys.platform == "darwin" and shutil.which("xattr"), "needs macOS xattr")
+    def test_real_macos_quarantine_xattr(self):
+        arc = self.pack({"index.md": "x\n"})
+        self.assertIsNone(trust.has_system_mark(arc))
+        done = subprocess.run(
+            ["xattr", "-w", "com.apple.quarantine", "0081;65000000;Safari;", str(arc)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        if done.returncode != 0:
+            self.skipTest(f"cannot set xattr on temp filesystem: {done.stderr.strip()}")
+        self.assertEqual(trust.has_system_mark(arc), "com.apple.quarantine")
+
+
+class SavedRegistryAndMemoryTests(TrustBase):
+    def test_record_saved_and_tamper_and_quarantine_override(self):
+        self.use_isolated_env()
+        arc = self.pack({"manifest.json": {"pdfmd": {"layout": 1}}, "index.md": "hello\n"})
+        # Manifest claiming pdfmd ownership does NOT make it saved-here
+        self.assertFalse(trust.was_saved_here(arc))
+        self.assertEqual(trust.is_foreign(arc), (True, "not-saved-here"))
+
+        trust.record_saved(arc)
+        trust.record_saved(arc)  # idempotent
+        saved_file = self.cfg / "mdz-saved.txt"
+        self.assertTrue(saved_file.is_file())
+        lines = [line for line in saved_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(trust.was_saved_here(arc))
+        with mock.patch.object(trust, "has_system_mark", return_value=None):
+            self.assertEqual(trust.is_foreign(arc), (False, "saved-here"))
+
+        # Quarantine mark ALWAYS overrides saved-here
+        with mock.patch.object(trust, "has_system_mark", return_value="com.apple.quarantine"):
+            self.assertEqual(trust.is_foreign(arc), (True, "com.apple.quarantine"))
+
+        # Tampering 1 byte invalidates local-save trust
+        raw = bytearray(arc.read_bytes())
+        raw[-1] ^= 0x01
+        arc.write_bytes(raw)
+        self.assertFalse(trust.was_saved_here(arc))
+        with mock.patch.object(trust, "has_system_mark", return_value=None):
+            self.assertEqual(trust.is_foreign(arc), (True, "not-saved-here"))
+
+    def test_trust_memory_remember_hash_change_and_forget(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "return {}\n"})
+        digest = "a" * 64
+        self.assertFalse(trust.is_trusted_code(arc, digest))
+        trust.remember_trust(arc, digest, trust.archive_digest(arc), ["index.lua"])
+        self.assertTrue(trust.is_trusted_code(arc, digest))
+        self.assertFalse(trust.is_trusted_code(arc, "b" * 64))
+        self.assertTrue(trust.forget_trust(arc))
+        self.assertFalse(trust.is_trusted_code(arc, digest))
+        self.assertFalse(trust.forget_trust(arc))
+
+        # Corrupt JSON handled gracefully
+        (self.cfg / "trusted-mdz.json").write_text("{broken", encoding="utf-8")
+        self.assertFalse(trust.is_trusted_code(arc, digest))
+
+
+class DecideTrustPromptTests(TrustBase):
+    def test_flag_allows_without_prompting(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "return {}\n"})
+        found, parsed = self.open_archive(arc)
+        called = mock.Mock()
+        decision = trust.decide_trust(
+            arc, found, parsed, "index.md", self.make_args(trust_embedded=True),
+            input_fn=called, interactive=True,
+        )
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "flag")
+        called.assert_not_called()
+
+    def test_no_code_never_prompts(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "# Just prose\n"})
+        found, parsed = self.open_archive(arc)
+        called = mock.Mock()
+        decision = trust.decide_trust(
+            arc, found, parsed, "index.md", self.make_args(),
+            input_fn=called, interactive=True,
+        )
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, "no-code")
+        called.assert_not_called()
+
+    def test_saved_here_allows_without_prompting(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "return {}\n"})
+        trust.record_saved(arc)
+        found, parsed = self.open_archive(arc)
+        called = mock.Mock()
+        with mock.patch.object(trust, "has_system_mark", return_value=None):
+            decision = trust.decide_trust(
+                arc, found, parsed, "index.md", self.make_args(),
+                input_fn=called, interactive=True,
+            )
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "saved-here")
+        called.assert_not_called()
+
+    def test_prompt_once_does_not_persist(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "-- filter preview\nreturn {}\n"})
+        found, parsed = self.open_archive(arc)
+        err = io.StringIO()
+        prompts = []
+
+        def fake_input(prompt=""):
+            prompts.append(prompt)
+            return "y"
+
+        with mock.patch.object(trust, "has_system_mark", return_value="com.apple.quarantine"), redirect_stderr(err):
+            decision = trust.decide_trust(
+                arc, found, parsed, "index.md", self.make_args(),
+                input_fn=fake_input, interactive=True,
+            )
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "once")
+        output = err.getvalue()
+        self.assertIn("x.mdz", output)
+        self.assertIn("com.apple.quarantine", output)
+        self.assertIn("index.lua", output)
+        self.assertIn("-- filter preview", output)
+        self.assertIn("[y] once", "".join(prompts))
+        self.assertFalse(trust.is_trusted_code(arc, decision.code_hash))
+
+    def test_prompt_always_persists_and_one_byte_change_invalidates(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "-- v1\nreturn {}\n"})
+        found, parsed = self.open_archive(arc)
+        err = io.StringIO()
+        with mock.patch.object(trust, "has_system_mark", return_value=None), redirect_stderr(err):
+            decision1 = trust.decide_trust(
+                arc, found, parsed, "index.md", self.make_args(),
+                input_fn=lambda _p="": "a", interactive=True,
+            )
+        self.assertTrue(decision1.allowed)
+        self.assertEqual(decision1.reason, "always")
+        self.assertTrue(trust.is_trusted_code(arc, decision1.code_hash))
+
+        # Second run auto-allows without prompting
+        called = mock.Mock()
+        out2 = io.StringIO()
+        with mock.patch.object(trust, "has_system_mark", return_value=None), redirect_stdout(out2):
+            decision2 = trust.decide_trust(
+                arc, found, parsed, "index.md", self.make_args(),
+                input_fn=called, interactive=True,
+            )
+        self.assertTrue(decision2.allowed)
+        self.assertEqual(decision2.reason, "remembered")
+        self.assertIn("running remembered code", out2.getvalue())
+        called.assert_not_called()
+
+        # Change 1 byte of Lua -> invalidated, prompts again
+        arc2 = self.pack({"index.md": "x\n", "index.lua": "-- v2\nreturn {}\n"})
+        found2, parsed2 = self.open_archive(arc2)
+        err3 = io.StringIO()
+        out3 = io.StringIO()
+        with mock.patch.object(trust, "has_system_mark", return_value=None), redirect_stderr(err3), redirect_stdout(out3):
+            decision3 = trust.decide_trust(
+                arc2, found2, parsed2, "index.md", self.make_args(),
+                input_fn=lambda _p="": "n", interactive=True,
+            )
+        self.assertFalse(decision3.allowed)
+        self.assertEqual(decision3.reason, "declined")
+        self.assertIn("code was declined", out3.getvalue())
+
+    def test_prompt_declines_on_n_empty_eof_and_interrupt(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "return {}\n"})
+        found, parsed = self.open_archive(arc)
+
+        for side in (lambda _p="": "n", lambda _p="": "", mock.Mock(side_effect=EOFError), mock.Mock(side_effect=KeyboardInterrupt)):
+            err = io.StringIO()
+            out = io.StringIO()
+            with self.subTest(side=side), mock.patch.object(trust, "has_system_mark", return_value=None), redirect_stderr(err), redirect_stdout(out):
+                decision = trust.decide_trust(
+                    arc, found, parsed, "index.md", self.make_args(),
+                    input_fn=side, interactive=True,
+                )
+                self.assertFalse(decision.allowed)
+                self.assertEqual(decision.reason, "declined")
+
+    def test_non_tty_and_no_prompt_env_refuse_without_prompting(self):
+        self.use_isolated_env()
+        arc = self.pack({"index.md": "x\n", "index.lua": "return {}\n"})
+        found, parsed = self.open_archive(arc)
+        called = mock.Mock()
+        with mock.patch.object(trust, "has_system_mark", return_value=None):
+            decision = trust.decide_trust(
+                arc, found, parsed, "index.md", self.make_args(),
+                input_fn=called, interactive=False,
+            )
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, "non-tty")
+        called.assert_not_called()
+
+        # Even with TTY stdin/stdout, PDFMD_NO_PROMPT=1 disables prompting
+        with (
+            mock.patch.object(trust, "has_system_mark", return_value=None),
+            mock.patch.object(sys.stdin, "isatty", return_value=True),
+            mock.patch.object(sys.stdout, "isatty", return_value=True),
+            mock.patch.dict(os.environ, {"PDFMD_NO_PROMPT": "1"}),
+        ):
+            decision2 = trust.decide_trust(arc, found, parsed, "index.md", self.make_args(), input_fn=called)
+        self.assertFalse(decision2.allowed)
+        self.assertEqual(decision2.reason, "non-tty")
+        called.assert_not_called()
+
+
+class IntegrationTests(TrustBase):
+    def _canary_lua(self, marker: Path) -> str:
+        return f'local f = io.open([[{marker.as_posix()}]], "w") f:write("ran") f:close()\nreturn {{}}\n'
+
+    def test_write_mdz_records_saved_and_survives_readonly_config(self):
+        self.use_isolated_env()
+        proj = self.work / "proj"
+        proj.mkdir()
+        doc = proj / "report.md"
+        doc.write_text("# Hello\n", encoding="utf-8")
+        out = self.work / "report.mdz"
+        writer.write_mdz(doc, out)
+        self.assertTrue(trust.was_saved_here(out))
+
+        # Read-only config dir must not break write_mdz
+        if os.name != "nt":
+            out2 = self.work / "report2.mdz"
+            with mock.patch("pdfmd_mdz.trust.record_saved", side_effect=PermissionError("read-only")):
+                writer.write_mdz(doc, out2)
+            self.assertTrue(out2.is_file())
+
+    @needs_pandoc(3, 1, 3)
+    def test_locally_written_mdz_runs_without_prompt_while_quarantined_copy_holds(self):
+        proj = self.work / "local"
+        proj.mkdir()
+        marker = self.root / "ran-local"
+        doc = proj / "report.md"
+        doc.write_text("# Local\n\nBody.\n", encoding="utf-8")
+        (proj / "report.lua").write_text(self._canary_lua(marker), encoding="utf-8")
+        out = self.work / "local.mdz"
+
+        self.run_pdfmd(str(doc), "-o", str(out))
+        self.run_pdfmd(str(out), "--to", "html")
+        self.assertTrue(marker.is_file(), "locally saved archive should run without prompting")
+
+        if sys.platform == "darwin" and shutil.which("xattr"):
+            qcopy = self.work / "quarantined.mdz"
+            shutil.copy2(out, qcopy)
+            done = subprocess.run(
+                ["xattr", "-w", "com.apple.quarantine", "0081;65000000;Safari;", str(qcopy)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if done.returncode == 0:
+                marker.unlink()
+                said = self.run_pdfmd(str(qcopy), "--to", "html")
+                self.assertIn("--trust-embedded", said)
+                self.assertIn("came in the .mdz and was not run", said)
+                self.assertFalse(marker.exists(), "quarantined copy must not run code")
+
+    @needs_pandoc(3, 1, 3)
+    def test_folder_trust_does_not_bypass_foreign_mdz(self):
+        marker = self.root / "ran-folder-trust"
+        arc = self.pack({
+            "index.md": "# Foreign\n\nBody.\n",
+            "index.lua": self._canary_lua(marker),
+        })
+        self.run_pdfmd("--trust", str(self.work))
+        said = self.run_pdfmd(str(arc), "--to", "html")
+        self.assertIn("--trust-embedded", said)
+        self.assertIn("came in the .mdz and was not run", said)
+        self.assertFalse(marker.exists())
+
+    def test_route_clears_stale_held_env_when_trusted_and_keeps_held_on_no_code(self):
+        self.use_isolated_env()
+        saved_arc = self.pack({"index.md": "# Saved\n", "index.lua": "return {}\n"}, name="saved.mdz")
+        trust.record_saved(saved_arc)
+        plain_arc = self.pack({"index.md": "# Plain\n"}, name="plain.mdz")
+
+        def make_route_args(arc_path: Path) -> Namespace:
+            return Namespace(
+                path=[arc_path], batch=False, report=None, to_many=False, to="html",
+                list_only=False, check=False, unpack=False, entry=None, mdz_lenient=False,
+                trust_embedded=False, out=self.work / "out.html", self_contained=None,
+                **{name: None for name in route.NOT_YET},
+            )
+
+        out_buf = io.StringIO()
+        with (
+            mock.patch.object(trust, "has_system_mark", return_value=None),
+            mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": "/stale/dir"}),
+            redirect_stdout(out_buf),
+        ):
+            args = make_route_args(saved_arc)
+            old_limits = pdfmd.ALLOW_DOCUMENT_LIMITS_CLI
+            try:
+                self.assertIsNone(route.route(args))
+                self.assertTrue(args.trust_embedded)
+                self.assertNotIn("PDFMD_MDZ_HELD", os.environ)
+            finally:
+                pdfmd.ALLOW_DOCUMENT_LIMITS_CLI = old_limits
+
+        out_buf2 = io.StringIO()
+        with (
+            mock.patch.object(trust, "has_system_mark", return_value=None),
+            mock.patch.dict(os.environ, {}, clear=False),
+            redirect_stdout(out_buf2),
+        ):
+            os.environ.pop("PDFMD_MDZ_HELD", None)
+            args2 = make_route_args(plain_arc)
+            self.assertIsNone(route.route(args2))
+            self.assertFalse(args2.trust_embedded)
+            self.assertIn("PDFMD_MDZ_HELD", os.environ)
+
+
+if __name__ == "__main__":
+    unittest.main()

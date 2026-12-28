@@ -854,6 +854,12 @@ def write_mdz(
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+    try:
+        from .trust import record_saved
+
+        record_saved(output)
+    except OSError:
+        pass
     return output
 
 
