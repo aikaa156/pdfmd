@@ -52,13 +52,13 @@ def limits() -> Limits:
     from pdfmd_config.limits import user_option
 
     values = {}
-    for name, (field, unit, default) in SETTINGS.items():
+    for name, (attr, unit, default) in SETTINGS.items():
         value = user_option(name)
         number = default if value is None else core.option_flag_number(value)
         if number is None or not 0 <= number < float("inf"):
             emit("warning", "mdz-limit-invalid", f"WARN  {name}: {value!r} is not a number of 0 or more; {default} is used", file=sys.stderr)
             number = default
-        values[field] = number * unit
+        values[attr] = number * unit
     return Limits(**values)
 
 
@@ -168,9 +168,9 @@ def write_out(found: Archive, folder: Path) -> None:
 def below_everything(manifest: Manifest, folder: Path, *, used_dir: Path | None = None) -> dict:
     """What the manifest says as metadata, for the lowest layer: MDZip's own fields and `pandoc`, the field of mdzip-pandoc."""
     meta: dict = {}
-    for field, name in (("title", "title"), ("language", "lang"), ("description", "description")):
-        if manifest.text(field):
-            meta[name] = manifest.text(field)
+    for key, name in (("title", "title"), ("language", "lang"), ("description", "description")):
+        if manifest.text(key):
+            meta[name] = manifest.text(key)
     author = manifest.data.get("author")
     if isinstance(author, dict) and isinstance(author.get("name"), str) and author["name"].strip():
         meta["author"] = author["name"]
@@ -200,9 +200,9 @@ def below_everything(manifest: Manifest, folder: Path, *, used_dir: Path | None 
         books = [book for book in map(inside, named if isinstance(named, list) else [named]) if book]
         if books:
             meta["bibliography"] = books
-        for field, name in (("csl", "csl"), ("referenceDoc", "reference-doc")):
-            if inside(pandoc.get(field)):
-                meta[name] = inside(pandoc.get(field))
+        for key, name in (("csl", "csl"), ("referenceDoc", "reference-doc")):
+            if inside(pandoc.get(key)):
+                meta[name] = inside(pandoc.get(key))
     return meta
 
 

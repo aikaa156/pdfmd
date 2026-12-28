@@ -58,7 +58,7 @@ class WriteBase(unittest.TestCase):
         if isinstance(content, bytes):
             path.write_bytes(content)
         else:
-            path.write_text(content, encoding="utf-8")
+            path.write_bytes(content.encode("utf-8"))
         return path
 
     def run_pdfmd(self, *args, cwd: Path | None = None, env: dict | None = None, status: int = 0) -> str:

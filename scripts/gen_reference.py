@@ -312,7 +312,7 @@ def _portable_install_data(pdfmd_mod):
             formula, winget_name = pdf_tools.PACKAGES[kind]
             if winget_name is None:
                 source = f"macOS: brew install {formula}; Windows: GitHub release ({pdf_tools.GHOSTSCRIPT})"
-                removal = f"remove with brew or Windows installed apps"
+                removal = "remove with brew or Windows installed apps"
             else:
                 source = f"macOS: brew install {formula}; Windows: winget install --source winget --exact --name {winget_name}"
                 removal = "remove with brew or Windows installed apps"

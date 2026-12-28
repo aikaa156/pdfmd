@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.12 — 2026-12-28
+
+Pre-edit state: commit `026bf579`.
+
+**Fix CI lint errors and Windows CRLF fixture/test failures.** Resolves all four
+`ruff --select F` errors caught by the `lint` job and all five Windows CRLF failures
+caught by `native (windows-latest, 3.13)` (`pdfmd.py` stays 799 lines, 195 startup
+modules).
+
+- `lib/pdfmd_mdz/route.py`: renamed loop variable `field` to `attr` in `limits()` and
+  `key` in `below_everything()` so `dataclasses.field` is not shadowed (`F402`).
+- `scripts/gen_reference.py`: dropped the extraneous `f` prefix on the static `removal`
+  string (`F541`).
+- `tests/test_mdz_trust.py`: removed unused `import stat` (`F401`).
+- `.gitattributes`: marked all `tests/fixtures/vendor/**` files `-text` so vendored
+  MDZip fixtures (including `LICENSE`) keep exact LF bytes and SHA-256 checksums on
+  Windows checkouts.
+- `tests/test_mdz_write.py`: changed `WriteBase.write()` to write UTF-8 LF bytes directly
+  (`content.encode("utf-8")`) so exact-byte assertions pass on Windows.
+
 ## v3.36.11 — 2026-12-28
 
 Pre-edit state: commit `1c4a5973`.
