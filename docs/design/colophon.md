@@ -1086,6 +1086,9 @@ Read from the code; not run unless said.
 - The line-number column of the Mac editor looks wider than CotEditor's: measure gutter, digit size and text start on the
   same file and font (today at least 3 digits, `lineNumberMinDigits`, and `lineNumberPadding` 8 on each side).
 - The dark background looks about 10 grey levels lighter than CotEditor's (unexplained).
+- `--smoke-pdf`: after Go to Page 1, Go to Page 4 and Back, Forward ends on page 3 instead of 4 (seen since 0.6.20 at the latest, in a window that is never shown;
+  not tried by hand).
+- Saving an `.mdz` writes a new file, so the extended attributes of the old one (Finder's tags) are lost (3.36.42 keeps its rights).
 
 - A Markdown file of 8 MB (measured, 28 December 2026): opening it, its outline and its place in the project take 0.4 s at most each. Its live render ends
   after 60 s with "pandoc did not answer", since Pandoc needs 17 s for each MB; another small request waits up to 1.8 s meanwhile, while pdfmd prepares and reads
