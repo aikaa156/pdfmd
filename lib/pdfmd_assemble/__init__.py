@@ -294,7 +294,7 @@ def safe_relative_path(name: str) -> str:
     """A relative path for writing an embedded file back: as the metadata
     names it, unless that is absolute or climbs out (then just the file name)."""
     path = PurePosixPath(name.replace("\\", "/"))
-    if path.is_absolute() or ".." in path.parts or not path.parts:
+    if path.is_absolute() or ".." in path.parts or not path.parts or re.match("[A-Za-z]:/", str(path)):
         return path.name or "file"
     return str(path)
 

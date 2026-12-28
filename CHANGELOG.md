@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.46 — 2026-12-29
+
+Pre-edit state: commit `d64b864e`.
+
+**Windows, as GitHub's tests showed it.** Restoring a PDF failed when the metadata named a
+style or a bibliography by a full path with a drive (`C:/...`): the file gets its own name
+now, as a full path does elsewhere. The target of a symbolic link is recorded in an `.mdz`
+without the `\\?\` that Windows puts before it. With Python 3.9 on Windows the project's
+own backup folder counted as lying outside the project when the document was named by a
+relative path, so an output that needed a copy of an older file was refused.
+
+Tests: tests/test_attach.py and tests/test_mdz_write.py (both on every system). Tests that compare
+bytes write them as bytes, a link in a test has the system's separators, names of variables are
+compared without case, and a folder with an open file is not deleted on Windows, where it cannot be.
+
 ## v3.36.45 — 2026-12-29
 
 Pre-edit state: commit `a6c1f917`.

@@ -54,7 +54,7 @@ class Checks(unittest.TestCase):
     def write(self, name: str, text: str, folder: Path | None = None) -> Path:
         path = (folder or self.folder) / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))          # a file with \n on Windows too
         return path
 
     def archive(self, files: dict[str, str], main: str = "report.md") -> Path:
@@ -129,9 +129,10 @@ class Faked(Checks):
         os.environ.update({name: str(self.root / "mine") + os.pathsep for name in SEARCHED})
         self.assertTrue(self.check(self.write("report.md", "text")).ok)
         own, shared = self.builds
+        own, shared = ({key.upper() for key in build["env"]} for build in (own, shared))       # Windows writes the names of variables in capitals
         for name in SEARCHED:
-            self.assertIn(name, own["env"])
-            self.assertNotIn(name, shared["env"])
+            self.assertIn(name.upper(), own)
+            self.assertNotIn(name.upper(), shared)
 
     def test_a_pdf_that_is_older_than_a_file_of_the_copy_is_not_compared(self):
         source = self.write("report.md", "text")

@@ -44,6 +44,12 @@ HEADING_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
 DEFAULT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
+def link_target_of(link: Path) -> str:
+    """Where a symbolic link leads, as it was typed: Windows puts `\\\\?\\` before a full path."""
+    target = os.readlink(link)
+    return target[4:] if target.startswith("\\\\?\\") and target[5:6] == ":" else target
+
+
 def _zip_time(mtime: float | None = None) -> tuple[int, int, int, int, int, int]:
     if mtime is None:
         return DEFAULT_ZIP_TIME
@@ -627,7 +633,7 @@ def write_mdz(
                 continue
             dir_full = folder_path / dirname
             if dir_full.is_symlink() and not dir_full.exists():
-                target = os.readlink(dir_full)
+                target = link_target_of(dir_full)
                 emit("warning", "mdz-dead-link", f"WARN  {core.display_path(dir_full)}: symlink target {target!r} cannot be read; skipped",
                      file=sys.stderr, source=dir_full)
                 continue
@@ -653,7 +659,7 @@ def write_mdz(
             if arc_path == NAME:
                 continue  # manifest.json is written fresh (merging unknown fields from existing)
             if full.is_symlink():
-                link_target = os.readlink(full)
+                link_target = link_target_of(full)
                 try:
                     payload = full.read_bytes()
                     stat_info = full.stat()

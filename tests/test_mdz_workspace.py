@@ -117,7 +117,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.allow_editing()
-        (made.folder / "report.md").write_text("# Mine\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("# Mine\n".encode("utf-8"))
         made.save()
         self.assertEqual(self.names(archive)["latexmkrc"], STRANGER["latexmkrc"].encode())
         self.assertEqual(self.names(archive)["report.md"], b"# Mine\n")
@@ -126,7 +126,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.allow_editing()
-        (made.folder / "latexmkrc").write_text("$pdf_mode = 4;\n", encoding="utf-8")
+        (made.folder / "latexmkrc").write_bytes("$pdf_mode = 4;\n".encode("utf-8"))
         made.save()
         self.assertEqual(self.names(archive)["latexmkrc"], b"$pdf_mode = 4;\n")
         self.assertEqual(made.code_state(), "held")                  # in a stranger's file it is asked about all the same
@@ -150,7 +150,7 @@ class Permissions(WorkspaceBase):
         made = self.opened(archive)
         made.allow_editing()
         made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
-        (made.folder / "report.lua").write_text("-- changed\n", encoding="utf-8")
+        (made.folder / "report.lua").write_bytes("-- changed\n".encode("utf-8"))
         made.save()
         made.close()
         again = self.opened(archive)
@@ -195,7 +195,7 @@ class Permissions(WorkspaceBase):
     def test_code_that_changed_after_the_question_is_asked_about_again(self):
         made = self.opened(self.pack(self.NAMED))
         shown = trust.code_digest(made.waiting())
-        (made.folder / "evil.txt").write_text("os.execute('x')\n", encoding="utf-8")
+        (made.folder / "evil.txt").write_bytes("os.execute('x')\n".encode("utf-8"))
         with self.assertRaises(workspace.CodeChanged):
             made.allow_code(always=False, shown=shown)
         self.assertEqual(made.code_state(), "held")
@@ -206,7 +206,7 @@ class Permissions(WorkspaceBase):
         made.allow_editing()
         made.enter()
         made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
-        (made.folder / "report.md").write_text("---\npdfmd-options: {lua-filter: [evil.txt, other.txt]}\n---\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("---\npdfmd-options: {lua-filter: [evil.txt, other.txt]}\n---\n".encode("utf-8"))
         self.assertEqual((made.code_state(), [item.path for item in made.waiting()]), ("held", ["other.txt"]))
         self.assertTrue(holds(made.folder / "other.txt"))
         made.save()
@@ -225,7 +225,7 @@ class Permissions(WorkspaceBase):
         made.enter()
         made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
         for name in ("evil.txt", "mine.lua"):
-            (made.folder / name).write_text("-- mine\n", encoding="utf-8")
+            (made.folder / name).write_bytes("-- mine\n".encode("utf-8"))
         self.assertEqual(made.code_state(), "once")
         self.assertFalse(holds(made.folder / "evil.txt") or holds(made.folder / "mine.lua"))
 
@@ -233,7 +233,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(self.NAMED)
         made = self.opened(archive)
         made.allow_editing()
-        (made.folder / "evil.txt").write_text("-- made harmless\n", encoding="utf-8")
+        (made.folder / "evil.txt").write_bytes("-- made harmless\n".encode("utf-8"))
         made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
         made.close()                                                # not saved: the archive has the stranger's code
         again = self.opened(archive)
@@ -245,7 +245,7 @@ class Permissions(WorkspaceBase):
         archive = self.pack(STRANGER)
         made = self.opened(archive)
         made.allow_editing()
-        (made.folder / "latexmkrc").write_text("$pdf_mode = 4;\n", encoding="utf-8")
+        (made.folder / "latexmkrc").write_bytes("$pdf_mode = 4;\n".encode("utf-8"))
         made.allow_code(always=True, shown=trust.code_digest(made.waiting()))
         made.close()
         again = self.opened(archive)
@@ -268,7 +268,7 @@ class Permissions(WorkspaceBase):
         made = self.opened(archive)
         made.allow_editing()
         made.allow_code(always=False, shown=trust.code_digest(made.waiting()))
-        (made.folder / "report.md").write_text("# Mine\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("# Mine\n".encode("utf-8"))
         made.unlock()
         left = workspace.resume(archive, self.place)
         self.addCleanup(left.unlock)
@@ -332,8 +332,8 @@ class Changes(WorkspaceBase):
         self.assertEqual(self.made.changed(), "")
 
     def test_text_a_new_file_and_a_deleted_one_are_changes(self):
-        for change in (lambda: (self.made.folder / "report.md").write_text("# Ho\n", encoding="utf-8"),
-                       lambda: (self.made.folder / "new.csv").write_text("a\n", encoding="utf-8"),
+        for change in (lambda: (self.made.folder / "report.md").write_bytes("# Ho\n".encode("utf-8")),
+                       lambda: (self.made.folder / "new.csv").write_bytes("a\n".encode("utf-8")),
                        lambda: (self.made.folder / "a.png").unlink()):
             change()
             self.assertEqual(self.made.changed(), "text")
@@ -356,22 +356,22 @@ class Changes(WorkspaceBase):
         self.assertEqual(self.made.changed(), "text")
         self.made.save()
         self.assertEqual(self.made.changed(), "")
-        (self.made.folder / "report.html").write_text("<p>typed</p>", encoding="utf-8")
+        (self.made.folder / "report.html").write_bytes("<p>typed</p>".encode("utf-8"))
         self.assertEqual(self.made.changed(), "text")
 
     def test_data_with_an_ending_that_latex_uses_is_saved(self):
         for name in ("spectrum.out", "notes.log"):
-            (self.made.folder / name).write_text("1 2 3\n", encoding="utf-8")
+            (self.made.folder / name).write_bytes("1 2 3\n".encode("utf-8"))
             self.assertEqual(self.made.changed(), "text", name)
             self.made.save()
             self.assertIn(name, zipfile.ZipFile(self.archive).namelist())
-        (self.made.folder / "report.log").write_text("LaTeX's own\n", encoding="utf-8")
+        (self.made.folder / "report.log").write_bytes("LaTeX's own\n".encode("utf-8"))
         self.assertEqual(self.made.changed(), "")
 
     @unittest.skipIf(os.name == "nt", "no such rights on Windows")
     def test_a_save_keeps_the_rights_of_the_archive(self):
         self.archive.chmod(0o664)
-        (self.made.folder / "report.md").write_text("# Ho\n", encoding="utf-8")
+        (self.made.folder / "report.md").write_bytes("# Ho\n".encode("utf-8"))
         self.made.save()
         self.assertEqual(self.archive.stat().st_mode & 0o777, 0o664)
 
@@ -400,7 +400,7 @@ class Changes(WorkspaceBase):
              mock.patch("pdfmd_mdz.workspace.archive_digest", side_effect=AssertionError("read again")):
             self.assertEqual(self.made.changed(), "")
             self.assertFalse(self.made.outside())
-        (self.made.folder / "report.md").write_text("# Ho\n", encoding="utf-8")        # as long as before
+        (self.made.folder / "report.md").write_bytes("# Ho\n".encode("utf-8"))        # as long as before
         self.assertEqual(self.made.changed(), "text")
 
     def test_junk_is_no_change(self):
@@ -414,7 +414,7 @@ class ComingBack(WorkspaceBase):
         archive = self.pack({"report.md": "# Hi\n"})
         trust.record_saved(archive)
         made = self.opened(archive)
-        (made.folder / "report.md").write_text("# Unsaved\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("# Unsaved\n".encode("utf-8"))
         with self.assertRaises(workspace.InUse):
             workspace.resume(archive, self.place)
         self.assertEqual(workspace.left_over(self.place), [])
@@ -440,7 +440,7 @@ class ComingBack(WorkspaceBase):
         archive = self.pack({"report.md": "# Hi\n"})
         trust.record_saved(archive)
         made = self.opened(archive)
-        (made.folder / "report.md").write_text("# Unsaved\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("# Unsaved\n".encode("utf-8"))
         made.unlock()
         archive.unlink()
         again = workspace.resume(archive, self.place)
@@ -471,7 +471,7 @@ class ComingBack(WorkspaceBase):
 
     def test_a_damaged_folder_is_passed_over(self):
         (self.place / "20261228-101010-abcdef").mkdir(parents=True)
-        (self.place / "20261228-101010-abcdef" / workspace.STATE).write_text("{", encoding="utf-8")
+        (self.place / "20261228-101010-abcdef" / workspace.STATE).write_bytes("{".encode("utf-8"))
         self.assertEqual(workspace.left_over(self.place), [])
         self.assertIsNone(workspace.resume(self.root / "report.mdz", self.place))
         self.assertTrue((self.place / "20261228-101010-abcdef").is_dir(), "what cannot be read is not deleted")
@@ -485,7 +485,7 @@ class SavingAndClosing(WorkspaceBase):
         self.assertFalse(made.outside())
         self.pack({"report.md": "# Theirs\n"})
         self.assertTrue(made.outside())
-        (made.folder / "report.md").write_text("# Mine\n", encoding="utf-8")
+        (made.folder / "report.md").write_bytes("# Mine\n".encode("utf-8"))
         result = made.save()
         self.assertTrue(result.conflicted)
         self.assertEqual(made.archive, result.path)
@@ -504,7 +504,7 @@ class SavingAndClosing(WorkspaceBase):
         trust.record_saved(archive)
         made = self.opened(archive)
         (made.folder / ".git").mkdir()
-        (made.folder / ".git" / "HEAD").write_text("ref: x\n", encoding="utf-8")
+        (made.folder / ".git" / "HEAD").write_bytes("ref: x\n".encode("utf-8"))
         with mock.patch.object(save, "emit"):
             self.assertEqual(made.close(), made.folder)
         self.assertTrue((made.folder / ".git" / "HEAD").is_file())

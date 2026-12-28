@@ -273,6 +273,7 @@ sys.stdin.read()
         self.core.close()
         self.assertEqual([path.name for path in self.place.iterdir()], ["my notes"], "only what a server made")
 
+    @unittest.skipIf(os.name == "nt", "Windows deletes no folder with an open file in it")
     def test_a_folder_that_somebody_deleted_is_made_anew(self):
         self.project("alone", fake=True)
         self.share()

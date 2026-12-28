@@ -95,7 +95,7 @@ class Refused(Project):
         self.refused("metadata.yaml", *self.native("notes.md", "-o", "out.pdf"))
         self.write("shared/base.yaml", "author: B\n")
         self.write("b/notes.md", DOCUMENT)
-        (self.folder / "b/metadata.yaml").symlink_to("../shared/base.yaml")
+        (self.folder / "b/metadata.yaml").symlink_to(Path("..", "shared", "base.yaml"))
         self.refused("shared/base.yaml", *self.native("b/notes.md", "-o", "shared/base.yaml"))
 
     def test_a_hard_link(self):

@@ -319,6 +319,13 @@ class PackingRules(WriteBase):
         self.assertEqual(infos["extra.tex"].compress_type, zipfile.ZIP_DEFLATED)
         self.assertEqual(infos["meta.yaml"].compress_type, zipfile.ZIP_DEFLATED)
 
+    def test_a_link_target_is_said_as_it_was_typed(self):
+        from pdfmd_mdz import writer
+
+        for told, wanted in (("\\\\?\\C:\\x\\data.csv", "C:\\x\\data.csv"), ("..\\data.csv", "..\\data.csv"), ("../data.csv", "../data.csv")):
+            with mock.patch.object(writer.os, "readlink", return_value=told):
+                self.assertEqual(writer.link_target_of(Path("link")), wanted)
+
     def test_symlinks_stored_and_dead_symlink_warns(self):
         from pdfmd_base import RESULT_LISTENER
         from pdfmd_mdz import writer

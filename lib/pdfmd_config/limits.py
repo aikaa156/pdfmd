@@ -230,7 +230,8 @@ def option_value(options: dict, name: str):
 
 def _in_folder(path: Path, folder: Path) -> bool:
     try:
-        path, folder = path.resolve(), folder.resolve()
+        here = Path.cwd()               # Python 3.9 on Windows leaves a relative path to nothing relative
+        path, folder = (here / path).resolve(), (here / folder).resolve()
         if path.is_relative_to(folder):
             return True
         if not os.environ.get("PDFMD_MDZ_CHECKED"):

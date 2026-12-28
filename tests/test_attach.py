@@ -1802,6 +1802,13 @@ class CitationAndChainRestore(unittest.TestCase):
                 if shutil.which("pandoc"):
                     self.assertIn("[[CUSTOM:HelloWorld]]", self.rebuild_plain(out_on / "doc.md"))
 
+    def test_a_full_path_is_written_back_as_its_file_name(self):
+        from pdfmd_assemble import safe_relative_path
+
+        for name, wanted in (("C:/Users/x/house.csl", "house.csl"), (r"C:\Users\x\house.csl", "house.csl"), ("/home/x/house.csl", "house.csl"),
+                             ("../x/house.csl", "house.csl"), ("styles/house.csl", "styles/house.csl")):
+            self.assertEqual(safe_relative_path(name), wanted)
+
     def test_rewritten_csl_path_in_metadata_survives_keep_comments_restore(self):
         shared = self.root / "shared"
         shared.mkdir()
