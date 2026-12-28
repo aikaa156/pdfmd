@@ -6657,7 +6657,7 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
 - A saved file stays in the folder. `POST /api/mdz` writes the archive: `saved` is its name, and `conflict` the name of the one that
   another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
   `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
-- `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left) or `"text"`. `DELETE /api/mdz` closes it, saves mere
+- `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left, by their records) or `"text"`. `DELETE /api/mdz` closes it, saves mere
   results by itself and refuses, unless `{"discard": true}`, to lose text (409 `changed`) or the folder of an archive that was moved or
   deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.
 - A program that ends without closing leaves the folder when it holds unsaved text or its archive is gone: opening the same file again goes
