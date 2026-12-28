@@ -980,7 +980,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive;
   a folder's row names in `left_out` those of its `files` that stay out (v3.36.20).
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
-  (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`.
+  (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
+  and changes no other line of it; a file that cannot be read stays as it is, and `mdz-share-not-kept` says why (v3.36.22).
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.21), comparing page count
@@ -6633,7 +6634,7 @@ A copy of the project for other people (v3.36.20) is `--share` over HTTP, for a 
 - `POST /api/share/plan {"file": "report.md", "with": [...], "without": [...]}` answers what `--share-list --json` prints, with the names that
   `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the folder's name, or the archive's.
 - `POST /api/share` with the same names, and `"keep": true` for `--share-keep`, makes the copy as a job like a build (202 with its `job`; the same
-  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, error}`; `code` says which files a build runs (v3.36.21). A copy that did not build by itself
+  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, not_kept, error}`; `code` says which files a build runs (v3.36.21), `not_kept` why `keep` was not possible (v3.36.22). A copy that did not build by itself
   has `ok: false` and a `name`: it is kept, and `check.says` is the reason.
 - `GET /api/share` sends the last copy as a download (404 when there is none). It waits in pdfmd's data folder (`studio/shared/`), never in the
   project, and no request names a path for it; the next copy and the end of the server take it away.

@@ -283,6 +283,86 @@ class Packages(Checks):
         self.assertEqual(plan.deltas["packages"], {"foopkg": "out", "mine": "in"})
 
 
+class Remembered(Checks):
+    """`--share-keep` writes into a file that the person wrote too."""
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.write("report.md", "text")
+        self.write("photos/a.txt", "a")
+        self.config = self.folder / ".pdfmd" / "config.yaml"
+        self.config.parent.mkdir()
+
+    def keep(self, *without: str) -> list[tuple]:
+        """What is said of it."""
+        pdfmd.folder_walk.cache_clear()
+        with mock.patch.object(share, "emit") as emit:
+            share.save_share_deltas(self.folder, share.plan_share(self.source, share_without=without, keep_deltas={}))
+        return [call.args for call in emit.call_args_list]
+
+    def test_only_its_own_block_changes(self):
+        block = b"share:\n  folders:\n    photos: out\n"
+        for name, before, after in (
+            ("none yet", b"# mine\noptions:   # look\n    table-style:  'rules'\n\n# the end\n", None),
+            ("no line end", b"options: {a: 1}", b"options: {a: 1}\n" + block),
+            ("only a comment", b"# mine\n", b"# mine\n" + block),
+            ("empty", b"", block),
+            ("in the middle", b"b: 1  # one\n\nshare:\n  history: in  # old\n  files:\n    a: out\n\n# about a\na: 2\n", b"b: 1  # one\n\n" + block + b"\n# about a\na: 2\n"),
+            ("in one line", b"share: {history: in}  # old\na: 2\n", block + b"a: 2\n"),
+            ("without a value", b"share:\na: 2\n", block + b"a: 2\n"),
+            ("a list of files", b"share:\n- a\n- b\n# next\na: 2\n", block + b"# next\na: 2\n"),
+            ("Windows' line ends and a mark", b"\xef\xbb\xbf# m\xc3\xafne\r\nshare:\r\n  history: in\r\na: 2\r\n", b"\xef\xbb\xbf# m\xc3\xafne\r\n" + block.replace(b"\n", b"\r\n") + b"a: 2\r\n"),
+            ("further in", b"  a: 1\n  share: {history: in}\n", b"  a: 1\n  share:\n    folders:\n      photos: out\n"),
+            ("the end of the document", b"---\na: 1\n...\n", b"---\na: 1\n" + block + b"...\n"),
+            ("a word in a text", b"a: |\n  share:\n    x\nb: 1\n", None),
+        ):
+            with self.subTest(name):
+                self.config.write_bytes(before)
+                self.assertEqual(self.keep("photos"), [])
+                self.assertEqual(self.config.read_bytes(), before + block if after is None else after)
+
+    def test_the_first_choice_again_takes_the_block_out(self):
+        self.config.write_bytes(b"# mine\nshare:\n  folders:\n    photos: out\n\noptions:\n  a: 1  # one\n")
+        self.assertEqual(self.keep(), [])
+        self.assertEqual(self.config.read_bytes(), b"# mine\n\noptions:\n  a: 1  # one\n")
+        when = self.config.stat().st_mtime_ns
+        self.assertEqual(self.keep(), [])
+        self.assertEqual(self.config.stat().st_mtime_ns, when, "nothing to change, nothing written")
+        self.config.unlink()
+        self.assertEqual(self.keep(), [])
+        self.assertFalse(self.config.exists())
+
+    def test_a_file_that_cannot_be_changed_safely_is_left_as_it_is(self):
+        for name, before in (
+            ("no YAML", b"options:\n  a: [1\nshare:\n  history: in\n"),
+            ("no text", b"a: \xff\xfe\n"),
+            ("no settings", b"- a\n- b\n"),
+            ("all in braces", b"{a: 1, share: {history: in}}\n"),
+            ("used elsewhere", b"share: &x\n  history: in\na: *x\n"),
+            ("twice", b"share:\n  history: in\nshare:\n  backups: in\n"),
+        ):
+            with self.subTest(name):
+                self.config.write_bytes(before)
+                said = self.keep("photos")
+                self.assertEqual([(kind, ident) for kind, ident, _ in said], [("warning", "mdz-share-not-kept")])
+                self.assertIn("config.yaml", said[0][2])
+                self.assertIn("not remembered", said[0][2])
+                self.assertEqual(self.config.read_bytes(), before)
+
+    def test_a_folder_that_cannot_be_written(self):
+        with mock.patch.object(pdfmd, "atomic_write_bytes", side_effect=PermissionError(13, "Permission denied"), create=True):
+            said = self.keep("photos")
+        self.assertIn("Permission denied", said[0][2])
+
+    def test_the_copy_is_made_all_the_same(self):
+        self.config.write_bytes(b"a: [1\n")
+        done = REAL_RUN([sys.executable, str(ROOT / "pdfmd.py"), str(self.source), "--share", str(self.copy), "--share-keep", "--share-without", "photos", "--json"],
+                        env={**os.environ, "PATH": "/nowhere"}, cwd=self.folder, capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        self.assertIn("mdz-share-not-kept", [item["id"] for item in json.loads(done.stdout)["warnings"]])
+        self.assertTrue(self.copy.is_file())
+        self.assertEqual(self.config.read_bytes(), b"a: [1\n")
+
+
 @unittest.skipUnless(shutil.which("pandoc") and shutil.which("kpsewhich") and LATEX and READS_PDF, "needs Pandoc, LaTeX and a reader of PDFs")
 class RealPackage(Checks):
     TEXT = f"---\npdf-engine: {LATEX}\nheader-includes: |\n  \\usepackage{{foopkg}}\n---\n\nHi \\foo\n"

@@ -41,6 +41,7 @@ from .writer import (
     _same_path,
     write_mdz,
 )
+from .yaml_block import with_block
 
 DEFAULT_SHARE_EXCLUDE: tuple[str, ...] = (
     ".backups",
@@ -1155,31 +1156,21 @@ def _compute_deltas(
 
 
 def save_share_deltas(base: Path, plan: SharePlan) -> Path | None:
-    """Persist ONLY differences from defaults into `<base>/.pdfmd/config.yaml` under `share:`."""
+    """Persist ONLY differences from defaults into `<base>/.pdfmd/config.yaml` under `share:`, and nothing else in it. A file that cannot be read, or not be
+    changed safely, stays as it is, and that the choices were not remembered is said."""
     cfg_path = base / ".pdfmd" / "config.yaml"
-    existing: dict = {}
-    if cfg_path.is_file() and core.yaml is not None:
-        try:
-            loaded = safe_load_settings(core.yaml, cfg_path.read_text(encoding="utf-8-sig"))
-            if isinstance(loaded, dict):
-                existing = dict(loaded)
-        except (OSError, UnicodeDecodeError, core.yaml.YAMLError):
-            existing = {}
-
-    if plan.deltas:
-        existing["share"] = plan.deltas
-    else:
-        existing.pop("share", None)
-
-    if not existing:
-        if cfg_path.is_file():
-            core.atomic_write_text(cfg_path, "")
-        return cfg_path if cfg_path.is_file() else None
-
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    text = core.yaml.safe_dump(existing, allow_unicode=True, sort_keys=False)
-    core.atomic_write_text(cfg_path, text)
-    return cfg_path
+    try:
+        text = cfg_path.read_bytes().decode("utf-8") if cfg_path.exists() else ""
+        changed = with_block(text, "share", plan.deltas)
+        if changed != text:
+            cfg_path.parent.mkdir(parents=True, exist_ok=True)
+            core.atomic_write_bytes(cfg_path, changed.encode("utf-8"))
+    except (OSError, ValueError) as error:
+        why = "it is not UTF-8 text" if isinstance(error, UnicodeDecodeError) else getattr(error, "strerror", None) or str(error)
+        emit("warning", "mdz-share-not-kept", f"WARN  {core.display_path(cfg_path)}: the choices for a shared copy were not remembered: {why}. "
+             "The file is as it was", file=sys.stderr, source=cfg_path)
+        return None
+    return cfg_path if cfg_path.is_file() else None
 
 
 def _build_joined_main(plan: SharePlan) -> bytes:

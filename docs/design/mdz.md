@@ -142,7 +142,8 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 - Each row shows its size, and the whole its sum, so a folder of photographs is seen before it is sent. A file that the build used and that is left out is named: the check of the copy would fail on it.
 - **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not
   there the last time; a kept name that is gone is passed over. The place is the project's own settings (`.pdfmd/`, key `share`), so it travels with the project and a second computer has it. It stays out of
-  the shared copy itself, since it tells what was left out.
+  the shared copy itself, since it tells what was left out. Only that block of the file is changed (`lib/pdfmd_mdz/yaml_block.py`, 3.36.22): comments, order and every other line stay, and a file that
+  cannot be read or not be changed safely is left alone, which is said.
 - **What the check says is true** (3.36.21, `tests/test_mdz_share_check.py`). The copy is built without the person's settings, packages and TeX search paths, and compared with a build of the same bytes: when a file
   was saved since it was read, the project is laid out in a scratch folder as it went into the copy. The PDF beside the document counts only when it is newer than every file of the copy. Code in the copy runs in the
   check only when a build of the document ran it just before: not while an archive's code is held, and not when pdfmd refused it for the document (`--strict`, a filter embedded in the text). Tools that a document

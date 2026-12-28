@@ -38,6 +38,7 @@ out = Path(next(word[len("--share="):] for word in words if word.startswith("--s
 (source.parent.parent / "words.json").write_text(json.dumps(words), encoding="utf-8")
 how, error, warnings, notes = source.read_text(encoding="utf-8").strip(), None, [], []
 if how == "code":
+    warnings = [{"id": "mdz-share-not-kept", "message": "WARN  config.yaml: your choices were not remembered: x", "source": None, "line": None}]
     notes = [{"id": "mdz-share-code", "message": f"{out}: it holds code (a.lua): whoever opens it is asked before it runs", "source": None, "line": None}]
 if how != "unwritten":
     out.write_bytes(b"PK copy of " + how.encode())
@@ -177,9 +178,12 @@ class Copy(Shares):
 
     def test_one_with_code_says_so(self):
         self.project("code", fake=True)
-        self.assertEqual(self.share()["code"], "it holds code (a.lua): whoever opens it is asked before it runs")
+        answer = self.share(keep=True)
+        self.assertEqual(answer["code"], "it holds code (a.lua): whoever opens it is asked before it runs")
+        self.assertEqual(answer["not_kept"], "config.yaml: your choices were not remembered: x")
         (self.folder / "report.md").write_text("alone", encoding="utf-8")
-        self.assertIsNone(self.share()["code"])
+        answer = self.share()
+        self.assertEqual((answer["code"], answer["not_kept"]), (None, None))
 
     def test_one_that_was_not_written(self):
         self.project("unwritten", fake=True)

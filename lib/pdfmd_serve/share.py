@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -18,8 +19,8 @@ from .core import ApiError
 from .jobs import Job
 from .stream import Download
 
-# what the command calls a copy that did not build, one that nothing could compare, and one with files that a build runs
-FAILED, SKIPPED, CODE = "mdz-share-check-failed", "mdz-share-check-skipped", "mdz-share-code"
+# what the command calls a copy that did not build, one that nothing could compare, one with files that a build runs, and choices that it could not remember
+FAILED, SKIPPED, CODE, NOT_KEPT = "mdz-share-check-failed", "mdz-share-check-skipped", "mdz-share-code", "mdz-share-not-kept"
 
 
 class ShareJob(Job):
@@ -32,18 +33,21 @@ class ShareJob(Job):
     def _answer(self, printed: str) -> dict:
         record = json.loads(printed)
         error, made = record["error"], self.copy.is_file()
-        skipped = next((item["message"] for item in record.get("warnings", ()) if item.get("id") == SKIPPED), None)
+        def told(ident: str) -> str | None:
+            return next((item["message"] for kind in ("warnings", "notes") for item in record.get(kind, ()) if item.get("id") == ident), None)
+
+        skipped, code, not_kept = told(SKIPPED), told(CODE), told(NOT_KEPT)
         done = next((line for line in self.lines if line.startswith("CHECK ")), "")
         failed = error is not None and error.get("id") == FAILED
         check = {"ok": not failed, "skipped": skipped is not None, "says": self._words(error["message"] if failed else skipped or done)}
         return {"ok": error is None and made, "name": self.copy.name if made else None, "size": self.copy.stat().st_size if made else 0,
-                "code": next((self._words(item["message"]) for item in record.get("notes", ()) if item.get("id") == CODE), None) if made else None,
+                "code": self._words(code) if made and code else None, "not_kept": not_kept and self._words(not_kept),
                 "check": check if made and (failed or error is None) else None,
                 "error": error and {"id": error.get("id"), "message": self._words(error["message"])}}
 
     def _words(self, message: str) -> str:
-        """What a line of the command says, without the name of the copy before it."""
-        before, found, rest = message.partition(self.copy.name + ": ")
+        """What a line of the command says, without its kind and the name of the copy before it."""
+        before, found, rest = re.sub("^(ERROR|WARN|NOTE) +", "", message).partition(self.copy.name + ": ")
         return (rest if found else before).replace(str(self.copy.parent) + os.sep, "").replace(str(self.studio.root) + os.sep, "")
 
     def _end(self, answer: dict) -> None:
@@ -94,7 +98,7 @@ def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 def start(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`POST /api/share {file, with?, without?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`,
-    `code` (what is said of files that a build runs) and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
+    `code` (what is said of files that a build runs), `not_kept` (why the choices were not remembered) and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
     source, _, words = request(studio, body, "keep")
 
     def begin() -> ShareJob:

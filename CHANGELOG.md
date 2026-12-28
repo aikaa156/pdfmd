@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.24 — 2026-12-28
+
+Pre-edit state: commit `f2d0ffee`.
+
+**"Remember these choices" never harms the project's settings.** `[mdz]` `--share-keep` wrote
+`.pdfmd/config.yaml` anew from its values.
+
+- **Fixed: a config with a mistake in it was replaced by the choices alone**, since a file
+  that could not be read counted as empty. It is left exactly as it is, and the warning
+  `mdz-share-not-kept` says so and why. The copy is made all the same. The same holds for a
+  file that is not text, is no mapping, is written in braces as a whole, has `share:` twice,
+  or uses the block elsewhere by an anchor.
+- **Fixed: comments and layout were lost.** `lib/pdfmd_mdz/yaml_block.py` (new) changes one
+  key in the text: every other line stays byte for byte, with Windows' line ends and a byte
+  order mark. The result is read again and compared before it is written; choices that are
+  there already write nothing. `--setup` has no such writer to share: it writes its files
+  anew and keeps the old one as `.bak`.
+- `POST /api/share` answers `not_kept` with the reason; the window shows it with 3.36.23.
+- Tests: 5 in `tests/test_mdz_share_check.py` (17 cases), all failing before.
+- A comment inside the `share:` block itself goes with it. Not verified: Windows.
+
 ## v3.36.23 — 2026-12-28
 
 Pre-edit state: commit `9334a5aa`.
