@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.16 — 2026-12-28
+
+Pre-edit state: commit `29cc405c`.
+
+**git is not asked in a stranger's `.mdz` until its code may run.** `[mdz]`
+The build history and the stamp ask git where a document stands. A repository can name
+programs in `.git/config` that git starts by itself (`core.fsmonitor`, clean filters), also
+for `git status`, and an `.mdz` by somebody else may hold such a folder. Found by reading, not
+in the wild; an ordinary build of such an archive did not start the program when tried, one
+that asks git for the state of the file does.
+
+- `lib/pdfmd_history/git.py`: no git runs in the folder of an archive whose code is held
+  (`PDFMD_MDZ_HELD`).
+- `lib/pdfmd_mdz/route.py`: `.git/config` and what lies in `.git/hooks/` count as files that
+  run by themselves: named in the question about the code, left out of a build without it.
+- `tests/test_mdz_trust.py`: `RepositoryOfAStrangerTests`, two tests, one with a real
+  repository whose `core.fsmonitor` leaves a mark when it runs.
+- Not verified: Windows.
+
 ## v3.36.15 — 2026-12-28
 
 Pre-edit state: commit `110307af`.

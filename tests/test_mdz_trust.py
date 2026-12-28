@@ -502,5 +502,35 @@ class IntegrationTests(TrustBase):
             self.assertIn("PDFMD_MDZ_HELD", os.environ)
 
 
+class RepositoryOfAStrangerTests(TrustBase):
+    """`.git/config` names programs that git starts by itself (`core.fsmonitor`, filters, hooks)."""
+
+    def test_the_settings_and_hooks_of_a_packed_repository_are_code(self):
+        arc = self.pack({"index.md": "# Hi\n", ".git/config": "[core]\n", ".git/hooks/post-index-change": "#!/bin/sh\n",
+                         ".git/HEAD": "ref: refs/heads/main\n", "sub/.GIT/config": "[core]\n", "config": "mine\n", "hooks/note.md": "text\n"})
+        found, parsed = self.open_archive(arc)
+        self.assertEqual({item.path for item in trust.inspect_code(found, parsed, "index.md")},
+                         {".git/config", ".git/hooks/post-index-change", "sub/.GIT/config"})
+
+    @unittest.skipUnless(shutil.which("git") and os.name == "posix", "needs git and a shell script")
+    def test_git_is_not_asked_in_a_folder_whose_code_is_held(self):
+        import pdfmd_history
+
+        folder, ran = self.work / "project", self.work / "ran"
+        folder.mkdir()
+        (folder / "index.md").write_text("# Hi\n", encoding="utf-8")
+        program = self.work / "program.sh"
+        program.write_text(f"#!/bin/sh\ntouch '{ran}'\n", encoding="utf-8")
+        program.chmod(0o755)
+        for words in (["init", "-q"], ["add", "index.md"],
+                      ["-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "-m", "x"], ["config", "core.fsmonitor", str(program)]):
+            subprocess.run(["git", "-C", str(folder), *words], check=True, capture_output=True, env=self.env)
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": str(folder)}):
+            self.assertIsNone(pdfmd_history.git.state(folder / "index.md"))
+            self.assertEqual(pdfmd_history.git.log(folder / "index.md"), [])
+        self.assertFalse(ran.exists(), "the program that .git/config names was started")
+        self.assertIsNotNone(pdfmd_history.git.state(folder / "index.md"))      # the same folder, when its code may run
+
+
 if __name__ == "__main__":
     unittest.main()

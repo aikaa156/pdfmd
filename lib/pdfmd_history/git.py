@@ -4,6 +4,7 @@ None or an empty list -- when git is missing, the file is not tracked, or anythi
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -19,9 +20,18 @@ class Commit:
     subject: str
 
 
+def _held(folder: Path) -> bool:
+    """A repository that came in an .mdz whose code may not run: its settings name programs that git starts by itself."""
+    if not os.environ.get("PDFMD_MDZ_HELD"):
+        return False
+    from pdfmd_mdz import holds
+
+    return holds(folder)
+
+
 def _git(folder: Path, *arguments: str, timeout: int = 20) -> subprocess.CompletedProcess | None:
     executable = shutil.which("git")
-    if executable is None:
+    if executable is None or _held(folder):
         return None
     try:
         return subprocess.run([executable, "-C", str(folder), *arguments], capture_output=True, text=True,

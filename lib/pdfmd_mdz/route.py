@@ -146,7 +146,10 @@ def place(folder: Path, name: str) -> Path:
 
 
 def runs_by_itself(name: str) -> bool:
-    last = name.rsplit("/", 1)[-1].casefold()
+    folders, _, last = name.casefold().rpartition("/")
+    above = folders.split("/")
+    if last == "config" and above[-1] == ".git" or above[-2:] == [".git", "hooks"]:
+        return True             # git starts what these name, also for a mere `git status`
     return last in RUN_NAMES or last.startswith(RUN_STARTS) or last.endswith(RUN_SUFFIXES)
 
 

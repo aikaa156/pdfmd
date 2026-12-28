@@ -203,6 +203,7 @@ it goes as there, in two steps that are kept apart:
 - **Filters.** A Lua filter named like the document runs today with a NOTE; `--strict` leaves out a new one, but the build then counts as failed, and after one ordinary run the filter is no longer new. For
   a foreign archive no code runs until the person allows it, for this file and this code (its hash): filters, code-running kits, `.qmd` chunks. The text shows without them, with one line that says so and a
   button. That is the first-use prompt of [security.md](security.md), which this makes urgent.
+- **A packed `.git/`**: its `config` and hooks name programs that git starts by itself, for a mere `git status` too. They count as code, and pdfmd asks git nothing in a folder whose code is held (3.36.16).
 - What this computer saved is known by a list kept here, never by what the file says of itself.
 - **Editing and running are two permissions, kept in two lists** (3.36.14). A foreign archive that was edited and saved here goes into `mdz-edited.txt` (`trust.may_edit()`), not into `mdz-saved.txt`: it opens
   for editing again, and its code is still asked about. Code that was allowed for good stays allowed when the person changes it here (`OpenRecord.foreign`, `OpenRecord.code_trusted`).
