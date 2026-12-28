@@ -36,8 +36,6 @@ from .writer import DEFAULT_ZIP_TIME, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _comp
 
 RECORD_VERSION = 1
 SYMLINK_POLICIES = ("keep", "remove", "regular")
-NEW_SKIP_DIRS = frozenset({*SKIP_DIRS, ".backups"})
-NEW_SKIP_SUFFIXES = (".bak", ".hst") + tuple(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
 
 
 @dataclass
@@ -386,7 +384,7 @@ def conflict_path(target: Path, *, host_label: str | None = None, now: datetime 
 def _is_new_junk_file(filename: str) -> bool:
     if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
         return True
-    return filename.lower().endswith(NEW_SKIP_SUFFIXES)
+    return filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
 
 
 def _parent_dirs(rel: str) -> set[str]:
@@ -501,7 +499,7 @@ def save_back(
         folder_path = Path(folder)
         dirnames[:] = sorted(
             dirname for dirname in dirnames
-            if dirname not in NEW_SKIP_DIRS and not (folder_path / dirname).is_symlink()
+            if dirname not in SKIP_DIRS and not (folder_path / dirname).is_symlink()
         )
         for filename in sorted(filenames):
             if _is_new_junk_file(filename):
@@ -754,12 +752,29 @@ def _register(record: OpenRecord, dest: Path, digest: str) -> None:
         remember_trust(dest, code_digest(items), digest, [item.path for item in items])
 
 
-def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False) -> None:
-    """Clean up the working folder (unless ``keep_folder=True``), record file and preserved zip."""
+def _repository_outside(record: OpenRecord, work_dir: Path) -> bool:
+    """Whether the folder holds a git repository, or a newer state of one, that no save put into the archive (`SKIP_DIRS`)."""
+    for folder, _dirs, names in os.walk(work_dir / ".git"):
+        for name in names:
+            path = Path(folder) / name
+            known = record.entries.get(path.relative_to(work_dir).as_posix())
+            if known is None or path.is_symlink() or known.get("sha256") != archive_digest(path):
+                return True
+    return False
+
+
+def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False) -> Path | None:
+    """Clean up the working folder (unless ``keep_folder=True``), record file and preserved zip. A git repository does not travel in the archive yet:
+    a folder with one stays, with its record, and is the answer."""
     work_dir = Path(record.work_dir)
     rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
     pres_path = preserved_path_for(work_dir)
+    if not keep_folder and _repository_outside(record, work_dir):
+        emit("note", "mdz-git-kept", f"NOTE  {core.display_path(Path(record.archive_path))}: its git repository is not in the archive, so the working folder "
+             f"stays: {core.display_path(work_dir)}", file=sys.stderr, source=Path(record.archive_path))
+        return work_dir
     if not keep_folder and work_dir.exists():
         shutil.rmtree(work_dir, ignore_errors=True)
     rec_path.unlink(missing_ok=True)
     pres_path.unlink(missing_ok=True)
+    return None

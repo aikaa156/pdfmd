@@ -152,6 +152,27 @@ class OpenSaveCloseTests(SaveBackBase):
         self.assertFalse(save.record_path_for(work).exists())
         self.assertFalse(save.preserved_path_for(work).exists())
 
+    def test_close_keeps_a_folder_with_a_repository_that_the_archive_does_not_hold(self):
+        archive = self.make_zip({"index.md": b"# Doc\n"})
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work)
+        (work / ".git").mkdir()
+        (work / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        save.save_back(record)
+        with mock.patch.object(save, "emit") as emit_mock:
+            kept = save.close_editing(record)
+        self.assertEqual(kept, work)
+        self.assertTrue((work / ".git" / "HEAD").is_file())
+        self.assertEqual([call.args[1] for call in emit_mock.call_args_list], ["mdz-git-kept"])
+        self.assertTrue(save.record_path_for(work).is_file())       # it still says which archive the folder belongs to
+
+    def test_close_takes_a_folder_without_a_repository_away(self):
+        archive = self.make_zip({"index.md": b"# Doc\n", ".git/HEAD": b"ref: x\n"})
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work)
+        self.assertIsNone(save.close_editing(record))               # the .git that came in the archive is still in it
+        self.assertFalse(work.exists())
+
     def test_edit_add_delete_and_crlf_preservation(self):
         archive = self.make_zip({
             "index.md": b"# Title\r\nBody\r\n",
@@ -184,7 +205,7 @@ class OpenSaveCloseTests(SaveBackBase):
         self.assertEqual(result2.added, [])
         self.assertEqual(result2.removed, [])
 
-    def test_new_junk_skipped_while_tracked_backups_preserved(self):
+    def test_new_junk_skipped_while_history_and_backups_go_in(self):
         archive = self.make_zip({
             "index.md": b"# Doc\n",
             ".backups/report.hst": b"tracked history\n",
@@ -206,19 +227,19 @@ class OpenSaveCloseTests(SaveBackBase):
         (work / "node_modules" / "pkg" / "index.js").write_text("", encoding="utf-8")
         (work / "__pycache__").mkdir()
         (work / "__pycache__" / "x.pyc").write_bytes(b"\x00")
-        (work / ".backups" / "new.hst").write_bytes(b"new junk hst")
+        (work / ".backups" / "new.hst").write_bytes(b"history that began while it was open")
         (work / "keep.txt").write_text("keep", encoding="utf-8")
 
         result = save.save_back(record)
-        self.assertEqual(result.added, ["keep.txt"])
+        self.assertEqual(sorted(result.added), [".backups/new.hst", "keep.txt", "note.bak", "note.hst"])
         contents = self.read_zip_map(archive)
         self.assertIn(".backups/report.hst", contents)
         self.assertIn(".hidden-tracked", contents)
         self.assertIn("keep.txt", contents)
         for junk in (
-            ".DS_Store", "Thumbs.db", "desktop.ini", "note.bak", "note.hst",
+            ".DS_Store", "Thumbs.db", "desktop.ini",
             "build.aux", ".pdfmd-mdz-stale.part", ".git/HEAD",
-            "node_modules/pkg/index.js", "__pycache__/x.pyc", ".backups/new.hst",
+            "node_modules/pkg/index.js", "__pycache__/x.pyc",
         ):
             self.assertNotIn(junk, contents, junk)
 

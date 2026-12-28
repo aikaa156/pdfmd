@@ -151,8 +151,10 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 
 ### Saving back into the file
 Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). Not built: Colophon UI wiring (Command-S save, closing prompt, crash recovery offer and conflict/symlink dialogs). Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
-- A save takes every file of the record that is still there, the new ones, and from the old archive what could not be unpacked. `.DS_Store`, build results, backups and `.git/` are new and known, so
-  they stay out; another new file goes in. A file that is gone was deleted by the person.
+- A save takes every file of the record that is still there, the new ones, and from the old archive what could not be unpacked. What a new `.mdz` leaves out
+  (`.DS_Store`, LaTeX's leftovers, `node_modules`, `.git/`) stays out here too; every other new file goes in, the build history and backups included, since
+  everything stays inside by default (3.36.15). A file that is gone was deleted by the person.
+- Until `pdfmd/history.bundle` is built, a working folder with a git repository that is not in the archive stays when the file is closed, with its record, and `mdz-git-kept` names it.
 - The manifest is changed as JSON, unknown fields at every depth included; line ends stay as they are in files nobody edited.
 - Written beside the old file, read again and checked, then put in its place in one step. 100 MB of pictures and text: 0.08 s to write with pictures stored, 1.9 s with everything deflated, 0.02 s to
   check. So a save can wait for it, and pictures are stored, not deflated.

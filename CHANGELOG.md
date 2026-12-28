@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.15 — 2026-12-28
+
+Pre-edit state: commit `110307af`.
+
+**Build history and backups that began while an `.mdz` was open are saved into it.** `[mdz]`
+`save_back()` left out every new `.backups/`, `.hst` and `.bak` and `close_editing()` then
+removed the folder, so a history that began with the first build of an opened archive was
+lost without a word. The decided rule is that everything stays inside by default, the history
+too, and writing a new `.mdz` (3.36.7) keeps to it.
+
+- `lib/pdfmd_mdz/save.py`: a save leaves out the same names as a new `.mdz` does (`SKIP_DIRS`,
+  `SKIP_NAMES`, LaTeX's leftovers) and nothing more.
+- A git repository does not travel in the archive yet. `close_editing()` keeps a folder with
+  one that the archive does not hold, keeps its record, answers with the folder and says so
+  (`mdz-git-kept`).
+- `docs/design/mdz.md` said both things in two places; the sentence about backups in "Saving
+  back into the file" is changed to the decision.
+- `tests/test_mdz_save.py`: the test that stated the old rule states the new one, and two
+  tests for closing with and without a repository of its own.
+- Not verified: Windows, where git marks its objects read-only.
+
 ## v3.36.14 — 2026-12-28
 
 Pre-edit state: commit `f054d372`.

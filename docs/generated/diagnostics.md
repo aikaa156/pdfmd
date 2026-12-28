@@ -321,6 +321,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdpdf-ignored` | [lib/pdfmd_compat/__init__.py](../../lib/pdfmd_compat/__init__.py) |
 | `mdz-code-held` | [lib/pdfmd_filters/lua.py](../../lib/pdfmd_filters/lua.py), [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-dead-link` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
+| `mdz-git-kept` | [lib/pdfmd_mdz/save.py](../../lib/pdfmd_mdz/save.py) |
 | `mdz-irregular` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-left-out` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-limit-invalid` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |

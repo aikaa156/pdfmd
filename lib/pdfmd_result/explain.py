@@ -738,6 +738,9 @@ def catalogue():
     add("mdz-save-conflict",
         "The .mdz archive changed on disk since it was opened for editing, so the save was written to a sibling conflict copy.",
         "Compare the original archive and the conflict copy, then merge the edits or pass overwrite_conflict when saving intentionally.")
+    add("mdz-git-kept",
+        "The folder in which an .mdz was edited holds a git repository, which does not travel in the archive yet, so the folder was not removed.",
+        "Copy the repository out of the folder if you need it; the archive itself is complete without it.")
     add("mdz-save-symlinks",
         "Saving back into the .mdz kept existing symbolic link entries from the original archive without following them or adding new ones.",
         "Save with symlink_policy='remove' or symlink_policy='regular' to repair the archive with the user's agreement.")
