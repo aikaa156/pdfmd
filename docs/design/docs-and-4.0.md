@@ -93,8 +93,9 @@ docs mentions, importers) with core-versus-kit decisions, and a compile-every-ki
   `settings.md` includes a `Default / unset` column on the `pdfmd-options` keys table. The document list and search
   include all seven pages. The rendered index links to the six generated HTML pages in the versioned cache. A newly
   rendered sibling invalidates the cached index so the next visit can update its link. Hosting is later work.
-- The `README.md` header uses a transparent floating-sheets animation (`scripts/brand_gif.py` -> `docs/brand/logo.gif`);
-  the dark-blue gradient squircle stays reserved for the macOS Dock app icon (`docs/brand/mark.svg`, `.icns`).
+- The `README.md` header uses the animated mark (`scripts/brand_gif.py` -> `docs/brand/logo.gif`: fan out, close up
+  on the `#`, fold back) with a flat navy (`#22304A`) tile background; the dark-blue gradient squircle stays reserved
+  for the macOS Dock app icon (`docs/brand/mark.svg`, `.icns`).
 - `docs/windows.md` is wired into `pdfmd --doc` (`lib/pdfmd_docs/reader.py`).
 - The `examples` CI job builds `examples/` on Windows, macOS and Linux (`.github/workflows/test.yml`).
 - `docs/site/` exists: a parts book (`site.md` plus `parts/`) with its rules, queue, outline and page templates. Build
@@ -147,7 +148,8 @@ writer experiment is dropped). The programme runs in three phases instead:
    `docs/generated/` and `gui/*/README.md` (moving unique manual sections verbatim into `docs/reference.md` first);
    expand `scripts/gen_reference.py` to generate volatile inventories (CLI flags, `pdfmd-options` keys with defaults,
    diagnostic IDs, and the portable `--install` catalogue) checked via `--check` in `tests/test_gen_reference.py`;
-   replace the gradient-squircle README `docs/brand/logo.gif` with transparent floating sheets.
+   replace the gradient-squircle README `docs/brand/logo.gif` background with a flat navy (`#22304A`) tile while keeping
+   the fan-and-zoom animation.
 2. **Phase 2 (until 4.0 feature freeze):** Pause `docs/site/QUEUE.md` page writing. Keep `docs/design/*.md`,
    `docs/reference.md`, `docs/recipes.md`, and `docs/generated/*` updated with feature commits.
 3. **Phase 3 (at 4.0 feature freeze / `4.0.0rc1`):** Build a lean site of ~12–15 topic guides paired with the

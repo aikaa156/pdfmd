@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.5a — 2026-12-28
+
+Pre-edit state: commit `41f9bf23`.
+
+**Restore zoom animation on README logo with flat navy background.** Reverted
+`scripts/brand_gif.py` to the `729f7373` fan-and-zoom-into-`#` animation (256x256, 147
+frames, 5.88s, 2.0 MB) and replaced only the tile background gradient (`url(#t)`) with flat
+`brand.NAVY` (`#22304A`). The macOS Dock app icon (`docs/brand/mark.svg`, `.icns`) keeps
+its gradient squircle. `docs/design/docs-and-4.0.md` updated to match. Not verified by
+hand on GitHub.
+
 ## v3.36.5 — 2026-12-28
 
 Pre-edit state: commit `5668fe8e`.
