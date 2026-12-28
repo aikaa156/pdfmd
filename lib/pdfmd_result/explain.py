@@ -361,6 +361,9 @@ def catalogue():
         "table-command-notice table-input table-names-multiple",
         "The table command needs a compatible input and operation.",
         "Check --help tables and run one operation on a named Markdown file.")
+    add("raw-latex-left-out",
+        "HTML, slides and EPUB have no place for raw LaTeX that is not maths, so the output lacks it.",
+        "Build with --raw to have it converted or drawn, write it as Markdown, or choose a LaTeX engine.")
     add("flat-raw flat-rich-table",
         "The target Markdown cannot represent all the original formatting.",
         "Simplify the raw content or table, or choose a richer writer.")

@@ -551,6 +551,8 @@ def _run(core, *, records, unread,
                 figure_fit = figure_fit_module()
                 cmd += figure_fit.arguments(target_format, files[0], metadata_files)
                 cmd += properties_args
+                if not report_office_arguments.filter_arguments:      # that route names what it could not carry
+                    cmd += core.deferred("pdfmd_filters.raw_left", "arguments")(list(files), target_format)
                 cmd = properties_headers(cmd, target_format, pandoc_cwd, properties_args)
                 from pdfmd_tables.measure import prepare
                 cmd = prepare(cmd, target_format, list(files), metadata_files, pandoc_cwd, args.verbose,
@@ -773,6 +775,8 @@ def _run(core, *, records, unread,
                                               report_no_auto, report_note, labels="off",
                                               force_filter=True) as office_arguments:
                             cmd += office_arguments.filter_arguments + report_last
+                            if not office_arguments.filter_arguments:
+                                cmd += core.deferred("pdfmd_filters.raw_left", "arguments")(list(files), engine)
                             runner = ((lambda command, target: run_office_pandoc(
                                           command, target, office_arguments, pandoc_cwd, args.verbose, prepare_command=measure_command))
                                       if office_arguments.filter_arguments else run_report_pandoc)
@@ -781,7 +785,7 @@ def _run(core, *, records, unread,
                                                         prepare_command=None if office_arguments.filter_arguments else measure_command)
                             office_finish(office_arguments, files[0], args.verbose, written=result.returncode == 0)
                     else:
-                        cmd += report_last
+                        cmd += report_last + core.deferred("pdfmd_filters.raw_left", "arguments")(list(files), engine)
                         result = run_engine_command(cmd, engine, output, run_report_pandoc, report_page,
                                                     args.verbose, numbered=page_numbers.enabled(files[0], metadata_files),
                                                     prepare_command=measure_command)

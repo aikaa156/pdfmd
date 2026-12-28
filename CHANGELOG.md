@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.35 — 2026-12-28
+
+Pre-edit state: commit `2b8cdedc`.
+
+**HTML, EPUB and slides say that they leave raw LaTeX out.** `\textbf{x}`, a `tikzpicture` or any
+other LaTeX that is not maths was missing from `--to html` without a word, because Pandoc drops it.
+There is now one warning for a document, `raw-latex-left-out`: the number of pieces, the file and
+line of the first, and its text. HTML slides, EPUB and PowerPoint lose it in the same way and say
+the same. As every warning does, it makes `--strict` fail.
+
+The filter `lib/pdfmd_lua/raw_left.lua` runs after every other filter, also after those of the
+document, so only what nobody converted counts. Nothing is said about formulas (a raw `align` is
+one), raw HTML, comments, definitions, hidden parts and commands that only arrange a printed page.
+With `--raw`, and in the PDF routes that draw LaTeX themselves, the message of that route stays the
+only one. Typst leaves raw LaTeX out too and does not say so yet.
+
+Tests: `tests/test_raw_left.py`, six tests; four of them failed before, the two about silence hold
+the new filter back. Tried besides: a title, a list, a footnote, a table cell, the cache, `--json`.
+
 ## v3.36.34 — 2026-12-28
 
 Pre-edit state: commit `a9b4ba21`.

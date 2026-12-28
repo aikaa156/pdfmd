@@ -787,6 +787,8 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                     cmd += core.load_package("pdfmd_tex.missing_images").search_arguments(output.parent, md_path.parent, pandoc_cwd)
                 if missing_images:
                     cmd += core.load_package("pdfmd_tex.missing_images").filter_arguments(missing_images)
+                if not office_arguments.filter_arguments:             # that route names what it could not carry
+                    cmd += core.deferred("pdfmd_filters.raw_left", "arguments")([md_path, *parts_inputs], cache_engine or target_format)
                 ascii_scratch = tempfile.TemporaryDirectory(prefix="pdfmd-ascii-") if ascii_on else None
                 try:
                     ascii_missing_mode = core.ascii_missing(md_path, metadata_files) if ascii_on else None
@@ -1148,7 +1150,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                                     page_options, verbose, numbered=page_numbers.enabled(md_path, metadata_files))
                                 core.office_finish(office_arguments, md_path, verbose, written=answer.returncode == 0)
                                 return answer
-                    cmd += last_filters
+                    cmd += last_filters + core.deferred("pdfmd_filters.raw_left", "arguments")([md_path, *parts_inputs], engine)
 
                     def run_pandoc(command: list[str], target: Path):
                         from pdfmd_tex.references import pandoc_sources

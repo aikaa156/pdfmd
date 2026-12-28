@@ -564,10 +564,14 @@ inside, not fenced, is one raw block: Word output warns that it could not draw i
 the default reader). Not tried with a kit's own filter.
 
 ### Raw LaTeX in HTML output
-Not built. Raw LaTeX that is not maths (`\textbf{x}`, a `tikzpicture`, `\md{...}` alone in its paragraph) is missing from `-t html` without a word (tried on
-2026-12-26); an inline `\md{...}` works. The Word route has what is needed: its filter turns simple commands into text with formatting and has LaTeX draw the rest.
-- First, agreed: one warning with the number of places, and where the first one is.
-- Then, agreed as a wish: the same filter for HTML, native formatting first, then an SVG drawn by LaTeX, a PNG last; the same order for every
+Partly built. Raw LaTeX that is not maths (`\textbf{x}`, a `tikzpicture`, `\md{...}` alone in its paragraph) is missing from HTML, EPUB, HTML slides and
+PowerPoint, as Pandoc drops it there; an inline `\md{...}` works.
+- Built (3.36.44, lib/pdfmd_lua/raw_left.lua, lib/pdfmd_filters/raw_left.py): one warning, `raw-latex-left-out`, with the number of pieces and the file and line of
+  the first. The filter runs after every other one, so it counts what is left. Not counted: formulas, comments, definitions, and commands that only arrange a
+  printed page (a list in the filter: `\newpage`, `\vspace`, `\label` ...). A piece whose text the file does not hold as Pandoc read it is named without a line.
+  A route through the Word filter (`--raw`, the browsers, WeasyPrint after LaTeX failed) has its own message and gets no second one. Typst (`-t typst` and
+  `-e typst`) loses raw LaTeX in the same way and is not covered.
+- Then, agreed as a wish: the conversion without `--raw`, native formatting first, then an SVG drawn by LaTeX, a PNG last; the same order for every
   writer that has no LaTeX of its own. A setting chooses, in pdfmd and in Colophon.
 
 ### An output over a file of the project

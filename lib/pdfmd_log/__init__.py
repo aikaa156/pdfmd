@@ -137,6 +137,7 @@ LUA_WARNING_FILTERS.update({
     "raw-inline-image": "raw.lua",
     "raw-latex-cache": "raw.lua",
     "raw-latex-failed": "raw.lua",
+    "raw-latex-left-out": "raw_left.lua",
     "raw-svg-tool": "raw.lua",
     "raw-text": "raw.lua",
     "raw-typst-cache": "raw.lua",

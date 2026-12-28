@@ -455,6 +455,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `raw-invalid` | [lib/pdfmd_filters/__init__.py](../../lib/pdfmd_filters/__init__.py) |
 | `raw-latex-cache` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
 | `raw-latex-failed` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
+| `raw-latex-left-out` | [lib/pdfmd_lua/raw_left.lua](../../lib/pdfmd_lua/raw_left.lua) |
 | `raw-svg-tool` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
 | `raw-text` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
 | `raw-typst-cache` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |

@@ -7647,6 +7647,10 @@ in HTML, Typst and flat Markdown builds (an SVG for HTML and Markdown; a piece t
 out). Not yet: HTML drawn as a picture, Word XML as
 anything but Word XML.
 
+Without `raw`, HTML, EPUB, HTML slides and PowerPoint leave raw LaTeX out, as Pandoc does. The warning `raw-latex-left-out` says how
+many pieces there are and where the first one is. Formulas, definitions (`\newcommand`) and commands that only arrange a
+printed page (`\vspace`, `\newpage`, `\label`) are not counted.
+
 **Page breaks in every format.** Each output understands one way of writing a page break and drops the others: LaTeX
 takes `\newpage`, WeasyPrint a CSS-break `<div>`, Word only its own XML, Typst none of them. Ask for it and every
 spelling of the families you name becomes the output's own (LaTeX `\newpage`, Typst `#pagebreak`, a CSS break for HTML,
