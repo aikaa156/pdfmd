@@ -6490,7 +6490,9 @@ style, a compound library, a shared bibliography and parts.
   With `strip-comments: false` (or `metadata` kept) the attached source gives
   back your metadata files and the document's front matter byte for byte,
   comments and quoting included; `--restore` of such a PDF is a full source
-  copy. The data files of `.csv` blocks (`tables/*.csv`) are always stored
+  copy. When the comments go, the document's front matter still comes back as it
+  was typed, quoting and order included, only without its `#` comments; the metadata
+  files are written anew. The data files of `.csv` blocks (`tables/*.csv`) are always stored
   with the source.
 - **Your global metadata (`pdfmd --setup`) stays yours.** It counts in the
   source below the document's own files, as in a build, but `--restore` does

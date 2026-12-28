@@ -775,16 +775,23 @@ def attachment_manifest(md_path: Path, parts: list[Path], plan: "core.EmbedPlan 
                 metadata_texts[path_for(item)] = text
             except (OSError, UnicodeDecodeError):
                 pass
-    front_text = None
-    if "metadata" not in stripped:             # the document's own front matter, as written (comments, quoting)
-        try:
-            found_front = FRONT_MATTER_RE.match(md_path.read_text(encoding="utf-8-sig"))
-            front_text = found_front.group(0) if found_front else None
-            if front_text and excerpt_state is not None:
-                from pdfmd_excerpts.detach import rewrite
-                front_text = rewrite(front_text, md_path, list(plan.metadata_files) if plan else [], excerpt_state)[0]
-        except (OSError, UnicodeDecodeError):
-            pass
+    front_text = None                          # the document's own front matter as written, without its comments when those go
+    try:
+        found_front = FRONT_MATTER_RE.match(md_path.read_text(encoding="utf-8-sig"))
+        front_text = found_front.group(0) if found_front else None
+        if front_text and "metadata" in stripped:
+            front_text = core.deferred("pdfmd_comments", "strip_front_matter_comments")(front_text)
+        if front_text and "hidden" in stripped and core.deferred("pdfmd_filters.hidden", "strip_hidden")(front_text) != front_text:
+            front_text = None                  # what the build's text leaves out is not stored beside it
+        if front_text and excerpt_state is not None:
+            from pdfmd_excerpts.detach import rewrite
+            front_text = rewrite(front_text, md_path, list(plan.metadata_files) if plan else [], excerpt_state)[0]
+    except (OSError, UnicodeDecodeError):
+        pass
+    if front_text and "metadata" in stripped:
+        # only what a restore gives back: a name that the source no longer has is not stored beside it
+        if not core.deferred("pdfmd_restore", "holds_front_matter")(core.front_matter_dict(merged), core.front_matter_dict(front_text)):
+            front_text = None
     return {"format": ATTACH_FORMAT_PLAIN, "pdfmd": core.PDFMD_VERSION, "kind": "source",
             "mode": "report" if report else "document",
             "parts": (core.parts_setting(md_path, list(plan.metadata_files) if plan else []) if parts and not report else None),

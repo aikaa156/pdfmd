@@ -605,13 +605,45 @@ def restore_front_matter(text: str, manifest: dict, parts_held: bool = False) ->
     original = manifest.get("front_matter_text")
     if original:
         try:
-            if yaml.safe_load(re.sub(r"^---[ \t]*\n|(?:---|\.\.\.)[ \t]*\n?$", "", original.lstrip())) == data:
+            written = yaml.safe_load(re.sub(r"^---[ \t]*\n|(?:---|\.\.\.)[ \t]*\n?$", "", original.lstrip()))
+            if comparable_front_matter(written) == comparable_front_matter(data):
                 return original.rstrip("\n") + "\n" + text[front.end():]
         except yaml.YAMLError:
             pass
     dumped = yaml.dump(data, Dumper=core._EmbedDumper, sort_keys=False, allow_unicode=True,
                        default_flow_style=False, width=10**6)
     return f"---\n{dumped}---\n" + text[front.end():]
+
+
+def comparable_front_matter(data):
+    """A front matter as embedding leaves it: the `header-includes` joined to one text, no blank space where a text ends."""
+    def plain(value):
+        if isinstance(value, dict):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [plain(item) for item in value]
+        return "\n".join(line.rstrip() for line in value.rstrip().split("\n")) if isinstance(value, str) else value
+
+    if isinstance(data, dict) and "header-includes" in data:
+        data = {**data, "header-includes": core.header_includes_text(data["header-includes"]).strip("\n")}
+    return plain(data)
+
+
+def holds_front_matter(merged: dict, written: dict) -> bool:
+    """Whether the assembled front matter ``merged`` still says all that ``written`` does; it may say more, from the metadata
+    files and preambles. The `no-auto` of the options has its own place in the manifest."""
+    merged, written = comparable_front_matter(merged), comparable_front_matter(written)
+    options, own = merged.get("pdfmd-options"), written.get("pdfmd-options")
+    if isinstance(own, dict):
+        options = options if isinstance(options, dict) else {}
+        if any(key != "no-auto" and (key not in options or options[key] != value) for key, value in own.items()):
+            return False
+    elif own is not None:
+        return False
+    if written.get("header-includes", "") not in merged.get("header-includes", ""):
+        return False
+    return all(key in merged and merged[key] == value for key, value in written.items()
+               if key not in ("pdfmd-options", "header-includes"))
 
 
 def original_metadata_text(manifest: dict, entry: dict, rebuilt: str, unedited: bool = False) -> str:

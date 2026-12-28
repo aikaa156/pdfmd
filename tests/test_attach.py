@@ -254,6 +254,68 @@ class AttachAndRestore(unittest.TestCase):
         finally:
             pdfmd.STRIP_COMMENTS_CLI = pdfmd.CSL_ATTACH_CLI = None
 
+    def manifest(self, pdf: Path) -> dict:
+        return json.loads(pdfmd.read_pdf_attachments(pdf)[pdfmd.ATTACH_MANIFEST].decode("utf-8"))
+
+    def test_the_front_matter_comes_back_as_it_was_written(self):
+        """It was written anew: other quotes, lists over several lines, no comments even where they were kept."""
+        written = {
+            "quotes": "---\ntitle:   'Quoted: title'\nauthor: [A, \"B\"]\ndate: 2026-01-02\n---\n",
+            "text": "---\nabstract: |\n  Two\n\n  lines # no comment\ntitle:   'T'\n---\n",
+            "dots": "\n---\ntitle:   'T'\n...\n",
+            "header": "---\ntitle:   'T'\nheader-includes:   |\n  \\newcommand{\\x}{y} % kept\n---\n",
+            "headers": "---\nheader-includes:\n  - '\\newcommand{\\x}{y}'\n  - '\\newcommand{\\z}{y}'\ntitle:   'T'\n---\n",
+            "options": "---\npdfmd-options: {toc: true, no-auto: [preamble]}\ntitle:   'T'\n---\n",
+            "only-options": "---\npdfmd-options: {no-auto:   [lua]}\n---\n",
+            "hash": "---\ntitle: 'a # b'\nurl:  x#y\n---\n",
+        }
+        for keep in (False, True):
+            for name, front in written.items():
+                with self.subTest(name, keep=keep), patch.object(pdfmd, "STRIP_COMMENTS_CLI", False if keep else None):
+                    document = self.root / f"{name}-{keep}.md"
+                    document.write_text(front + "\nText.\n", encoding="utf-8")
+                    back = self.restore(self.attach(document), f"out-{name}-{keep}")
+                    self.assertEqual((back / document.name).read_text(encoding="utf-8"), front + "\nText.\n")
+
+    def test_comments_of_the_front_matter_are_not_stored_unless_they_are_kept(self):
+        front = ("---\n# secret one\ntitle:   'T # kept'   # secret two\nauthor: [A,  # secret three\n  B]\n  # secret four\n"
+                 "abstract: |  # secret five\n  Text # kept\n# secret six\nlang:  en\n---\n")
+        bare = "---\ntitle:   'T # kept'\nauthor: [A,\n  B]\nabstract: |\n  Text # kept\nlang:  en\n---\n"
+        document = self.root / "c.md"
+        document.write_text(front + "\nText.\n", encoding="utf-8")
+        pdf = self.attach(document)
+        self.assertNotIn("secret", json.dumps(self.manifest(pdf)))
+        self.assertNotIn("secret", pdfmd.read_pdf_attachments(pdf)[pdfmd.ATTACH_SOURCE].decode("utf-8"))
+        self.assertEqual((self.restore(pdf) / "c.md").read_text(encoding="utf-8"), bare + "\nText.\n")
+        with patch.object(pdfmd, "STRIP_COMMENTS_CLI", False):
+            self.assertEqual((self.restore(self.attach(document), "kept") / "c.md").read_text(encoding="utf-8"), front + "\nText.\n")
+
+    def test_front_matter_comes_back_as_written_beside_metadata_files(self):
+        (self.root / "metadata.yaml").write_text("lang: en-GB\nauthor: A\npdfmd-options: {toc: true}\n", encoding="utf-8")
+        (self.root / "p.tex").write_text("\\newcommand{\\x}{y}\n", encoding="utf-8")
+        document = self.root / "m.md"
+        text = ("---\ntitle:   'T'\nauthor: \"B\"\npdfmd-options: {papersize:   a4}\n"
+                "header-includes:   ['\\newcommand{\\z}{z}']\n---\n\nText.\n")
+        document.write_text(text, encoding="utf-8")
+        back = self.restore(self.attach(document, metadata=[self.root / "metadata.yaml"], preamble=[self.root / "p.tex"]))
+        self.assertEqual((back / "m.md").read_text(encoding="utf-8"), text)
+
+    def test_front_matter_that_no_restore_would_use_is_not_stored_without_its_comments(self):
+        (self.root / "elsewhere.tex").write_text("\\newcommand{\\x}{y}\n", encoding="utf-8")
+        document = self.root / "c.md"
+        document.write_text("---\ntitle:   'T'\npdfmd-options: {preamble: elsewhere.tex}\n---\n\nText.\n", encoding="utf-8")
+        manifest = self.manifest(self.attach(document, preamble=[self.root / "elsewhere.tex"]))
+        self.assertNotIn("front_matter_text", manifest)           # the source names the file no more: it holds it
+
+    def test_front_matter_that_was_edited_in_the_attachment_wins(self):
+        from pdfmd_restore import restore_front_matter
+
+        text = "---\npdfmd-options:\n  embedded: [metadata]\ntitle: New\n---\n\nText.\n"
+        manifest = {"front_matter_text": "---\ntitle:   'Old'\n---\n"}
+        self.assertEqual(restore_front_matter(text, manifest), "---\ntitle: New\n---\n\nText.\n")
+        manifest = {"front_matter_text": "---\ntitle:   'New'\n---\n"}
+        self.assertEqual(restore_front_matter(text, manifest), "---\ntitle:   'New'\n---\n\nText.\n")
+
     def test_single_file_round_trip_with_metadata_and_preamble(self):
         (self.root / "metadata").mkdir()
         (self.root / "metadata" / "metadata.yaml").write_text("author: A. Author\n", encoding="utf-8")

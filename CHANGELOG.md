@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.33 — 2026-12-28
+
+Pre-edit state: commit `f344e7ae`.
+
+**`--restore` gives back the front matter as it was typed.** The attached source holds the front
+matter in the form that embedding gives it, so the restored document had other quotes, lists over
+several lines and its options at the end. The original was stored only with `--keep-comments`, and
+even then it was refused when the block had `header-includes` or a text in several lines (`|`),
+because the two readings were compared to the letter.
+
+- The front matter is now stored without its `#` comments when those are stripped, which is the
+  default, and as typed when they are kept. Comments are found between YAML's own tokens, so a `#`
+  in a value stays. If the result does not read the same, nothing is stored.
+- It is stored only when the attached text still says all of it: a file name that embedding took
+  out, or a hidden part that was stripped, does not come back through the manifest.
+- The comparison on restoring allows what embedding changes: `header-includes` joined to one text
+  and blank space at the end of a text. An attachment that was edited since still wins.
+
+Metadata files are still written anew when their comments are stripped, as before. A PDF made by an
+older pdfmd restores as it did.
+
+A restored copy whose picture is missing builds with exit 0. That is what every document with a
+missing picture does (`asset-skipped`; 1 with `--strict`), so nothing changed there.
+
+Tests: five in `AttachAndRestore`, `tests/test_attach.py`; the round trips failed before. Tried
+with Typst on fifteen small documents, with comments stripped and kept. A file with Windows line
+ends comes back with LF, as before.
+
 ## v3.36.32 — 2026-12-28
 
 Pre-edit state: commit `604fba9d`.

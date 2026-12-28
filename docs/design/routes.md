@@ -442,14 +442,14 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   may not be reproducible"), some sixteen lines for a small document. They say nothing that the reader can act on.
 - `\graphicspath` in a preamble under `metadata/` works with `--cache` and not with `--no-cache`.
 - `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
-- `--restore` of a document made with `--attach-source` writes its front matter anew.
 - `--attach-source` and a picture outside the document's folder: named in a note, not stored, so a restored copy lacks it.
   Data files of a sibling folder are stored. The files that a macro names are found since 3.35.226 through the engine's own
   list (lib/pdfmd_attach/opened.py: LaTeX's `-recorder`, Tectonic's `--makefile-rules`, Typst's `--deps`). Left: WeasyPrint,
   Prince and the browsers give no list; a pandoc option `-output-directory` or a defaults file of the person's own turns
   LaTeX's off; Lua code that reads with `io.lines` is not in it (`io.open` and `dofile` are).
-- A restored copy whose picture is missing builds with exit 0: LaTeX fails, pdfmd goes on to Typst, which leaves the figure out
-  (WARN lines only), or Pandoc puts the caption in its place.
+- Not a fault: a restored copy whose picture is missing builds with exit 0, as every document does. Pandoc puts the caption in its place
+  (`asset-skipped`), or LaTeX fails on an `\includegraphics` and Typst builds. The record says `degraded`, `--strict` exits with 1 and
+  `--exit-degraded` with 3 after a change of engine. Another exit code would be one for every document, not for restored ones.
 - A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
   word that it is a link (tried).
 - Fixed in 3.36.13 (seen on real reports on 27 December): a restored document with a kit

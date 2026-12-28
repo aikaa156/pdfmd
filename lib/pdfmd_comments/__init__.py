@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from pdfmd_base import core
-from pdfmd_base.markdown import escaped_opener
+from pdfmd_base.markdown import FRONT_MATTER_RE, escaped_opener
 
 
 # -- Stripping HTML comments (v3.22.0) -----------------------------------------
@@ -64,6 +64,40 @@ def scan_comment_line(line: str, carried: str = "") -> tuple[str, bool, str | No
             kept.append(line[position])
             position += 1
     return "".join(kept), removed, None
+
+
+def strip_front_matter_comments(front: str) -> str | None:
+    """Leading front matter without its `#` comments and otherwise as it was written; None when that cannot be told for certain.
+    A comment stands between two YAML tokens, or after the sign that opens a block of text (`|  # comment`)."""
+    from pdfmd_yaml_support import yaml
+
+    found = FRONT_MATTER_RE.match(front)
+    if found is None or yaml is None:
+        return None
+    text, cuts, at = found["yaml"], [], 0
+    try:
+        for token in yaml.scan(text, Loader=yaml.SafeLoader):
+            start, end = token.start_mark.index, token.end_mark.index
+            cuts += [(at + hit.start(), at + hit.end()) for hit in re.finditer(r"#[^\n]*", text[at:start])]
+            if isinstance(token, yaml.ScalarToken) and token.style in ("|", ">") and (
+                    hit := re.match(r"[|>][-+0-9]*[ \t]+(#[^\n]*)", text[start:end])):
+                cuts.append((start + hit.start(1), start + hit.end(1)))
+            at = max(at, end)
+        cuts += [(at + hit.start(), at + hit.end()) for hit in re.finditer(r"#[^\n]*", text[at:])]
+        lines, position = [], 0
+        for line in text.splitlines(keepends=True):
+            cut = next((start for start, _ in cuts if position <= start < position + len(line)), None)
+            if cut is None:
+                lines.append(line)
+            elif kept := line[:cut - position].rstrip():
+                lines.append(kept + line[len(line.rstrip("\r\n")):])
+            position += len(line)
+        bare = "".join(lines)
+        if yaml.safe_load(bare) != yaml.safe_load(text):
+            return None
+    except (yaml.YAMLError, ValueError, RecursionError):
+        return None
+    return front[:found.start("yaml")] + bare.rstrip("\n") + front[found.end("yaml"):]
 
 
 def strip_markdown_comments(text: str) -> str:
