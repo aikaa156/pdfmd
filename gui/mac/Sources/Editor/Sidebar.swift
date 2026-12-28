@@ -283,7 +283,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// Where a file of the list opens: text, PDF and web pages here; pictures, films and office documents in their own app. Anything else is only shown in the
     /// Finder: a click must not start a program that came with somebody's folder.
     static func way(for url: URL) -> Way {
-        if isPDFFile(url) || isHTMLFile(url) { return .here }
+        if isPDFFile(url) || isHTMLFile(url) || WebStudioController.isArchive(url) { return .here }
         let type = UTType(filenameExtension: url.pathExtension)
         if let type, [.image, .audiovisualContent].contains(where: { type.conforms(to: $0) }), !type.conforms(to: .svg) { return .otherApp }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return .finder }
@@ -308,7 +308,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         case .finder: if !Settings.checking { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case .here:
             NSDocumentController.shared.openDocument(withContentsOf: url, display: false) { [weak owner] doc, already, error in
-                if let error { if !Settings.checking { NSApp.presentError(error) }; return }
+                if let error { if !Settings.checking { DocController.tell(error) }; return }
                 guard let doc else { return }
                 if doc.windowControllers.isEmpty { doc.makeWindowControllers() }
                 guard let window = doc.windowControllers.first?.window else { return }

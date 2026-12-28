@@ -41,11 +41,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         launchedWithFiles = !paths.isEmpty || waiting
         for p in paths {
             NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: p), display: true) { _, _, error in
-                if let error { NSApp.presentError(error) }
+                if let error { DocController.tell(error) }
             }
         }
         if waiting && paths.isEmpty { NSDocumentController.shared.newDocument(nil) }
-        if !launchedWithFiles, NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").count < 2 { WebStudioController.reopenUnsaved() }
+        if !launchedWithFiles, NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").count < 2 { WebStudioController.reopenUnsaved(); WebStudioController.reopenArchives() }
         if CommandLine.arguments.contains("--web") { WebStudioController.open() }   // the web studio at launch (a Mac window around gui/web)
         NSApp.activate(ignoringOtherApps: true)
         PopController.shared.settingsChanged()   // the menu-bar icon and the shortcut, when the setting says so
@@ -168,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Studio -> plain text: the page saves the file it is on, which opens in an editor window, and the studio window closes.
     /// A PDF or HTML window is not converted: it only gets the studio of its folder beside it.
     @objc func switchMode(_ sender: Any?) {
+        guard Self.maySwitch(NSApp.keyWindow) else { return }
         if let studio = NSApp.keyWindow?.windowController as? WebStudioController { backToPlain(from: studio); return }
         guard let doc = NSApp.keyWindow?.windowController?.document as? NSDocument else {
             if let folder = rememberedStudioFolder() { WebStudioController.open(folder: folder) } else { WebStudioController.openUnsaved() }
@@ -187,6 +188,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             moveUntitledToStudio(editor)
         }
     }
+
+    /// Not an .mdz: its texts lie in a folder that goes when the studio closes.
+    static func maySwitch(_ window: NSWindow?) -> Bool { (window?.windowController as? WebStudioController)?.archive == nil }
 
     @objc func savedForStudio(_ doc: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
         guard didSave, let editor = doc as? EditorDocument, let url = editor.fileURL, !editor.isDocumentEdited else { return }
@@ -343,6 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(switchMode(_:)) {
             item.title = NSApp.keyWindow?.windowController is WebStudioController ? "Switch to Plain Text" : "Switch to Studio"
+            return Self.maySwitch(NSApp.keyWindow)
         }
         if item.action == #selector(fitPage(_:)) {
             item.title = "Last Tab"

@@ -48,8 +48,15 @@ class Table(unittest.TestCase):
     def test_finder_and_the_list_know_the_same_types(self):
         entries = plistlib.loads((MAC / "Resources" / "Info.plist").read_bytes())["CFBundleDocumentTypes"]
         named = {one.get("CFBundleTypeIconFile") for one in entries} - {None}
-        self.assertEqual(set(self.types) - named, {"mdz"})            # Colophon cannot open one yet
-        self.assertEqual(named - set(self.types), set())
+        self.assertEqual(set(self.types), named)
+
+    def test_an_mdz_is_claimed_as_mdzips_own_type(self):
+        info = plistlib.loads((MAC / "Resources" / "Info.plist").read_bytes())
+        entry, = [one for one in info["CFBundleDocumentTypes"] if one.get("CFBundleTypeIconFile") == "mdz"]
+        self.assertEqual((entry["LSItemContentTypes"], entry["LSHandlerRank"]), (["org.mdzip.mdz"], "Alternate"))
+        type_, = [one for one in info["UTImportedTypeDeclarations"] if one["UTTypeIdentifier"] == "org.mdzip.mdz"]
+        self.assertEqual(type_["UTTypeTagSpecification"]["public.filename-extension"], ["mdz"])
+        self.assertNotIn("org.mdzip.mdz", [one["UTTypeIdentifier"] for one in info["UTExportedTypeDeclarations"]])
 
     def test_the_setting_and_the_colours_are_the_same_everywhere(self):
         words = '", "'.join(self.table["looks"])

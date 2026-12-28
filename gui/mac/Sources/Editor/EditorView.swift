@@ -1088,13 +1088,24 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
 
 /// Opens anything the author points it at, not only the types the Info.plist names.
 final class DocController: NSDocumentController {
+    /// What a check would have put into Open Recent.
+    private(set) var noted: [URL] = []
     override func noteNewRecentDocumentURL(_ url: URL) {
-        if !Settings.checking { super.noteNewRecentDocumentURL(url) }
+        if Settings.checking { noted.append(url) } else { super.noteNewRecentDocumentURL(url) }
     }
 
     override func openDocument(withContentsOf url: URL, display: Bool, completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
+        let file = url.resolvingSymlinksInPath()
+        if WebStudioController.isArchive(file) {
+            WebStudioController.open(archive: file)
+            completionHandler(nil, false, CocoaError(.userCancelled))          // no document, and nothing to say about it
+            return
+        }
         super.openDocument(withContentsOf: url.resolvingSymlinksInPath(), display: display, completionHandler: completionHandler)
     }
+
+    /// Why a file was not opened, unless there is nothing to say (an .mdz is a studio window, not a document).
+    static func tell(_ error: Error) { if (error as? CocoaError)?.code != .userCancelled { NSApp.presentError(error) } }
 
     override var defaultType: String? { "Markdown and text" }
     override func typeForContents(of url: URL) throws -> String {

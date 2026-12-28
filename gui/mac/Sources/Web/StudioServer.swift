@@ -11,13 +11,17 @@ final class StudioServer {
 
     /// The project's folder. For a text without a place yet it is pdfmd that makes one (`--serve-new`) and names it when it says where it listens.
     private(set) var folder: URL?
+    /// The .mdz that is opened instead of a folder; pdfmd says where its working folder is.
+    private(set) var archive: URL?
+    /// The first pdfmd whose `--serve` takes an .mdz.
+    static let archivesFrom = "3.36.18"
     private var process: Process?
     private var stopped = false
     private let guardProcess = NSLock()
     /// The shell that was started (kept after `stop`, for the self-test).
     private(set) var lastPid: pid_t?
 
-    init(folder: URL?) { self.folder = folder }
+    init(folder: URL?, archive: URL? = nil) { self.folder = folder; self.archive = archive }
 
     /// The project folder of a file: its own folder, or the folder above it when it sits in `parts/` (pdfmd builds a file of `parts/` as a part
     /// of the report beside that folder).
@@ -33,12 +37,15 @@ final class StudioServer {
     }
 
     /// The first loopback HTTP URL announced by pdfmd, and the folder where it says one. The login shell may print other lines before it.
-    static func announced(in text: String) -> (url: URL, folder: URL?)? {
+    static func announced(in text: String) -> (url: URL, folder: URL?, archive: URL?)? {
         for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix("{") {
             if let data = line.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let s = o["url"] as? String, let u = URL(string: s),
                u.scheme?.lowercased() == "http", let host = u.host?.lowercased(),
-               ["127.0.0.1", "::1", "[::1]", "localhost"].contains(host) { return (u, (o["folder"] as? String).map { URL(fileURLWithPath: $0) }) }
+               ["127.0.0.1", "::1", "[::1]", "localhost"].contains(host) {
+                let archive = (o["archive"] as? String).map { URL(fileURLWithPath: $0) }, root = archive == nil ? nil : (o["root"] as? String).map { ($0 as NSString).expandingTildeInPath }
+                return (u, (o["folder"] as? String ?? root).map { URL(fileURLWithPath: $0) }, archive)
+            }
         }
         return nil
     }
@@ -52,6 +59,11 @@ final class StudioServer {
                 DispatchQueue.main.async { done(.failure(Failure(message: why))) }
                 return
             }
+            // the remembered version may be from before an update, so an old one is asked again
+            if archive != nil, PdfmdTool.newer(Self.archivesFrom, than: found?.best?.version ?? ""), let version = PdfmdTool.probe(command), PdfmdTool.newer(Self.archivesFrom, than: version) {
+                DispatchQueue.main.async { done(.failure(Failure(message: "The pdfmd in use is too old for .mdz files: it is \(version), and \(Self.archivesFrom) or newer is needed. Update pdfmd, or name a newer one in Settings, General."))) }
+                return
+            }
             launch(command: command, exited: exited, done: done)
         }
     }
@@ -59,7 +71,8 @@ final class StudioServer {
     private func launch(command: String, exited: @escaping (Int32) -> Void, done: @escaping (Result<URL, Failure>) -> Void) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = folder.map { ["-lic", #"eval "$PDFMD_CMD --serve \"\$@\"""#, "pdfmd", $0.path] } ?? ["-lic", #"eval "$PDFMD_CMD --serve-new""#]
+        let mark = "colophon-\(UUID().uuidString)"          // what the shell's own start says on stderr is no answer of pdfmd's
+        p.arguments = archive.map { ["-lic", #"print -u2 -r -- "$2"; eval "$PDFMD_CMD --serve \"\$1\"""#, "pdfmd", $0.path, mark] } ?? folder.map { ["-lic", #"eval "$PDFMD_CMD --serve \"\$@\"""#, "pdfmd", $0.path] } ?? ["-lic", #"eval "$PDFMD_CMD --serve-new""#]
         var env = ProcessInfo.processInfo.environment
         env["PDFMD_CMD"] = command
         env["PDFMD_SERVE_PARENT"] = String(ProcessInfo.processInfo.processIdentifier)   // pdfmd stops when this process is gone
@@ -83,7 +96,7 @@ final class StudioServer {
             guard !chunk.isEmpty else { return }
             lock.lock(); printed += String(decoding: chunk, as: UTF8.self); let text = printed; lock.unlock()
             guard let told = StudioServer.announced(in: text) else { return }
-            lock.lock(); if let own = told.folder { self.folder = own }; lock.unlock()
+            lock.lock(); if let own = told.folder { self.folder = own }; if let own = told.archive { self.archive = own }; lock.unlock()
             answer(.success(told.url))
         }
         err.fileHandleForReading.readabilityHandler = { h in
@@ -101,6 +114,11 @@ final class StudioServer {
                 DispatchQueue.main.async { exited(status) }
             } else if !answered {
                 answered = true
+                if self.archive != nil, let own = complained.range(of: mark).map({ complained[$0.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines) }), !own.isEmpty {
+                    let sentence = own.replacingOccurrences(of: #"^ERROR\s+"#, with: "", options: .regularExpression)
+                    DispatchQueue.main.async { done(.failure(Failure(message: sentence))) }
+                    return
+                }
                 DispatchQueue.main.async { done(.failure(Failure(message: "pdfmd --serve ended (status \(status)) before it said where it listens:\n\(said)"))) }
             }
         }

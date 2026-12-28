@@ -1015,7 +1015,7 @@ Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
 
 ### MDZip bundle
 The design of `.mdz`, a whole project in one file, is in [mdz.md](mdz.md): what MDZip's specification asks for, how a project is stored, saving back, files from somebody else, the
-order of the work and the questions that are open.
+order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.14, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
 
 ### File icons and CotEditor compatibility
 Partly built (Colophon 0.5.108, `.bak` in 0.5.110, `.qmd` in 0.5.111, six more in 0.5.112, `template` in 0.5.113): a mark of its own for each type of file, on the Mac. Twenty-eight drawings, final (the author, 26 December 2026); `gui/mac/Resources/filetypes/` holds them (`.icns`, and
@@ -1029,7 +1029,9 @@ the SVGs they come from, one for 64 pixels and up and one below), `scripts/build
   "Alternate", so nothing is taken over. A kit's file is mostly named `.kit` alone, hidden and without an ending, so it has no icon; `NAME.kit` has.
 - Measured: an entry with system names (`LSItemContentTypes`) and endings (`CFBundleTypeExtensions`) has its endings ignored. So yaml, csl, qmd, hst and bak were never claimed before 0.5.108;
   tex, typ and bib only as plain text, by the names that TeXShop gives them. Each entry now has one of the two. macOS offers no app that lies in a temporary folder: a trial copy goes elsewhere.
-- Not claimed: `.mdz` and `.kitz`, until Colophon opens them. Finder gives all files of a type one icon, so a mark for each kind of `.kitz`, and
+- `.mdz` is claimed since Colophon 0.6.14, by MDZip's name `org.mdzip.mdz`: imported, so a program that exports it has the last word, and "Alternate" like the others. It is said to be data with a content of
+  several parts, as `.docx` is, and not a zip archive, or programs that unpack archives would offer themselves for it.
+- Not claimed: `.kitz`, until Colophon opens it. Finder gives all files of a type one icon, so a mark for each kind of `.kitz`, and
   for a backup of each type, needs a thumbnail extension that reads its `kind` or the ending before `.bak`.
 - Not built: the same icons on Windows (`.ico` files and the installer's file types).
 - The file list has outline marks of its own, on the Mac and in the page (Colophon 0.5.114), since the coloured sheets stand out too much there. The setting `fileIcons` has four looks: `colour` (default, each mark

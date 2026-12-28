@@ -84,10 +84,7 @@ extension WebStudioController {
         let command = serveCommand, wait = Settings.number("studioSaveTimeout")
         DispatchQueue.global().async {
             let told = PdfmdTool.tell("--api POST /api/unsaved", [body], command: command, folder: folder, timeout: wait)
-            var answer: [String: Any] = [:]
-            if let start = told.said.firstIndex(of: "{"), let end = told.said.lastIndex(of: "}"), start < end {
-                answer = (try? JSONSerialization.jsonObject(with: Data(told.said[start...end].utf8))) as? [String: Any] ?? [:]
-            }
+            let answer = PdfmdTool.json(told.said)
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.closed else { done(false); return }
                 guard told.done, let home = answer["folder"] as? String, let file = answer["file"] as? String, let names = answer["names"] as? [String: String] else {

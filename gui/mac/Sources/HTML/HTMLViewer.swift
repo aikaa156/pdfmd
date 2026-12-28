@@ -236,7 +236,7 @@ final class HTMLWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         window.contentView = page
         page.onFileLink = { url in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
-                if let error { NSApp.presentError(error) }
+                if let error { DocController.tell(error) }
             }
         }
         let toolbar = NSToolbar(identifier: "pdfmdedit.html")

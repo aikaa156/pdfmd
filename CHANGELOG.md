@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.29a — 2026-12-28 — Colophon 0.6.19
+
+Pre-edit state: commit `3ae5f94c`.
+
+**The Mac app opens, saves and closes an `.mdz`.** `[mdz]` Until now it showed one as a file
+that is not text; the server (3.36.18) and the page (3.36.19) had no window on the Mac.
+
+- `gui/mac/Sources/Web/Archive.swift` (new), `WebStudio.swift`, `StudioServer.swift`,
+  `Editor/EditorView.swift`: whatever opens a document (File > Open, Finder, Open Recent, a
+  dropped file, `colophon FILE.mdz`, the sidebar) opens an `.mdz` in a studio window, once per
+  file. Title, proxy icon and Open Recent name the file, and follow a save that made a second
+  copy; Switch to Plain Text is off, since the working folder goes with the window. A refusal
+  shows pdfmd's own sentence; a pdfmd before 3.36.18 is named as too old.
+- Closing and quitting ask Save, Don't Save or Cancel when the file lacks something. A page
+  that does not answer within `studioSaveTimeout` is closed, and pdfmd keeps the text. A folder
+  that stayed because of a git repository is named.
+- The open archives are remembered (`studioArchives`). Only when there is one does a start ask
+  `/api/mdz/left`, and open what a crash left. A server that dies is started again on the file.
+- The page's message `shared`: the window asks where a copy for sharing goes, fetches
+  `GET /api/share` and moves it into place in one step; never over a file that is open. The
+  server's half is not in this version.
+- `gui/mac/Resources/Info.plist`: the type `org.mdzip.mdz`, imported, rank Alternate, with its
+  drawing. It conforms to data and composite content, not to a zip archive.
+- `--smoke-mdz PDFMD` (new, `Checks/ArchiveSmoke.swift`, 39 checks) against a real
+  `pdfmd --serve`; `tests/test_file_icons.py`: every drawing is claimed, `.mdz` by MDZip's name.
+- Not verified by hand: everything on the screen (alerts, the save panel, the menu row that is
+  off), Finder's icon, a double click, and a real copy for sharing (a stand-in gave it).
+
 ## v3.36.29 — 2026-12-28 — Colophon 0.6.18
 
 Pre-edit state: commit `92f3161e`.

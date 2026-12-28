@@ -167,7 +167,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 ## 5. Saving
 
 ### Saving back into the file
-Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). The page does the asking (3.36.19, "Colophon and the archive"). Not built: the windows of the Mac and Windows apps (opening, closing, the offer after a crash). Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
+Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). The page does the asking (3.36.19, "Colophon and the archive"). The Mac's window opens, closes and offers what a crash left (Colophon 0.6.14). Not built: the same in the Windows app. Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
 - A save takes every file of the record that is still there, the new ones, and from the old archive what could not be unpacked. What a new `.mdz` leaves out
   (`.DS_Store`, LaTeX's leftovers, `node_modules`, `.git/`) stays out here too; every other new file goes in, the build history and backups included, since
   everything stays inside by default (3.36.15). A file that is gone was deleted by the person.
@@ -215,6 +215,12 @@ this order: a save that failed; a second copy that was made; open to read only, 
 - **No other program gets a file of a protected archive**: "Open in Its Own App" says that editing has to be enabled first, since what the program saved would be lost with the folder.
 - For the native windows: `appDirty` counts the archive, `appSaveAll` writes it, `appCloseArchive(discard)` ends the opening. It takes no typing from its call on and refuses (`code: "changed"`) when something was typed
   after the last save.
+
+The Mac's window is built (Colophon 0.6.14) in `gui/mac/Sources/Web/Archive.swift` (`pdfmdedit --smoke-mdz`). One place decides that an `.mdz` is a studio window and no document (`DocController.openDocument`), so
+every way to open a file leads there. The window goes by the file: its name, its icon and Open Recent, also after a save that made a second copy; the working folder is never shown as a place of the person's, and the
+switch to a plain window is off. Closing and quitting ask as for any text. Text that is not in the file is taken away only by Don't Save, which the page has to confirm: a page or a server that does not answer is ended,
+and pdfmd keeps the text for the next start. The app remembers which archives are open and asks `/api/mdz/left` at its start only then. A copy for sharing is fetched from the window's own server and put into
+the place that the panel gave, never over a file that is open.
 
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of
@@ -278,8 +284,8 @@ Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 2 (CLI trust pro
 | 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | built for CLI (3.36.9) | first-use prompt (`[y]/[a]/[n]`), OS marks (`com.apple.quarantine`, `Zone.Identifier`), `mdz-saved.txt` local save registry, and `trusted-mdz.json` code-hash trust memory in `lib/pdfmd_mdz/trust.py`; GUI prompt belongs to step 4 |
 | 3. pdfmd writes | built (3a 3.36.7, 3b 3.36.8) | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: `--share`, `--share-list`, `--share-with`/`--share-without`, `--share-keep` and isolated build check |
-| 4. Colophon opens | server and page built (3.36.18, 3.36.19); the Mac's windows left | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
-| 5. Colophon saves back | server and page built (3.36.18, 3.36.19); closing a native window left | `lib/pdfmd_mdz/save.py`: sibling record and preserved-entries ZIP, hash-based conflict copies, manifest merging, symlink policies and atomic verified writes (`P-001`–`P-008`) |
+| 4. Colophon opens | server and page built (3.36.18, 3.36.19), the Mac's window too (Colophon 0.6.14); the Windows app left (step 6) | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
+| 5. Colophon saves back | built (3.36.18, 3.36.19; the Mac's window in Colophon 0.6.14) | `lib/pdfmd_mdz/save.py`: sibling record and preserved-entries ZIP, hash-based conflict copies, manifest merging, symlink policies and atomic verified writes (`P-001`–`P-008`) |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |
 | 7. Later | | history and builds inside, merging two copies, the preview at the space bar, import and export |
 

@@ -270,7 +270,7 @@ final class StudioController: NSObject {
         pane.modes.action = #selector(modeChanged(_:))
         pane.html.onFileLink = { url in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
-                if let error { NSApp.presentError(error) }
+                if let error { DocController.tell(error) }
             }
         }
         pane.html.linkBase = source?.deletingLastPathComponent()

@@ -235,6 +235,12 @@ enum PdfmdTool {
         return (out[end.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines) == "0", said)
     }
 
+    /// The JSON object in what pdfmd said, without the lines around it; empty when there is none.
+    static func json(_ said: String) -> [String: Any] {
+        guard let start = said.firstIndex(of: "{"), let end = said.lastIndex(of: "}"), start < end else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: Data(said[start...end].utf8))) as? [String: Any] ?? [:]
+    }
+
     static func run(_ script: String, command: String, interactive: Bool, timeout: Double, arguments: [String] = [], folder: URL? = nil) -> String {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")

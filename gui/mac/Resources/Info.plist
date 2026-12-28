@@ -21,7 +21,8 @@
 </array>
 <!-- One entry for each kind of file, since an icon belongs to an entry. An entry has LSItemContentTypes or CFBundleTypeExtensions, never both: macOS then
      ignores the extensions (measured, 26 December 2026). Extensions stand where the name of the type depends on which other apps are installed.
-     The icons show only for types whose default app is Colophon; "Alternate" never takes a type over. Not here: .mdz and .kitz, which Colophon cannot open yet. -->
+     The icons show only for types whose default app is Colophon; "Alternate" never takes a type over. Not here: .kitz, which Colophon cannot open yet.
+     An .mdz opens in a studio window, which is no document of AppKit's, so its entry names no class (DocController, Editor/EditorView.swift). -->
 <key>CFBundleDocumentTypes</key><array>
  <dict>
   <key>CFBundleTypeName</key><string>Markdown and text</string>
@@ -198,6 +199,25 @@
   <key>NSDocumentClass</key><string>PDFViewerDocument</string>
   <key>CFBundleTypeIconFile</key><string>pdf</string>
   <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array>
+ </dict>
+ <dict>
+  <key>CFBundleTypeName</key><string>MDZip document</string>
+  <key>CFBundleTypeRole</key><string>Editor</string>
+  <key>LSHandlerRank</key><string>Alternate</string>
+  <key>CFBundleTypeIconFile</key><string>mdz</string>
+  <key>LSItemContentTypes</key><array><string>org.mdzip.mdz</string></array>
+ </dict>
+</array>
+<!-- MDZip's own type, not ours: imported, so that a program that exports it has the last word. Like .docx and .epub it does not call itself a zip archive, else
+     programs that unpack archives would offer themselves for it. -->
+<key>UTImportedTypeDeclarations</key><array>
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.mdzip.mdz</string>
+  <key>UTTypeDescription</key><string>MDZip document</string>
+  <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.composite-content</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>mdz</string></array>
+  </dict>
  </dict>
 </array>
 <key>UTExportedTypeDeclarations</key><array>
