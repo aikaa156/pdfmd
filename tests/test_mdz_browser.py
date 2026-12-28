@@ -61,13 +61,13 @@ class InABrowser(unittest.TestCase):
         self.env = {**os.environ, "XDG_CONFIG_HOME": str(self.root / "cfg"), "APPDATA": str(self.root / "cfg"), "XDG_DATA_HOME": str(self.root / "data"),
                     "LOCALAPPDATA": str(self.root / "data"), "XDG_CACHE_HOME": str(self.root / "cache"), "PDFMD_NO_PROMPT": "1"}
 
-    def in_page(self, archive: Path, script: str):
+    def in_page(self, archive: Path, script: str, shown: str = ""):
         server = subprocess.Popen([sys.executable, str(ROOT / "pdfmd.py"), "--serve", str(archive)], cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env=self.env)
         try:
             url = json.loads(server.stdout.readline())["url"]
             shot = os.environ.get("PDFMD_TEST_SCREENSHOTS")
-            done = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "page_in_browser.js"), browser(), url, *([str(Path(shot, self.id().split(".")[-1] + ".png"))] if shot else [])],
+            done = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "page_in_browser.js"), browser(), url, *([str(Path(shot, self.id().split(".")[-1] + shown + ".png"))] if shot else [])],
                                   input=WAIT + script, capture_output=True, text=True, encoding="utf-8", timeout=90, env=self.env)
         finally:
             server.terminate()
@@ -137,6 +137,28 @@ class InABrowser(unittest.TestCase):
         with zipfile.ZipFile(archive) as zf:
             self.assertEqual(zf.read("report.md"), b"Mine # Hi\n\ntext\n")
             self.assertEqual(zf.read("latexmkrc"), b"system('x');\n")
+
+    def test_the_choice_for_a_shared_copy(self):
+        """The copy itself is tests/test_serve_share.py's: here the server is asked for its plan alone, and what makes the copy is stood in for."""
+        folder = self.root / "report"
+        for name, text in {"report.md": "# Hi\n\n![A](images/a.png)\n", "images/a.png": "png" * 9000, "images/b.png": "png" * 90000, "data/raw.csv": "a,b\n", "data/more.csv": "a\n", ".backups/report.hst": "h"}.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding="utf-8")
+        for look in ("light", "dark"):
+            seen = self.in_page(folder, """
+          document.documentElement.dataset.look = "%s"; const box = key => [...document.querySelectorAll("#dialog [data-key]")].find(e => e.dataset.key === key), ready = () => soon(() => box("go") && !box("go").disabled);
+          const seen = {}, sent = []; window.api.share = async choice => { sent.push(choice); return {ok: false, name: "report.mdz", size: 9, check: {ok: false, skipped: false, says: "page count differs: original 2, shared 1"}}; };
+          window.appCommand("file.share"); await ready(); seen.rows = [...document.querySelectorAll(".shareRow")].map(r => r.querySelector(".shareName").textContent);
+          box("open images").click(); box("file images/a.png").focus(); box("file images/a.png").click(); await ready(); seen.warned = $(".shareWarn").textContent; seen.focus = document.activeElement.dataset.key;
+          box("row data").click(); await ready(); seen.data = box("row data").checked;
+          const d = $("#dialog"), wide = d.getBoundingClientRect(); seen.fits = wide.left >= 0 && wide.right <= innerWidth && wide.bottom <= innerHeight && d.scrollWidth <= d.clientWidth && $(".shareRows").scrollWidth <= $(".shareRows").clientWidth;
+          seen.back = getComputedStyle(d).backgroundColor; box("go").click(); await soon(() => box("anyway")); seen.failed = d.textContent; seen.sent = sent;
+          press("#dialog", "Close"); await soon(() => !d.open); window.appCommand("file.share"); await ready(); box("open images").click(); box("file images/a.png").click(); await ready(); return seen;""" % look, look)
+            self.assertTrue(any("Folder images" in text for text in seen["rows"]), seen["rows"])
+            self.assertIn("images/a.png", seen["warned"])
+            self.assertEqual((seen["focus"], seen["data"], seen["fits"]), ("file images/a.png", False, True))
+            self.assertIn("Its PDF has 1 page, yours has 2.", seen["failed"])
+            self.assertEqual(seen["sent"], [{"file": "report.md", "with": [], "without": ["data", "images/a.png"], "keep": False}])
 
 
 if __name__ == "__main__":

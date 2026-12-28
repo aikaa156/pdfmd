@@ -791,6 +791,30 @@
     S.project = await api.project().catch(() => S.project); if (S.panel === "files") renderSide();
     return null;
   }
+  // Save for Sharing (js/share.js): the main document's project as one file for other people. The native window has the system's panel and fetches the copy itself.
+  async function shareCopy() {
+    if (S.project.unsaved) { toast("Save this text first: a copy is made of a project that has a place", 4000); return; }
+    if (S.building) { toast("Wait until the build has ended", 4000); return; }
+    if (S.cur && isDocument(S.cur)) await learnWhole(S.cur);
+    const source = buildTarget(true), d = $("#dialog"); if (!source) { toast("Nothing to share: open a document (" + DOCUMENTS + ")"); return; }
+    if (S.mdz && !await S.mdz.mayBuild()) return;
+    const saveTexts = async () => { await saveMarks(); return await unsaved() || (S.tabs.some(unsavedMarks) ? "The marks in a PDF could not be saved" : ""); };
+    const left = await saveTexts(); if (left) { toast(left, 4500); return; }
+    if (d.open) return;
+    let draw;
+    const model = AppShare.start({ api: { ...api, share: choice => { S.exporting = true; busy(true); return api.share(choice); } }, file: source, saveTexts, draw: () => draw(),
+      ended: () => { busy(false); buildHint(); S.mdz?.refresh(); },             // the choices that are remembered are a file of the project
+      deliver: r => { d.close(); deliverShared(r).catch(e => toast(e.message, 4500)); } });
+    draw = AppShare.dialog(d, model, el);
+    const closed = () => { if (d.open) return; d.removeEventListener("close", closed); model.close(); }; d.addEventListener("close", closed);
+    model.ask(); d.showModal(); d.querySelector("[data-key=close]")?.focus();
+  }
+  async function deliverShared(r) {
+    if (window.NATIVE) { window.NATIVE.post({ type: "shared", name: r.name }); return; }
+    const url = await api.sharedUrl(); if (!url) { toast("The demo writes no file"); return; }
+    const a = el("a", { href: url, download: r.name, hidden: true }); document.body.append(a); a.click(); a.remove();
+    toast(r.name + " (" + AppShare.size(r.size) + ") is in your downloads" + (r.check?.skipped ? ". Whether it builds by itself could not be checked" : ""), 4500);
+  }
   const logLine = line => { const log = $("#log"); $("#logEmpty").hidden = true; log.append(el("div", { className: /^OK/.test(line) ? "ok" : "" }, line)); log.scrollTop = log.scrollHeight; };
   const showLog = () => { setView("log"); if (S.layout === "editor") setLayout("split"); };
   // what went wrong and what to do come first, above pdfmd's own lines; its whole message only when they do not hold it already
@@ -1179,7 +1203,7 @@
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
-    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
+    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
     "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),

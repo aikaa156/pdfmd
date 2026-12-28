@@ -1,0 +1,129 @@
+"""A copy of the project for other people (`pdfmd FILE.md --share`), made for the studio's window: `/api/share`.
+
+The command does the work, as a job like a build: it writes the copy and builds it once cut off from this computer. The copy goes into a folder of its own
+in pdfmd's data folder, never into the project, where the next `.mdz` would pack it, and a request names no place for it. The window fetches it with
+`GET /api/share`; the next copy and the end of the server take it away. A stopped copy is taken away at once: it was not checked.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import shutil
+import subprocess
+from pathlib import Path
+
+from .core import ApiError
+from .jobs import Job
+from .stream import Download
+
+FAILED, SKIPPED = "mdz-share-check-failed", "mdz-share-check-skipped"      # what the command calls a copy that did not build, and one that nothing could compare
+
+
+class ShareJob(Job):
+    """`copy` is the file that the command was told to write, alone in its folder."""
+
+    def __init__(self, command: list[str], studio, copy: Path):
+        self.copy, self.studio = copy, studio
+        super().__init__(command, studio.root, studio._name_of)
+
+    def _answer(self, printed: str) -> dict:
+        record = json.loads(printed)
+        error, made = record["error"], self.copy.is_file()
+        skipped = next((item["message"] for item in record.get("warnings", ()) if item.get("id") == SKIPPED), None)
+        done = next((line for line in self.lines if line.startswith("CHECK ")), "")
+        failed = error is not None and error.get("id") == FAILED
+        check = {"ok": not failed, "skipped": skipped is not None, "says": self._words(error["message"] if failed else skipped or done)}
+        return {"ok": error is None and made, "name": self.copy.name if made else None, "size": self.copy.stat().st_size if made else 0,
+                "check": check if made and (failed or error is None) else None,
+                "error": error and {"id": error.get("id"), "message": self._words(error["message"])}}
+
+    def _words(self, message: str) -> str:
+        """What a line of the command says, without the name of the copy before it."""
+        before, found, rest = message.partition(self.copy.name + ": ")
+        return (rest if found else before).replace(str(self.copy.parent) + os.sep, "").replace(str(self.studio.root) + os.sep, "")
+
+    def _end(self, answer: dict) -> None:
+        if self.stopped or not answer.get("name"):
+            shutil.rmtree(self.copy.parent, ignore_errors=True)
+        super()._end(answer)
+
+
+def request(studio, body: dict, *more: str) -> tuple[Path, str, list[str]]:
+    """The document, its name in the project, and the choices in the command's words."""
+    if studio.build_command is None or studio.shares is None:
+        raise ApiError(501, "no_share", "this server cannot make a copy for sharing")
+    if studio.unsaved is not None:
+        raise ApiError(409, "unsaved", "this text has no place yet: save it first")
+    if body.keys() - {"file", "with", "without", *more}:
+        raise ApiError(400, "body", "a copy for sharing takes " + ", ".join(f"`{key}`" for key in ("file", "with", "without", *more)))
+    words = []
+    for key in ("with", "without"):
+        names = body.get(key, [])
+        if not isinstance(names, list) or not all(isinstance(name, str) and name and "\0" not in name for name in names):
+            raise ApiError(400, "body", f"`{key}` is a list of names")
+        words += [f"--share-{key}={name}" for name in names]
+    if not isinstance(body.get("keep", False), bool):
+        raise ApiError(400, "body", "`keep` is true or false")
+    source, name = studio.resolve(body.get("file"))
+    if not source.is_file():
+        raise ApiError(404, "no_file", f"{name} is not a file of this project")
+    return source, name, words
+
+
+def copy_name(studio, source: Path) -> str:
+    return (studio.archive.archive.stem if studio.archive else studio.root.name or source.stem) + ".mdz"
+
+
+def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`POST /api/share/plan {file, with?, without?}`: the rows of `--share-list --json` for these choices. Nothing is written."""
+    source, name, words = request(studio, body)
+    done = subprocess.run(studio.build_command(source, "", words=("--share-list", *words)), cwd=studio.root, stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1"})
+    try:
+        answer = json.loads(done.stdout)
+        if "rows" not in answer:
+            raise ApiError(422, "share", answer["error"]["message"])
+    except (KeyError, TypeError, ValueError):
+        raise ApiError(500, "share", "pdfmd did not say what a copy would hold") from None
+    return 200, {**answer, "source": name, "name": copy_name(studio, source)}
+
+
+def start(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`POST /api/share {file, with?, without?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`
+    and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
+    source, _, words = request(studio, body, "keep")
+
+    def begin() -> ShareJob:
+        clear(studio)
+        folder = studio.shares / secrets.token_hex(8)
+        studio.shares.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(mode=0o700)
+        studio.share_folders.append(folder)
+        copy = folder / copy_name(studio, source)
+        try:
+            studio.shared = ShareJob(studio.build_command(source, "", words=(f"--share={copy}", *words, *(["--share-keep"] if body.get("keep") else ()))), studio, copy)
+        except BaseException:
+            clear(studio)
+            raise
+        return studio.shared
+    return studio.start_job(begin)
+
+
+def fetch(studio, query: dict, body: dict) -> tuple[int, Download]:
+    """`GET /api/share`: the last copy, as a download."""
+    job = studio.shared
+    if job is None or job.running or not job.answer.get("name"):
+        raise ApiError(404, "no_share", "there is no copy for sharing")
+    file = job.copy.open("rb")
+    size = os.fstat(file.fileno()).st_size
+    return 200, Download(file, 0, size, size, False, name=job.copy.name)
+
+
+def clear(studio) -> None:
+    """Takes away what this server made. A folder that Windows holds, because its copy is being fetched, is tried again the next time."""
+    studio.shared = None
+    for folder in studio.share_folders:
+        shutil.rmtree(folder, ignore_errors=True)
+    studio.share_folders = [folder for folder in studio.share_folders if folder.exists()]

@@ -204,6 +204,12 @@
     allowMdz: what => call("PUT", "/api/mdz", what),                    // {editing: true}, or {code: "once" | "always"}: two questions, never one
     saveMdz: links => call("POST", "/api/mdz", links ? { links } : {}), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links
     closeMdz: discard => call("DELETE", "/api/mdz", { discard: !!discard }),      // 409 `changed`: text that is not in it
+    // A copy for other people: {file, with: [names], without: [names]} gives the rows of pdfmd's --share-list; the same with `keep` makes the copy, as a job like a build
+    sharePlan: choice => call("POST", "/api/share/plan", choice),
+    share: async choice => {                                            // {ok, name, size, check: {ok, skipped, says}, error, stopped}; a `name` without `ok`: it was made, but it did not build by itself
+      try { job = call("POST", "/api/share", choice).then(a => a.job); return await follow(await job, () => {}); } catch (e) { return { ok: false, error: { message: e.message } }; } finally { job = null; }
+    },
+    sharedUrl: async () => "/api/share",                                // the copy that was made last
     dropUnsaved: () => call("DELETE", "/api/unsaved"),                  // a text without a place yet: its folder goes, when it was saved elsewhere or nobody wants it
     hints: async () => (await call("GET", "/api/hints")).seen,
     seeHint: id => call("PUT", "/api/hints", { seen: id }),             // null: none was read
@@ -254,6 +260,9 @@
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
     mdz: () => later(null), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
+    sharePlan: c => later({ name: "report.mdz", total_bytes: 48200, excluded_used: [], warnings: [], rows: [{ name: "pictures", kind: "pictures", choice: "all", options: ["all", "used", "none"], size_bytes: 41000, files: ["images/setup.png"] },
+      { name: "images", kind: "folder", choice: c.without.includes("images") ? "out" : "in", options: ["in", "out"], size_bytes: 41000, files: ["images/setup.png"], left_out: c.without.includes("images") ? ["images/setup.png"] : [] }] }),
+    share: () => later({ ok: true, name: "report.mdz", size: 48200, check: { ok: true, skipped: false, says: "" }, error: null }), sharedUrl: () => later(null),       // /api/share: the demo writes no file
     hints: () => later(store.get("hints", [])),                                                       // GET /hints: the first-time explanations this person has read
     pdfState: () => later(null), savePdf: () => later(null), copyPdf: () => later(null),       // /api/pdf: the demo keeps no marks
     seeHint: id => { store.set("hints", id ? [...store.get("hints", []), id] : []); return later({}); },  // PUT /hints {seen}

@@ -1,9 +1,11 @@
-"""A file sent in pieces: a picture or a PDF of the project (`/api/raw`) and the source PDF of an excerpt."""
+"""A file sent in pieces: a picture or a PDF of the project (`/api/raw`) and the source PDF of an excerpt, and a copy
+for sharing (`/api/share`)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import BinaryIO
+from urllib.parse import quote
 
 # How much of a file is in memory at a time while it is sent. It bounds memory only, and changes nothing in what is sent.
 PIECE_BYTES = 64 * 1024
@@ -17,6 +19,7 @@ class FilePart:
     length: int
     size: int
     partial: bool
+    mime = "application/pdf"
 
     @property
     def headers(self):
@@ -43,3 +46,15 @@ class FilePart:
             destination.write(piece)
             remaining -= len(piece)
         return remaining
+
+
+@dataclass
+class Download(FilePart):
+    """A file for the browser to save. Its name is any name a folder can have: an old program reads the plain one, every other the second."""
+    name: str = "download"
+    mime = "application/zip"
+
+    @property
+    def headers(self):
+        plain = "".join(char if " " <= char <= "~" and char not in '"\\%/' else "_" for char in self.name)
+        return {"Content-Disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(self.name, safe='')}"}

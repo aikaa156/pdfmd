@@ -284,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(answer, dict):
             headers = {"Content-Range": f"bytes */{answer['size']}", "Accept-Ranges": "bytes"} if status == 416 else None
             return self.send_json(status, answer, headers)
-        self.send_file(status, answer, MIME[".pdf"], answer.headers)
+        self.send_file(status, answer, answer.mime, answer.headers)
 
     def events(self, ident: str) -> None:
         """`GET /api/job/ID/events`: the build's lines as server-sent events, then its answer. The length is not known, so the connection

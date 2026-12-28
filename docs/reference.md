@@ -977,7 +977,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   (`options.mdz-share-exclude`, defaulting to `.backups`, `*.hst`, `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`,
   `.windsurf`, `.aider`, `.aider*`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`). `--share-list` (with optional `--json`) prints
   the row table (`pictures`, project folders, `outside:...`, `package:...` with licence lines, `history`, `backups`,
-  `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive.
+  `newest-pdf`, `parts`, `comments`), sizes, total bytes and `mdz-share-used-excluded` warnings without writing an archive;
+  a folder's row names in `left_out` those of its `files` that stay out (v3.36.20).
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
   (`pictures=used`, `parts=joined`); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
@@ -6620,6 +6621,17 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
   deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.
 - A program that ends without closing leaves the folder when it holds unsaved text or its archive is gone: opening the same file again goes
   on with it (`recovered`), and `pdfmd --api GET /api/mdz/left` lists what waits (`left`) and the archives a program still has `open`. A file that is open already is refused (exit status 2).
+
+A copy of the project for other people (v3.36.20) is `--share` over HTTP, for a folder and an `.mdz` alike:
+
+- `POST /api/share/plan {"file": "report.md", "with": [...], "without": [...]}` answers what `--share-list --json` prints, with the names that
+  `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the folder's name, or the archive's.
+- `POST /api/share` with the same names, and `"keep": true` for `--share-keep`, makes the copy as a job like a build (202 with its `job`; the same
+  `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, error}`. A copy that did not build by itself
+  has `ok: false` and a `name`: it is kept, and `check.says` is the reason.
+- `GET /api/share` sends the last copy as a download (404 when there is none). It waits in pdfmd's data folder (`studio/shared/`), never in the
+  project, and no request names a path for it; the next copy and the end of the server take it away.
+- A text without a place answers 409 `unsaved`, a protected archive 403. `pdfmd --api` has the plan only: use `pdfmd FILE.md --share` there.
 
 The JSON is a public contract for other programs too, and `pdfmd --api METHOD PATH [JSON]` answers one request on stdout without a server
 (`JSON` may be `-` to read it from standard input; the exit status is 1 for an error answer):

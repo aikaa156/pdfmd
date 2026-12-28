@@ -3490,6 +3490,7 @@ window.FIXTURES = {
      "file.revert",
      "-",
      "file.export",
+     "file.share",
      "file.print",
      "-",
      "file.build",
@@ -3729,6 +3730,12 @@ window.FIXTURES = {
     "title": "Export As",
     "in": [
      "text",
+     "studio"
+    ]
+   },
+   "file.share": {
+    "title": "Save for Sharing…",
+    "in": [
      "studio"
     ]
    },

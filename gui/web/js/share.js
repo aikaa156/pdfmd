@@ -1,0 +1,150 @@
+// SAVE FOR SHARING: what goes into a copy for other people, and the copy made and checked (POST /api/share, pdfmd's --share). `start` is what happens, without the DOM;
+// `dialog` draws it. What a row says comes from the server's plan: a change asks for the plan again, one request at a time, and until its answer is there the row
+// shows what was chosen, afterwards what is true.
+//   start({ api, file, draw(), saveTexts() (the words that say what could not be saved, else ""), deliver(answer), ended() })
+(function (root) {
+  "use strict";
+  const LABELS = { pictures: "Pictures", history: "Build history", backups: "Backups", "newest-pdf": "Newest PDF", parts: "Parts of the text", comments: "Comments and hidden text" };
+  const CHOICES = { all: "All", used: "Only those in use", none: "None", "as-is": "As they are", joined: "Joined into one text" };
+  const HOLDS_FILES = ["pictures", "history", "backups", "newest-pdf", "parts"];
+  const many = (n, one, more = one + "s") => n.toLocaleString("en") + " " + (n === 1 ? one : more);
+
+  function size(bytes) {
+    if (!bytes) return ""; if (bytes === 1) return "1 byte";
+    let n = bytes, i = 0; while (n >= 999.5 && i < 3) { n /= 1000; i++; }
+    return (i && n < 9.95 ? n.toFixed(1) : Math.round(n).toString()) + " " + ["bytes", "KB", "MB", "GB"][i];
+  }
+  // pdfmd's words for a check that failed, in the window's
+  function why(says) {
+    const build = /^(isolated|baseline) build failed:? \(?\s*(.*?)\)?$/s.exec(says);
+    if (build) return (build[1] === "baseline" ? "The document itself does not build: " : "") + build[2];
+    if (/^extracted text differs/.test(says)) return "Its PDF does not say the same as yours.";
+    const pages = /^page count differs: original (\d+), shared (\d+)/.exec(says);
+    return pages ? `Its PDF has ${many(+pages[2], "page")}, yours has ${pages[1]}.` : says;
+  }
+  function describe(row) {
+    const name = row.name.replace(/^(outside|package):/, "");
+    const label = row.kind === "folder" ? "Folder " + name.replace(/\/$/, "") : row.kind === "outside" ? name + ", from outside the folder" : row.kind === "package" ? "Your package " + name : LABELS[row.kind] || name;
+    let note = row.licence || "";
+    if (row.kind === "newest-pdf") note = row.files[0] || "";
+    if (row.kind === "package" && !note) note = "It names no licence";
+    if (row.kind === "folder" && row.choice === "in" && row.left_out?.length) note = `${row.left_out.length} of ${many(row.files.length, "file")} left out`;
+    if (row.kind === "folder" && row.choice === "out" && row.left_out?.length < row.files.length) note = `${row.files.length - row.left_out.length} of ${many(row.files.length, "file")} in all the same`;
+    if (row.kind === "pictures" && row.note) note = "As the text names them: a picture that a macro places is not found";
+    const nothing = HOLDS_FILES.includes(row.kind) && !row.files.length;
+    return { label, note: nothing ? "None here" : note, nothing };
+  }
+
+  function start(o) {
+    let plan = null, phase = "choose", error = "", note = "", keep = false, asking = null, again = false, result = null, gone = false;
+    const rows = new Map(), files = new Map();                  // what was chosen here: a row's choice; a file's own, true = in
+    const isMode = row => !row.options.includes("in");
+    function words() {
+      const put = [], leave = [];
+      for (const [name, { choice, mode }] of rows) if (mode) put.push(name + "=" + choice); else (choice === "in" ? put : leave).push(name);
+      for (const [name, on] of files) (on ? put : leave).push(name);
+      return { file: o.file, with: put, without: leave };
+    }
+    async function look() {
+      do {
+        again = false;
+        try { const p = await o.api.sharePlan(words()); if (!again) { plan = p; error = ""; } } catch (e) { if (!again) error = e.message; }
+      } while (again && !gone);
+      asking = null; if (!gone) o.draw();
+    }
+    function ask() { if (asking) again = true; else asking = look(); note = ""; o.draw(); return asking; }
+
+    const choiceOf = row => (asking && rows.get(row.name)?.choice) || row.choice;
+    function hasFile(row, name) {
+      if (asking && files.has(name)) return files.get(name);
+      if (asking && rows.has(row.name)) return rows.get(row.name).choice === "in";
+      return !row.left_out.includes(name);
+    }
+    function choose(row, choice) {
+      if (phase !== "choose") return asking;
+      rows.set(row.name, { choice, mode: isMode(row) });
+      if (row.kind === "folder") for (const name of row.files) files.delete(name);          // the folder as a whole: what was said of its files before is over
+      return ask();
+    }
+    function chooseFile(row, name, on) { if (phase !== "choose") return asking; files.set(name, on); return ask(); }
+
+    async function save() {
+      if (phase !== "choose" || asking || error || !plan) return;
+      phase = "running"; note = ""; o.draw();
+      const left = await o.saveTexts(); if (gone) return;
+      if (left) { phase = "choose"; note = left + "."; o.draw(); return; }
+      const r = await o.api.share({ ...words(), keep });
+      o.ended(); if (gone) return;
+      if (r.ok) { gone = true; o.deliver(r); return; }
+      if (r.name) { phase = "failed"; result = r; } else { phase = "choose"; note = r.stopped ? "Stopped. No copy was made." : "No copy was made: " + (r.error?.message || "pdfmd did not say why"); }
+      o.draw();
+    }
+    return {
+      ask, choose, chooseFile, choiceOf, hasFile, save, isMode,
+      stop() { if (phase !== "running") return; phase = "stopping"; o.draw(); return o.api.stopBuild(); },
+      close() { if (gone) return; gone = true; if (phase === "running" || phase === "stopping") o.api.stopBuild(); },
+      anyway() { if (phase === "failed" && !gone) { gone = true; o.deliver(result); } },
+      setKeep(on) { keep = on; },
+      view() {
+        const missing = plan?.excluded_used || [];
+        return { phase, plan, error, note, keep, waiting: !!asking, ready: phase === "choose" && !!plan && !asking && !error, missing,
+          warnings: (plan?.warnings || []).filter(w => !missing.some(f => w.startsWith(f + " is used by the build"))),
+          why: result ? why(result.check?.says || result.error?.message || "") : "" };
+      },
+    };
+  }
+
+  // Draws the model into the dialog and gives the function that draws it again. The list keeps its place, its open folders and the focus.
+  function dialog(d, model, el) {
+    const opened = new Set(), box = el("div", { className: "share" }); d.replaceChildren(box);
+    const button = (key, label, run, more = {}) => { const b = el("button", { type: "button", className: "btn", textContent: label, onclick: run, ...more }); b.dataset.key = key; return b; };
+    const tick = (key, checked, run, label, disabled = false) => { const c = el("input", { type: "checkbox", checked, disabled, onchange: () => run(c.checked) }); c.dataset.key = key; return el("label", {}, c, el("span", {}, label)); };
+    function line(row) {
+      const { label, note, nothing } = describe(row), choice = model.choiceOf(row), many = ["folder", "package"].includes(row.kind) && row.files.length > 1, open = opened.has(row.name);
+      const more = many ? button("open " + row.name, "", () => { if (!opened.delete(row.name)) opened.add(row.name); draw(); }, { className: "shareMore", title: open ? "Hide its files" : "Show its files" }) : el("span");
+      if (many) { more.append(el("span", { className: "i " + (open ? "i-down" : "i-right") })); more.setAttribute("aria-expanded", String(open)); more.setAttribute("aria-label", "The files of " + label); }
+      let name, pick = el("span");
+      if (model.isMode(row)) {
+        name = el("span", { className: "shareName" }, label);
+        pick = el("select", { disabled: nothing, onchange: () => model.choose(row, pick.value) }, row.options.map(v => el("option", { value: v, selected: v === choice }, CHOICES[v] || v)));
+        pick.dataset.key = "row " + row.name; pick.setAttribute("aria-label", label);
+      } else { name = tick("row " + row.name, choice === "in" && !nothing, on => model.choose(row, on ? "in" : "out"), label, nothing); name.className = "shareName"; }
+      if (note) name.append(el("span", { className: "shareNote" }, note));
+      const out = [el("div", { className: "shareRow" + (nothing ? " off" : "") }, more, name, pick, el("span", { className: "shareSize" }, size(row.size_bytes)))];
+      if (many && open) out.push(el("div", { className: "shareFiles" }, row.files.map(f => {
+        const short = row.kind === "folder" ? f.slice(f.indexOf("/") + 1) : f;
+        return row.kind === "folder" ? tick("file " + f, model.hasFile(row, f), on => model.chooseFile(row, f, on), short) : el("div", {}, short);       // a package goes in with all of its files or not at all
+      })));
+      return out;
+    }
+    const buttons = (...kids) => el("div", { className: "buttons" }, kids);
+    function draw() {
+      const now = model.view(), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null, top = box.querySelector(".shareRows")?.scrollTop || 0;
+      const close = label => button("close", label, () => d.close());
+      if (now.phase === "failed") {
+        box.replaceChildren(el("h2", {}, "The copy does not build by itself"), el("p", { role: "alert" }, now.why), el("p", { className: "dim" }, "Whoever gets it can read the text, but may not get the same PDF. Something it needs may be left out, or be only on this computer."),
+          buttons(button("anyway", "Save It Anyway", () => { model.anyway(); d.close(); }), Object.assign(close("Close"), { className: "btn primary" })));
+      } else if (now.phase !== "choose") {
+        const says = el("p", { className: "shareBusy" }, now.phase === "stopping" ? "Stopping…" : "Checking that the copy builds by itself…"); says.setAttribute("role", "status");
+        box.replaceChildren(el("h2", {}, "Save for Sharing"), says, el("p", { className: "dim" }, "It is built once without anything else from this computer, so this takes as long as a build or two."),
+          buttons(button("stop", "Stop", () => model.stop(), { disabled: now.phase === "stopping" })));
+      } else {
+        const list = el("div", { className: "shareRows" }, (now.plan?.rows || []).flatMap(line)), said = el("div", { className: "shareSays" });
+        if (now.missing.length) said.append(el("p", { className: "shareWarn" }, `The document uses ${now.missing.join(", ")}, which ${now.missing.length === 1 ? "is" : "are"} left out. The copy may not build without ${now.missing.length === 1 ? "it" : "them"}.`));
+        for (const w of now.warnings) said.append(el("p", { className: "shareWarn" }, w));
+        if (now.plan?.rows.some(r => r.kind === "package" && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages on is for you to know."));
+        if (now.error) { const e = el("p", { className: "shareBad" }, now.error, " ", button("again", "Try Again", () => model.ask())); e.setAttribute("role", "alert"); said.append(e); }
+        if (now.note) { const e = el("p", { className: "shareBad" }, now.note); e.setAttribute("role", "alert"); said.append(e); }
+        const sum = el("div", { className: "shareSum" }, el("span", {}, now.plan ? "Together, before packing" : now.error ? "" : "Looking at the project…"), el("b", {}, now.plan ? size(now.plan.total_bytes) : "")); sum.classList.toggle("dim", now.waiting);
+        box.replaceChildren(el("h2", {}, "Save for Sharing"), el("p", { className: "dim" }, "A copy of the whole project in one file, for other people. Choose what goes in."), list, sum, said,
+          tick("keep", now.keep, on => model.setKeep(on), "Remember these choices for this project"),
+          buttons(close("Cancel"), button("go", "Save Copy…", () => model.save(), { className: "btn primary", disabled: !now.ready })));
+        list.scrollTop = top;
+      }
+      const back = key && [...box.querySelectorAll("[data-key]")].find(e => e.dataset.key === key && !e.disabled) || (box.contains(document.activeElement) ? null : box.querySelector(".btn.primary:not(:disabled)") || box.querySelector(".buttons .btn"));
+      back?.focus();
+    }
+    return draw;
+  }
+  root.AppShare = { start, dialog, size, why, describe };
+})(typeof window === "undefined" ? globalThis : window);

@@ -67,6 +67,7 @@ HISTORY_SUFFIXES = (".hst",)
 BACKUP_SUFFIXES = (".bak",)
 IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif", ".heic"})
 PDF_BUILD_CHECK_TIMEOUT = 600
+RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
 
 
 @dataclass
@@ -78,6 +79,7 @@ class ShareRow:
     options: tuple[str, ...]
     size_bytes: int = 0
     files: tuple[str, ...] = ()
+    left_out: tuple[str, ...] = ()      # those of a folder's `files` that do not go in now
     note: str = ""
     licence: str = ""
 
@@ -91,6 +93,8 @@ class ShareRow:
             "size_bytes": self.size_bytes,
             "files": list(self.files),
         }
+        if self.kind == "folder":
+            item["left_out"] = list(self.left_out)
         if self.note:
             item["note"] = self.note
         if self.licence:
@@ -239,10 +243,10 @@ def _strip_share_key_from_config(payload: bytes) -> bytes | None:
 
 
 def _parse_toggle(token: str) -> tuple[str, str | None]:
-    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes)."""
+    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes). Only a row has a value: `a=b.png` is a file."""
     raw = token.strip()
-    if "=" in raw:
-        key, value = raw.split("=", 1)
+    key, equals, value = raw.partition("=")
+    if equals and key.strip() in RESERVED_ROWS:
         return key.strip(), value.strip()
     if raw.startswith("parts:"):
         return "parts", raw.split(":", 1)[1].strip()
@@ -911,13 +915,12 @@ def plan_share(
         note=pic_note,
     ))
 
-    reserved_row_names = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})
     for folder in top_folders:
         f_rels = folder_files.get(folder, [])
         if folder == "parts" and parts and all(Path(os.path.abspath(base / r)) in part_abs for r in f_rels):
             continue
         f_size = sum(file_sizes[r] for r in f_rels if r in included_project_rels)
-        row_name = f"{folder}/" if folder in reserved_row_names else folder
+        row_name = f"{folder}/" if folder in RESERVED_ROWS else folder
         rows.append(ShareRow(
             name=row_name,
             kind="folder",
@@ -926,6 +929,7 @@ def plan_share(
             options=("in", "out"),
             size_bytes=f_size,
             files=tuple(sorted(f_rels)),
+            left_out=tuple(sorted(r for r in f_rels if r in excluded_project_rels)),
         ))
 
     for label, path in (*sibling_labels, *ext_used_items):

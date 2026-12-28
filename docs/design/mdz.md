@@ -7,7 +7,7 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
-- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Open: the Mac's and the Windows app's own windows, and the window for a shared copy.
+- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Save for Sharing… there makes a checked copy for other people (3.36.20). Open: the Mac's and the Windows app's own windows.
 
 ## 2. Decided by the author
 - pdfmd's `.mdz` is a superset of MDZip's: MDZip files open normally in Colophon, with pdfmd's extras on top. The other direction need not be complete.
@@ -145,6 +145,10 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
   the shared copy itself, since it tells what was left out.
 - **Commands** (names are a proposal): `pdfmd report.md --share report.mdz` writes the copy by the kept choice; `--share-list` shows the rows, with `--json` for a program, and is what Colophon's window reads;
   `--share-with NAME` and `--share-without NAME` change the choice, for this time or, with `--share-keep`, for later ones. Colophon's window hands its answers over in the same words.
+- **The window** is built for the page (3.36.20, Colophon 0.6.13): Save for Sharing… in the File menu, for a folder and an `.mdz` alike. The server (`lib/pdfmd_serve/share.py`, `tests/test_serve_share.py`) runs the
+  command as a job, keeps the copy in its data folder (`studio/shared/`) and never in the project, and hands it over by `GET /api/share`; the page (`gui/web/js/share.js`, `tests/test_web_share.py`) shows the
+  rows, asks for the plan again after each change, and gives out a copy that did not build by itself only after "Save It Anyway". A browser downloads it; a native window is told `shared` and has the
+  panel (the windows' side is not built). A package goes in with all of its files or not at all, as in the command.
 
 ## 5. Saving
 

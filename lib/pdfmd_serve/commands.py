@@ -236,7 +236,8 @@ def serve_core(folder: Path, *, archive=None):
                 max_file_bytes=limit("serve-max-file-mb", MAX_FILE_MB, 1024 * 1024),
                 build_command=build_command, document_of=serve_document_of, pdf_of=serve_pdf_of, pins=core.data_root() / "studio" / "main",
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
-                unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive)
+                unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
+                shares=core.data_root() / "studio" / "shared")
 
 
 def page_folder() -> Path:
@@ -326,6 +327,11 @@ def api_command(words: list[str], *, profile=None) -> int:
         left, in_use = look(archive_place())
         print(json.dumps({"left": [{"archive": str(item.archive), "name": item.name} for item in left], "open": [str(path) for path in in_use], "api": API_VERSION}, ensure_ascii=False, indent=2))
         return 0
+    if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/share":
+        from .core import API_VERSION
+        print(json.dumps({"error": "a copy for sharing is made here by `pdfmd FILE.md --share OUT.mdz`: this request waits for a server that keeps the copy",
+                          "code": "needs_server", "api": API_VERSION}))
+        return 1
     project = serve_core(Path.cwd())
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/build":
         answer = _build_answer(project, body, profile)

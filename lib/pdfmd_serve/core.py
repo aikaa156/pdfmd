@@ -344,7 +344,7 @@ class Core:
                  heading_ids: Optional[Callable] = None,
                  max_files: int | None = None, max_file_bytes: int | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
-                 tabs: Path | None = None, unsaved: Path | None = None, archive=None):
+                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -376,6 +376,9 @@ class Core:
         self.archive = archive                  # the opened .mdz whose working folder this is (archive.py)
         self.archive_closed = False
         self.archive_links: str | None = None   # what the person wants done with its symbolic links
+        self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
+        self.shared = None                      # the job that made the last one
+        self.share_folders: list[Path] = []     # the folders this server made for them
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
 
@@ -417,6 +420,8 @@ class Core:
                     return status, answer
             else:
                 status, answer = handler(self, query, body or {})
+                if not isinstance(answer, dict):
+                    return status, answer
         except (ApiError, OSError) as error:
             if isinstance(error, OSError):
                 error = filesystem_error(error)
@@ -802,13 +807,31 @@ class Core:
             raise ApiError(501, "no_build", "this server cannot build")
         source, engine, export = self.build_request(body)
         from .jobs import Job
+        return self.start_job(lambda: Job(self.build_command(source, engine, **export), self.root, self._name_of))
+
+    def start_job(self, begin: Callable) -> tuple[int, dict]:
+        """`begin()` starts the job, unless one runs. A copy for sharing has a code of its own: a page goes on with a build that runs, never with a copy."""
         with self.lock:
             if self.closed:
                 raise ApiError(503, "closing", "the server is ending")
             if self.job is not None and self.job.running:
+                if self.job is self.shared:
+                    raise ApiError(409, "share_running", "a copy for sharing is being made: wait for it or stop it", job=self.job.id)
                 raise ApiError(409, "build_running", "a build is running: wait for it or stop it", job=self.job.id)
-            self.job = Job(self.build_command(source, engine, **export), self.root, self._name_of)
+            self.job = begin()
             return 202, {"job": self.job.id}
+
+    def share_plan(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import share
+        return share.plan(self, query, body)
+
+    def share_start(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import share
+        return share.start(self, query, body)
+
+    def share_fetch(self, query: dict, body: dict) -> tuple[int, FilePart]:
+        from . import share
+        return share.fetch(self, query, body)
 
     def find_job(self, ident: str):
         job = self.job
@@ -830,6 +853,9 @@ class Core:
             self.closed = True
             if self.job is not None:
                 self.job.stop()
+            if self.share_folders:
+                from .share import clear
+                clear(self)
             if self.archive is not None:
                 from .archive import server_ends
                 server_ends(self)
@@ -1105,6 +1131,9 @@ ROUTES: dict = {
     ("PUT", "/api/mdz"): Core.mdz_allow,
     ("POST", "/api/mdz"): Core.mdz_save,
     ("DELETE", "/api/mdz"): Core.mdz_close,
+    ("GET", "/api/share"): Core.share_fetch,
+    ("POST", "/api/share"): Core.share_start,
+    ("POST", "/api/share/plan"): Core.share_plan,
     ("GET", "/api/hints"): Core.read_hints,
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,

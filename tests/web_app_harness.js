@@ -18,6 +18,7 @@ vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/merge.js"), "u
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/counts.js"), "utf8"), context); context.AppCounts = window.AppCounts;
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/header.js"), "utf8"), context); context.AppHeader = window.AppHeader;
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/mdz.js"), "utf8"), context); context.AppMdz = window.AppMdz;
+vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/share.js"), "utf8"), context); context.AppShare = window.AppShare;
 vm.runInNewContext(source, context);
 const {S, openArchive, openInItsApp, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS} = window.test;
 takeCommands(JSON.parse(fs.readFileSync(path.join(process.argv[1], "commands.json"), "utf8")));

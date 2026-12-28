@@ -1,5 +1,36 @@
 # Changelog — pdfmd.py
 
+## v3.36.22 — 2026-12-28 — Colophon 0.6.15
+
+Pre-edit state: commit `6110c1fd`.
+
+**Save for Sharing… in the studio: what goes into a copy for other people is chosen in a
+window, and the copy is checked before it is handed over.** `[mdz]` `--share` had no window.
+
+- `lib/pdfmd_serve/share.py` (new) with `POST /api/share/plan` (the rows of `--share-list`),
+  `POST /api/share` (the real command as a job like a build) and `GET /api/share` (the copy as
+  a download, sent in pieces). The copy lies in pdfmd's data folder, `studio/shared/`, never in
+  the project, and no request names a path. The next copy and the end of the server take it
+  away; a stopped one goes at once. Refused for a text without a place and for a protected
+  `.mdz`. `pdfmd --api` has the plan only, since nothing there waits for the job.
+- `gui/web/js/share.js` (new) and the command `file.share`: a dialog with the plan's rows, the
+  sum and what is missing; folders open up to their files. Every text is saved first, and the
+  question about an archive's code comes before the dialog. A copy that did not build by
+  itself is given out only after "Save It Anyway". A native window is told `shared`.
+- `lib/pdfmd_serve/core.py`: `start_job()`, one job at a time for both. A build that is asked
+  for while a copy is made gets the code `share_running`, because the page follows a job that
+  answers `build_running` as if it were its build.
+- `lib/pdfmd_mdz/share.py`: a folder's row says in `left_out` which of its files stay out,
+  which a program could not know. **Fixed: a name with an equals sign was read as
+  `row=value`**, so `--share-without 'a=b.png'` did nothing and the file went in.
+- Tests: `tests/test_serve_share.py` (new, 18; 17 failed before the server's part, one of them
+  makes a real copy), `tests/test_web_share.py` (new, 9 under node), and the dialog in a
+  browser without a window, light and dark, in `tests/test_mdz_browser.py`. The Mac's studio
+  menu has the row without a change of its own (`pdfmdedit --menus studio`).
+- Not verified: Windows, Safari's engine, the native windows' panel (not built), a browser's
+  own download by hand. A server that is ended by force leaves its last copy in
+  `studio/shared/`.
+
 ## v3.36.21a — 2026-12-28 — Colophon 0.6.14
 
 Pre-edit state: commit `bb8e84bf`.
