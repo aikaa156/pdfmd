@@ -31,7 +31,7 @@ from pdfmd_log import emit
 from .container import Archive, MdzError, contents, name_problem, open_zip, read, stored_name, unpack
 from .manifest import NAME, Manifest, dump, merge_manifest, parse
 from .route import entry_of, is_sidecar, limits, place
-from .trust import archive_digest, record_saved
+from .trust import archive_digest, code_digest, inspect_code, is_foreign, is_trusted_code, record_editing, record_saved, remember_trust
 from .writer import DEFAULT_ZIP_TIME, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, _is_temp_part, verify_archive
 
 RECORD_VERSION = 1
@@ -65,6 +65,8 @@ class OpenRecord:
     sidecar_entries: list[str]
     generated_skipped: list[str]
     opened_at: str
+    foreign: bool = True            # somebody else's when it was opened: a save here does not make its code the person's own
+    code_trusted: bool = False      # its code was allowed for good (`trusted-mdz.json`)
 
 
 @dataclass
@@ -238,6 +240,8 @@ def open_for_editing(
         else:
             raise
 
+    foreign, _why = is_foreign(archive_path)
+    code = inspect_code(found, parsed, resolved_entry or "") if foreign else []
     not_unpacked: dict[str, str] = {}
     sidecar_entries: list[str] = []
     generated_skipped: list[str] = []
@@ -323,6 +327,8 @@ def open_for_editing(
         sidecar_entries=sorted(sidecar_entries),
         generated_skipped=sorted(generated_skipped),
         opened_at=_utc_now_rfc3339(),
+        foreign=foreign,
+        code_trusted=bool(code) and is_trusted_code(archive_path, code_digest(code)),
     )
     _write_record(rec_path, record)
     return record
@@ -348,6 +354,8 @@ def load_record(record_path: Path) -> OpenRecord:
         sidecar_entries=list(data.get("sidecar_entries", [])),
         generated_skipped=list(data.get("generated_skipped", [])),
         opened_at=str(data.get("opened_at", "")),
+        foreign=data.get("foreign") is not False,
+        code_trusted=data.get("code_trusted") is True,
     )
 
 
@@ -675,7 +683,7 @@ def save_back(
 
     new_archive_sha = archive_digest(dest)
     try:
-        record_saved(dest)
+        _register(record, dest, new_archive_sha)
     except OSError:
         pass
 
@@ -732,6 +740,18 @@ def save_back(
         symlinks_repaired=symlinks_repaired,
         manifest_created=manifest_created,
     )
+
+
+def _register(record: OpenRecord, dest: Path, digest: str) -> None:
+    """What this computer remembers of the archive it just wrote. A foreign one may be edited again; its code stays as the person decided."""
+    if not record.foreign:
+        record_saved(dest)
+        return
+    record_editing(dest)
+    if record.code_trusted:
+        written = read(dest, limits(), True)
+        items = inspect_code(written, Manifest(), record.entry or "")
+        remember_trust(dest, code_digest(items), digest, [item.path for item in items])
 
 
 def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False) -> None:

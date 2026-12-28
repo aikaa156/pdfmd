@@ -202,6 +202,8 @@ it goes as there, in two steps that are kept apart:
   a foreign archive no code runs until the person allows it, for this file and this code (its hash): filters, code-running kits, `.qmd` chunks. The text shows without them, with one line that says so and a
   button. That is the first-use prompt of [security.md](security.md), which this makes urgent.
 - What this computer saved is known by a list kept here, never by what the file says of itself.
+- **Editing and running are two permissions, kept in two lists** (3.36.14). A foreign archive that was edited and saved here goes into `mdz-edited.txt` (`trust.may_edit()`), not into `mdz-saved.txt`: it opens
+  for editing again, and its code is still asked about. Code that was allowed for good stays allowed when the person changes it here (`OpenRecord.foreign`, `OpenRecord.code_trusted`).
 - **Raw TeX** can read files of the computer. The page (HTML) view comes first for a foreign file; a PDF is built when asked.
 - **Paths.** Absolute names, `..`, reserved characters, equal names after NFC, a file that is also a folder: refused as a whole, with the name. On a Mac and on Windows also names that differ only in case:
   reported, not overwritten. A symbolic link is never made.

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from argparse import Namespace
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -482,8 +483,10 @@ class PreservedEntriesAndSelfContainedTests(SaveBackBase):
 
     def test_save_records_trust_digest_in_saved_registry(self):
         archive = self.make_zip({"index.md": b"# Doc\n"})
+        trust.record_saved(archive)
         work = self.root / "work"
         record = save.open_for_editing(archive, work)
+        (work / "index.md").write_bytes(b"# Mine\n")
         result = save.save_back(record)
         self.assertTrue(trust.was_saved_here(result.path))
 
@@ -507,6 +510,82 @@ class PreservedEntriesAndSelfContainedTests(SaveBackBase):
         parsed = json.loads(self.read_zip_map(archive)["manifest.json"].decode("utf-8"))
         self.assertEqual(parsed["title"], "New")
         self.assertEqual(parsed["x-custom"], {"nested": 7, "added": True})
+
+
+class ForeignStaysForeignTests(SaveBackBase):
+    """Editing a stranger's archive and saving it says nothing about its code."""
+
+    CODE = {"report.md": b"# Hi\n", "report.lua": b"-- code\n"}
+
+    def decide(self, path: Path) -> trust.TrustDecision:
+        found = container.read(path, container.Limits())
+        return trust.decide_trust(path, found, manifest.Manifest(), "report.md", Namespace(trust_embedded=False), interactive=False)
+
+    def edit_and_save(self, archive: Path, name: str = "work", **kwargs) -> save.SaveResult:
+        work = self.root / name
+        self.record = save.open_for_editing(archive, work, entry="report.md")
+        (work / "report.md").write_bytes(b"# Edited " + name.encode() + b"\n")
+        return save.save_back(self.record, **kwargs)
+
+    def test_code_of_a_foreign_archive_stays_held_after_a_save(self):
+        archive = self.make_zip(self.CODE)
+        self.assertFalse(self.decide(archive).allowed)
+        self.edit_and_save(archive)
+        self.assertFalse(self.decide(archive).allowed)
+        self.edit_and_save(archive, "again")
+        self.assertFalse(self.decide(archive).allowed)
+
+    def test_a_conflict_copy_of_a_foreign_archive_is_foreign_too(self):
+        archive = self.make_zip(self.CODE)
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        archive.write_bytes(self.make_zip({"report.md": b"# Theirs\n"}, "other.mdz").read_bytes())
+        result = save.save_back(record)
+        self.assertTrue(result.conflicted)
+        self.assertFalse(self.decide(result.path).allowed)
+
+    def test_editing_is_remembered_by_content_and_apart_from_the_code(self):
+        archive = self.make_zip(self.CODE)
+        self.assertFalse(trust.may_edit(archive))
+        self.edit_and_save(archive)
+        self.assertTrue(trust.may_edit(archive))
+        archive.write_bytes(self.make_zip({"report.md": b"# Somebody else's\n"}, "other.mdz").read_bytes())
+        self.assertFalse(trust.may_edit(archive))
+
+    def test_allowing_to_edit_before_any_save_is_remembered(self):
+        archive = self.make_zip(self.CODE)
+        trust.record_editing(archive)
+        self.assertTrue(trust.may_edit(archive))
+        self.assertFalse(self.decide(archive).allowed)
+
+    def test_an_archive_saved_here_may_be_edited(self):
+        archive = self.make_zip(self.CODE)
+        trust.record_saved(archive)
+        self.assertTrue(trust.may_edit(archive))
+        self.edit_and_save(archive)
+        self.assertTrue(self.decide(archive).allowed)
+
+    def test_code_allowed_for_good_stays_allowed_when_it_is_edited_here(self):
+        archive = self.make_zip(self.CODE)
+        found = container.read(archive, container.Limits())
+        items = trust.inspect_code(found, manifest.Manifest(), "report.md")
+        trust.remember_trust(archive, trust.code_digest(items), trust.archive_digest(archive), ["report.lua"])
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        (work / "report.lua").write_bytes(b"-- changed by the person\n")
+        save.save_back(record)
+        self.assertEqual(self.decide(archive).reason, "remembered")
+
+    def test_a_record_without_the_field_counts_as_foreign(self):
+        archive = self.make_zip(self.CODE)
+        trust.record_saved(archive)
+        work = self.root / "work"
+        save.open_for_editing(archive, work, entry="report.md")
+        path = save.record_path_for(work)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["foreign"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertTrue(save.load_record(path).foreign)
 
 
 if __name__ == "__main__":

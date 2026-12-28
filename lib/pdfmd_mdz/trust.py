@@ -5,6 +5,9 @@ when one of the following holds: `--trust-embedded` was passed, the archive is u
 wrote it (`mdz-saved.txt`), the person remembered trust for this exact file path and code digest (`trusted-mdz.json`), or the person answered `[y]` or
 `[a]` at an interactive terminal prompt. Quarantine / Mark-of-the-Web attributes always override `mdz-saved.txt`.
 
+To edit a foreign archive is a permission of its own (`mdz-edited.txt`, by the archive's SHA-256): it says nothing about the code, so an archive that
+was foreign when it was opened stays foreign when it is saved here.
+
 Reads `core.atomic_write_text`, `core.config_root` and `core.display_path` through `pdfmd_base.core`."""
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from .container import Archive, read_file
 from .manifest import Manifest
 
 SAVED_FILE = "mdz-saved.txt"
+EDITED_FILE = "mdz-edited.txt"
 TRUSTED_FILE = "trusted-mdz.json"
 LOCK_FILE = ".mdz-trust.lock"
 CHUNK_SIZE = 1 << 16
@@ -175,16 +179,21 @@ def _lock_store(root: Path):
         yield
 
 
-def _saved_path() -> Path:
-    return core.config_root() / SAVED_FILE
-
-
 def _trusted_path() -> Path:
     return core.config_root() / TRUSTED_FILE
 
 
 def record_saved(path: Path) -> None:
     """Atomically record ``<sha256> <resolved_path>`` in `mdz-saved.txt`."""
+    _note_digest(SAVED_FILE, path)
+
+
+def record_editing(path: Path) -> None:
+    """Remember that the person edits this foreign archive (as it is now) in `mdz-edited.txt`. Its code stays held."""
+    _note_digest(EDITED_FILE, path)
+
+
+def _note_digest(name: str, path: Path) -> None:
     if _is_isolated():
         return
     resolved = str(Path(path).resolve())
@@ -193,7 +202,7 @@ def record_saved(path: Path) -> None:
     digest = archive_digest(Path(path))
     line = f"{digest} {resolved}"
     root = core.config_root()
-    target = root / SAVED_FILE
+    target = root / name
     with _lock_store(root):
         try:
             existing = target.read_text(encoding="utf-8")
@@ -208,9 +217,18 @@ def record_saved(path: Path) -> None:
 
 def was_saved_here(path: Path, digest: str | None = None) -> bool:
     """Return ``True`` iff the archive's current SHA-256 is recorded in `mdz-saved.txt`."""
+    return _is_noted(SAVED_FILE, path, digest)
+
+
+def may_edit(path: Path) -> bool:
+    """Whether the archive opens for editing: saved on this computer, or a foreign one that the person chose to edit, unchanged since."""
+    return not is_foreign(path)[0] or _is_noted(EDITED_FILE, path)
+
+
+def _is_noted(name: str, path: Path, digest: str | None = None) -> bool:
     if _is_isolated():
         return False
-    target = _saved_path()
+    target = core.config_root() / name
     try:
         content = target.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):

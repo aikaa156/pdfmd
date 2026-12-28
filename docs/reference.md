@@ -967,7 +967,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   (keeping `manifest.json`, `pdfmd/` sidecar entries, unmodified generated TOCs and OS-refused names), merges manifest updates
   recursively while keeping unknown fields, skips new junk while keeping previously tracked files, handles existing symlinks via
   `keep` (`mdz-save-symlinks`), `remove` or `regular`, and detects external edits by SHA-256 to write a sibling conflict copy
-  (`mdz-save-conflict`).
+  (`mdz-save-conflict`). An archive that was foreign when it was opened stays foreign when it is saved here (v3.36.14): only
+  that the person edits it is remembered (`mdz-edited.txt`, by its SHA-256), never that its code may run.
 - Save for sharing (v3.36.8): `pdfmd report.md --share [shared.mdz]` writes a shared `.mdz` omitting default-excluded paths
   (`options.mdz-share-exclude`, defaulting to `.backups`, `*.hst`, `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`,
   `.windsurf`, `.aider`, `.aider*`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`). `--share-list` (with optional `--json`) prints

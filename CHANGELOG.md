@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.14 — 2026-12-28
+
+Pre-edit state: commit `f054d372`.
+
+**A stranger's `.mdz` stays a stranger's when it is edited and saved here.** `[mdz]`
+`save_back()` recorded every archive it wrote in `mdz-saved.txt`, the list of what this
+computer made itself, and `decide_trust()` lets the code of those run without a question. So
+one edit and one save were enough for the Lua filters and `latexmkrc` of a foreign archive to
+run unasked, although nobody had been asked about them.
+
+- `lib/pdfmd_mdz/save.py`: the record keeps whether the archive was foreign when it was opened
+  (`foreign`; a record without the field counts as foreign) and whether its code was allowed
+  for good (`code_trusted`). Only an archive that was the person's own goes into
+  `mdz-saved.txt`. Code that was allowed for good stays allowed when the person edits it in
+  the working folder: the new hash is remembered at the save.
+- `lib/pdfmd_mdz/trust.py`: `record_editing()` and `may_edit()`, a list of its own
+  (`mdz-edited.txt`, by SHA-256) for the permission to edit. An archive that somebody else
+  changed since is protected again.
+- `tests/test_mdz_save.py`: `ForeignStaysForeignTests`, seven tests (after one save and after
+  two, a conflict copy, the two permissions apart, an own archive, remembered code that was
+  edited, an old record). `test_save_records_trust_digest_in_saved_registry` stated the fault
+  and now starts from an archive of the person's own.
+- Not verified: Windows.
+
 ## v3.36.13 — 2026-12-28
 
 Pre-edit state: commit `9007995e`.
