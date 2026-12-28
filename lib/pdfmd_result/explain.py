@@ -84,6 +84,9 @@ def catalogue():
     add("backup-retention-pruned",
         "The configured retention limit removed older snapshots.",
         "Increase the retention setting before the next backup.")
+    add("output-kept",
+        "No build record says that pdfmd wrote the file that this output replaced, so a copy of it was kept.",
+        "Nothing is lost: the message names the copy. Choose another name with -o to leave such a file alone.")
     add("batch-generated-skipped batch-output-skipped",
         "Batch selection excluded a generated file or output.",
         "Pass the intended source by name and keep outputs in a separate folder.")

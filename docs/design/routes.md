@@ -573,13 +573,19 @@ Not built. Raw LaTeX that is not maths (`\textbf{x}`, a `tikzpicture`, `\md{...}
   writer that has no LaTeX of its own. A setting chooses, in pdfmd and in Colophon.
 
 ### An output over a file of the project
-Not built, agreed on 2026-12-26. `pdfmd notes.md -o metadata.yaml` writes a web page over the project's settings (Pandoc does not know the ending and
-falls back to HTML); a preamble or a bibliography goes the same way.
-- An output that is `metadata.yaml`, or a preamble, bibliography, style or template that this build reads, is refused. Every refusal of this kind has a way past it, an
-  option for one run (its name is open).
-- An ending that no writer has is an error instead of Pandoc's fallback to HTML, unless `-t` names the format (proposed).
-- `-o other.md` over a Markdown text that is not an input: a warning, and the old text is kept first (agreed): committed to
-  the history branch ([colophon.md](colophon.md), "History panel"), without a repository copied to `.backups/`. The warning says where it is.
+Partly built (3.36.40, lib/pdfmd_output/keep.py), agreed on 2026-12-26. `pdfmd notes.md -o metadata.yaml` wrote a web page over the project's settings (Pandoc
+does not know the ending and falls back to HTML); a preamble or a bibliography went the same way.
+- Built: an output that is a settings file of any project (`metadata.yaml`, `.pdfmd/config.yaml`, pdfmd's own), or a preamble, bibliography, style, template,
+  filter or part that this build reads, is refused before anything is written. `--allow-overwrite` passes that for one run and keeps a copy. Files are compared
+  as files, so a link, another spelling or the letter case makes no difference. A batch asks for all its planned outputs before the first build.
+- Built: an output over any other text that pdfmd did not write is written after a copy went to the backup folder (`.backups/`, by the settings of `--backup`),
+  with the warning `output-kept`. pdfmd knows its outputs by the build records (`written:`, the file and its contents). Where no record is left
+  (`build-log: off`, more than `keep` later builds, a file copied or edited since) it cannot know, so it keeps a copy: a needless copy loses nothing. An
+  identical copy is not made twice.
+- Not covered: a picture that the document includes, a page file of a picture export (`x-1.svg`), the picture export of a PDF input, `--log` and the target of
+  `calc-export`; a file that a preamble reads with `\input` counts as other text.
+- Proposed, not built: an ending that no writer has is an error instead of Pandoc's fallback to HTML, unless `-t` names the format.
+- Agreed, not built: the old text goes to the history branch instead ([colophon.md](colophon.md), "History panel"), and to `.backups/` without a repository.
 
 ### The built-in renderer and `pdfmd-options`
 Built (3.35.114). The warning "front-matter keys not used" names a key inside the block as `pdfmd-options.KEY`, and only

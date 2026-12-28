@@ -350,6 +350,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     # Watch and the ordinary Python API replace their previous outputs by default.
     api_rewrite = not agent and args.rewrite is None and os.environ.get("PDFMD_API_REWRITE") == "1"
     core.REWRITE_CLI = True if args.watch or api_rewrite else args.rewrite
+    core.ALLOW_OVERWRITE_CLI = args.allow_overwrite
     core.BUNDLE_PACKAGES_CLI = args.bundle_packages
     core.STRIP_COMMENTS_CLI = args.strip_comments
     core.STRIP_KINDS_CLI = core.comment_kind_set(args.strip_comments_in)

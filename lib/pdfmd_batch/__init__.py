@@ -364,6 +364,19 @@ def _run(core, *, unread,
             slides.validate(request, file_target(file), stop_at, document=file)
     plan_bridge(target_format)
 
+    from pdfmd_output import keep
+
+    # Before the first file is built: no output of this run replaces what a document of this run reads.
+    standing = []
+    for file in files:
+        given = metadata_for(file, announce=False) if file.suffix.lower() not in core.OFFICE_INPUT_EXTENSIONS else None
+        if core.rewrite_wanted(file, given if isinstance(given, list) else [given] if given else []):       # else it gets a number
+            standing += [path for path in keep.standing(plans[file]) if path.resolve() not in sources]
+    for file in files if standing else ():
+        given = metadata_for(file, announce=False) if file.suffix.lower() not in core.OFFICE_INPUT_EXTENSIONS else None
+        keep.refuse(standing, file, None, metadata_files=given if isinstance(given, list) else [given] if given else [],
+                    pandoc_options=pandoc_options, variables=variables)
+
     def preamble_for(file, metadata):
         if file.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
             return []

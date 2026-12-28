@@ -1308,6 +1308,29 @@ def set_soffice_limit(md_path: Path, metadata_files: list[Path]) -> None:
 
 
 @scoped
+def guard_output(md_path: Path, metadata_files: list[Path], bound: dict, export, destination, convert_job) -> None:
+    """Look at the public destinations before the build writes (pdfmd_output.keep). Outside the count of --strict: a text that was
+    there before is no fault of the document."""
+    target = bound.get("target_format", "pdf")
+    if convert_job is not None:
+        destinations = [convert_job.get("resolved_final") or core.load_package("pdfmd_routing.output").job_target(
+            convert_job["final"], md_path, convert_job["goal"])]
+        target = convert_job["goal"]
+    elif export is not None:
+        destinations = [*([destination] if export.keep_pdf else []), *export.destinations(destination).values()]
+    else:
+        if not bound.get("output_resolved"):
+            routing = core.load_package("pdfmd_routing.output")
+            planned = bound.get("output_file") or routing.planned(md_path, bound.get("out_dir"), target)
+            bound["output_file"], bound["output_resolved"] = routing.protected(md_path, planned, target, metadata_files), True
+        destinations = [bound.get("output_file") or core.load_package("pdfmd_routing.output").planned(
+            md_path, bound.get("out_dir"), target)]
+    core.load_package("pdfmd_output.keep").guard(
+        destinations, md_path, target, metadata_files=metadata_files, sources=bound.get("extra_inputs") or (),
+        parts=bound.get("all_parts") or (), preambles=bound.get("preamble_files") or (),
+        pandoc_options=bound.get("pandoc_options") or (), variables=bound.get("variables") or ())
+
+
 def convert_one(md_path: Path, *args, export=None, convert_job=None, **kwargs) -> "Built":  # noqa: F821
     """_convert_one_recorded, with the engine that built the file and --strict (see the section above)."""
     core.BUILD["engine"], core.BUILD["failed"], core.BUILD["output"], core.BUILD["sources"], core.BUILD["partial"], core.BUILD["root"] = None, [], None, [], None, None
@@ -1352,6 +1375,7 @@ def convert_one(md_path: Path, *args, export=None, convert_job=None, **kwargs) -
                     bound["output_resolved"] = True
                     bound["stamp_overrides"] = {**(bound.get("stamp_overrides") or {}), "enabled": False}
                     bound["backup"] = False
+            guard_output(md_path, metadata_files, bound, export, destination if export is not None else None, convert_job)
             with core.warning_capture() as seen:
                 pdfmd_cache.check_location(md_path, metadata_files,
                                            False if bound.get("target_format") in core.HTML_TARGETS else bound.get("cache_cli"))

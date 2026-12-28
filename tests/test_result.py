@@ -128,6 +128,7 @@ class Result(unittest.TestCase):
                                     (("--to", "html", "--self-contained"), ["asset-skipped", "math-not-converted"]),
                                     (("--to", "html"), ["math-not-converted"])):
             with self.subTest(arguments=arguments):
+                (self.folder / "chapter.html").unlink(missing_ok=True)      # without build records nothing says that pdfmd made it
                 done = self.run_pdfmd("chapter.md", *arguments, "--exit-degraded")
                 record = self.record(done, status="degraded")     # exit 0: --exit-degraded is about engines and fonts
                 self.assertEqual(sorted(self.ids(record)), expected)

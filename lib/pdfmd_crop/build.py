@@ -167,6 +167,8 @@ def draw_targets(pdf, destination, formats, document, metadata, *, exact=False, 
             where = "beside it" if made[0].parent == target_path.parent else f"in {core.display_path(made[0].parent)}/"
             emit("note", "picture-pages", f"NOTE  {len(made)} pages: one {target} each, {where}", file=sys.stderr)
         written.extend(made)
+        if recorder is not None:
+            recorder.written.extend(made)
         for path in made:
             result_event("written", path, target)
     if office:

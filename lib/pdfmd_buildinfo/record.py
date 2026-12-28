@@ -68,17 +68,17 @@ def matching_outputs(paths: list[Path], roots: set[Path]) -> set[Path]:
     return set(output_sources(paths, roots))
 
 
-def output_sources(paths: list[Path], roots: set[Path]) -> dict[Path, frozenset[str]]:
+def output_sources(paths: list[Path], roots: set[Path], first=()) -> dict[Path, frozenset[str]]:
     """The outputs among ``paths``, each with the `output_key()` of every file it was made from. A record without `source:`
-    lines (before 3.35.113) names the document only."""
+    lines (before 3.35.113) names the document only. ``first``: record folders that are looked at before all others."""
     candidates = {}
     for path in paths:
         candidates.setdefault(output_key(path), set()).add(path)
     fingerprints = {}
     found = {}
-    for root in roots if candidates else ():
+    for place, pattern in [*((folder, "*.log") for folder in first), *((root, "*/*.log") for root in roots)] if candidates else ():
         try:
-            entries = list(root.glob("*/*.log"))
+            entries = list(place.glob(pattern))
         except OSError:
             continue
         for entry in entries:

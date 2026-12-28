@@ -265,6 +265,11 @@ def build_standalone(kind, source, output, metadata_files, target_format, args, 
     core.begin_timer()
     with (core.load_package("pdfmd_profile.degraded").observe(source, metadata_files) as degraded,
           build_record(source, metadata_files) as recorder):
+        final = convert_job.get("resolved_final") or convert_job["final"] if convert_job is not None else None
+        destinations = ([final] if final is not None else [output] if export is None else
+                        [*([output] if export.keep_pdf else []), *export.destinations(output).values()])
+        core.load_package("pdfmd_output.keep").guard(destinations, source, target_format, metadata_files=metadata_files,
+                                                     pandoc_options=pandoc_options, variables=variables)
         with core.warning_capture() as seen:
             result = finish_direct(source, output, metadata_files, target_format, args.verbose, export, build, recorder=recorder)
         built = core.finish_build(result, seen, source, [])

@@ -47,7 +47,7 @@ from __future__ import annotations
 # (2026-09-16, the author's call) as an honest baseline: this is where real
 # changelog tracking begins, not a claim about how many changes preceded it.
 
-PDFMD_VERSION = "3.36.30"
+PDFMD_VERSION = "3.36.31"
 import importlib.util
 import json  # noqa: F401 -- retained for the unchanged start-up module set (phase 2 move 17)
 import platform  # noqa: F401 -- preserve startup and the public module attribute
@@ -583,7 +583,7 @@ _RESOURCE_OWNER: Path | None = None
 
 # Command-line output replacement override.
 REWRITE_CLI: bool | None = None
-
+ALLOW_OVERWRITE_CLI = False
 # labels a partial cache build took from the last full build
 LAST_SEEDED = 0
 

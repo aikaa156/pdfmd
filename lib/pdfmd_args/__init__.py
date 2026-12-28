@@ -1132,6 +1132,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "`{rewrite-name: \"{stem}-{n}{ext}\"}` for the exact numbered Pandoc filename, or --setup. "
                              "When keeping a PDF with picture exports, existing same-stem companions also reserve the name. "
                              "A watch (-w) always rewrites")
+    parser.add_argument("--allow-overwrite", action="store_true",
+                        help="write the output over a file that this build reads (its settings, a preamble, bibliography, style, "
+                             "template or part), which is refused otherwise; the old file is kept in the backup folder")
     parser.add_argument("--pager", action=argparse.BooleanOptionalAction, default=None,
                         help="with --view: use $PDFMD_PAGER / $PAGER / the `pager_command` setting / `less -FRX` when stdout is a terminal "
                              "(the default); --no-pager prints it all. Also `pdfmd-options: {pager: false}` (and "

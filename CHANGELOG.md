@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.31 — 2026-12-28
+
+Pre-edit state: commit `9584312b`.
+
+**An output no longer replaces a file of the project.** `pdfmd notes.md -o metadata.yaml` wrote a
+web page over the project's settings, and a preamble, a bibliography, a style, a template or a part
+that the build itself reads went the same way. Such an output is now refused before anything is
+written: with `-o`, with a name that `--to` makes, in a batch, a report, `--out-dir`, from stdin and
+in a watch, through a link or another spelling of the name. `--allow-overwrite` gives the file up
+for one run.
+
+**A text that pdfmd did not write is kept before an output replaces it.** `pdfmd lat.rst --to gfm`
+replaced an unrelated `lat.md` without a word. The old file is now copied to the backup folder of
+`--backup` (`.backups/` beside it) and the warning `output-kept` says where. pdfmd knows its own
+outputs by the build records, so a second build is quiet. With `build-log: off`, or after the output
+was edited, nothing can tell: then a copy is kept as well. If the copy cannot be made, the build
+stops. A PDF is no text and is replaced as before.
+
+The new module is `lib/pdfmd_output/keep.py`. The files that PDF and text inputs are written to by
+another program, and pictures drawn from a PDF, now have a build record too. The number of bytes
+read to tell text from data (64 KB) is a constant: it is a question about file formats.
+
+Tests: `tests/test_output_guard.py`, 33 tests that failed before. Two tests that built the
+same output twice without build records (`test_reader`, `test_result`) now use a fresh
+name. Not covered: pictures that a document includes, the numbered files of a picture
+export, the pictures made from a PDF input, `--log` and `calc-export`. Not tried: Windows,
+and the real batchocr (a stand-in was used).
+
 ## v3.36.30 — 2026-12-28
 
 Pre-edit state: commit `ef9ae13f`.

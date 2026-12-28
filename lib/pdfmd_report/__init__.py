@@ -279,6 +279,9 @@ def _run(core, *, records, unread,
     begin_timer()
     from pdfmd_buildinfo.build import build_record
     recorder = records.enter_context(build_record(files[0], metadata_files))
+    core.load_package("pdfmd_output.keep").guard(
+        [*([output] if export is None or export.keep_pdf else []), *(export.destinations(output).values() if export else ())],
+        files[0], target_format, metadata_files=metadata_files, sources=files[1:], pandoc_options=pandoc_options, variables=variables)
     report_capture = warning_capture()
     report_seen = report_capture.__enter__()       # --strict: the warnings of this build (closed before the OK lines)
     rst_parts = [file for file in files[1:] if core.rst_enabled(file, metadata_files, args.from_format)]

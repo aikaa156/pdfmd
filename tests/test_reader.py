@@ -758,7 +758,7 @@ class OneFrontMatterRule(unittest.TestCase):
                 with self.subTest(strict=arguments):
                     self.assertEqual(run(*arguments, *plain, "--strict")[0], 1)
                     self.assertEqual(run(*arguments, *plain, "--strict", "--mute", "front-matter-left-out,report-chapter-unnumbered")[0], 0)
-            done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "s.md", *plain, "--json"], cwd=root, capture_output=True, encoding="utf-8")
+            done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "s.md", "--to", "plain", "-o", "json.txt", "--json"], cwd=root, capture_output=True, encoding="utf-8")
             warning, = json.loads(done.stdout)["warnings"]
             self.assertEqual((warning["id"], warning["line"], Path(warning["source"]).name), ("front-matter-left-out", 3, "01.md"))
 

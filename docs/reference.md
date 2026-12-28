@@ -5333,6 +5333,17 @@ folder, otherwise the default is used with a warning. A numbered Pandoc output u
 `{stem}-{n}` produces a name without a suffix in both single and batch builds.
 A watch (`-w`) always rewrites, or every save would make a copy.
 
+### An output over a file that is not pdfmd's
+
+An output never replaces a file of the project: `pdfmd notes.md -o metadata.yaml` stops before anything is written, and so does an
+output over a preamble, bibliography, style, template, filter or part that the build reads. `--allow-overwrite` writes over it in
+this one run; a copy is kept all the same.
+
+Over any other text that pdfmd did not write (`pdfmd lat.rst --to gfm` beside a `lat.md` of your own) the output is written, and the
+old text is first copied to the backup folder of [`--backup`](#automatic-source-backups---backup-v380-formats-v390), `.backups/` beside it. The warning `output-kept` names the copy.
+pdfmd knows its own outputs by the build records (`build-log`): a second build over its own output says nothing. With
+`build-log: off`, or when the output was edited or its record is gone, it cannot know, and keeps a copy.
+
 ### Check a document before you build it
 
 ```sh

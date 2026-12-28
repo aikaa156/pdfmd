@@ -328,8 +328,13 @@ def route_pdf_input(args, extra: list[str]) -> int | None:
     result_event("route", "batchocr")
     emit("normal", None, f"ROUTE  {', '.join(pdf.name for pdf in rest)} -> batchocr"
           + (f" {'.'.join(map(str, version))}" if version else "") + f" ({fmt})", file=sys.stderr)
+    keep = core.load_package("pdfmd_output.keep")
+    if not to_stdout and (len(rest) == 1 or "--force" in extra):          # of several, batchocr passes over what is there
+        for pdf, path in zip(rest, produced):
+            keep.guard([path], pdf, "Markdown" if fmt == "md" else "text")
     code = subprocess.run(call, env=tessdata_environment(extra)).returncode
     if code == 0 and not to_stdout:
+        keep.record_written(rest, produced)
         for path in produced:
             if path.is_file():
                 result_event("written", path, "markdown" if fmt == "md" else "plain")
@@ -387,6 +392,7 @@ def route_text_input(args, extra: list[str]) -> int | None:
                 raise UsageError(f"{target} exists already: pdfmd does not write over it. Remove it, or name another "
                                  "file with -o x.md (a Markdown output is the conversion alone)")
         target.parent.mkdir(parents=True, exist_ok=True)
+        core.load_package("pdfmd_output.keep").guard([target], path, "Markdown")
         call = [*command, str(path), "--to", "md", "-o", str(target), "--txt-structure", structure]
         if not args.verbose:
             call.append("-q")
@@ -396,6 +402,7 @@ def route_text_input(args, extra: list[str]) -> int | None:
         code = subprocess.run(call).returncode
         if code != 0 or not target.is_file():
             return code or 1
+        core.load_package("pdfmd_output.keep").record_written([path], [target])
         produced.append(target)
     if only_markdown:
         for path in produced:

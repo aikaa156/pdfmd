@@ -77,6 +77,13 @@ def remember(path: Path, *, sources=()):
             outputs.before[path] = fingerprint(path), tuple(sources)
 
 
+def forget(path: Path):
+    """A build that leaves somebody's file alone says nothing about an earlier build of it."""
+    if (outputs := CURRENT.get()) is not None:
+        for known in [known for known in outputs.before if known == path.absolute() or known.resolve() == path.resolve()]:
+            del outputs.before[known]
+
+
 def remember_build(path: Path, export=None, *, sources=()):
     if export is None or export.keep_pdf:
         remember(path, sources=sources)

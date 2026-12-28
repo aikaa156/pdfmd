@@ -126,6 +126,7 @@ FLAGS: dict[str, str | Omitted] = {
     "init_vscode": CMD, "extract_tables": CMD, "extract_inline_csv": CMD, "expand_tables": CMD, "expand_calc": CMD, "fix_tables": CMD,
     "csv": "options.csv.enabled", "csv_rows": "options.csv.rows", "csv_cols": "options.csv.cols", "csv_note": "options.csv.note", "table_keep": "options.table-keep", "table_repair": "options.table-repair",
     "rewrite": "options.rewrite",
+    "allow_overwrite": Omitted("run", "gives up one file of the project for one run"),
     "view": CMD, "pager": "options.pager", "color": Omitted("run", "auto is right: on for a file and --view, off in a pipe"),
     "width": Omitted("run", "the window's own width; a number only for output that is not read in a window"),
     "table_numbers": RUN, "table_names": RUN, "tables_dir": RUN, "tables_inline": RUN,
