@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.38 — 2026-12-28
+
+Pre-edit state: commit `42df76c2`.
+
+**The guard before an output keeps every kind of work, not only text, and `--share` has it
+too.** Found by a second reader of 3.36.31, who tried to lose something with it.
+
+- **A Word file that somebody corrected** was replaced by the next `--to docx` without a
+  word, and so was a picture that the document includes by its own `--to png`. Every file
+  but a PDF is copied first now, unless a build record says that pdfmd wrote it as it is.
+  That includes text in UTF-16 without a mark.
+- **`pdfmd --share metadata.yaml`** made an archive of the settings file. It is refused,
+  and another file at that place is copied. A shared copy leaves a build record, so that
+  the next one is quiet.
+- **pdfmd refused its own output** where a title was the document's name:
+  `metadata: {title: report}` in a Pandoc defaults file counted as a file called `report`,
+  and `report.html` as a settings file. The values in such a mapping are no names, and a
+  bibliography's name is not completed.
+- The warning says what pdfmd knows ("has no record of writing this file as it is now")
+  instead of "was not written by pdfmd", which was untrue after a cleared cache or a
+  renamed folder.
+- Of several PDF inputs, only what batchocr really wrote is recorded as pdfmd's.
+- `pdfmd --restore x.pdf -o FILE` says that `-o` names a folder there, instead of a traceback.
+
+`lib/pdfmd_output/keep.py`, `lib/pdfmd_mdz/share.py`, `lib/pdfmd_routing`,
+`lib/pdfmd_restore`. Four new tests in `test_output_guard`; all but one part failed
+before. Still open (docs/design/routes.md): a file that is written while the build runs, a
+failed build that calls somebody's kept file an earlier build's, and marks that somebody
+made in a PDF.
+
 ## v3.36.37 — 2026-12-28
 
 Pre-edit state: commit `d55757fc`.

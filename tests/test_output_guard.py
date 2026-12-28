@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -181,7 +183,7 @@ class Kept(Project):
         done = self.run_pdfmd("notes.md", "-e", "inkmd", "--to", "pdf", "-o", "old.txt")
         self.assertNotEqual(done.returncode, 0, done.said)
         self.assertEqual((self.folder / "old.txt").read_bytes(), b"old\n")
-        self.assertIn("could not be kept", done.said)
+        self.assertIn("could not keep it", done.said)
         self.assertNotIn("earlier build", done.said)
 
     def test_the_setting_that_keeps_no_backups_does_not_lose_the_text(self):
@@ -332,6 +334,60 @@ class WithPandoc(Project):
         self.assertEqual(done.returncode, 0, done.said)
         self.assertEqual(self.copies(), [])
         self.assertTrue((self.folder / "notes (1).html").is_file())
+
+
+class NotOnlyText(Project):
+    def kept(self):
+        place = self.folder / ".backups"
+        return [path.read_bytes() for path in sorted(place.iterdir())] if place.is_dir() else []
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_a_word_file_that_was_corrected_since(self):
+        for _ in range(2):                                 # its own output, as it left it: no word, no copy
+            done = self.run_pdfmd("notes.md", "--to", "docx")
+            self.assertEqual((done.returncode, "output-kept" in done.said, self.kept()), (0, False, []), done.said)
+            self.assertNotIn("no record", done.said)
+        corrected = (self.folder / "notes.docx").read_bytes() + b"\0corrected"
+        (self.folder / "notes.docx").write_bytes(corrected)
+        done = self.run_pdfmd("notes.md", "--to", "docx")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertIn("no record of writing", done.said)
+        self.assertEqual(self.kept(), [corrected])
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_a_value_in_a_defaults_file_is_no_file_name(self):
+        self.write("d.yaml", "metadata:\n  title: notes\n")
+        self.write("e.md", "---\nmetadata: {title: e}\nabbreviations: {SI: e}\n---\n\nText.\n")
+        for arguments in (("notes.md", "--to", "html", "--defaults=d.yaml"), ("e.md", "--to", "html")):
+            for time in (1, 2):
+                with self.subTest(arguments=arguments, time=time):
+                    done = self.run_pdfmd(*arguments)
+                    self.assertEqual(done.returncode, 0, done.said)
+                    self.assertNotIn("no record", done.said)
+
+    def test_a_picture_and_text_without_a_mark(self):
+        import pdfmd  # noqa: F401 -- puts lib/ on the path
+        from pdfmd_output import keep
+
+        for name, data in (("notes.png", b"\x89PNG\r\n\0picture"), ("notes.txt", "precious".encode("utf-16-le"))):
+            with self.subTest(name=name):
+                (self.folder / name).write_bytes(data)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    keep.guard([self.folder / name], self.folder / "notes.md", "png")
+                self.assertIn(data, self.kept())
+
+    def test_a_shared_copy(self):
+        self.write("metadata.yaml", "author: A\n")
+        done = self.run_pdfmd("notes.md", "--share", "metadata.yaml")
+        self.assertNotEqual(done.returncode, 0, done.said)
+        self.assertIn("settings file", done.said)
+        self.assertEqual((self.folder / "metadata.yaml").read_text(encoding="utf-8"), "author: A\n")
+        self.write("notes.mdz", "somebody's text")
+        self.run_pdfmd("notes.md", "--share", "notes.mdz")
+        self.assertEqual(self.kept(), [b"somebody's text"])
+        done = self.run_pdfmd("notes.md", "--share", "notes.mdz")            # its own copy, as it left it
+        self.assertNotIn("no record", done.said)
+        self.assertEqual(len(self.kept()), 1)
 
 
 class FromPdf(Project):

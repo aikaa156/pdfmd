@@ -332,9 +332,11 @@ def route_pdf_input(args, extra: list[str]) -> int | None:
     if not to_stdout and (len(rest) == 1 or "--force" in extra):          # of several, batchocr passes over what is there
         for pdf, path in zip(rest, produced):
             keep.guard([path], pdf, "Markdown" if fmt == "md" else "text")
+    before = [keep.state(path) for path in produced]
     code = subprocess.run(call, env=tessdata_environment(extra)).returncode
     if code == 0 and not to_stdout:
-        keep.record_written(rest, produced)
+        made = [pair for pair, old in zip(zip(rest, produced), before) if keep.state(pair[1]) != old]          # not what it passed over
+        keep.record_written([pdf for pdf, _ in made], [path for _, path in made])
         for path in produced:
             if path.is_file():
                 result_event("written", path, "markdown" if fmt == "md" else "plain")

@@ -1,11 +1,12 @@
 """What is at an output's place before a build writes there (docs/design/routes.md, "An output over a file of the project").
 
 `guard()` is asked once per build, before anything is written. A file that the build reads (its settings, a preamble, bibliography,
-style, template, filter or part), or a settings file of any project, is refused; `--allow-overwrite` passes that for one run. Any other text that
-pdfmd did not write itself, and any file that `--allow-overwrite` gives up, is copied to the backup folder beside it first.
+style, template, filter or part), or a settings file of any project, is refused; `--allow-overwrite` passes that for one run. Any other file but
+a PDF that pdfmd did not write itself (a text, a Word file with somebody's corrections, a picture), and any file that `--allow-overwrite`
+gives up, is copied to the backup folder beside it first.
 
 pdfmd knows its own outputs by the build records (`written:`, the file and its contents). Without a record (`build-log: off`, a
-record that is gone, a copied file) an output counts as somebody's text: that side loses nothing. Paths are compared as files, so
+record that is gone, a copied file) an output counts as somebody's work: that side loses nothing. Paths are compared as files, so
 links and the letter case of a disk make no difference. Read through `core`: the look-ups of the settings and accessories."""
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ NAMING_KEYS = {
     **dict.fromkeys(("filter", "filters", "lua-filter", "lua-filters", "lua"), "filter"),
     **dict.fromkeys(("parts", "input-files", "input-file"), "part"),
 }
+NO_NAMES_WITHIN = frozenset({"metadata", "abbreviations", "constants", "calc-constants"})    # a mapping there holds values (a title), not files
 SHORT_OPTIONS = {"-H": "preamble", "-B": "preamble", "-A": "preamble", "-c": "style", "-L": "filter", "-F": "filter", "-d": "settings file"}
 BLOCK_RE = re.compile(r"(?ms)^---[ \t]*\r?\n(.*?)^(?:---|\.\.\.)[ \t]*\r?$")
 
@@ -84,7 +86,7 @@ def named_files(data):
     if isinstance(data, dict):
         for key, value in data.items():
             kind = NAMING_KEYS.get(_key(key))
-            if kind is not None:
+            if kind is not None and not (isinstance(value, dict) and _key(key) in NO_NAMES_WITHIN):
                 yield from ((kind, name) for name in _strings(value))
             if isinstance(value, (dict, list)):
                 yield from named_files(value)
@@ -197,7 +199,7 @@ def files_read(document: Path, suffixes, *, sources=(), metadata_files=(), pream
             except RuntimeError:                           # ~somebody without a home
                 continue
             for folder in dict.fromkeys([owner, *places]):
-                add(kind, folder / given, *(folder / f"{given}{suffix}" for suffix in suffixes))
+                add(kind, folder / given, *(folder / f"{given}{suffix}" for suffix in suffixes if kind != "bibliography"))
 
     for file in sources:
         for settings in _text_settings(file):
@@ -284,7 +286,8 @@ def refuse(destinations, document: Path, target: str | None, **project) -> set[P
 
 
 def guard(destinations, document: Path, target: str, *, metadata_files=(), sources=(), **project) -> None:
-    """Refuse a file of the project, then keep a copy of every text that is about to be replaced and that pdfmd did not write."""
+    """Refuse a file of the project, then keep a copy of every other file that is about to be replaced and that pdfmd did not write; of a
+    PDF only when `--allow-overwrite` gives it up."""
     destinations = [path for path in dict.fromkeys(map(Path, destinations)) if path.is_file()]
     for path in destinations:
         if _identity(path) in {_identity(source) for source in (document, *sources)}:
@@ -294,16 +297,25 @@ def guard(destinations, document: Path, target: str, *, metadata_files=(), sourc
                              "Give another name with -o, or another folder.")
     given_up = refuse(destinations, document, target, metadata_files=metadata_files, sources=sources, **project)
     for path in destinations:
-        if not (path in given_up or is_text(path)) or not path.stat().st_size or pdfmd_wrote(path, document):
+        if path not in given_up and _start(path).startswith(b"%PDF-") or not path.stat().st_size or pdfmd_wrote(path, document):
             continue
         try:
             copy = keep_copy(path, document, metadata_files)
         except OSError as error:
             stale.forget(path)
-            raise UsageError(f"{core.display_path(path)} was not written by pdfmd, and its text could not be kept before the {target} output "
+            raise UsageError(f"pdfmd has no record of writing {core.display_path(path)} as it is now, and could not keep it before the {target} output "
                              f"replaces it ({error}). Give another name with -o, or another folder.") from None
-        emit("warning", "output-kept", f"WARN  {core.display_path(path)} was not written by pdfmd: the {target} output replaces it, "
-             f"and the old file is kept as {core.display_path(copy)}", file=sys.stderr, source=path)
+        emit("warning", "output-kept", f"WARN  {core.display_path(path)}: pdfmd has no record of writing this file as it is now; "
+             f"the {target} output replaces it, and the old file is kept as {core.display_path(copy)}", file=sys.stderr, source=path)
+
+
+def state(path: Path):
+    """What tells whether a file was written since."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size, info.st_ino
 
 
 def record_written(sources, outputs) -> None:

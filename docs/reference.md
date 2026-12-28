@@ -5343,10 +5343,11 @@ An output never replaces a file of the project: `pdfmd notes.md -o metadata.yaml
 output over a preamble, bibliography, style, template, filter or part that the build reads. `--allow-overwrite` writes over it in
 this one run; a copy is kept all the same.
 
-Over any other text that pdfmd did not write (`pdfmd lat.rst --to gfm` beside a `lat.md` of your own) the output is written, and the
-old text is first copied to the backup folder of [`--backup`](#automatic-source-backups---backup-v380-formats-v390), `.backups/` beside it. The warning `output-kept` names the copy.
+Over any other file but a PDF that pdfmd did not write (`pdfmd lat.rst --to gfm` beside a `lat.md` of your own, or a `report.docx` that
+you corrected in Word since the last build) the output is written, and the old file is first copied to the backup folder of [`--backup`](#automatic-source-backups---backup-v380-formats-v390), `.backups/` beside it. The warning `output-kept` names the copy.
 pdfmd knows its own outputs by the build records (`build-log`): a second build over its own output says nothing. With
-`build-log: off`, or when the output was edited or its record is gone, it cannot know, and keeps a copy.
+`build-log: off` or `failed`, or when the output was edited or its record is gone, it cannot know, and keeps a copy. These copies
+are not pruned. A PDF is replaced without one: marks that you made in it are lost. `--share` follows the same rules.
 
 ### Check a document before you build it
 

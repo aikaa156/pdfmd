@@ -438,7 +438,7 @@ Touches lib/pdfmd_routing, README, reference and security.md.
 
 ### Known faults of the cache, folders and names
 Not built: repairs. Seen on 25 December 2026 while other faults were repaired; run unless said.
-- Repaired in 3.36.45: a Markdown picture that only a preamble's `\graphicspath` finds was replaced by its description without the cache, because Pandoc looks first
+- Repaired in 3.36.36: a Markdown picture that only a preamble's `\graphicspath` finds was replaced by its description without the cache, because Pandoc looks first
   (`with_graphics_path()` in lib/pdfmd_tex/inputs.py gives it those folders; not for a `\graphicspath` in `header-includes`). A folder that holds nothing but
   what pdfmd wrote, by the build records, is no empty chapter folder for `-r`. `-i` counts in a batch. `doc#section --stop-at markdown` writes the section
   and not its whole part. A link that leads nowhere is named as one where a metadata file is looked for; a preamble or a `.pdfmd/config.yaml` that is
@@ -567,7 +567,7 @@ the default reader). Not tried with a kit's own filter.
 ### Raw LaTeX in HTML output
 Partly built. Raw LaTeX that is not maths (`\textbf{x}`, a `tikzpicture`, `\md{...}` alone in its paragraph) is missing from HTML, EPUB, HTML slides and
 PowerPoint, as Pandoc drops it there; an inline `\md{...}` works.
-- Built (3.36.44, lib/pdfmd_lua/raw_left.lua, lib/pdfmd_filters/raw_left.py): one warning, `raw-latex-left-out`, with the number of pieces and the file and line of
+- Built (3.36.35, lib/pdfmd_lua/raw_left.lua, lib/pdfmd_filters/raw_left.py): one warning, `raw-latex-left-out`, with the number of pieces and the file and line of
   the first. The filter runs after every other one, so it counts what is left. Not counted: formulas, comments, definitions, and commands that only arrange a
   printed page (a list in the filter: `\newpage`, `\vspace`, `\label` ...). A piece whose text the file does not hold as Pandoc read it is named without a line.
   A route through the Word filter (`--raw`, the browsers, WeasyPrint after LaTeX failed) has its own message and gets no second one. Typst (`-t typst` and
@@ -576,17 +576,17 @@ PowerPoint, as Pandoc drops it there; an inline `\md{...}` works.
   writer that has no LaTeX of its own. A setting chooses, in pdfmd and in Colophon.
 
 ### An output over a file of the project
-Partly built (3.36.40, lib/pdfmd_output/keep.py), agreed on 2026-12-26. `pdfmd notes.md -o metadata.yaml` wrote a web page over the project's settings (Pandoc
+Partly built (3.36.31 and .38, lib/pdfmd_output/keep.py), agreed on 2026-12-26. `pdfmd notes.md -o metadata.yaml` wrote a web page over the project's settings (Pandoc
 does not know the ending and falls back to HTML); a preamble or a bibliography went the same way.
 - Built: an output that is a settings file of any project (`metadata.yaml`, `.pdfmd/config.yaml`, pdfmd's own), or a preamble, bibliography, style, template,
   filter or part that this build reads, is refused before anything is written. `--allow-overwrite` passes that for one run and keeps a copy. Files are compared
   as files, so a link, another spelling or the letter case makes no difference. A batch asks for all its planned outputs before the first build.
-- Built: an output over any other text that pdfmd did not write is written after a copy went to the backup folder (`.backups/`, by the settings of `--backup`),
+- Built: an output over any other file but a PDF that pdfmd did not write (a text, a Word file that somebody corrected, a picture) is written after a copy went to the backup folder (`.backups/`, by the settings of `--backup`),
   with the warning `output-kept`. pdfmd knows its outputs by the build records (`written:`, the file and its contents). Where no record is left
   (`build-log: off`, more than `keep` later builds, a file copied or edited since) it cannot know, so it keeps a copy: a needless copy loses nothing. An
-  identical copy is not made twice.
-- Not covered: a picture that the document includes, a page file of a picture export (`x-1.svg`), the picture export of a PDF input, `--log` and the target of
-  `calc-export`; a file that a preamble reads with `\input` counts as other text.
+  identical copy is not made twice, and these copies are never pruned. `pdfmd --share` follows the same two rules.
+- Not covered: a PDF with somebody's own marks; a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
+  export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.
 - Proposed, not built: an ending that no writer has is an error instead of Pandoc's fallback to HTML, unless `-t` names the format.
 - Agreed, not built: the old text goes to the history branch instead ([colophon.md](colophon.md), "History panel"), and to `.backups/` without a repository.
 

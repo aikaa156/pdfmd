@@ -1810,8 +1810,11 @@ def share_command(args) -> int:
         return 0
 
     assert out is not None
+    keep = core.load_package("pdfmd_output.keep")
     try:
+        keep.guard([out], source, "mdz", metadata_files=metadata_files or (), pandoc_options=list(getattr(args, "pandoc_options", None) or ()))
         _written, check = write_shared_mdz(source, out, plan=plan, check_build=True)
+        keep.record_written([source], [out])               # the next copy replaces this one without a word
     except (MdzError, OSError, UsageError) as error:
         emit("error", "mdz-write-error", f"ERROR  {core.display_path(out)}: could not write shared .mdz ({error})",
              file=sys.stderr, source=source)

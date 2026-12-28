@@ -102,6 +102,8 @@ def restore_root(source: Path, out_dir: Path | None) -> Path:
     try:
         if folder.is_symlink():
             raise ValueError("destination is a symbolic link; replace it with a directory or give another -o folder")
+        if folder.exists() and not folder.is_dir():
+            raise ValueError("destination is a file, and -o names a folder here; give another -o folder")
         return folder.resolve()
     except (OSError, RuntimeError, ValueError) as error:
         raise SystemExit(f"{core.display_path(folder)}: cannot restore ({error})") from None
