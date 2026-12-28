@@ -107,7 +107,7 @@ this is **not tested yet** in this alpha.
   precedence. A document without a title starts directly with its body. Studio checks
   for outside edits in the background. A changed dirty tab
   offers Keep Mine or Load from Disk.
-- **An `.mdz`** (0.6.14; a whole project in one file; pdfmd 3.36.20 or newer) opens in a studio window from everywhere a document opens from: File > Open, Finder, a file dropped on the Dock
+- **An `.mdz`** (0.6.19; a whole project in one file; pdfmd 3.36.20 or newer) opens in a studio window from everywhere a document opens from: File > Open, Finder, a file dropped on the Dock
   icon, Open Recent, `colophon FILE.mdz`. The window has the file's name and icon; the folder where pdfmd keeps it unpacked is never offered, so Switch to Plain Text is off. ⌘S writes the file.
   A save beside another program's change makes a second copy, and the window goes on with that one. Closing and quitting ask (Save, Don't Save, Cancel) when the file lacks something. Quitting asks every window
   before it closes one, and then closes those first that lose nothing by it. A page that does not answer within `studioSaveTimeout` and had changes is closed only after a question (Keep Open, Close Anyway): only what has reached pdfmd is kept. A save has no time limit, but

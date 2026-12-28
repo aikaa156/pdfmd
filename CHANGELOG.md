@@ -21,11 +21,11 @@ writes the file anew some seconds after its domain was emptied or the file delet
 Pre-edit state: commit `f017cd40`.
 
 **A stopped `--smoke-studio` leaves no process behind.** The check starts a small server that
-stands in for the net (0.6.19). When the check itself was killed, by a time limit for one, that
+stands in for the net (0.6.24). When the check itself was killed, by a time limit for one, that
 server went on for ever. It ends by itself now when the program that started it is gone.
 
 - `gui/mac/Sources/Checks/StudioSmoke.swift`. Tried by killing the check while its server ran.
-- The entry of 3.36.20f counted 18 new checks; there are 17.
+- The entry of 3.36.29f counted 18 new checks; there are 17.
 
 ## v3.36.29g — 2026-12-28 — Colophon 0.6.25
 
@@ -75,7 +75,7 @@ name is Colophon Markdown Zip Container.
   imported type `org.mdzip.mdz`. No code finds the type by its name; no other place in the app, the
   page or the server shows one.
 - `tests/test_file_icons.py`: the name, failing before. `tests/test_mac_filetypes.py` was red since
-  0.6.14: it still said that Colophon cannot open an `.mdz`, and checks its entry now.
+  0.6.19: it still said that Colophon cannot open an `.mdz`, and checks its entry now.
 - Not verified: Finder itself, which shows the name only after the app is installed.
 
 ## v3.36.29d — 2026-12-28 — Colophon 0.6.22
@@ -107,7 +107,7 @@ findings of the same review.
 Pre-edit state: commit `1f4c0f4c`.
 
 **Quitting the Mac app cannot close an `.mdz` over words that were typed in time.** `[mdz]` The
-review of 0.6.15 found four gaps in how its windows end.
+review of 0.6.20 found four gaps in how its windows end.
 
 - `gui/mac/Sources/Web/Archive.swift`, `WebStudio.swift`: a window that was still starting when
   Quit asked was let go at once, and closed later without another look, over what had been typed
@@ -130,7 +130,7 @@ review of 0.6.15 found four gaps in how its windows end.
 Pre-edit state: commit `1002f866`.
 
 **The Mac app closes an `.mdz` without losing anything unasked, and can always be quit.**
-`[mdz]` A review of 0.6.14 found that some endings closed over text, kept text that nobody
+`[mdz]` A review of 0.6.19 found that some endings closed over text, kept text that nobody
 wanted, or waited for ever.
 
 - `gui/mac/Sources/Web/Archive.swift`, `WebStudio.swift`: closing has two steps. Quitting asks

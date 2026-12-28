@@ -443,7 +443,7 @@ Small and clear, first:
 - Built (Colophon 0.5.99): in the studio the text and the live view scroll together (`js/together.js`). The side that the wheel, a finger or a key moves leads, the text also while its
   caret moves (find, Go to Line); a double click in the view leaves the view where it is; while one types the view does not move. View > Scroll Together turns it off (`scrollTogether`).
 - Built (Colophon 0.5.101): the same in the Mac's text window, both ways (`studioFollow`, the same line in View); pandoc's own page, without a server, still only follows the text.
-- Built (Colophon 0.6.19): pandoc's own page reads only the document's folder, for a file in `parts/` the project's folder above it, and loads nothing from the net
+- Built (Colophon 0.6.24): pandoc's own page reads only the document's folder, for a file in `parts/` the project's folder above it, and loads nothing from the net
   (`gui/mac/Sources/HTML/FolderScheme.swift`, `--smoke-studio`). There is no setting that allows pictures from the net there.
 - A PDF does not follow: the browser's viewer in the result cannot be told where to go. Later, with our viewer there.
 Inserting:
@@ -1017,7 +1017,7 @@ Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
 
 ### MDZip bundle
 The design of `.mdz`, a whole project in one file, is in [mdz.md](mdz.md): what MDZip's specification asks for, how a project is stored, saving back, files from somebody else, the
-order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.14, its endings repaired in 0.6.15 to 0.6.17, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
+order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.19, its endings repaired in 0.6.20 to 0.6.22, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
 
 ### File icons and CotEditor compatibility
 Partly built (Colophon 0.5.108, `.bak` in 0.5.110, `.qmd` in 0.5.111, six more in 0.5.112, `template` in 0.5.113): a mark of its own for each type of file, on the Mac. Twenty-eight drawings, final (the author, 26 December 2026); `gui/mac/Resources/filetypes/` holds them (`.icns`, and
@@ -1031,7 +1031,7 @@ the SVGs they come from, one for 64 pixels and up and one below), `scripts/build
   "Alternate", so nothing is taken over. A kit's file is mostly named `.kit` alone, hidden and without an ending, so it has no icon; `NAME.kit` has.
 - Measured: an entry with system names (`LSItemContentTypes`) and endings (`CFBundleTypeExtensions`) has its endings ignored. So yaml, csl, qmd, hst and bak were never claimed before 0.5.108;
   tex, typ and bib only as plain text, by the names that TeXShop gives them. Each entry now has one of the two. macOS offers no app that lies in a temporary folder: a trial copy goes elsewhere.
-- `.mdz` is claimed since Colophon 0.6.14, by MDZip's name `org.mdzip.mdz`: imported, so a program that exports it has the last word, and "Alternate" like the others. It is said to be data with a content of
+- `.mdz` is claimed since Colophon 0.6.19, by MDZip's name `org.mdzip.mdz`: imported, so a program that exports it has the last word, and "Alternate" like the others. It is said to be data with a content of
   several parts, as `.docx` is, and not a zip archive, or programs that unpack archives would offer themselves for it.
 - Not claimed: `.kitz`, until Colophon opens it. Finder gives all files of a type one icon, so a mark for each kind of `.kitz`, and
   for a backup of each type, needs a thumbnail extension that reads its `kind` or the ending before `.bak`.
