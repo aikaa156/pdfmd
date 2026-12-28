@@ -8,7 +8,7 @@ const late = setTimeout(() => { console.error("no answer in time"); end(3); }, L
 function end(code) { clearTimeout(late); run.once("exit", () => { try { fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}); } catch { /* a helper still writes in it: the system's temp folder */ } process.exit(code); }); run.kill(); }
 let said = "";
 run.stderr.on("data", async bytes => {
-  said += bytes; const at = /ws:\/\/[^\s]+/.exec(said); if (!at || run.found) return;
+  said += bytes; const at = /ws:\/\/\S+(?=\s)/.exec(said); if (!at || run.found) return;
   run.found = true;
   const socket = new WebSocket(at[0]), waiting = new Map(), events = new Map(); let n = 0, session;
   const ask = (method, params = {}) => new Promise((ok, no) => { waiting.set(++n, [ok, no]); socket.send(JSON.stringify({id: n, method, params, ...(session ? {sessionId: session} : {})})); });
@@ -17,7 +17,7 @@ run.stderr.on("data", async bytes => {
     if (w) { waiting.delete(d.id); d.error ? w[1](new Error(d.error.message)) : w[0](d.result); } else events.get(d.method)?.();
   };
   try {
-    await new Promise(r => { socket.onopen = r; });
+    await new Promise((r, no) => { socket.onopen = r; socket.onerror = () => no(new Error("the browser does not answer")); });
     const {targetInfos} = await ask("Target.getTargets"), page = targetInfos.find(t => t.type === "page");
     session = (await ask("Target.attachToTarget", {targetId: page.targetId, flatten: true})).sessionId;
     await ask("Page.enable"); const loaded = new Promise(r => events.set("Page.loadEventFired", r));

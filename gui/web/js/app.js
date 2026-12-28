@@ -17,7 +17,7 @@
   function useKeys(own) { S.own = own; S.force = force(own); S.keys = pageKeys(); }
   const browserKeeps = key => !window.NATIVE && /^(ctrl|meta|ctrl\+shift|shift\+meta)\+([NTW]|Tab)$/.test(key);      // a browser never hands these over
   const keyLabel = id => (browserKeeps(keyOf(id)) ? "" : AppKeys.label(keyOf(id), MAC));
-  const PLATFORM = "browser";    // the platform this page runs as: rows whose `platforms` lack it are hidden (the Mac app would say "macos")
+  const PLATFORM = "browser";    // the platform this page runs as: rows whose `platforms` lack it are hidden. "browser" in the apps too: a row for the Mac alone belongs to the Mac's own Settings window, and would do nothing here
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
               engine: "", editor: null, renderTimer: 0, renderedFor: "", building: false, historyLane: "edits", sideTab: "General", searchQ: "",
@@ -677,7 +677,7 @@
     if (/^(https?:|\/\/)/i.test(href)) { a.target = "_blank"; a.rel = "noopener"; return; }          // the browser's own way, in a tab beside this one (the Mac app hands it to the browser)
     if (/^mailto:/i.test(href)) return;
     e.preventDefault();
-    const jump = id => { const n = id && document.getElementById(id); if (n && $("#live").contains(n)) n.scrollIntoView(); };
+    const jump = id => { const n = id && document.getElementById(id); if (n && $("#live").contains(n)) n.scrollIntoView(); else if (id) toast("Nothing here is called " + id); };
     if (href.startsWith("#")) { jump(decoded(href.slice(1))); return; }
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) { toast("This kind of link is not opened: " + href.split(":")[0] + ":"); return; }
     // beside this file first, then from the top of the folder: pandoc reads the parts of a document from there

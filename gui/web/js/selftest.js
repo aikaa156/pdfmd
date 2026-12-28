@@ -205,12 +205,14 @@
     // links in the live view: a click must never leave the page
     { await renderNow(); clearTimeout(S.renderTimer);
       const live = $("#live"), kept = live.innerHTML, was = S.cur, here = location.href;
-      live.innerHTML = "<a id='l1' href='notes.md'>f</a> <a id='l2' href='nowhere.md'>n</a> <a id='l3' href='https://example.org/'>w</a> <a id='l4' href='#far'>j</a> <a id='l5' href='x-app:run'>x</a><div style='height:3000px'></div><p id='far'>far</p>";
+      live.innerHTML = "<a id='l1' href='notes.md'>f</a> <a id='l2' href='nowhere.md'>n</a> <a id='l3' href='https://example.org/'>w</a> <a id='l4' href='#far'>j</a> <a id='l5' href='x-app:run'>x</a> <a id='l6' href='#no%20place'>m</a> <a id='l7' href='" + was + "#gone'>g</a> <a id='l8' href='#'>t</a><div style='height:3000px'></div><p id='far'>far</p>";
       const press = id => { const e = new MouseEvent("click", { bubbles: true, cancelable: true }); let kept = false; const stop = ev => { kept = ev.defaultPrevented; ev.preventDefault(); }; window.addEventListener("click", stop, { once: true }); $("#" + id).dispatchEvent(e); return kept; };
       const web = press("l3"), out = $("#l3");
       check("a web address is left to the browser, in a tab of its own", !web && out.target === "_blank" && out.rel === "noopener");
       const jumped = press("l4"); check("a link to a place on the page scrolls to it", jumped && $("#liveView").scrollTop > 1000, String($("#liveView").scrollTop));
       const odd = press("l5"); await sleep(10); check("an address that starts another program is not followed, and it says so", odd && /not opened: x-app/.test($("#toast").textContent), $("#toast").textContent);
+      $("#toast").textContent = ""; press("l8"); await sleep(10); const quiet = $("#toast").textContent === ""; press("l6"); await sleep(10); const said = $("#toast").textContent; press("l7"); await sleep(60);
+      check("a link to a heading that is not there says so", quiet && /nothing here is called no place/i.test(said) && /nothing here is called gone/i.test($("#toast").textContent), quiet + " " + said + " / " + $("#toast").textContent);
       const none = press("l2"); await sleep(120); check("a file that is not there is named", none && /Not in this folder: nowhere\.md/.test($("#toast").textContent), $("#toast").textContent);
       const file = press("l1"); await sleep(150); check("a file of the project opens in its tab, and the page stays", file && S.cur === "notes.md" && location.href === here, S.cur);
       await window.appOpen(was); $$("#tabs .tab").length > 1 && window.appCommand("tab2"); await sleep(60); if (S.cur === "notes.md") window.appCommand("closeTab"); await sleep(60); await window.appOpen(was); live.innerHTML = kept; $("#liveView").scrollTop = 0; await sleep(60); }
@@ -947,6 +949,9 @@
       { const b = $(".pdfPage", pdf.box), v = pane.getBoundingClientRect(), x = v.left + v.width * .6, y = v.top + v.height * .6, place = () => { const r = b.getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height]; }, was = place(), old = pdf.scale;
         pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -40, clientX: x, clientY: y })); const now = place();
         check("Ctrl and the wheel zoom at the pointer", pdf.scale > old && Math.abs(now[0] - was[0]) < .004 && Math.abs(now[1] - was[1]) < .004, JSON.stringify([was, now, old, pdf.scale])); }
+      { const bar = $(".pdfBar", pdf.box), was = pdf.box.style.cssText, lines = [], colours = [], no = $(".pageNo", bar), said = no.textContent, tall = bar.offsetHeight; no.textContent = "1000 / 1000"; pdf.box.style.flex = "none";
+          for (const [width, tool] of [[620, 0], [500, 0], [440, 0], [380, 0], [620, 1], [500, 1], [440, 1], [380, 1]]) { pdf.box.style.width = width + "px"; $("[title=Pen]", bar).parentNode.children[tool ? 2 : 0].click(); no.textContent = "1000 / 1000"; await sleep(30); lines.push(bar.offsetHeight); colours.push($(".swatches", bar).checkVisibility()); }
+          pdf.box.style.cssText = was; no.textContent = said; pdf.box.querySelector(".seg button").click(); check("the bar of a PDF stays one line in half a window, with the colours of the pen while it is used", lines.every(h => h === tall) && colours.slice(4).every(Boolean) && colours[0] && !colours[3], lines.join() + " of " + tall + " " + colours); }
       pdf.close();
       if (!turned) {          // a thousand pages: the first one is in front, and a match far below is gone to
         const many = Uint8Array.from(pdfOf(1000), c => c.charCodeAt(0)), long = AppPdf.open({ path: "long.pdf", bytes: async () => many, setting: k => S.settings[k], toast() {}, changed() {}, store: { get: (k, d) => d, set() {} }, api: { pdfState: async () => null } });

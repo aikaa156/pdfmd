@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.40a — 2026-12-28 — Colophon 0.6.33
+
+Pre-edit state: commit `002752c1`.
+
+**Two small faults of the page.**
+
+- **Fixed: the bar of a PDF took two lines in half a window.** Below 490 pixels the
+  colours are there only while the highlighter or the pen is chosen, and Smaller and
+  Larger make room for them; below 410 pixels the size in per cent does too. Its keys and
+  the mouse wheel zoom as before. The PDF reader has a bar of its own and is as it was.
+- **Fixed: a link in the live view to a heading that does not exist said nothing.** It says now that
+  nothing here has that name.
+- The hidden browser of the tests no longer waits for ever when the browser's address comes in
+  two pieces.
+- Tests: 2 checks in the page's self-test (bar widths 620 to 380 pixels), failing before, run in a
+  hidden Microsoft Edge. Not verified: Safari's engine.
+
 ## v3.36.40 — 2026-12-28
 
 Pre-edit state: commit `16922c0e`.
