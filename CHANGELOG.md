@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.36 — 2026-12-28
+
+Pre-edit state: commit `93676aa4`.
+
+**Small repairs of folders, names and headings.**
+
+- `-i` leaves a file out of a batch too. `pdfmd -b . -i draft` built `draft.md` like the others and
+  said nothing. The files left out are named in a note, `batch-ignored`.
+- `doc.md#Section --stop-at markdown` wrote the whole part that holds the section. The assembled
+  text now has the sections that were asked for, as every other output has.
+- A `# ` heading in a quote or a list item stays a heading. When the first `# Title` of a document
+  becomes its title, the other headings move up one level, and Pandoc turned that one into a
+  paragraph. The levels inside quotes and lists then stay as they were typed.
+- A picture that only the preamble's `\graphicspath` finds is found without the build cache too, in
+  a document and in a report. Pandoc looked for it first and put its description in its place.
+- `pdfmd -r * --to png` makes a folder for the pictures of its pages, and the next `-r *`
+  warned that this folder has no chapter, which `--strict` counts. A folder with nothing
+  but files that pdfmd wrote (by the build records) is passed over. One more file in it
+  brings the warning back.
+- A `metadata.yaml` that is a link to a file that is gone stopped the build with "[Errno 2] No such
+  file or directory". The message now says that it is a link and where it leads.
+- `--check` reported YAML that Pandoc reads and PyYAML does not (`{: x}`, a tab after a key, an
+  anchor given twice) as a mistake. It now goes by the same rule as a build.
+
+Tests: `tests/test_folders_and_names.py`, seven of its eight tests failed before (the eighth holds
+the warning about a folder of somebody's own pictures), and `test_front_matter` in
+`tests/test_check.py`. Not covered: a `\graphicspath` in `header-includes`, and a heading in a quote
+that is underlined with `===`. `tests/test_raw_left.py` (3.36.44) wrote its files in a way that
+Python 3.9 does not know; repaired.
+
 ## v3.36.35a — 2026-12-28
 
 Pre-edit state: commit `3e073528`.

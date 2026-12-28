@@ -341,7 +341,15 @@ def resolve_yaml(directory: Path, value: str) -> Path:
             # folder (pandoc_cwd), where a path relative to ours (`-y
             # cfg/x.yaml`) would no longer lead anywhere.
             return Path(os.path.abspath(candidate))
-    raise FileNotFoundError(f"Metadata file not found: {value}")
+    raise FileNotFoundError(next(filter(None, map(dangling_link, candidates)), f"Metadata file not found: {value}"))
+
+
+def dangling_link(path: Path) -> str | None:
+    """What to say of a settings file that is a link to a file that is gone; None for anything else."""
+    if not path.is_symlink() or path.exists():
+        return None
+    return (f"{core.display_path(path)} is a link to {core.under_home(Path(os.readlink(path)))}, which is not there; "
+            "correct the link or delete it")
 
 
 def global_metadata_file() -> Path | None:

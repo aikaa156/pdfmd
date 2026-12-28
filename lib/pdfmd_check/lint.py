@@ -12,12 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from pdfmd_base.markdown import (BLANK_LINES, DISPLAY_MATH, FENCE_RE, FRONT_MATTER, FrontPattern, LIST_MARKER_RE,
-                                 PARAGRAPH_BOUNDARY_RE, continue_containers, escaped_opener, open_containers, yaml_duplicates)
-
-try:
-    from pdfmd_yaml_support import yaml
-except ImportError:                                # pragma: no cover -- incomplete installation
-    yaml = None
+                                 PARAGRAPH_BOUNDARY_RE, continue_containers, escaped_opener, open_containers, yaml_duplicates, yaml_mistake)
 
 # code -> (severity, what it means). The README table is this one.
 CODES: dict[str, tuple[str, str]] = {
@@ -642,14 +637,9 @@ def front_matter(analysis: Analysis, findings: Findings) -> None:
         if first[0].strip() == "---" and len(first) > 1 and re.match(r"[\w-]+\s*:", first[1]):
             findings.add(analysis, text.count("\n", 0, opened) + 1, "front-matter", "the front matter opened here is never closed (--- or ...)")
         return
-    if yaml is not None:
-        try:
-            yaml.safe_load(analysis.front_yaml)
-        except yaml.YAMLError as error:
-            mark = getattr(error, "problem_mark", None)
-            reason = (getattr(error, "problem", None) or str(error)).split("\n")[0]
-            findings.add(analysis, (mark.line if mark else 0) + analysis.front_start_line, "front-matter",
-                         f"YAML does not parse: {reason}")
+    if mistake := yaml_mistake(analysis.front_yaml):
+        line, reason = mistake
+        findings.add(analysis, line + analysis.front_start_line, "front-matter", f"YAML does not parse: {reason}")
     for line, key, first in yaml_duplicates(analysis.front_yaml):
         findings.add(analysis, line - 1 + analysis.front_start_line, "front-matter-duplicate",
                      f"'{key}' is set twice in the front matter (line {first - 1 + analysis.front_start_line}); the last one wins")

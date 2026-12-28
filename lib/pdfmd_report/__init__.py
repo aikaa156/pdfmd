@@ -655,7 +655,8 @@ def _run(core, *, records, unread,
                     if metadata is not AUTO_METADATA_DISABLED:
                         for metadata_file in prepared_metadata:
                             cmd += ["--metadata-file", str(metadata_file)]
-                    cmd += [*reference_args, *report_resource_path]
+                    cmd += [*reference_args, *core.load_package("pdfmd_tex.inputs").with_graphics_path(
+                        report_resource_path, engine, preambles, pandoc_cwd, files[0].parent)]
                     template = template_args(files[0], metadata_files, pdf_writer(engine, False), output,
                                              pandoc_options, pandoc_cwd, report_no_auto, args.verbose, engine=engine)
                     if geometry_needed and engine in LATEX_ENGINES:

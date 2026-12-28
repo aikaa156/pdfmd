@@ -16,6 +16,7 @@ from typing import Iterator
 from pdfmd_base import core
 
 from pdfmd_base import pandoc_run
+from pdfmd_base.markdown import container_lines
 from pdfmd_log import emit
 from . import blocks
 from .controls import repair_controls
@@ -676,7 +677,28 @@ def promote_bare_title(text: str, has_external_metadata: bool = False) -> tuple[
         return text, False
     escaped_title = title.replace("'", "''")
     front_matter = f"---{newline}title: '{escaped_title}'{newline}---{newline}{newline}"
-    return front_matter + remainder, True
+    return front_matter + _lower_nested_headings(remainder), True
+
+
+_MAY_BE_NESTED_H1 = re.compile(r"(?m)^[ \t]*(?:>|(?:[-*+]|[0-9]+[.)])[ \t]).*?(?<!#)#[ \t]|^[ \t]+#[ \t]")
+_NESTED_HEADING = re.compile(r" {0,3}(#{1,6})(?: |$)")
+
+
+def _lower_nested_headings(text: str) -> str:
+    """The text with the headings of its quotes and lists one level lower when one of them is a `# `: the shift that follows a
+    promoted title takes them back, where it would turn the `# ` into a paragraph. Without a `# ` they move up with the others."""
+    if not _MAY_BE_NESTED_H1.search(text):
+        return text
+    found = blocks.scan(text)
+    nested = [(number, len(match[1])) for number, (content, containers, _) in enumerate(container_lines(found.unfenced.split("\n")))
+              if containers and number not in found.code and (match := _NESTED_HEADING.match(content))]
+    if not any(level == 1 for _, level in nested):
+        return text
+    lines = text.split("\n")
+    for number, level in nested:
+        if level < 6:
+            lines[number] = re.sub(rf"(?<!#)#{{{level}}}(?=[ \t\r]|$)", "#" * (level + 1), lines[number], count=1)
+    return "\n".join(lines)
 
 
 @contextmanager

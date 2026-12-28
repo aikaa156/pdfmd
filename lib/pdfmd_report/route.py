@@ -143,11 +143,24 @@ def name_missing(core, missing: list) -> None:
 
 
 def name_empty(core, folders: list[Path]) -> list[Path]:
-    """Warn about the folders given that hold no chapter; return those --strict counts, none when the warning is muted."""
+    """Warn about the folders given that hold no chapter; return those --strict counts, none when the warning is muted. A folder that
+    holds only what pdfmd wrote (`pdfmd -r * --to png` makes one for its pictures) is no chapter folder: nothing is said."""
+    folders = [folder for folder in folders if not written_by_pdfmd(folder)]
     for folder in folders:
         emit("warning", "report-folder-empty", f"WARN  {core.display_path(folder)}: no Markdown (.md) file in this folder, so the report "
              "has nothing from it", file=sys.stderr, source=folder)
     return [] if is_muted("report-folder-empty") else folders
+
+
+def written_by_pdfmd(folder: Path) -> bool:
+    """Whether every file of a folder is the output of an earlier build, by the build records."""
+    from pdfmd_output.keep import pdfmd_wrote
+
+    try:
+        files = list(folder.iterdir())
+    except OSError:
+        return False
+    return bool(files) and all(file.is_file() and pdfmd_wrote(file, folder / folder.name) for file in files)
 
 
 def name_closed(core, folders: list[Path]) -> list[Path]:

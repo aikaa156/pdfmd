@@ -988,7 +988,9 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                     if partial:
                         cmd += core.PARTIAL_METADATA
                     cmd += core.table_keep_metadata(md_path, metadata_files)
-                    cmd += core.resource_path_option(md_path.parent, pandoc_cwd, metadata_files, document=md_path, no_auto=no_auto)
+                    cmd += core.load_package("pdfmd_tex.inputs").with_graphics_path(
+                        core.resource_path_option(md_path.parent, pandoc_cwd, metadata_files, document=md_path, no_auto=no_auto),
+                        engine, preamble_files or [], pandoc_cwd, md_path.parent)
                     template = template_args(md_path, metadata_files, pdf_writer(engine, presentation), output,
                                              pandoc_options, pandoc_cwd, no_auto, verbose, engine=engine)
                     if presentation:

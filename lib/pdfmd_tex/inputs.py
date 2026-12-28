@@ -81,6 +81,22 @@ def resource_path_option(document_directory: Path, pandoc_cwd: Path,
     return ["--resource-path", os.pathsep.join(entries + [str(d) for d in extra])]
 
 
+def with_graphics_path(option: list[str], engine: str, preambles, pandoc_cwd: Path, document_directory: Path) -> list[str]:
+    """``option`` (of `resource_path_option`) with the folders of the preambles' `\\graphicspath` last, for a LaTeX engine. Pandoc looks
+    a picture up itself before LaTeX runs and put its description in the place of one that only LaTeX would have found."""
+    from .missing_images import GRAPHICS_PATH
+
+    if engine not in core.LATEX_ENGINES:
+        return option
+    given = [found for path in preambles for found in GRAPHICS_PATH.findall(core.strip_tex_comments(core.read_text_best_effort(path)))]
+    folders = [str(base / name) for name in (re.findall(r"\{([^{}]*)\}", given[-1]) if given else ())
+               for base in dict.fromkeys((pandoc_cwd, document_directory)) if name.strip() and (base / name).is_dir()]
+    if not folders:
+        return option
+    entries = option[1].split(os.pathsep) if option else ["."]
+    return ["--resource-path", os.pathsep.join(dict.fromkeys([*entries, *folders]))]
+
+
 def kit_search_folders(document: Path | None) -> list[str]:
     """The TeX search path entries of the kits chosen for ``document``: each kit's folder and its package's folder
     and, `//` recursive, the folders its `carry:` names (a logo found by its bare name). The kit's whole folder is not searched

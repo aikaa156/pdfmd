@@ -176,18 +176,22 @@ def front_block_end(text: str) -> int:
 def front_matter_mistake(text: str) -> tuple[int, str] | None:
     """(line, what is wrong) for leading YAML front matter that neither PyYAML nor Pandoc reads, else None."""
     front = FRONT_MATTER_RE.match(text)
+    mistake = yaml_mistake(front["yaml"]) if front else None
+    return mistake and (text.count("\n", 0, front.start("yaml")) + 1 + mistake[0], mistake[1])
+
+
+def yaml_mistake(text: str) -> tuple[int, str] | None:
+    """(line from 0, what is wrong) for YAML that neither PyYAML nor Pandoc reads, else None."""
     from pdfmd_yaml_support import yaml
-    if front is None or yaml is None:
+    if yaml is None:
         return None
-    first = text.count("\n", 0, front.start("yaml")) + 1
     problems = []
-    for block in _pandoc_readings(front["yaml"]):
+    for block in _pandoc_readings(text):
         problem = _yaml_problem(yaml, block)
         if problem is None:
             return None
         problems.append(problem)
-    line, reason = max(problems, key=lambda problem: problem[0])           # the one that no reading of what stands before it cures
-    return first + line, reason
+    return max(problems, key=lambda problem: problem[0])                   # the one that no reading of what stands before it cures
 
 
 def _pandoc_readings(block: str):

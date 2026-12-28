@@ -124,10 +124,10 @@ is low priority.
 
 ## Faults of pdfmd seen in passing
 
-- [ ] Fix: Obsidian comments, tags and links inside a prose block stay as typed [flavour.md: Known faults of reading]
+- [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
 - [ ] **decide** An output with an ending that no writer has: an error instead of a web page [routes.md: An output over a file of the project]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
-- [ ] Fix: small faults of folders and names: `\graphicspath` without the cache, files that no list names [routes.md: Known faults of the cache, folders and names]
+- [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw`; say that Typst leaves it out [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon, agreed on 2026-11-16, in this order

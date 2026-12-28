@@ -90,6 +90,9 @@ def catalogue():
     add("config-duplicate",
         "A settings file gives one key twice, and the last one counts.",
         "Remove one of the two lines.")
+    add("batch-ignored",
+        "-i names these files, so the batch does not build them.",
+        "Drop the name from -i to build the file.")
     add("batch-generated-skipped batch-output-skipped",
         "Batch selection excluded a generated file or output.",
         "Pass the intended source by name and keep outputs in a separate folder.")

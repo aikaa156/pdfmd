@@ -152,6 +152,9 @@ class Reading(unittest.TestCase):
         nested = lint([Source("d.md", None, "---\npdfmd-options:\n  toc: true\n  toc: false\n---\n\n# A\n")])
         self.assertEqual([(item.line, item.code) for item in nested], [(4, "front-matter-duplicate")])
         self.assertEqual(codes("---\ntitle: {{title}}\n---\n\n# A\n"), ["front-matter"])
+        for block in ("a: {: x}", "title:\tT", "a: &x 1\nb: &x 2", ": x"):                # Pandoc reads it, PyYAML does not
+            with self.subTest(block):
+                self.assertEqual(codes(f"---\n{block}\n---\n\n# A\n"), [])
         self.assertEqual(codes("---\n\n# A\n\ntext\n"), [])                 # a rule, not metadata
         problem = lint([Source("d.md", None, "---\ntitle: T\nbad: [x\n---\n\n# A\n")])[0]
         self.assertEqual((problem.line, problem.severity), (3, "error"))

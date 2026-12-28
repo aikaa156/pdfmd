@@ -166,8 +166,14 @@ def assemble_markdown_text(sources: list[Path], drop_later_front_matter: bool,
         if mask_inert:
             text = core.block_comment_source(text, source, plan.metadata_files if plan else excerpt_metadata)
         if index and drop_later_front_matter:
-            core.deferred("pdfmd_metadata.left_out", "warn")(text, source)
-            text = core.strip_part_front_matter(text)
+            sections = core.PART_CUTS.get(source, ()) if partial else ()
+            if sections:                                   # only these are asked for (`doc#name`), as `prepared_parts` cuts them
+                from pdfmd_flavours.markup import comment_source
+                lines = core.strip_part_front_matter(comment_source(text, source, plan.metadata_files if plan else excerpt_metadata)).split("\n")
+                text = "\n\n".join("\n".join(lines[item.line:item.end]).rstrip("\n") for item in sections) + "\n"
+            else:
+                core.deferred("pdfmd_metadata.left_out", "warn")(text, source)
+                text = core.strip_part_front_matter(text)
         if "hidden" in kinds:
             text = core.deferred("pdfmd_filters.hidden", "strip_hidden")(text)
         if "markdown" in kinds:

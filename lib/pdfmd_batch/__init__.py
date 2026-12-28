@@ -41,10 +41,13 @@ def input_suffixes(core) -> set[str]:
 
 
 def collect_inputs(core, paths: list[Path], recursive: bool = False, include_never: bool = False,
-                   deferred_note: list | None = None) -> list[Path]:
-    """Expand folders as before; keep explicit Pandoc inputs once, comparing resolved paths."""
+                   deferred_note: list | None = None, ignored: list[str] = ()) -> list[Path]:
+    """Expand folders as before; keep explicit Pandoc inputs once, comparing resolved paths. ``ignored``: the names of `-i`,
+    which leave a file out whether it was named or found, as in a report."""
+    from pdfmd_metadata import excluded_by_cli
+
     suffixes = input_suffixes(core)
-    files, skipped, seen = [], [], set()
+    files, skipped, seen, left_out = [], [], set(), []
     explicit = {path.resolve() for path in paths if path.is_file() and path.suffix.lower() in suffixes}
     for path in paths:
         if not path.exists():
@@ -64,8 +67,10 @@ def collect_inputs(core, paths: list[Path], recursive: bool = False, include_nev
             candidates = []
         for file in candidates:
             if file not in seen:
-                files.append(file)
+                (left_out if excluded_by_cli(file, ignored) else files).append(file)
                 seen.add(file)
+    if left_out:
+        emit("note", "batch-ignored", "NOTE  left out by -i: " + ", ".join(core.display_path(path) for path in left_out))
     if deferred_note is not None and files:
         deferred_note.extend(skipped)
     else:
@@ -97,7 +102,7 @@ def prepare_inputs(core, args) -> None:
         raise SystemExit("-o/--out in batch mode takes an output directory, not a filename")
     args.batch_original_paths = args.path or [Path.cwd()]
     args.batch_skipped = []
-    args.path = collect_inputs(core, args.batch_original_paths, args.recursive, args.include_never, args.batch_skipped)
+    args.path = collect_inputs(core, args.batch_original_paths, args.recursive, args.include_never, args.batch_skipped, args.ignore)
 
 
 def prepare_epubs(core, args, files: list[Path], output: Path | None) -> dict[Path, Path | None]:

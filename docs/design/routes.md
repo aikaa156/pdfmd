@@ -438,8 +438,11 @@ Touches lib/pdfmd_routing, README, reference and security.md.
 
 ### Known faults of the cache, folders and names
 Not built: repairs. Seen on 25 December 2026 while other faults were repaired; run unless said.
-- `\graphicspath` in a preamble under `metadata/` works with `--cache` and not with `--no-cache`.
-- `pdfmd -r * --to png` in a folder with one chapter makes the folder `a/`, which the next strict run reports.
+- Repaired in 3.36.45: a Markdown picture that only a preamble's `\graphicspath` finds was replaced by its description without the cache, because Pandoc looks first
+  (`with_graphics_path()` in lib/pdfmd_tex/inputs.py gives it those folders; not for a `\graphicspath` in `header-includes`). A folder that holds nothing but
+  what pdfmd wrote, by the build records, is no empty chapter folder for `-r`. `-i` counts in a batch. `doc#section --stop-at markdown` writes the section
+  and not its whole part. A link that leads nowhere is named as one where a metadata file is looked for; a preamble or a `.pdfmd/config.yaml` that is
+  such a link is passed over without a word, as before.
 - `--attach-source` and a picture outside the document's folder: named in a note, not stored, so a restored copy lacks it.
   Data files of a sibling folder are stored. The files that a macro names are found since 3.35.226 through the engine's own
   list (lib/pdfmd_attach/opened.py: LaTeX's `-recorder`, Tectonic's `--makefile-rules`, Typst's `--deps`). Left: WeasyPrint,
@@ -448,8 +451,6 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
 - Not a fault: a restored copy whose picture is missing builds with exit 0, as every document does. Pandoc puts the caption in its place
   (`asset-skipped`), or LaTeX fails on an `\includegraphics` and Typst builds. The record says `degraded`, `--strict` exits with 1 and
   `--exit-degraded` with 3 after a change of engine. Another exit code would be one for every document, not for restored ones.
-- A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
-  word that it is a link (tried).
 - Fixed in 3.36.13 (seen on real reports on 27 December): a restored document with a kit
   header (`pdfmd-kit-*.tex`) and its own or a parent folder's preamble now orders the kit
   header first (`preamble_candidates()`, `document_preambles()`); `RESTORE_CHAIN` places

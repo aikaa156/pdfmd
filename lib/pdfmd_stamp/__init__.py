@@ -608,5 +608,8 @@ def is_package_helper_yaml(path: Path) -> bool:
 
 def yaml_autoinclude(path: Path) -> bool:
     """Return whether automatic discovery may select this YAML file."""
-    text = path.read_text(encoding="utf-8-sig")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise FileNotFoundError(core.load_package("pdfmd_metadata").dangling_link(path) or f"Metadata file not found: {path}") from None
     return not bool(re.search(r"^\s*autoinclude\s*:\s*(?:false|no|0)\s*$", text, re.IGNORECASE | re.MULTILINE))
