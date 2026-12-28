@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -97,6 +98,15 @@ def _under(path: Path, folder: Path) -> bool:
     return path.is_relative_to(folder) or path.resolve().is_relative_to(folder.resolve())
 
 
+def _temporary(path: Path) -> bool:
+    """Whether a file lies in a folder that pdfmd made for a build: `.pdfmd-*` anywhere, `pdfmd-*` in the system's temporary folder
+    only, because a person may call a folder of their own so."""
+    if any(part.startswith(".pdfmd-") for part in path.parts):
+        return True
+    root = Path(tempfile.gettempdir()).resolve()
+    return path.resolve().is_relative_to(root) and any(part.startswith("pdfmd-") for part in path.resolve().relative_to(root).parts)
+
+
 def opened_files(document: Path, base: Path) -> tuple[list[Path], list[Path]]:
     """(files of the project or of a folder of the person's, files of their own TeX tree) that the engine opened, in its
     order. What belongs to the engine, to pdfmd or to a folder that is gone (Pandoc's copies) is left out."""
@@ -127,7 +137,7 @@ def opened_files(document: Path, base: Path) -> tuple[list[Path], list[Path]]:
         elif any(path.is_relative_to(root) for root in own_tex_trees()):
             target = tree
         elif (_under(path, program) or any(_under(path, root) for root in tex_distribution_roots())
-              or any(ENGINE_FOLDERS.fullmatch(part) or part.startswith(("pdfmd-", ".pdfmd-")) for part in path.parts)):
+              or any(ENGINE_FOLDERS.fullmatch(part) for part in path.parts) or _temporary(path)):
             continue
         else:
             target = mine

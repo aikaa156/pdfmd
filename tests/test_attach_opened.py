@@ -75,6 +75,19 @@ class Lists(unittest.TestCase):
             )) + "OUTPUT d.pdf\n"),
             ["figs/one.pdf", "figs/one-labels.tex", "with space.csv", "../beside.csv", "../texmf/logo.pdf"])
 
+    def test_a_folder_of_the_persons_may_begin_with_pdfmd(self):
+        """Only pdfmd's own temporary folders are passed over, not everything below a folder called `pdfmd-reports`."""
+        for name in ("pdfmd-build1/made.tex", ".pdfmd-parts/part.tex", "work/pdfmd-reports/shared.csv"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_bytes(b"x")
+        listing = f"PWD {self.project.as_posix()}\n" + "".join(f"INPUT ../{name}\n" for name in (
+            "pdfmd-build1/made.tex", ".pdfmd-parts/part.tex", "work/pdfmd-reports/shared.csv"))
+        with mock.patch.object(opened.tempfile, "gettempdir", return_value=str(self.root / "elsewhere")):
+            self.assertEqual(self.names("a.fls", listing), ["../pdfmd-build1/made.tex", "../work/pdfmd-reports/shared.csv"])
+        pdfmd.BUILD["read"] = []
+        with mock.patch.object(opened.tempfile, "gettempdir", return_value=str(self.root)):
+            self.assertEqual(self.names("b.fls", listing.replace("INPUT ../work/pdfmd-reports/shared.csv\n", "")), [])
+
     def test_pandocs_copies_are_followed_back(self):
         """Pandoc puts the pictures and its own input.tex into a folder that is gone afterwards."""
         gone = "/var/T/media-e9311f535a091c9a/"

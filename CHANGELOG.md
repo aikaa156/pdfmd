@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.30 — 2026-12-28
+
+Pre-edit state: commit `ef9ae13f`.
+
+**A file outside the project is stored or named also below a folder called
+`pdfmd-something`.** The list of what the engine read passes over pdfmd's own temporary
+folders, and took every folder whose name begins with `pdfmd-` for one. With the work in
+`~/pdfmd-reports/` an attached source lacked a file beside the project, and no note said
+so.
+
+- `lib/pdfmd_attach/opened.py`: `.pdfmd-*` anywhere, `pdfmd-*` in the system's temporary
+  folder only.
+- Found because `test_attach_opened` failed under `scripts/test_parallel.py`, whose
+  scratch folder is called `pdfmd-tests-…`, and passed by itself. The three failures are
+  gone; one new test.
+
 ## v3.36.29k — 2026-12-28 — Colophon 0.6.29
 
 Pre-edit state: commit `4a9eefb7`.
