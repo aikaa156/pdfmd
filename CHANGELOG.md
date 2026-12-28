@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.29i — 2026-12-28 — Colophon 0.6.27
+
+Pre-edit state: commit `72391545`.
+
+**The Mac app's checks leave no settings files behind.** `--smoke-cli` and `--smoke-preview` made
+a settings domain of their own, and each run left an empty file in `~/Library/Preferences`: macOS
+writes the file anew some seconds after its domain was emptied or the file deleted.
+
+- `gui/mac/Sources/Checks/CheckDomain.swift` (new), used by every check that makes a domain, the
+  one of `--smoke-export` included: the domain is named by a path in the check's temporary folder.
+  So its file is never among the person's settings, also when a check fails or is killed, and
+  nothing has to be deleted there. The app's own domain is not touched.
+- Both checks look for such a file at their end, and failed before. The folder was also listed 12
+  seconds after each run, and after one that was killed: no new file.
+- A check that is killed can still leave its temporary folder, which macOS clears by itself.
+
 ## v3.36.29h — 2026-12-28 — Colophon 0.6.26
 
 Pre-edit state: commit `f017cd40`.

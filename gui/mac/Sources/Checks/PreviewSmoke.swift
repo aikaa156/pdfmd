@@ -35,11 +35,11 @@ enum PreviewSmoke {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let bundle = Bundle.main.builtInPlugInsURL?.appendingPathComponent("ColophonPreview.appex"), inside = bundle?.appendingPathComponent("Contents/Resources/web")
         guard let folder = inside.flatMap({ FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }) ?? WebStudioController.webRoot() else { print("FAIL no page"); exit(1) }
-        let domain = "io.github.aliperdehan.pdfmdedit.smoke-preview-\(getpid())", settings = UserDefaults(suiteName: domain)!
+        let domain = CheckDomain.make("smoke-preview"), settings = UserDefaults(suiteName: domain)!
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pdfmdedit-smoke-preview-\(getpid())")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         func finish() -> Never {
-            settings.removePersistentDomain(forName: domain); try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: dir)
             print(failed == 0 ? "all ok" : "\(failed) FAIL"); exit(failed == 0 ? 0 : 1)
         }
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count, let at = args.firstIndex(of: "--smoke-preview"), at + 1 < i {
@@ -105,6 +105,7 @@ enum PreviewSmoke {
             check("... background, font, size, no metadata", js(web, "(PreviewPage.show('preview'), [getComputedStyle(document.body).backgroundColor, /New York/.test(getComputedStyle(document.body).fontFamily), getComputedStyle(document.body).fontSize, document.querySelectorAll('.front').length].join())") == "rgb(255, 238, 221),true,20px,0", js(web, "getComputedStyle(document.body).cssText.slice(0, 400)"))
         } else { check("the page with settings opens", false) }
         if let (_, web) = open(file, folder, settings, dark: true) { check("in the dark the second background", js(web, "getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).color") == "rgb(16, 24, 32)rgb(232, 232, 234)", js(web, "getComputedStyle(document.body).backgroundColor")) }
+        check("the settings of this check are not among the person's own", !CheckDomain.isAmongTheirs(domain))
         settings.removePersistentDomain(forName: domain)
 
         let russian = "# Заголовок\n\nПроверка кодировки: скорость реакции растёт с температурой.\n"

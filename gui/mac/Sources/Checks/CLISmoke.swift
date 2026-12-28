@@ -5,7 +5,7 @@ import Cocoa
 /// any case), that a running app applies a change at once, and that render, restore, install and pandoc hand their arguments over unchanged
 /// and exit with the tool's status.
 enum CLISmoke {
-    static let domain = "io.github.aliperdehan.pdfmdedit.smokecli.\(UUID().uuidString)"
+    static let domain = CheckDomain.make("smokecli")
 
     struct Answer { let status: Int32; let out: String; let err: String }
 
@@ -32,10 +32,7 @@ enum CLISmoke {
 
     static func run() {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        UserDefaults.standard.removePersistentDomain(forName: domain)
-        CFPreferencesAppSynchronize(domain as CFString)
         Settings.store = UserDefaults(suiteName: domain)!
-        defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         var failures = 0
         func check(_ name: String, _ ok: Bool, _ detail: String = "") {
             print("\(ok ? "ok  " : "FAIL") \(name) \(detail)")
@@ -125,6 +122,7 @@ enum CLISmoke {
         check("check --json lists colophon, pdfmd and pandoc", rows?.contains { $0["name"] == "colophon" } == true && rows?.first { $0["name"] == "pdfmd" }?["version"] == "9.9.9" && rows?.contains { $0["name"] == "pandoc" } == true, chk.out.prefix(80).description)
         _ = colophon(["settings", "reset", "pdfmdCommand"])
 
+        check("the settings of this check are not among the person's own", !CheckDomain.isAmongTheirs(domain))
         print(failures == 0 ? "CLI SMOKE OK" : "CLI SMOKE FAILED (\(failures))")
         exit(failures == 0 ? 0 : 1)
     }

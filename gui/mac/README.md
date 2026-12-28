@@ -259,6 +259,8 @@ draws each tab into DIR. Smoke checks and benchmarks print progress one line at 
 
 ## Benchmark and smoke test (no window is ever shown: the smoke tests assert it)
 
+A check keeps its settings in memory or, where another process reads them too, in its own temporary folder (`Checks/CheckDomain.swift`); it leaves nothing in `~/Library/Preferences`.
+
     .build/release/pdfmdedit --bench --mb 50 --paste-mb 20 [--tk 1|2] [--no-highlight]
     build.noindex/Colophon.app/Contents/MacOS/pdfmdedit --smoke FILE.md [--set textKit=1]
 

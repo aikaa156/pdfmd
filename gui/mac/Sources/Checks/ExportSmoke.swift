@@ -7,7 +7,7 @@ import Cocoa
 /// in the preview or open a viewer, a build refused while an export runs, the document itself never overwritten), and last the command
 /// line with the pdfmd that is installed (markdown, docx, html and a typst PDF are really written and looked into).
 enum ExportSmoke {
-    static let domain = "io.github.aliperdehan.pdfmdedit.smokeexport"
+    static let domain = CheckDomain.make("smokeexport")
 
     static func run() {
         NSApplication.shared.setActivationPolicy(.prohibited)
