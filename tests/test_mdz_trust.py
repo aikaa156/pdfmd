@@ -512,6 +512,41 @@ class RepackedTests(TrustBase):
             self.assertTrue(trust.may_edit(self.work / "again.mdz"))
 
 
+class SideRoutesTests(TrustBase):
+    """Every way in which a document names code of its own runs it in a plain folder and does not when the same files came in an archive."""
+
+    KIT = "kit-format: 1\nname: k\nlua: [f.txt]\n"
+    ROUTES = {
+        "beside the document": {"report.md": "# Hi\n", "report.lua": "LUA"},
+        "named, with another ending": {"report.md": "---\npdfmd-options:\n  lua-filter: [evil.txt]\n---\n# Hi\n", "evil.txt": "LUA"},
+        "before the citations": {"report.md": "---\npdfmd-options:\n  lua-filter-before-citeproc: [evil.txt]\n---\n# Hi\n", "evil.txt": "LUA"},
+        "a kit of the project": {"report.md": "---\nkit: k\n---\n# Hi\n", "kits/k/.kit": KIT, "kits/k/f.txt": "LUA"},
+        "a kit by its path": {"report.md": "---\nkit: ./mine\n---\n# Hi\n", "mine/.kit": KIT, "mine/f.txt": "LUA"},
+    }
+
+    def built(self, what: str, folder: Path) -> bool:
+        ran = self.root / "RAN"
+        ran.unlink(missing_ok=True)
+        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), what, "-o", str(self.root / "out.html")], cwd=folder, env=self.env, capture_output=True, text=True,
+                              encoding="utf-8", timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return ran.exists()
+
+    @needs_pandoc(3, 1, 3)
+    def test_no_route_runs_what_came_in_the_file(self):
+        code = f"local f = io.open([[{self.root / 'RAN'}]], 'w'); if f then f:close() end\nreturn {{}}\n"
+        for number, (name, files) in enumerate(self.ROUTES.items()):
+            with self.subTest(name):
+                folder, archive = self.work / str(number), self.root / f"{number}.mdz"
+                with zipfile.ZipFile(archive, "w") as zf:
+                    for path, text in files.items():
+                        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+                        (folder / path).write_text(code if text == "LUA" else text, encoding="utf-8")
+                        zf.write(folder / path, path)
+                self.assertTrue(self.built("report.md", folder), "the control: this way does run it")
+                self.assertFalse(self.built(str(archive), self.root))
+
+
 class RepositoryOfAStrangerTests(TrustBase):
     """`.git/config` names programs that git starts by itself (`core.fsmonitor`, filters, hooks)."""
 

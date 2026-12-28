@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.19a — 2026-12-28
+
+Pre-edit state: commit `8ec62426`.
+
+**Tests: no way by which a document names code runs what came in a foreign `.mdz`.** `[mdz]`
+Five ways (a filter beside the document, one named in its settings with another ending, one
+before the citations, a kit of the project and one by its path), each with its control: the
+same files run in a plain folder. Tried by hand as well, with a build in the studio after
+Enable Editing: a Lua reader, a kit's defaults file, an engine card, a pinned tool and
+`\write18`; none ran, in a plain folder either.
+
 ## v3.36.19 — 2026-12-28 — Colophon 0.6.12
 
 Pre-edit state: commit `fff8e859`.
