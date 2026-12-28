@@ -220,9 +220,13 @@ The Mac's window is built (Colophon 0.6.14) in `gui/mac/Sources/Web/Archive.swif
 every way to open a file leads there. The window goes by the file: its name, its icon and Open Recent, also after a save that made a second copy; the working folder is never shown as a place of the person's, and the
 switch to a plain window is off. Closing and quitting ask as for any text. Since 0.6.15:
 - **Two steps**: every window decides first, then the archives close, so a Cancel while quitting leaves every window as it was. pdfmd or the page can still refuse at the second step (`changed`, `gone`): the usual
-  question comes again, and for a file that is gone its Save is called Write It Again.
+  question comes again, and for a file that is gone its Save is called Write It Again. So the archives where nothing is unsaved close first, and no Don't Save is carried out before every archive's answer is final
+  (0.6.16). A Cancel at such a late question can find windows closed whose text was in their file, never one whose text was given up. A text without a place is outside this: its Save and Don't Save come before
+  the archives close, and at once.
+- **A window that is still starting** has nothing typed in it and closes without a question; when it has become ready before its turn, it is asked like any other (0.6.16).
 - **A page that does not answer** is closed without a question only when it last said that nothing was unsaved. Else the person chooses, and is told that only what has reached pdfmd is kept.
-- **A save has no limit** (the page may ask about links), but it never holds the app: after `studioSaveTimeout` a second Close, or a quit by itself, offers Close Anyway. A server that is being started again is waited for.
+- **A save has no limit** (the page may ask about links), but it never holds the app: after `studioSaveTimeout` a second Close, or a quit by itself, offers Close Anyway. A server that is being started again is waited for, also when it
+  died while the question was on the screen; each wait counts from its own beginning (0.6.16).
 - **Don't Save** is done by pdfmd alone: through the page, else the window's own server, else one that is started for this. If that fails, the person is told that the text is still there.
 - **The next start** opens only what this app remembers. An archive is forgotten when pdfmd names it neither under `left` nor under `open`.
 - **A file of the archive for another app** is refused while the archive is protected (the server is asked, not the page). It carries the archive's download mark (`com.apple.quarantine`), so that Word opens it protected;

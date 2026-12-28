@@ -85,6 +85,7 @@ extension WebStudioController {
         case clean          // nothing is unsaved: the page says so to pdfmd, which takes the folder away
         case discard        // Don't Save: pdfmd takes the folder away with what is in it
         case leave          // nobody can say so now: the server ends, pdfmd keeps what reached it, and the archive stays remembered
+        case starting       // nothing was typed, for it was not ready yet: when it has become so before its turn to close, it is asked anew
     }
 
     /// Closing one window. `done(true)`: it is gone.
@@ -119,22 +120,33 @@ extension WebStudioController {
             done(closed ? .leave : ending)
         }
         func wait() {
-            waitingSince = Date()
+            let since = Date()          // says which wait it is, too: a question belongs to one of them
+            waitingSince = since
             guard quitting else { return }
             // a quit that waits gets no second Quit from the system, so the question comes by itself
             func later() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveWait) { [weak self] in
-                    guard let self, current(), self.waitingSince != nil else { return }
+                    guard let self, current(), self.waitingSince == since else { return }
                     if self.askWaiting() { end(.leave) } else { later() }
                 }
             }
             later()
         }
+        /// A server that is being started again comes back in a moment, and then everything can be saved, or given up.
+        func afterRestart(_ go: @escaping () -> Void) {
+            guard restarting, failure == nil else { go(); return }
+            wait()
+            whenReady { [weak self] _ in
+                guard let self, current() else { return }
+                self.waitingSince = nil
+                go()
+            }
+        }
         func ask() {
-            switch askQuit() {
-            case .cancel: end(nil)
-            case .discard: end(.discard)
-            case .save:
+            let answer = askQuit()
+            if answer == .cancel { end(nil); return }
+            afterRestart { [self] in          // it can have died while the question was there
+                if answer == .discard { end(.discard); return }
                 guard ready, server != nil else {
                     Self.inform("“\(archive?.lastPathComponent ?? "")” cannot be saved now.", "pdfmd's server has stopped. Copy what you typed last before you close the window.")
                     end(nil); return
@@ -146,8 +158,8 @@ extension WebStudioController {
         func look() {
             guard !closed else { end(.leave); return }
             guard ready, server != nil else {
-                // still starting: nothing was typed here. Or the server has stopped for good
-                if failure != nil, (state["dirty"] as? Bool) == true { ask() } else { end(.leave) }
+                // still starting, or the server has stopped for good
+                if failure == nil { end(.starting) } else if (state["dirty"] as? Bool) == true { ask() } else { end(.leave) }
                 return
             }
             if asked { ask(); return }
@@ -159,14 +171,7 @@ extension WebStudioController {
                 if dirty { ask() } else { end(.clean) }
             }
         }
-        if restarting, failure == nil {          // the server comes back in a moment, and then everything can be saved
-            wait()
-            whenReady { [weak self] _ in
-                guard let self, current() else { return }
-                self.waitingSince = nil
-                look()
-            }
-        } else { look() }
+        afterRestart(look)
     }
 
     private static var saveWait: Double { max(1, Settings.number("studioSaveTimeout")) }
@@ -191,15 +196,32 @@ extension WebStudioController {
         askStuck("“\(archive?.lastPathComponent ?? "")” is not saved yet.", "pdfmd is still at it. If you close the window now, the file can stay as it was before, and only what has reached pdfmd is kept: that is here again the next time.", stay: "Keep Waiting")
     }
 
+    /// Its first start is under way, so nobody has typed in it.
+    var stillStarting: Bool { !ready && !restarting && failure == nil }
+
     /// While the other windows are asked, nothing more is typed in one that has been settled.
     func holdArchive(_ on: Bool) { if !closed { web.evaluateJavaScript(on ? "document.body.inert = true; 0" : "window.appResume?.(); 0", completionHandler: nil) } }
 
-    func endArchive(_ ending: Ending, quitting: Bool = false, _ done: @escaping (Bool) -> Void) {
+    /// `again`: gets what the person says when it has to be asked anew, and nothing is closed yet (quitting puts it back among the others); without it that is carried out at once.
+    func endArchive(_ ending: Ending, again: ((Ending?) -> Void)? = nil, _ done: @escaping (Bool) -> Void) {
         guard !closed, let archive else { done(true); return }
-        guard ending != .leave else {
+        func anew(asked: Bool) {
+            decideArchive(asked: asked, quitting: again != nil) { [weak self] next in
+                if let again { again(next); return }
+                guard let self, let next else { done(self == nil); return }
+                self.endArchive(next, done)
+            }
+        }
+        if ending == .starting, !stillStarting { anew(asked: false); return }
+        guard ending != .leave, ending != .starting else {
             window?.close()
             if silent { Self.inform("The window of “\(archive.lastPathComponent)” did not answer and was closed.", "It had said that all changes are in the file. Should anything more have reached pdfmd, it is here when you open the file again.") }
             done(true); return
+        }
+        if restarting, failure == nil {
+            settling = true
+            whenReady { [weak self] _ in self?.settling = false; if let self { self.endArchive(ending, again: again, done) } else { done(true) } }
+            return
         }
         settling = true
         func gone(_ answer: [String: Any]) {
@@ -222,13 +244,7 @@ extension WebStudioController {
             settling = false
             if let answer, answer["closed"] as? Bool == true || answer["code"] as? String == "closed" { gone(answer); return }
             if ending == .discard { settling = true; giveUp(done); return }
-            if ["changed", "gone"].contains(answer?["code"] as? String) {
-                decideArchive(asked: true, quitting: quitting) { [weak self] next in
-                    guard let self, let next else { done(self == nil); return }
-                    self.endArchive(next, quitting: quitting, done)
-                }
-                return
-            }
+            if ["changed", "gone"].contains(answer?["code"] as? String) { anew(asked: true); return }
             window?.close(); done(true)          // no answer, and nothing unsaved: the server tidies up when it ends
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveWait) { answered(nil) }

@@ -386,6 +386,8 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     /// The answer to the quit question, for the smoke test (no alert).
     enum QuitChoice { case save, discard, cancel }
     var quitAnswer: QuitChoice?
+    /// What happens while that question is on the screen, for the checks.
+    var duringQuestion: (() -> Void)?
 
     /// Whether the page has changes that only the person can settle, asked of the page itself, which first saves what its pause in the typing
     /// would save (`appSettle`). What it posted last when the page cannot answer: still starting, served by an older pdfmd, or a save that hangs.
@@ -422,25 +424,35 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     /// Before the app quits (`AppDelegate.applicationShouldTerminate`; a studio window is no NSDocument, so the document controller's own
     /// review does not see it): each studio window with changes that are not saved asks in turn: Save (every tab of the page), Don't Save,
     /// or Cancel. `done(false)` keeps the app running: Cancel, or a save that did not go through. The .mdz windows close only when every window has let the app
-    /// go; the texts without a place come last, because their Save and Don't Save close them at once.
+    /// go, and of them those first that lose nothing by it; the texts without a place come last, because their Save and Don't Save close them at once.
     static func reviewBeforeQuit(_ done: @escaping (Bool) -> Void) {
         var queue = all.filter { !$0.unsaved } + all.filter { $0.unsaved }, held: [(window: WebStudioController, ending: Ending)] = []
         func stay() { for one in held { one.window.holdArchive(false) }; done(false) }
+        func hold(_ c: WebStudioController, _ ending: Ending?) -> Bool {
+            guard let ending else { c.holdArchive(false); stay(); return false }
+            c.holdArchive(true)
+            held.append((c, ending))
+            return true
+        }
+        // What can still bring a question goes first, so that nothing is given up before every answer is final: a window that has become ready meanwhile, then those
+        // where nothing is unsaved (pdfmd may refuse one), then those still starting. Then what loses something, which nobody refuses any more.
+        func turn(_ one: (window: WebStudioController, ending: Ending)) -> Int {
+            switch one.ending {
+            case .starting: return one.window.stillStarting ? 2 : 0
+            case .clean: return 1
+            case .leave, .discard: return 3
+            }
+        }
         func end() {
-            guard !held.isEmpty else { done(true); return }
-            let one = held.removeFirst()
-            one.window.endArchive(one.ending, quitting: true) { gone in if gone { end() } else { stay() } }
+            guard let at = held.indices.min(by: { turn(held[$0]) < turn(held[$1]) }) else { done(true); return }
+            let one = held.remove(at: at)
+            one.window.endArchive(one.ending, again: { if hold(one.window, $0) { end() } }) { gone in if gone { end() } else { stay() } }
         }
         func next() {
             guard !queue.isEmpty else { end(); return }
             let c = queue.removeFirst()
             if c.archive != nil {
-                c.decideArchive(quitting: true) { ending in
-                    guard let ending else { stay(); return }
-                    c.holdArchive(true)
-                    held.append((c, ending))
-                    next()
-                }
+                c.decideArchive(quitting: true) { if hold(c, $0) { next() } }
                 return
             }
             if c.unsaved { c.settleUnsaved { gone in if gone { next() } else { stay() } }; return }
@@ -474,7 +486,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         let text = gone ? "It was moved, renamed or deleted. What this window holds will be lost if you don't write it." : "Your changes will be lost if you don't save them."
         let save = gone ? "Write It Again" : "Save"
         Self.asked.append([title, text, save].joined(separator: "\n"))
-        if let answer = quitAnswer { return answer }
+        if let answer = quitAnswer { duringQuestion?(); return answer }
         showWindow(nil); window?.makeKeyAndOrderFront(nil)
         let a = NSAlert()
         a.messageText = title; a.informativeText = text

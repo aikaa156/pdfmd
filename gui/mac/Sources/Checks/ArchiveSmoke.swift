@@ -268,13 +268,18 @@ enum ArchiveSmoke {
         // a server that has stopped
         let (t5, again) = mine("again.mdz", "Before. ")
         kill9(t5)
-        _ = PDFSmoke.wait(5) { t5.restarting }
+        let restarts = PDFSmoke.wait(5) { t5.restarting }
         t5.quitAnswer = .save
         _ = t5.windowShouldClose(t5.window!)
-        check("closing while the server is started again waits for it, and Save saves", PDFSmoke.wait(long) { t5.closed } && inside(again).hasPrefix("Before. "), "\(t5.closed) \(WebStudioController.informed.last ?? "")")
+        check("closing while the server is started again waits for it, and Save saves", restarts && PDFSmoke.wait(long) { t5.closed } && inside(again).hasPrefix("Before. "), "\(restarts) \(t5.closed) \(WebStudioController.informed.last ?? "")")
         t5.window?.close()
         Settings.set("studioRestartLimit", 0)
-        func waits(_ file: URL) -> Bool { PdfmdTool.tell("--api GET /api/mdz/left", []).said.contains("/" + file.lastPathComponent) }
+        /// Whether pdfmd still has unsaved text of the file; nil: it gave no list, which says nothing.
+        func waits(_ file: URL) -> Bool? {
+            let told = PdfmdTool.tell("--api GET /api/mdz/left", [])
+            guard told.done, let left = PdfmdTool.json(told.said)["left"] as? [[String: Any]] else { return nil }
+            return left.contains { ($0["archive"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } == file.lastPathComponent }
+        }
         for fails in [false, true] {
             let (t6, dead) = mine(fails ? "kept.mdz" : "dead.mdz", "Unwanted. ")
             kill9(t6)
@@ -285,15 +290,86 @@ enum ArchiveSmoke {
             _ = t6.windowShouldClose(t6.window!)
             let closed = PDFSmoke.wait(long) { t6.closed }
             Settings.set("pdfmdCommand", "python3 '\(script)'")
-            if fails { check("... and where pdfmd cannot do it the person is told that the text is still there", closed && waits(dead) && WebStudioController.informed.count == heard + 1 && WebStudioController.informed.last?.contains("kept.mdz") == true, "\(WebStudioController.informed.last ?? "")") }
-            else { check("Don't Save after the server has stopped for good really gives the text up", closed && !waits(dead) && inside(dead) == "# dead.mdz\n" && WebStudioController.informed.count == heard && !WebStudioController.rememberedArchives.contains(dead.path)) }
+            if fails { check("... and where pdfmd cannot do it the person is told that the text is still there", closed && waits(dead) == true && WebStudioController.informed.count == heard + 1 && WebStudioController.informed.last?.contains("kept.mdz") == true, "\(WebStudioController.informed.last ?? "")") }
+            else { check("Don't Save after the server has stopped for good really gives the text up", closed && waits(dead) == false && inside(dead) == "# dead.mdz\n" && WebStudioController.informed.count == heard && !WebStudioController.rememberedArchives.contains(dead.path), "\(closed) \(String(describing: waits(dead)))") }
         }
         Settings.set("studioRestartLimit", nil)
+
+        // ... while the question is on the screen
+        for choice in [WebStudioController.QuitChoice.save, .discard] {
+            let (c, file) = mine(choice == .save ? "asked.mdz" : "asked too.mdz", "Asked. ")
+            var died = false
+            c.quitAnswer = choice
+            c.duringQuestion = { kill9(c); died = PDFSmoke.wait(8) { c.restarting } }
+            let heard = WebStudioController.informed.count
+            _ = c.windowShouldClose(c.window!)
+            let closed = PDFSmoke.wait(long) { c.closed }
+            check("a server that dies while the question is there is waited for: \(choice == .save ? "Save saves" : "Don't Save gives the text up")", died && closed && inside(file).hasPrefix("Asked. ") == (choice == .save) && waits(file) == false
+                  && WebStudioController.informed.count == heard, "\(died) \(closed) \(inside(file)) \(String(describing: waits(file))) \(WebStudioController.informed.dropFirst(heard))")
+            c.window?.close()
+        }
+
+        // a pdfmd that starts only when the gate is open
+        let gate = dir.appendingPathComponent("gate"), gated = dir.appendingPathComponent("gated")
+        try! "#!/bin/sh\nif [ \"$1\" != --version ]; then while [ ! -e '\(gate.path)' ]; do sleep 0.05; done; fi\nexec python3 '\(script)' \"$@\"\n".write(to: gated, atomically: true, encoding: .utf8)
+        func openGate() { fm.createFile(atPath: gate.path, contents: nil) }
+        func shutGate() { try? fm.removeItem(at: gate) }
+        func behindGate(_ name: String) -> (WebStudioController, URL) {
+            let file = dir.appendingPathComponent(name)
+            pack(file, "# \(name)\n")
+            return (WebStudioController.open(archive: file, serveCommand: "sh '\(gated.path)'"), file)
+        }
+
+        // each wait counts from its own beginning
+        openGate()
+        let (t9, _) = behindGate("twice.mdz")
+        _ = PDFSmoke.wait(long) { t9.ready }
+        edit(t9, "Twice. "); _ = inFolder(t9, "Twice. ")
+        Settings.set("studioSaveTimeout", 4)
+        shutGate(); kill9(t9)
+        let halted = PDFSmoke.wait(8) { t9.restarting }
+        var began: Date?, questions: [Double] = []
+        t9.quitAnswer = .save
+        t9.duringQuestion = { _ = js(t9, "window.appSaveAll = () => new Promise(r => { (window.never ||= []).push(r); }); 0"); began = Date() }
+        t9.stuckAnswer = { questions.append(began.map { Date().timeIntervalSince($0) } ?? -1); return questions.count > 1 }
+        leaves = nil
+        WebStudioController.reviewBeforeQuit { leaves = $0 }
+        WebSmoke.spin(1); openGate()
+        let left = PDFSmoke.wait(20) { leaves != nil }
+        check("a save after a restart gets its whole time before the question, and is asked about once at a time", halted && left && questions.count == 2 && questions.allSatisfy { $0 > 3.9 } && (questions.last ?? 0) > 7.9, "\(halted) \(left) \(questions)")
+        t9.window?.close()
+        Settings.set("studioSaveTimeout", nil)
+
+        // quitting while one is still starting: what is typed in it before the others are done is asked about
+        shutGate()
+        let (starting, _) = behindGate("starting.mdz"), (other, others) = mine("other.mdz", "Other. ")
+        _ = js(other, "{ const save = window.appSaveAll; window.appSaveAll = async () => { await new Promise(r => { window.go = r; }); return save(); }; } 0")
+        other.quitAnswer = .save; starting.quitAnswer = .cancel; leaves = nil
+        let begun = !starting.ready
+        WebStudioController.reviewBeforeQuit { leaves = $0 }
+        _ = PDFSmoke.wait(8) { js(other, "!!window.go") as? Bool == true }
+        openGate()
+        _ = PDFSmoke.wait(long) { starting.ready }
+        edit(starting, "Typed late. ")
+        _ = js(other, "window.go(); 0")
+        check("quitting: words typed in a window that was still starting are asked about, and Cancel keeps every window", PDFSmoke.wait(long) { leaves != nil } && begun && leaves == false && !starting.closed && !other.closed && text(starting).hasPrefix("Typed late. ")
+              && js(other, "document.body.inert") as? Bool == false && js(starting, "document.body.inert") as? Bool == false && inside(others).hasPrefix("Other. "), "\(begun) \(leaves.map(String.init) ?? "nil") \(starting.closed) \(other.closed)")
+        starting.window?.close(); other.window?.close()
+
+        // nothing is given up for one while another can still say no
+        let (giving, _) = mine("giving.mdz", "Given up. "), (refusing, _) = mine("refusing.mdz", "Known. ")
+        refusing.saveDocument(nil); _ = PDFSmoke.wait(15) { refusing.window?.isDocumentEdited == false }
+        _ = js(refusing, "{ window.appSettle = async () => false; const close = window.appCloseArchive; window.appCloseArchive = async d => { window.__app.settings.autosaveDelayMs = '0'; window.__app.editor.setSelection(0); window.__app.editor.replaceSelection('Late. ', false); return close(d); }; } 0")
+        giving.quitAnswer = .discard; refusing.quitAnswer = .cancel; leaves = nil
+        WebStudioController.reviewBeforeQuit { leaves = $0 }
+        check("quitting: a Cancel at a question that comes late still leaves the text that was given up", PDFSmoke.wait(long) { leaves != nil } && leaves == false && !giving.closed && !refusing.closed && text(giving).hasPrefix("Given up. ")
+              && js(giving, "document.body.inert") as? Bool == false, "\(leaves.map(String.init) ?? "nil") \(giving.closed) \(refusing.closed)")
+        giving.window?.close(); refusing.window?.close()
 
         // the next start, while the old server still has the file; and a file that some other window left
         let (t7, busy) = mine("busy.mdz", "Still open. "), (t8, foreign) = mine("not ours.mdz", "Not ours. ")
         t7.window?.close(); t8.window?.close()
-        _ = PDFSmoke.wait(10) { waits(busy) && waits(foreign) }
+        _ = PDFSmoke.wait(10) { waits(busy) == true && waits(foreign) == true }
         let holder = Process(), line = Pipe()
         holder.executableURL = URL(fileURLWithPath: "/usr/bin/env"); holder.arguments = ["python3", script, "--serve", busy.path]; holder.standardOutput = line; holder.standardError = FileHandle.nullDevice
         try! holder.run()
@@ -305,7 +381,7 @@ enum ArchiveSmoke {
         let early = !asked && WebStudioController.rememberedArchives == [busy.path] && WebStudioController.all.isEmpty
         holder.terminate()
         check("an archive that an old server still has is not forgotten, and opens when it is free", early && PDFSmoke.wait(long) { asked && WebStudioController.all.first?.ready == true } && WebStudioController.all.first.map(text)?.hasPrefix("Still open. ") == true, "\(early) \(WebStudioController.rememberedArchives)")
-        check("... and what this app did not have open is left alone", WebStudioController.all.count == 1 && !WebStudioController.all.contains { $0.archive?.path == foreign.path } && waits(foreign))
+        check("... and what this app did not have open is left alone", WebStudioController.all.count == 1 && !WebStudioController.all.contains { $0.archive?.path == foreign.path } && waits(foreign) == true)
         for one in WebStudioController.all { one.window?.close() }
         Settings.set("studioReopenDelaySeconds", nil); Settings.set("studioReopenTries", nil)
 

@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.29c — 2026-12-28 — Colophon 0.6.21
+
+Pre-edit state: commit `1f4c0f4c`.
+
+**Quitting the Mac app cannot close an `.mdz` over words that were typed in time.** `[mdz]` The
+review of 0.6.15 found four gaps in how its windows end.
+
+- `gui/mac/Sources/Web/Archive.swift`, `WebStudio.swift`: a window that was still starting when
+  Quit asked was let go at once, and closed later without another look, over what had been typed
+  while the other windows were settled. It is asked again when it has become ready meanwhile.
+- A server that died while the Save question was on the screen counted as stopped for good: Save
+  was refused with an untrue reason, and Don't Save started a second server beside the one that was
+  coming back. Both wait for that one now.
+- After a restart during a quit the "is not saved yet" question came too early and twice. Each
+  wait counts from its own beginning.
+- The archives where nothing is unsaved close first, those that are given up last. So a Cancel at
+  a question that comes late (another program changed or removed a file between the two steps)
+  never finds a Don't Save already carried out.
+- `--smoke-mdz`: 64 checks. The five new ones failed before the change. Two that could pass with
+  their fault present do not any more: the close during a restart needs the restart to be seen, and
+  "really gives the text up" needs a list from pdfmd.
+- Not verified by hand: everything on the screen.
+
 ## v3.36.29b — 2026-12-28 — Colophon 0.6.20
 
 Pre-edit state: commit `1002f866`.
