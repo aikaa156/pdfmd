@@ -176,6 +176,8 @@ is low priority.
 - [ ] Colophon: the file icons on Windows too; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the other files pdfmd reads (`.qmd`, `.tex`, `.typ`, `.bib` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
+- [ ] Colophon: a sentence between two lines of dashes is not coloured as a header, in all three readers of the syntax table [colophon.md: Text between two lines of dashes that is no header]
+- [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]
 - [ ] Colophon: the text and the pane beside it can change sides [colophon.md: Studio window of panels]
 - [ ] Colophon standalone PDF reader: optimise process/WebView-per-tab memory usage on Windows, stream large-PDF Save As, decouple `reader_text.py` from `pdfmd_inkmd` before 4.0, add Mac parity and finish acceptance checks [colophon.md: Standalone PDF reader (Checkpoints 1 and 2)]
 - [ ] Colophon print preview and output (Checkpoint 3): shared print panel, sheet imposition (Normal, 2/4-up, Booklet, Cut up, Poster), real printer bridge and manual duplex calibration [colophon.md: Print preview and output (Checkpoint 3)]

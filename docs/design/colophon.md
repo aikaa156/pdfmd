@@ -1087,6 +1087,20 @@ Read from the code; not run unless said.
   same file and font (today at least 3 digits, `lineNumberMinDigits`, and `lineNumberPadding` 8 on each side).
 - The dark background looks about 10 grey levels lighter than CotEditor's (unexplained).
 
+- A Markdown file of 8 MB (measured, 28 December 2026): opening it, its outline and its place in the project take 0.4 s at most each. Its live render ends
+  after 60 s with "pandoc did not answer", since Pandoc needs 17 s for each MB; another small request waits up to 1.8 s meanwhile, while pdfmd prepares and reads
+  the text. The server that answered nothing for a long time was not seen again. Asking before such a file is rendered live would save the minute.
+
+### Text between two lines of dashes that is no header
+Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc
+reads that as a table without a header row, not as metadata. The rule belongs into the shared syntax table: the first line below the opening one that is neither
+blank nor a comment must look like `key:` (or a quoted key, or `{`), as a pattern beside `frontMatter.open`. All three readers have to change together, since they run
+the same `cases.json`: `engine.js`, the Python copy in `tests/test_syntax_table.py` and `frontMatterEnd` in the Mac's `Highlighter.swift`.
+
+### A block put in inside bold, on the Mac
+Not built. The page puts a table below the bold or italic text that the selection is in (Colophon 0.6.34, `outside()` in `gui/web/js/insert.js`); the Mac's
+`Insert.swift` still splits it. The cases are in `tests/test_command_table.py` and move into the shared `tests/fixtures/insert-cases.json` with the change.
+
 ### Test cases from CotEditor's history
 For features Colophon does not have yet (or has only from AppKit), these are the places where CotEditor had bugs:
 - Syntax rules, outline, highlighting: zero-length matches at the end of the text, empty delimiters hanging the
