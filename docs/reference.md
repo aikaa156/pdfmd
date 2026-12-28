@@ -962,6 +962,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.
+- Saving back into an `.mdz` (v3.36.10): `pdfmd_mdz.save` unpacks into an empty working folder with sibling
+  `.<name>.mdz-record.json` and `.<name>.mdz-preserved.zip` sidecars (never inside the folder), writes edits back byte-for-byte
+  (keeping `manifest.json`, `pdfmd/` sidecar entries, unmodified generated TOCs and OS-refused names), merges manifest updates
+  recursively while keeping unknown fields, skips new junk while keeping previously tracked files, handles existing symlinks via
+  `keep` (`mdz-save-symlinks`), `remove` or `regular`, and detects external edits by SHA-256 to write a sibling conflict copy
+  (`mdz-save-conflict`).
 - Save for sharing (v3.36.8): `pdfmd report.md --share [shared.mdz]` writes a shared `.mdz` omitting default-excluded paths
   (`options.mdz-share-exclude`, defaulting to `.backups`, `*.hst`, `*.bak`, `.claude`, `.gemini`, `.cursor`, `.codex`,
   `.windsurf`, `.aider`, `.aider*`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`). `--share-list` (with optional `--json`) prints

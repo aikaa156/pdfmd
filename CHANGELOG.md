@@ -1,5 +1,38 @@
 # Changelog — pdfmd.py
 
+## v3.36.10 — 2026-12-28
+
+Pre-edit state: commit `d682107f`.
+
+**Implement `.mdz` save-back backend and MDZip producer conformance (step 5 core).**
+Adds `lib/pdfmd_mdz/save.py` for editing an unpacked `.mdz` and saving back atomically
+without losing unknown manifest fields, un-unpacked entries, sidecars, unmodified generated
+TOCs or line endings (`pdfmd_mdz` remains lazy-loaded at startup; `pdfmd.py` stays 799
+lines).
+
+- `lib/pdfmd_mdz/save.py`: added `EntryRecord`, `OpenRecord`, `SaveResult`,
+  `record_path_for()`, `preserved_path_for()`, `open_for_editing()` (refuses non-empty
+  working folders, caches `manifest.json`, `pdfmd/` sidecar, unmodified generated TOCs,
+  OS-refused entries and symlink `ZipInfo`/bytes in sibling `.<name>.mdz-preserved.zip`
+  and writes `.<name>.mdz-record.json` atomically), `load_record()`,
+  `has_external_change()` (SHA-256 only, never mtime), `conflict_path()` (with numeric
+  disambiguation), `save_back()` (byte-exact CRLF/LF preservation, new-junk filtering
+  keeping previously tracked `.backups/*.hst` and hidden files, never writing new ZIP
+  symlinks, `symlink_policy` `keep`/`remove`/`regular`, recursive manifest merging and
+  first-save manifest creation for `P-002`/`P-003`/`P-006`, `ZIP_STORED`/`ZIP_DEFLATED`
+  and UTF-8 flag `0x800` for `P-007`, hash-based conflict copies, atomic temp write with
+  `writer.verify_archive()`, `trust.record_saved()` guarded against `OSError`, and atomic
+  record/preserved-zip refresh) and `close_editing()`.
+- `lib/pdfmd_result/explain.py` and `docs/generated/diagnostics.md`: registered
+  `mdz-save-conflict` and `mdz-save-symlinks`.
+- `docs/design/mdz.md`, `docs/reference.md` and `TODO.md` updated.
+- Tests: `tests/test_mdz_save.py` (19 methods covering open/save/close, conflicts,
+  `P-002`/`P-003`/`P-006`/`P-007`/`P-008`, preserved entries, self-contained saves and
+  trust registration) and unskipped `test_round_trip_save_flows` in `tests/test_mdz_spec.py`
+  (all five `round-trip-expectations.json` flows run twice each for `P-004`/`P-005`).
+  Not verified: Colophon GUI open/save/conflict/crash-recovery wiring (step 5 UI) and
+  Windows NTFS/long-path behaviour on real Windows.
+
 ## v3.36.9 — 2026-12-28
 
 Pre-edit state: commit `2a8e62a2`.

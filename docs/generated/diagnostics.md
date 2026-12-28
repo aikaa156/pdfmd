@@ -329,6 +329,8 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-project` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-read` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-refused` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-save-conflict` | [lib/pdfmd_mdz/save.py](../../lib/pdfmd_mdz/save.py) |
+| `mdz-save-symlinks` | [lib/pdfmd_mdz/save.py](../../lib/pdfmd_mdz/save.py) |
 | `mdz-share-check-failed` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-check-skipped` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-used-excluded` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |

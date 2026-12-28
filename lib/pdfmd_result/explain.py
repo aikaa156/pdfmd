@@ -735,6 +735,12 @@ def catalogue():
     add("mdz-share-check-skipped",
         "Neither pypdf nor pdftotext is available, so the isolated build check could not compare PDF page count and text.",
         "Install pypdf or poppler (pdftotext) to verify shared .mdz builds automatically.")
+    add("mdz-save-conflict",
+        "The .mdz archive changed on disk since it was opened for editing, so the save was written to a sibling conflict copy.",
+        "Compare the original archive and the conflict copy, then merge the edits or pass overwrite_conflict when saving intentionally.")
+    add("mdz-save-symlinks",
+        "Saving back into the .mdz kept existing symbolic link entries from the original archive without following them or adding new ones.",
+        "Save with symlink_policy='remove' or symlink_policy='regular' to repair the archive with the user's agreement.")
     add("tool-path-unusable",
         "A PATH entry for a tool exists but cannot be run (for example a link without .exe on Windows).",
         "Remove or rename the entry, or name the real tool with the tool-path setting or flag.")

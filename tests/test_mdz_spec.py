@@ -39,7 +39,7 @@ VENDOR = ROOT / "tests" / "fixtures" / "vendor" / "mdzip-spec"
 FIXTURES = VENDOR / "fixtures"
 sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401
-from pdfmd_mdz import container, manifest, route  # noqa: E402
+from pdfmd_mdz import container, manifest, route, save  # noqa: E402
 
 
 def load_json(name: str):
@@ -410,8 +410,6 @@ class ArchiveFixtures(Base):
         self.assertIn(caught.exception.code, ("ERR_LIMIT_EXCEEDED", "ERR_ZIP_INVALID"))
 
     def test_round_trip_read_baseline(self):
-        # Step 1 (reading) only: verifies round-trip.mdz preserves all expected manifest values
-        # and entries on read. Save/mutation flows (P-004, P-005) are skipped until writing exists.
         spec = load_json("round-trip-expectations.json")
         found, parsed = self.open_fixture("round-trip.mdz")
         self.assertEqual(manifest.first_file(found, parsed), "index.md")
@@ -440,6 +438,67 @@ class ArchiveFixtures(Base):
         self.assertIn("data:image/png", html)
 
 
+    def test_round_trip_save_flows(self):
+        spec = load_json("round-trip-expectations.json")
+        fixture = FIXTURES / "round-trip.mdz"
+        png_stub = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
+        for flow in spec["flows"]:
+            with self.subTest(flow=flow["name"]):
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp).resolve()
+                    target = tmp_path / "round-trip.mdz"
+                    target.write_bytes(fixture.read_bytes())
+                    work = tmp_path / "work"
+                    record = save.open_for_editing(target, work)
+
+                    changes = set(flow.get("changes", []))
+                    removes = set(flow.get("removes", []))
+                    adds = list(flow.get("adds", []))
+
+                    for iteration in range(2):
+                        manifest_updates = None
+                        if flow["name"] == "change a recognized manifest field":
+                            manifest_updates = {"title": f"Edited title {iteration + 1}"}
+                        if "index.md" in changes:
+                            current = (work / "index.md").read_bytes()
+                            (work / "index.md").write_bytes(current + f"\nEdit {iteration + 1}\n".encode("utf-8"))
+                        for add_path in adds:
+                            dest = work / add_path
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            dest.write_bytes(png_stub + str(iteration).encode("ascii"))
+                        for rem_path in removes:
+                            victim = work / rem_path
+                            if victim.exists():
+                                victim.unlink()
+
+                        save.save_back(record, manifest_updates=manifest_updates)
+
+                        found = container.read(target, container.Limits())
+                        parsed = manifest.parse(container.read_file(found, manifest.NAME))
+                        for item in spec["preservedManifestValues"]:
+                            self.assertEqual(
+                                json_pointer(parsed.data, item["pointer"]),
+                                item["value"],
+                                f"{flow['name']} iter {iteration + 1}: {item['pointer']}",
+                            )
+                        for entry in spec["preservedEntries"]:
+                            epath = entry["path"]
+                            if epath in removes:
+                                self.assertNotIn(epath, found.files, f"{flow['name']} iter {iteration + 1}: {epath}")
+                            elif epath not in changes:
+                                raw = container.read_file(found, epath)
+                                self.assertEqual(len(raw), entry["bytes"], f"{flow['name']} iter {iteration + 1}: {epath}")
+                                self.assertEqual(
+                                    hashlib.sha256(raw).hexdigest(),
+                                    entry["sha256"],
+                                    f"{flow['name']} iter {iteration + 1}: {epath}",
+                                )
+                        for add_path in adds:
+                            self.assertIn(add_path, found.files)
+                    save.close_editing(record)
+
+
 class IntentionalDifferences(Base):
     def test_windows_reserved_names_refused_at_unpack_only(self):
         for name in ("CON.md", "end."):
@@ -462,10 +521,6 @@ class NotYetBuilt(unittest.TestCase):
     @unittest.skip("archive creation / save filters not yet built (docs/design/mdz.md §4, Step 3)")
     def test_create_filter_cases(self):
         load_json("create-filter-cases.json")
-
-    @unittest.skip("saving back into .mdz not yet built (docs/design/mdz.md §5, Step 5)")
-    def test_round_trip_save_flows(self):
-        load_json("round-trip-expectations.json")
 
     @unittest.skip("live browser / HTTP canary rendering check for hostile-content.mdz is outside unit tests (T-016)")
     def test_hostile_content_canary(self):

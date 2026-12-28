@@ -1,0 +1,745 @@
+"""Save-back backend for editing an unpacked `.mdz` archive (docs/design/mdz.md §5, step 5).
+
+An archive opened for editing is unpacked into ``work_dir`` while two sidecar files sit
+beside ``work_dir`` (never inside it): ``.<name>.mdz-record.json`` tracks every entry's
+SHA-256, unpack status and the archive's own SHA-256, and ``.<name>.mdz-preserved.zip``
+caches original ``manifest.json``, un-unpacked entries (sidecar, unmodified generated TOCs,
+OS-refused names) and original symlink entries so save-back stays self-contained even if
+the archive is moved or overwritten while open.
+
+Reads ``core.atomic_write_text`` and ``core.display_path`` through ``pdfmd_base.core``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+import unicodedata
+import zipfile
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import pdfmd_attach
+from pdfmd_base import core
+from pdfmd_log import emit
+
+from .container import Archive, MdzError, contents, name_problem, open_zip, read, stored_name, unpack
+from .manifest import NAME, Manifest, dump, merge_manifest, parse
+from .route import entry_of, is_sidecar, limits, place
+from .trust import archive_digest, record_saved
+from .writer import DEFAULT_ZIP_TIME, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, _is_temp_part, verify_archive
+
+RECORD_VERSION = 1
+SYMLINK_POLICIES = ("keep", "remove", "regular")
+NEW_SKIP_DIRS = frozenset({*SKIP_DIRS, ".backups"})
+NEW_SKIP_SUFFIXES = (".bak", ".hst") + tuple(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
+
+
+@dataclass
+class EntryRecord:
+    sha256: str
+    size: int
+    compress_type: int
+    unpacked: bool
+    reason: str | None = None
+
+
+@dataclass
+class OpenRecord:
+    version: int
+    archive_path: str
+    archive_sha256: str
+    work_dir: str
+    entry: str | None
+    manifest_present: bool
+    manifest_raw_sha256: str | None
+    entries: dict[str, dict]
+    not_unpacked: dict[str, str]
+    folders: list[str]
+    symlinks: list[str]
+    sidecar_entries: list[str]
+    generated_skipped: list[str]
+    opened_at: str
+
+
+@dataclass
+class SaveResult:
+    path: Path
+    archive_sha256: str
+    conflicted: bool
+    original_path: Path
+    kept_unpacked: list[str]
+    added: list[str]
+    modified: list[str]
+    removed: list[str]
+    symlinks_kept: list[str]
+    symlinks_removed: list[str]
+    symlinks_repaired: list[str]
+    manifest_created: bool
+
+
+def record_path_for(work_dir: Path) -> Path:
+    """Path of the sibling JSON open record for ``work_dir`` (never inside ``work_dir``)."""
+    resolved = Path(os.path.abspath(work_dir))
+    return resolved.parent / f".{resolved.name}.mdz-record.json"
+
+
+def preserved_path_for(work_dir: Path) -> Path:
+    """Path of the sibling preserved-entries ZIP for ``work_dir`` (never inside ``work_dir``)."""
+    resolved = Path(os.path.abspath(work_dir))
+    return resolved.parent / f".{resolved.name}.mdz-preserved.zip"
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _utc_now_rfc3339() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _default_host_label() -> str:
+    if sys.platform == "darwin":
+        return "this Mac"
+    if os.name == "nt":
+        return "this PC"
+    return "this computer"
+
+
+def _copy_zip_info(name: str, orig: zipfile.ZipInfo | None, *, compress_type: int | None = None, regular: bool = False) -> zipfile.ZipInfo:
+    date_time = orig.date_time if orig is not None else DEFAULT_ZIP_TIME
+    info = zipfile.ZipInfo(name, date_time=date_time)
+    if orig is not None and not regular:
+        info.create_system = orig.create_system
+        info.external_attr = orig.external_attr
+        info.flag_bits = orig.flag_bits & ~0x1
+        info.compress_type = (
+            orig.compress_type if (compress_type is None and orig.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED))
+            else (zipfile.ZIP_DEFLATED if compress_type is None else compress_type)
+        )
+    else:
+        info.create_system = 0
+        info.external_attr = 0
+        info.compress_type = _compression_for(name) if compress_type is None else compress_type
+    if any(ord(ch) > 127 for ch in name):
+        info.flag_bits |= 0x800
+    return info
+
+
+def _write_preserved_zip(pres_path: Path, items: dict[str, tuple[zipfile.ZipInfo | None, bytes, bool]]) -> None:
+    """Write ``pres_path`` atomically with ``{name: (orig_info, payload, is_regular)}``."""
+    pres_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = NamedTemporaryFile(dir=pres_path.parent, prefix=".pdfmd-mdz-", suffix=".part", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            with zipfile.ZipFile(handle, "w") as zf:
+                for arc_path in sorted(items):
+                    orig_info, payload, is_regular = items[arc_path]
+                    if is_regular:
+                        info = _copy_zip_info(arc_path, orig_info, regular=True)
+                    else:
+                        info = _copy_zip_info(arc_path, orig_info, regular=False)
+                    zf.writestr(info, payload)
+        temporary.replace(pres_path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _write_record(rec_path: Path, record: OpenRecord) -> None:
+    rec_path.parent.mkdir(parents=True, exist_ok=True)
+    core.atomic_write_text(
+        rec_path,
+        json.dumps(asdict(record), indent=2, ensure_ascii=False) + "\n",
+        newline="\n",
+    )
+
+
+def _read_zip_entries_map(path: Path) -> dict[str, tuple[zipfile.ZipInfo, bytes]]:
+    result: dict[str, tuple[zipfile.ZipInfo, bytes]] = {}
+    if not path.is_file():
+        return result
+    with open_zip(path) as zf:
+        for info in zf.infolist():
+            name, _certain = stored_name(info)
+            if name.endswith("/"):
+                continue
+            result[name] = (info, zf.read(info))
+    return result
+
+
+def open_for_editing(
+    archive_path: Path,
+    work_dir: Path,
+    *,
+    record_path: Path | None = None,
+    lenient: bool = False,
+    entry: str | None = None,
+    unpack_sidecar: bool = False,
+    unpack_manifest: bool = False,
+) -> OpenRecord:
+    """Unpack ``archive_path`` into empty ``work_dir`` and write sibling record & preserved zip."""
+    archive_path = Path(os.path.abspath(archive_path))
+    work_dir = Path(os.path.abspath(work_dir))
+    rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
+    pres_path = preserved_path_for(work_dir)
+
+    if work_dir.is_symlink() or (work_dir.exists() and (not work_dir.is_dir() or any(work_dir.iterdir()))):
+        raise MdzError("ERR_WORKDIR_NOT_EMPTY", f"{core.display_path(work_dir)} is not empty; refusing to unpack over it")
+
+    allowed = limits()
+    arc_sha = archive_digest(archive_path)
+    found = read(archive_path, allowed, lenient)
+
+    manifest_present = NAME in found.files
+    manifest_raw: bytes | None = None
+    manifest_raw_sha: str | None = None
+    parsed = Manifest()
+
+    with open_zip(archive_path) as zf:
+        raw_by_name: dict[str, bytes] = {}
+        info_by_name: dict[str, zipfile.ZipInfo] = {}
+        for name, info in found.files.items():
+            raw_by_name[name] = b"".join(contents(zf, info, name))
+            info_by_name[name] = info
+
+        if manifest_present:
+            manifest_raw = raw_by_name[NAME]
+            manifest_raw_sha = _sha256(manifest_raw)
+            try:
+                if allowed.over("manifest_bytes", found.files[NAME].file_size):
+                    raise MdzError("ERR_LIMIT_EXCEEDED", "manifest.json exceeds mdz-max-manifest-mb")
+                parsed = parse(manifest_raw)
+            except MdzError:
+                if not lenient:
+                    raise
+                parsed = Manifest(present=True)
+
+        symlink_infos: dict[str, tuple[zipfile.ZipInfo, bytes]] = {}
+        if found.links:
+            link_set = set(found.links)
+            for info in zf.infolist():
+                name, _certain = stored_name(info)
+                if name in link_set:
+                    symlink_infos[name] = (info, zf.read(info))
+
+    resolved_entry: str | None
+    try:
+        resolved_entry = entry_of(found, parsed, entry)
+    except MdzError as error:
+        if entry is None and error.code in ("ERR_ENTRYPOINT_UNRESOLVED", "ERR_ENTRYPOINT_MISSING"):
+            resolved_entry = None
+        else:
+            raise
+
+    not_unpacked: dict[str, str] = {}
+    sidecar_entries: list[str] = []
+    generated_skipped: list[str] = []
+    skip_unpack: set[str] = set()
+
+    if manifest_present and not unpack_manifest:
+        not_unpacked[NAME] = "manifest"
+        skip_unpack.add(NAME)
+
+    if parsed.ours:
+        if not unpack_sidecar:
+            for name in sorted(found.files):
+                if is_sidecar(name):
+                    not_unpacked[name] = "sidecar"
+                    sidecar_entries.append(name)
+                    skip_unpack.add(name)
+        generated = parsed.data.get("pdfmd", {}).get("generated")
+        if isinstance(generated, dict):
+            for gen_name, expected_hash in generated.items():
+                if not isinstance(expected_hash, str):
+                    continue
+                stored = found.find(gen_name)
+                if stored is None or stored in skip_unpack:
+                    continue
+                if _sha256(raw_by_name[stored]) == expected_hash:
+                    not_unpacked[stored] = "generated"
+                    generated_skipped.append(stored)
+                    skip_unpack.add(stored)
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    to_unpack = Archive(
+        path=found.path,
+        files={name: info for name, info in found.files.items() if name not in skip_unpack},
+        folders=[name for name in found.folders if not (parsed.ours and not unpack_sidecar and is_sidecar(name))],
+        links=list(found.links),
+        left_out=list(found.left_out),
+        notes=list(found.notes),
+    )
+    refused = unpack(to_unpack, work_dir, place)
+    for ref_name, why in refused:
+        if ref_name.endswith("/"):
+            continue
+        not_unpacked[ref_name] = why
+
+    entries: dict[str, dict] = {}
+    for name in sorted(found.files):
+        raw = raw_by_name[name]
+        info = info_by_name[name]
+        reason = not_unpacked.get(name)
+        entries[name] = asdict(EntryRecord(
+            sha256=_sha256(raw),
+            size=len(raw),
+            compress_type=info.compress_type,
+            unpacked=reason is None,
+            reason=reason,
+        ))
+
+    preserved_items: dict[str, tuple[zipfile.ZipInfo | None, bytes, bool]] = {}
+    if manifest_present and manifest_raw is not None:
+        preserved_items[NAME] = (info_by_name[NAME], manifest_raw, True)
+    for name in not_unpacked:
+        if name == NAME:
+            continue
+        if name in raw_by_name:
+            preserved_items[name] = (info_by_name[name], raw_by_name[name], True)
+    for sym_name, (sym_info, sym_bytes) in symlink_infos.items():
+        preserved_items[sym_name] = (sym_info, sym_bytes, False)
+
+    _write_preserved_zip(pres_path, preserved_items)
+
+    record = OpenRecord(
+        version=RECORD_VERSION,
+        archive_path=str(archive_path),
+        archive_sha256=arc_sha,
+        work_dir=str(work_dir),
+        entry=resolved_entry,
+        manifest_present=manifest_present,
+        manifest_raw_sha256=manifest_raw_sha,
+        entries=entries,
+        not_unpacked=not_unpacked,
+        folders=list(found.folders),
+        symlinks=sorted(found.links),
+        sidecar_entries=sorted(sidecar_entries),
+        generated_skipped=sorted(generated_skipped),
+        opened_at=_utc_now_rfc3339(),
+    )
+    _write_record(rec_path, record)
+    return record
+
+
+def load_record(record_path: Path) -> OpenRecord:
+    """Load an :class:`OpenRecord` from ``record_path``."""
+    data = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise MdzError("ERR_RECORD_INVALID", f"{record_path}: record is not a JSON object")
+    return OpenRecord(
+        version=int(data["version"]),
+        archive_path=str(data["archive_path"]),
+        archive_sha256=str(data["archive_sha256"]),
+        work_dir=str(data["work_dir"]),
+        entry=data.get("entry"),
+        manifest_present=bool(data["manifest_present"]),
+        manifest_raw_sha256=data.get("manifest_raw_sha256"),
+        entries=dict(data.get("entries", {})),
+        not_unpacked=dict(data.get("not_unpacked", {})),
+        folders=list(data.get("folders", [])),
+        symlinks=list(data.get("symlinks", [])),
+        sidecar_entries=list(data.get("sidecar_entries", [])),
+        generated_skipped=list(data.get("generated_skipped", [])),
+        opened_at=str(data.get("opened_at", "")),
+    )
+
+
+def has_external_change(record: OpenRecord) -> bool:
+    """Return ``True`` iff the archive at ``record.archive_path`` exists with a different SHA-256."""
+    archive = Path(record.archive_path)
+    if not archive.is_file():
+        return False
+    return archive_digest(archive) != record.archive_sha256
+
+
+def conflict_path(target: Path, *, host_label: str | None = None, now: datetime | None = None) -> Path:
+    """Return a free sibling conflict copy path: ``<stem> (from <host_label>, <HH.MM>).mdz``."""
+    target = Path(target)
+    label = host_label if host_label is not None else _default_host_label()
+    stamp = (now if now is not None else datetime.now()).strftime("%H.%M")
+    candidate = target.parent / f"{target.stem} (from {label}, {stamp}).mdz"
+    if not os.path.lexists(candidate):
+        return candidate
+    index = 2
+    while True:
+        candidate = target.parent / f"{target.stem} (from {label}, {stamp} {index}).mdz"
+        if not os.path.lexists(candidate):
+            return candidate
+        index += 1
+
+
+def _is_new_junk_file(filename: str) -> bool:
+    if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+        return True
+    return filename.lower().endswith(NEW_SKIP_SUFFIXES)
+
+
+def _parent_dirs(rel: str) -> set[str]:
+    parts = unicodedata.normalize("NFC", rel).split("/")[:-1]
+    return {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
+def save_back(
+    record: OpenRecord,
+    *,
+    record_path: Path | None = None,
+    output: Path | None = None,
+    manifest_updates: dict | None = None,
+    symlink_policy: str = "keep",
+    overwrite_conflict: bool = False,
+    host_label: str | None = None,
+    now: datetime | None = None,
+) -> SaveResult:
+    """Pack edits from ``record.work_dir`` back into the archive atomically and update the record."""
+    if symlink_policy not in SYMLINK_POLICIES:
+        raise ValueError(f"Unknown symlink_policy {symlink_policy!r}; expected one of {', '.join(SYMLINK_POLICIES)}")
+    if manifest_updates is not None and not isinstance(manifest_updates, dict):
+        raise ValueError("manifest_updates must be a mapping or None")
+
+    original_path = Path(record.archive_path)
+    work_dir = Path(record.work_dir)
+    rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
+    pres_path = preserved_path_for(work_dir)
+    target = Path(os.path.abspath(output)) if output is not None else original_path
+
+    preserved_map = _read_zip_entries_map(pres_path)
+    original_fallback: dict[str, tuple[zipfile.ZipInfo, bytes]] | None = None
+
+    def fetch_preserved(name: str) -> tuple[zipfile.ZipInfo | None, bytes | None]:
+        nonlocal original_fallback
+        hit = preserved_map.get(name)
+        if hit is not None:
+            return hit
+        if original_fallback is None:
+            original_fallback = _read_zip_entries_map(original_path) if original_path.is_file() else {}
+        hit = original_fallback.get(name)
+        if hit is not None:
+            return hit
+        return None, None
+
+    output_regular: dict[str, tuple[zipfile.ZipInfo | None, bytes]] = {}
+    output_symlinks: dict[str, tuple[zipfile.ZipInfo | None, bytes]] = {}
+    new_entries: dict[str, dict] = {}
+    new_not_unpacked: dict[str, str] = {}
+    new_preserved: dict[str, tuple[zipfile.ZipInfo | None, bytes, bool]] = {}
+
+    kept_unpacked: list[str] = []
+    added: list[str] = []
+    modified: list[str] = []
+    removed: list[str] = []
+    symlinks_kept: list[str] = []
+    symlinks_removed: list[str] = []
+    symlinks_repaired: list[str] = []
+
+    taken_nfc: set[str] = set()
+    used_parents: set[str] = set()
+
+    def register_path(name: str) -> None:
+        taken_nfc.add(unicodedata.normalize("NFC", name))
+        used_parents.update(_parent_dirs(name))
+
+    # 1. Existing tracked entries (excluding manifest.json, handled below).
+    for name in sorted(record.entries):
+        if name == NAME:
+            continue
+        info_rec = record.entries[name]
+        if info_rec.get("unpacked"):
+            disk_path = work_dir / Path(*name.split("/"))
+            if disk_path.is_symlink() or not disk_path.is_file():
+                removed.append(name)
+                continue
+            payload = disk_path.read_bytes()
+            digest = _sha256(payload)
+            if digest != info_rec.get("sha256"):
+                modified.append(name)
+            compress = _compression_for(name)
+            output_regular[name] = (None, payload)
+            new_entries[name] = asdict(EntryRecord(
+                sha256=digest,
+                size=len(payload),
+                compress_type=compress,
+                unpacked=True,
+                reason=None,
+            ))
+            register_path(name)
+        else:
+            orig_info, payload = fetch_preserved(name)
+            if payload is None:
+                raise MdzError("ERR_ARCHIVE_MISSING", f"cannot preserve un-unpacked entry {name!r}; neither preserved zip nor original archive holds it")
+            reason = str(info_rec.get("reason") or record.not_unpacked.get(name) or "preserved")
+            compress = _compression_for(name)
+            output_regular[name] = (orig_info, payload)
+            new_entries[name] = asdict(EntryRecord(
+                sha256=_sha256(payload),
+                size=len(payload),
+                compress_type=compress,
+                unpacked=False,
+                reason=reason,
+            ))
+            new_not_unpacked[name] = reason
+            new_preserved[name] = (orig_info, payload, True)
+            kept_unpacked.append(name)
+            register_path(name)
+
+    # 2. New files in work_dir (never following symlinks, never writing new symlinks).
+    for folder, dirnames, filenames in os.walk(work_dir, followlinks=False):
+        folder_path = Path(folder)
+        dirnames[:] = sorted(
+            dirname for dirname in dirnames
+            if dirname not in NEW_SKIP_DIRS and not (folder_path / dirname).is_symlink()
+        )
+        for filename in sorted(filenames):
+            if _is_new_junk_file(filename):
+                continue
+            full = folder_path / filename
+            if full.is_symlink() or not full.is_file():
+                continue
+            rel = Path(os.path.relpath(full, work_dir)).as_posix()
+            if rel == NAME or rel in record.entries:
+                continue
+            problem = name_problem(rel)
+            if problem:
+                raise MdzError("ERR_PATH_INVALID", f"the name {rel!r} is not allowed: {problem}")
+            key = unicodedata.normalize("NFC", rel)
+            if key in taken_nfc:
+                continue
+            if key in used_parents or any(parent in taken_nfc for parent in _parent_dirs(rel)):
+                raise MdzError("ERR_PATH_CONFLICT", f"{rel!r} is a file and a folder at once")
+            payload = full.read_bytes()
+            compress = _compression_for(rel)
+            output_regular[rel] = (None, payload)
+            new_entries[rel] = asdict(EntryRecord(
+                sha256=_sha256(payload),
+                size=len(payload),
+                compress_type=compress,
+                unpacked=True,
+                reason=None,
+            ))
+            added.append(rel)
+            register_path(rel)
+
+    # 3. Existing symlinks from the original archive (P-008).
+    if symlink_policy == "keep":
+        for sym_name in record.symlinks:
+            orig_info, payload = fetch_preserved(sym_name)
+            if payload is None:
+                continue
+            output_symlinks[sym_name] = (orig_info, payload)
+            new_preserved[sym_name] = (orig_info, payload, False)
+            symlinks_kept.append(sym_name)
+            register_path(sym_name)
+    elif symlink_policy == "remove":
+        symlinks_removed = list(record.symlinks)
+    elif symlink_policy == "regular":
+        for sym_name in record.symlinks:
+            orig_info, payload = fetch_preserved(sym_name)
+            if payload is None:
+                continue
+            compress = _compression_for(sym_name)
+            output_regular[sym_name] = (None, payload)
+            new_entries[sym_name] = asdict(EntryRecord(
+                sha256=_sha256(payload),
+                size=len(payload),
+                compress_type=compress,
+                unpacked=False,
+                reason="repaired-symlink",
+            ))
+            new_not_unpacked[sym_name] = "repaired-symlink"
+            new_preserved[sym_name] = (None, payload, True)
+            symlinks_repaired.append(sym_name)
+            register_path(sym_name)
+
+    # 4. manifest.json (preserve unknown fields recursively, or create on first save).
+    disk_manifest = work_dir / NAME
+    disk_manifest_raw = disk_manifest.read_bytes() if (disk_manifest.is_file() and not disk_manifest.is_symlink()) else None
+    manifest_created = False
+    manifest_orig_info: zipfile.ZipInfo | None = None
+    manifest_bytes: bytes
+    manifest_unpacked = bool(record.entries.get(NAME, {}).get("unpacked"))
+
+    if record.manifest_present:
+        orig_info, orig_raw = fetch_preserved(NAME)
+        manifest_orig_info = orig_info
+        disk_edited = (
+            manifest_unpacked
+            and disk_manifest_raw is not None
+            and _sha256(disk_manifest_raw) != record.manifest_raw_sha256
+        )
+        if disk_edited:
+            assert disk_manifest_raw is not None
+            if manifest_updates:
+                base_data = parse(disk_manifest_raw).data
+                manifest_bytes = dump(merge_manifest(base_data, manifest_updates))
+            else:
+                manifest_bytes = disk_manifest_raw
+        elif manifest_updates:
+            source_raw = orig_raw if orig_raw is not None else disk_manifest_raw
+            if source_raw is None:
+                raise MdzError("ERR_MANIFEST_INVALID", "original manifest.json could not be loaded")
+            base_data = parse(source_raw).data
+            manifest_bytes = dump(merge_manifest(base_data, manifest_updates))
+        else:
+            fallback_raw = orig_raw if orig_raw is not None else disk_manifest_raw
+            if fallback_raw is None:
+                raise MdzError("ERR_MANIFEST_INVALID", "original manifest.json could not be loaded")
+            manifest_bytes = fallback_raw
+    elif disk_manifest_raw is not None:
+        manifest_unpacked = True
+        if manifest_updates:
+            base_data = parse(disk_manifest_raw).data
+            manifest_bytes = dump(merge_manifest(base_data, manifest_updates))
+        else:
+            manifest_bytes = disk_manifest_raw
+    else:
+        manifest_unpacked = False
+        new_data: dict = {
+            "spec": {"version": SPEC_VERSION},
+            "mode": "document",
+        }
+        if record.entry and record.entry in output_regular:
+            new_data["entryPoint"] = record.entry
+        if manifest_updates:
+            new_data = merge_manifest(new_data, manifest_updates)
+        manifest_bytes = dump(new_data)
+        manifest_created = True
+
+    manifest_sha = _sha256(manifest_bytes)
+    manifest_reason = None if manifest_unpacked else "manifest"
+    new_entries[NAME] = asdict(EntryRecord(
+        sha256=manifest_sha,
+        size=len(manifest_bytes),
+        compress_type=zipfile.ZIP_DEFLATED,
+        unpacked=manifest_unpacked,
+        reason=manifest_reason,
+    ))
+    if manifest_reason is not None:
+        new_not_unpacked[NAME] = manifest_reason
+    new_preserved[NAME] = (manifest_orig_info, manifest_bytes, True)
+    register_path(NAME)
+
+    # 5. Keep non-conflicting empty folder entries.
+    kept_folders: list[str] = []
+    seen_folders: set[str] = set()
+    for folder_name in record.folders:
+        key = unicodedata.normalize("NFC", folder_name)
+        if key in seen_folders or key in taken_nfc:
+            continue
+        if any(parent in taken_nfc for parent in _parent_dirs(folder_name + "/_")):
+            continue
+        seen_folders.add(key)
+        kept_folders.append(folder_name)
+
+    # 6. Conflict detection (by SHA-256, never mtime).
+    conflicted = False
+    dest = target
+    if output is None and target.is_file() and not overwrite_conflict:
+        if archive_digest(target) != record.archive_sha256:
+            dest = conflict_path(target, host_label=host_label, now=now)
+            conflicted = True
+
+    # 7. Atomic write + read-back verify + replace + local trust registration.
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    handle = NamedTemporaryFile(dir=dest.parent, prefix=".pdfmd-mdz-", suffix=".part", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            with zipfile.ZipFile(handle, "w") as zf:
+                all_names = sorted(set(output_regular) | set(output_symlinks) | {NAME} | {f"{f}/" for f in kept_folders})
+                for arc_path in all_names:
+                    if arc_path.endswith("/"):
+                        finfo = _copy_zip_info(arc_path, None, compress_type=zipfile.ZIP_STORED, regular=True)
+                        zf.writestr(finfo, b"")
+                    elif arc_path == NAME:
+                        minfo = _copy_zip_info(NAME, manifest_orig_info, compress_type=zipfile.ZIP_DEFLATED, regular=True)
+                        zf.writestr(minfo, manifest_bytes)
+                    elif arc_path in output_symlinks:
+                        orig_info, payload = output_symlinks[arc_path]
+                        sinfo = _copy_zip_info(arc_path, orig_info, regular=False)
+                        zf.writestr(sinfo, payload)
+                    else:
+                        orig_info, payload = output_regular[arc_path]
+                        rinfo = _copy_zip_info(arc_path, orig_info, compress_type=_compression_for(arc_path), regular=True)
+                        zf.writestr(rinfo, payload)
+        verify_archive(temporary)
+        temporary.replace(dest)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+    new_archive_sha = archive_digest(dest)
+    try:
+        record_saved(dest)
+    except OSError:
+        pass
+
+    if conflicted:
+        emit(
+            "warning",
+            "mdz-save-conflict",
+            f"WARN  {core.display_path(target)}: changed since it was opened; saved to {core.display_path(dest)}",
+            file=sys.stderr,
+            source=target,
+        )
+    if symlinks_kept:
+        emit(
+            "warning",
+            "mdz-save-symlinks",
+            f"WARN  {core.display_path(dest)}: kept {len(symlinks_kept)} existing symbolic link(s): {', '.join(symlinks_kept)}",
+            file=sys.stderr,
+            source=dest,
+        )
+
+    # 8. Persist updated preserved zip and OpenRecord atomically.
+    _write_preserved_zip(pres_path, new_preserved)
+
+    updated_entry = record.entry
+    try:
+        parsed_new = parse(manifest_bytes)
+        if parsed_new.entry and parsed_new.entry in output_regular:
+            updated_entry = parsed_new.entry
+    except MdzError:
+        pass
+
+    record.archive_path = str(dest)
+    record.archive_sha256 = new_archive_sha
+    record.entry = updated_entry
+    record.manifest_present = True
+    record.manifest_raw_sha256 = manifest_sha
+    record.entries = new_entries
+    record.not_unpacked = new_not_unpacked
+    record.folders = kept_folders
+    record.symlinks = list(symlinks_kept)
+    _write_record(rec_path, record)
+
+    return SaveResult(
+        path=dest,
+        archive_sha256=new_archive_sha,
+        conflicted=conflicted,
+        original_path=original_path,
+        kept_unpacked=kept_unpacked,
+        added=added,
+        modified=modified,
+        removed=removed,
+        symlinks_kept=symlinks_kept,
+        symlinks_removed=symlinks_removed,
+        symlinks_repaired=symlinks_repaired,
+        manifest_created=manifest_created,
+    )
+
+
+def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False) -> None:
+    """Clean up the working folder (unless ``keep_folder=True``), record file and preserved zip."""
+    work_dir = Path(record.work_dir)
+    rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
+    pres_path = preserved_path_for(work_dir)
+    if not keep_folder and work_dir.exists():
+        shutil.rmtree(work_dir, ignore_errors=True)
+    rec_path.unlink(missing_ok=True)
+    pres_path.unlink(missing_ok=True)
