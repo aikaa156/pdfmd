@@ -984,7 +984,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
   (`pictures=used`, `parts=joined`). A folder or file whose name is one of these words is chosen as `outside/` or `./pictures=used`,
   as the rows show it; `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
-  and changes no other line of it; a file that cannot be read stays as it is, and `mdz-share-not-kept` says why (v3.36.24).
+  and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count

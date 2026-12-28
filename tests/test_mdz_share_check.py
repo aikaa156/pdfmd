@@ -443,6 +443,10 @@ class Remembered(Checks):
             ("no settings", b"- a\n- b\n"),
             ("all in braces", b"{a: 1, share: {history: in}}\n"),
             ("used elsewhere", b"share: &x\n  history: in\na: *x\n"),
+            ("in itself", b"a: &a [*a]\n"),
+            ("in itself, a block", b"a: &a\n  - *a\n"),
+            ("itself among the choices", b"share: &a\n  files: *a\n"),
+            ("nested deeply", b"a: " + b"[" * 3000 + b"]" * 3000 + b"\n"),
             ("twice", b"share:\n  history: in\nshare:\n  backups: in\n"),
         ):
             with self.subTest(name):
@@ -453,18 +457,45 @@ class Remembered(Checks):
                 self.assertIn("not remembered", said[0][2])
                 self.assertEqual(self.config.read_bytes(), before)
 
+    def test_a_file_that_was_made_read_only(self):
+        kept = self.write("kept.yaml", "a: 1\n", self.root)
+        for name in ("itself", "behind a link"):
+            with self.subTest(name):
+                if name == "itself":
+                    self.config.write_bytes(b"a: 1\n")
+                else:
+                    self.config.unlink()
+                    try:
+                        self.config.symlink_to(kept)
+                    except OSError:
+                        self.skipTest("no symbolic links here")
+                self.config.chmod(0o444)
+                self.addCleanup(lambda path=self.config.resolve(): path.exists() and path.chmod(0o644))
+                said = self.keep("photos")
+                self.assertEqual([ident for _, ident, _ in said], ["mdz-share-not-kept"])
+                self.assertIn("read-only", said[0][2])
+                self.assertEqual(self.config.read_bytes(), b"a: 1\n")
+                self.assertEqual(self.keep(), [], "nothing to write, nothing to say")
+                self.config.chmod(0o644)
+
     def test_a_folder_that_cannot_be_written(self):
         with mock.patch.object(pdfmd, "atomic_write_bytes", side_effect=PermissionError(13, "Permission denied"), create=True):
             said = self.keep("photos")
         self.assertIn("Permission denied", said[0][2])
 
     def test_the_copy_is_made_all_the_same(self):
-        self.config.write_bytes(b"a: [1\n")
+        for name, before in (("no YAML", b"a: [1\n"), ("in itself", b"options: &a {x: *a}\n"), ("nested deeply", b"a: " + b"[" * 3000 + b"]" * 3000 + b"\n")):
+            with self.subTest(name):
+                self.copy.unlink(missing_ok=True)
+                self.copy_is_made(before)
+
+    def copy_is_made(self, before: bytes):
+        self.config.write_bytes(before)
         done = REAL_RUN([sys.executable, str(ROOT / "pdfmd.py"), str(self.source), "--share", str(self.copy), "--share-keep", "--share-without", "photos", "--json"],
                         env={**os.environ, "PATH": "/nowhere"}, cwd=self.folder, capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL)
         self.assertIn("mdz-share-not-kept", [item["id"] for item in json.loads(done.stdout)["warnings"]])
         self.assertTrue(self.copy.is_file())
-        self.assertEqual(self.config.read_bytes(), b"a: [1\n")
+        self.assertEqual(self.config.read_bytes(), before)
 
 
 @unittest.skipUnless(shutil.which("pandoc") and shutil.which("kpsewhich") and LATEX and READS_PDF, "needs Pandoc, LaTeX and a reader of PDFs")

@@ -21,6 +21,7 @@ def safe_load_settings(backend, stream):
 
     A settings reader can diagnose the value while preserving the other
     YAML entries. Do not change the backend's loader or the interpreter limit.
+    A file nested deeper than the parser can follow is an error of the file, a `YAMLError`.
     """
     class SettingsLoader(backend.SafeLoader):
         def construct_checked_int(self, node):
@@ -34,7 +35,10 @@ def safe_load_settings(backend, stream):
                 raise
 
     SettingsLoader.add_constructor("tag:yaml.org,2002:int", SettingsLoader.construct_checked_int)
-    return backend.load(stream, Loader=SettingsLoader)
+    try:
+        return backend.load(stream, Loader=SettingsLoader)
+    except RecursionError:
+        raise backend.YAMLError("it is nested too deeply") from None
 
 
 def description(backend) -> str:

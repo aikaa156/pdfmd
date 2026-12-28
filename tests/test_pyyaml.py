@@ -35,6 +35,16 @@ assert yaml.safe_load(yaml.safe_dump(data)) == data
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_settings_nested_too_deeply_are_an_error_of_the_file(self):
+        sys.path.insert(0, str(ROOT / "lib"))
+        self.addCleanup(sys.path.remove, str(ROOT / "lib"))
+        import pdfmd_yaml
+        from pdfmd_yaml_support import safe_load_settings
+
+        for text in ("a: " + "[" * 3000 + "]" * 3000, "\n".join(" " * depth + "a:" for depth in range(1500))):
+            with self.assertRaisesRegex(pdfmd_yaml.YAMLError, "nested too deeply"):
+                safe_load_settings(pdfmd_yaml, text)
+
     def test_generator_matches_installed_source_and_detects_drift(self):
         try:
             from importlib.metadata import version

@@ -733,7 +733,7 @@ def catalogue():
         "The shared .mdz holds files that a build runs: Lua filters, a Quarto document, or settings that a tool runs by itself.",
         "Whoever opens the copy is asked before they run. Leave them out with --share-without NAME if the copy is to be read only.")
     add("mdz-share-not-kept",
-        "--share-keep could not write the choices into .pdfmd/config.yaml: it cannot be read, or not be changed without touching other lines. It is unchanged.",
+        "--share-keep could not write the choices into .pdfmd/config.yaml: it is read-only, cannot be read, or cannot be changed without touching other lines. It is unchanged.",
         "Correct the file at the line that is named, or write the `share:` block by hand, then share again with --share-keep. The copy itself is made.")
     add("mdz-share-check-failed",
         "The isolated build of the written shared .mdz failed, lacked something that the document's own build has, or gave another PDF.",

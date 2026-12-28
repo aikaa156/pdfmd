@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.27 — 2026-12-28
+
+Pre-edit state: commit `7f3a22ae`.
+
+**Remembering the choices never breaks a share.** `[mdz]`
+
+- **Fixed: `--share-keep` ended in a traceback, without a copy**, when `.pdfmd/config.yaml`
+  refers to itself (`a: &a [*a]`). It is refused like any other file that cannot be changed
+  safely (`mdz-share-not-kept`), and the copy is made.
+- **Fixed: a settings file nested very deeply ended any run in a traceback.** Each reader of
+  settings takes it as a file that is not valid YAML now, with its usual warning.
+- **Fixed: a config that was made read-only was replaced**, since its folder allowed it, also
+  behind a symbolic link. It is left alone, and that the choices were not remembered is said.
+- Tests: 3 in `tests/test_mdz_share_check.py`, 1 in `tests/test_pyyaml.py`; they failed
+  before.
+- Not verified: Windows.
+
 ## v3.36.26 — 2026-12-28
 
 Pre-edit state: commit `1c5ce277`.

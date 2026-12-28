@@ -26,6 +26,13 @@ def _end(node) -> int:
 def with_block(text: str, key: str, value: dict) -> str:
     """``text`` with ``key: value`` in place of what it had there, at the end when it had none, without the key when ``value`` is empty. ValueError when that
     cannot be done without touching anything else."""
+    try:
+        return _with_block(text, key, value)
+    except RecursionError:                      # what refers to itself has no end, and cannot be compared with what it was
+        raise ValueError("it refers to itself, or is nested too deeply") from None
+
+
+def _with_block(text: str, key: str, value: dict) -> str:
     yaml = core.yaml
     if yaml is None:
         raise ValueError("PyYAML is missing")

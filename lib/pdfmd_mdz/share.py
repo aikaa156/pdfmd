@@ -1192,6 +1192,8 @@ def save_share_deltas(base: Path, plan: SharePlan) -> Path | None:
         text = cfg_path.read_bytes().decode("utf-8") if cfg_path.exists() else ""
         changed = with_block(text, "share", plan.deltas)
         if changed != text:
+            if cfg_path.exists() and not (cfg_path.stat().st_mode & 0o222 and os.access(cfg_path, os.W_OK)):
+                raise ValueError("it is read-only")         # a file is replaced, not written into, which its folder would allow
             cfg_path.parent.mkdir(parents=True, exist_ok=True)
             core.atomic_write_bytes(cfg_path, changed.encode("utf-8"))
     except (OSError, ValueError) as error:
