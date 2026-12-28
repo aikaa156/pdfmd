@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.29e — 2026-12-28 — Colophon 0.6.23
+
+Pre-edit state: commit `7808398b`.
+
+**Finder calls an `.mdz` a Colophon Document.** `[mdz]` It said "MDZip document". The format's own
+name is Colophon Markdown Zip Container.
+
+- `gui/mac/Resources/Info.plist`: the name of the document type and the description of the
+  imported type `org.mdzip.mdz`. No code finds the type by its name; no other place in the app, the
+  page or the server shows one.
+- `tests/test_file_icons.py`: the name, failing before. `tests/test_mac_filetypes.py` was red since
+  0.6.14: it still said that Colophon cannot open an `.mdz`, and checks its entry now.
+- Not verified: Finder itself, which shows the name only after the app is installed.
+
 ## v3.36.29d — 2026-12-28 — Colophon 0.6.22
 
 Pre-edit state: commit `09a7a687`.

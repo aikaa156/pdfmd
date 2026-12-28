@@ -56,6 +56,7 @@ class Table(unittest.TestCase):
         self.assertEqual((entry["LSItemContentTypes"], entry["LSHandlerRank"]), (["org.mdzip.mdz"], "Alternate"))
         type_, = [one for one in info["UTImportedTypeDeclarations"] if one["UTTypeIdentifier"] == "org.mdzip.mdz"]
         self.assertEqual(type_["UTTypeTagSpecification"]["public.filename-extension"], ["mdz"])
+        self.assertEqual({entry["CFBundleTypeName"], type_["UTTypeDescription"]}, {"Colophon Document"})       # what Finder shows
         self.assertNotIn("org.mdzip.mdz", [one["UTTypeIdentifier"] for one in info["UTExportedTypeDeclarations"]])
 
     def test_the_setting_and_the_colours_are_the_same_everywhere(self):

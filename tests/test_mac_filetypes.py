@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RESOURCES = ROOT / "gui" / "mac" / "Resources"
 OWN = "io.github.aliperdehan.pdfmd."
 SYSTEM = {"md": "net.daringfireball.markdown", "txt": "public.plain-text", "csv": "public.comma-separated-values-text", "tsv": "public.tab-separated-values-text",
-          "json": "public.json", "yaml": "public.yaml", "pdf": "com.adobe.pdf", "html": "public.html", "css": "public.css", "svg": "public.svg-image"}
+          "json": "public.json", "yaml": "public.yaml", "pdf": "com.adobe.pdf", "html": "public.html", "css": "public.css", "svg": "public.svg-image", "mdz": "org.mdzip.mdz"}
 
 
 class FileTypes(unittest.TestCase):
@@ -32,7 +32,7 @@ class FileTypes(unittest.TestCase):
 
     def test_every_kind_has_one_entry_and_its_icon(self):
         for ending, icon in {"md": "md", "qmd": "qmd", "tex": "tex", "ltx": "tex", "sty": "sty", "cls": "cls", "css": "css", "typ": "typ", "bib": "bib", "csv": "csv", "tsv": "tsv", "json": "json",
-                             "yaml": "yaml", "csl": "csl", "lua": "lua", "hst": "hst", "kit": "kit", "pdf": "pdf", "bak": "bak", "txt": "txt", "html": "html", "svg": "svg",
+                             "yaml": "yaml", "csl": "csl", "lua": "lua", "hst": "hst", "kit": "kit", "pdf": "pdf", "bak": "bak", "txt": "txt", "html": "html", "svg": "svg", "mdz": "mdz",
                              "latex": "template", "typst": "template", "html5": "template"}.items():
             with self.subTest(ending=ending):
                 self.assertEqual([one.get("CFBundleTypeIconFile") for one in self.entry(ending)], [icon])
@@ -43,8 +43,7 @@ class FileTypes(unittest.TestCase):
     def test_only_our_own_types_are_taken(self):
         for one in self.entries:
             self.assertEqual(one["LSHandlerRank"], "Owner" if one.get("LSItemContentTypes", [""])[0].startswith(OWN) else "Alternate", one["CFBundleTypeName"])
-        for ending in ("mdz", "kitz"):                # Colophon cannot open them yet
-            self.assertEqual((self.entry(ending), ending in self.own), ([], False))
+        self.assertEqual((self.entry("kitz"), "kitz" in self.own), ([], False))         # Colophon cannot open one yet
 
     def test_the_version_is_filled_in_by_the_build(self):
         self.assertEqual({self.plist["CFBundleVersion"], self.plist["CFBundleShortVersionString"]}, {"@VERSION@"})
@@ -57,7 +56,7 @@ class FileTypes(unittest.TestCase):
         backups = {"bak-" + name for name in icons - {"bak"}}
         self.assertEqual(drawings, {name + size for name in icons | backups for size in ("", "-small")})
         named = set(re.findall(r"CFBundleTypeIconFile</key><string>([^<]+)", (RESOURCES / "Info.plist").read_text(encoding="utf-8")))
-        self.assertEqual(icons - named, {"mdz", "kitz-template", "kitz-engine", "kitz-code", "kitz-theme", "kitz-app"})
+        self.assertEqual(icons - named, {"kitz-template", "kitz-engine", "kitz-code", "kitz-theme", "kitz-app"})
 
 
 if __name__ == "__main__":

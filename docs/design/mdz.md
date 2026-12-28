@@ -7,10 +7,11 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
-- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Save for Sharing… there makes a checked copy for other people (3.36.22). Open: the Mac's and the Windows app's own windows.
+- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Save for Sharing… there makes a checked copy for other people (3.36.22). The Mac app has a window for it (Colophon 0.6.19). Open: the Windows app's own window.
 
 ## 2. Decided by the author
 - pdfmd's `.mdz` is a superset of MDZip's: MDZip files open normally in Colophon, with pdfmd's extras on top. The other direction need not be complete.
+- Two names: people see such a file as "Colophon Document" (Finder, Colophon 0.6.18); the format's own name is Colophon Markdown Zip Container.
 - One container, an ordinary `.mdz`; no `.mdx` (that is Markdown with JSX) and no other compressed variant.
 - It carries a whole project, as a `.docx` does: the text, its parts, pictures, settings and history, to be mailed or kept in cloud storage, which copes badly with many small files and with `.git/`.
 - Colophon opens and saves it like a document. While it is open it is unpacked into a folder on this computer, outside the cloud, so that git works there; the folder stays until the packed file is
