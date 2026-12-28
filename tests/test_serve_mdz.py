@@ -152,6 +152,13 @@ class Saving(Served):
         self.assertEqual(self.ask("GET", "/api/project")["name"], answer["saved"][:-4])
         self.assertFalse(self.ask("GET", "/api/mdz")["outside"])
 
+    def test_an_archive_that_was_taken_away_is_said_to_be_gone_and_is_written_again(self):
+        self.assertFalse(self.ask("GET", "/api/mdz")["gone"])
+        self.archive.unlink()
+        state = self.ask("GET", "/api/mdz")
+        self.assertEqual((state["gone"], state["outside"]), (True, False))
+        self.assertEqual((self.ask("POST", "/api/mdz", {})["gone"], self.names(self.archive)["report.md"]), (False, b"# Hi\n"))
+
     def test_a_place_that_cannot_be_written_is_told_and_nothing_lost(self):
         self.write("# Mine\n")
         with mock.patch("pdfmd_mdz.save.NamedTemporaryFile", side_effect=OSError(28, "No space left on device")):

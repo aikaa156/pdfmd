@@ -566,10 +566,10 @@ class CreateFilterCases(unittest.TestCase):
                 self.assertEqual(excluded, case["expectedExcluded"])
 
 
-class NotYetBuilt(unittest.TestCase):
-    @unittest.skip("live browser / HTTP canary rendering check for hostile-content.mdz is outside unit tests (T-016)")
-    def test_hostile_content_canary(self):
-        load_json("hostile-content-cases.json")
+class ElsewhereTests(unittest.TestCase):
+    def test_the_hostile_file_is_shown_in_a_browser_by_a_module_of_its_own(self):
+        """T-016 needs a browser: tests/test_mdz_browser.py opens the file in the studio."""
+        self.assertEqual(len(load_json("hostile-content-cases.json")["cases"]), 12)
 
 
 if __name__ == "__main__":

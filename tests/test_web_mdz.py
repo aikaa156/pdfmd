@@ -1,0 +1,147 @@
+"""An opened `.mdz` on Colophon's page (`gui/web/js/mdz.js`), executed under node without a browser. The server's half is tests/test_serve_mdz.py."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "gui" / "web"
+NODE = shutil.which("node")
+
+# `state(...)` is what GET /api/mdz gives; `m` the part of the page that is tested, with an api that answers from `state` and notes what it was sent.
+START = r'''
+const refusal = (status, code, message, more = {}) => Object.assign(new Error(message), {status, code, answer: {code, error: message, ...more}});
+const state = more => ({file: "report.mdz", place: "~/Documents", protected: false, why: "", code: {state: "none", files: []}, changed: "", outside: false, gone: false, recovered: false, links: [], ...more});
+const FILES = [{kind: "auto-run", path: "latexmkrc", preview: "system('x');"}, {kind: "lua", path: "report.lua", preview: "-- code"}];
+let there, sent = [], toasts = [], answers = [], asked = [], drawn = 0, allowed = [], textsSaved = true;
+const api = {
+  mdz: async () => ({...there}),
+  allowMdz: async what => { sent.push(["PUT", what]); if (what.editing) there.protected = false; if (what.code) there.code = {...there.code, state: what.code}; return {...there}; },
+  saveMdz: async links => { sent.push(["POST", links]); there.changed = ""; return {...there, saved: there.file, conflict: null}; },
+  closeMdz: async discard => { sent.push(["DELETE", discard]); return {closed: true}; },
+};
+const make = more => { there = state(more); return window.AppMdz.start({state: {...there}, api, toast: t => toasts.push(t), draw: () => { drawn++; }, allowed: what => allowed.push(what), saveTexts: async () => textsSaved,
+  files: list => list.map(f => f.path).join(", "), ask: async (title, text, buttons) => { asked.push([title, text, buttons]); return answers.shift() || ""; }}); };
+const press = async (m, label) => { const b = m.bar().buttons.find(b => b[0] === label); assert.ok(b, label + " is not in " + JSON.stringify(m.bar())); await b[1](); };
+const run = f => f().catch(e => {console.error(e); process.exitCode = 1;});
+'''
+
+
+@unittest.skipUnless(NODE, "needs node")
+class OpenedArchive(unittest.TestCase):
+    def run_js(self, script: str) -> None:
+        harness = (ROOT / "tests" / "web_app_harness.js").read_text(encoding="utf-8")
+        done = subprocess.run([NODE, "-e", harness + "\n" + START + script, str(WEB)], env={**os.environ, "PLATFORM": "Win32"},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_protected_archive_says_why_and_offers_editing(self):
+        self.run_js(r'''run(async () => {
+  let m = make({protected: true, why: "not-saved-here", code: {state: "held", files: FILES}});
+  assert.equal(m.readOnly(), true); assert.match(m.bar().says, /report\.mdz/); assert.match(m.bar().says, /not saved .*on this computer/); assert.equal(m.bar().kind, "protected");
+  assert.equal(m.refuse(), true); assert.match(toasts.pop(), /Enable Editing/);
+  assert.equal(await m.save(), false); assert.equal(await m.mayBuild(), false); assert.deepEqual(sent, [], "neither saved nor asked about its code");
+  await press(m, "Enable Editing");
+  assert.deepEqual(sent, [["PUT", {editing: true}]]); assert.deepEqual(allowed, ["editing"]); assert.equal(m.readOnly(), false); assert.equal(m.refuse(), false);
+  assert.match(make({protected: true, why: "quarantine"}).bar().says, /came from the internet/);
+  assert.equal(make({}).bar(), null, "an own archive has no line");
+});''')
+
+    def test_the_code_is_asked_about_when_a_build_needs_it(self):
+        self.run_js(r'''run(async () => {
+  let m = make({code: {state: "held", files: FILES}});
+  assert.match(m.bar().says, /latexmkrc, report\.lua/); assert.equal(asked.length, 0, "not at once");
+  assert.equal(await m.mayBuild(), false, "closed without an answer"); assert.equal(asked[0][2][0][0], "without", "the usual answer runs nothing"); assert.match(asked[0][1], /latexmkrc/);
+  answers = ["without"]; assert.equal(await m.mayBuild(), true); assert.equal(await m.mayBuild(), true); assert.equal(asked.length, 2, "asked once"); assert.deepEqual(sent, []);
+  answers = ["always"]; await press(m, "Decide…"); assert.deepEqual(sent, [["PUT", {code: "always"}]]); assert.deepEqual(allowed, ["code"]); assert.equal(m.bar(), null);
+  for (const s of ["none", "own", "once", "always"]) { asked = []; m = make({code: {state: s, files: []}}); assert.equal(await m.mayBuild(), true); assert.equal(asked.length, 0); }
+});''')
+
+    def test_a_save_writes_the_archive_after_the_texts(self):
+        self.run_js(r'''run(async () => {
+  const m = make({changed: "text"}); assert.equal(m.dirty(), true);
+  textsSaved = false; assert.equal(await m.save(), false); assert.deepEqual(sent, [], "a text that could not be written holds the archive back");
+  textsSaved = true; const both = await Promise.all([m.save(), m.save()]); assert.deepEqual(both, [true, true]); assert.equal(sent.length, 1, "one save for two presses");
+  assert.equal(m.dirty(), false); assert.match(toasts.pop(), /Saved report\.mdz/);
+  await m.save(); assert.equal(sent.length, 1, "nothing new, nothing written"); assert.match(toasts.pop(), /Saved report\.mdz/);
+  there.changed = "results"; await m.save(); assert.equal(sent.length, 2, "a new PDF goes in too");
+});''')
+
+    def test_what_was_typed_is_known_before_the_server_is_asked(self):
+        self.run_js(r'''run(async () => {
+  const m = make({}); let go; const look = api.mdz; api.mdz = () => new Promise(r => { const was = {...there}; go = () => r(was); });
+  const looking = m.refresh(); m.touched(); assert.equal(m.dirty(), true); go(); await looking; assert.equal(m.dirty(), true, "an answer from before the write says nothing about it");
+  api.mdz = look; await m.refresh(); assert.equal(m.dirty(), false, "the text is as it was again");
+  api.mdz = async () => { throw new Error("no answer"); }; await m.refresh(); assert.equal(m.dirty(), false);
+});''')
+
+    def test_a_copy_beside_a_changed_archive_is_told_until_it_is_read(self):
+        self.run_js(r'''run(async () => {
+  const m = make({changed: "text", outside: true}); assert.match(m.bar().says, /Another program changed report\.mdz/);
+  api.saveMdz = async () => { there = state({file: "report (from this Mac, 15.42).mdz"}); return {...there, saved: there.file, conflict: "report.mdz"}; };
+  assert.equal(await m.save(), true); assert.match(m.bar().says, /report\.mdz.*left alone/); assert.match(m.bar().says, /from this Mac, 15\.42/);
+  await m.refresh(); assert.match(m.bar().says, /left alone/); await press(m, "Got It"); assert.equal(m.bar(), null);
+});''')
+
+    def test_an_unchanged_text_makes_no_copy(self):
+        self.run_js(r'''run(async () => { const m = make({outside: true}); await m.save(); assert.deepEqual(sent, []); assert.match(toasts.pop(), /nothing to save/i); });''')
+
+    def test_links_are_asked_about_and_the_answer_is_sent(self):
+        self.run_js(r'''run(async () => {
+  const m = make({changed: "text", links: ["short.md"]}), save = api.saveMdz;
+  api.saveMdz = async links => { if (!links) throw refusal(409, "links", "holds links", {links: ["short.md"]}); return save(links); };
+  assert.equal(await m.save(), false, "closed without an answer: nothing is saved"); assert.match(asked[0][1], /short\.md/); assert.equal(m.dirty(), true);
+  answers = ["remove"]; assert.equal(await m.save(), true); assert.deepEqual(sent, [["POST", "remove"]]);
+});''')
+
+    def test_a_save_that_failed_stays_on_the_line(self):
+        self.run_js(r'''run(async () => {
+  const m = make({changed: "text"}), save = api.saveMdz;
+  api.saveMdz = async () => { throw refusal(500, "save", "report.mdz was not saved: No space left on device"); };
+  assert.equal(await m.save(), false); assert.match(m.bar().says, /No space left/); assert.equal(m.dirty(), true);
+  api.saveMdz = async () => { throw new TypeError("Failed to fetch"); }; await press(m, "Try Again"); assert.match(m.bar().says, /server does not answer/);
+  api.saveMdz = save; await press(m, "Try Again"); assert.equal(m.bar(), null);
+});''')
+
+    def test_an_archive_that_is_gone_is_written_again(self):
+        self.run_js(r'''run(async () => {
+  const m = make({gone: true}); assert.match(m.bar().says, /moved, renamed or deleted/); assert.equal(m.dirty(), false, "a file that was only moved holds no window open");
+  api.saveMdz = async () => { sent.push("saved"); there.gone = false; return {...there, saved: "report.mdz", conflict: null}; };
+  await press(m, "Write It Again"); assert.deepEqual(sent, ["saved"]); assert.equal(m.bar(), null);
+});''')
+
+    def test_text_from_before_a_crash_is_offered(self):
+        self.run_js(r'''run(async () => {
+  const m = make({recovered: true, changed: "text"}); assert.match(m.bar().says, /not in report\.mdz yet/); await press(m, "Save Now"); assert.equal(sent.length, 1);
+  const again = make({recovered: true, changed: "text"}); await press(again, "Got It"); assert.equal(again.bar(), null); assert.equal(again.dirty(), true);
+});''')
+
+    def test_the_page_saves_builds_and_closes_through_it(self):
+        self.run_js(r'''run(async () => {
+  const disk = {"a.md": "a"}; let text = "a, mine", locked = null;
+  Object.assign(context.api, api, {live: async () => true, project: async () => ({name: "report", tree: [{name: "a.md"}], mdz: {...there}}), fileVersion: () => ({}), restoreFileVersion() {}, writeFile: async (p, t) => { disk[p] = t; there.changed = "text"; }, renderLive: async () => "", stoppable: async () => true});
+  S.settings = {autosaveDelayMs: "1000", renderMode: "manual"}; S.project = {name: "report", tree: [{name: "a.md"}], main: "a.md"}; S.tabs = ["a.md"]; S.cur = "a.md"; S.files["a.md"] = {text: "a", saved: "a", original: "a"};
+  S.editor = {getText: () => text, size: () => text.length, lineCount: () => 1, selectedSize: () => 0, selection: () => ({from: 0, to: 0}), setText(t) { text = t; }, setReadOnly(on) { locked = on; }, forgetDocument() {}, setSelection() {}};
+  there = state({}); openArchive({...there});
+  assert.equal(locked, false); await save(); assert.equal(disk["a.md"], "a, mine"); assert.deepEqual(sent, [["POST", undefined]]); assert.equal(window.appDirty(), false);
+  text = "a, again"; assert.equal(await window.appSettle(), true, "in the folder, not in the archive"); assert.equal(disk["a.md"], "a, again");
+  assert.equal((await window.appSaveAll()).dirty, false); assert.equal(sent.length, 2); assert.deepEqual(JSON.parse(JSON.stringify(await window.appCloseArchive(true))), {closed: true});
+  // protected: no command that changes something does anything
+  there = state({protected: true, why: "not-saved-here"}); openArchive({...there}); assert.equal(locked, true);
+  let made = 0; context.api.createFile = async () => { made++; }; context.api.build = async () => { made++; return {ok: true}; }; S.editor.replaceSelection = () => { made++; };
+  S.editor.undo = S.editor.redo = () => { made++; };
+  for (const id of ["file.newTab", "file.build", "file.buildWhole", "file.save", "edit.undo", "edit.redo", "edit.replace", "format.bold", "insert.comment", "insert.image"]) { assert.ok(COMMANDS[id], id); await COMMANDS[id](); }
+  assert.equal(made, 0); assert.equal(sent.length, 3); await runBuild(); assert.equal(made, 0);
+});''')
+
+
+if __name__ == "__main__":
+    unittest.main()

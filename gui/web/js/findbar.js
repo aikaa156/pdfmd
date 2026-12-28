@@ -97,6 +97,7 @@
       select((i + n) % n); from = page.editor().selection().from; show();      // past the last match on from the first
     }
     async function replaceOne() {
+      if (page.locked?.()) return;
       const at = busy ? -1 : current();
       if (at < 0) { go(1); return; }
       const ed = page.editor(), q = query(), a = places[2 * at], m = AppFind.all(q, ed.getText(), a, places[2 * at + 1], 1)[0];
@@ -106,6 +107,7 @@
       await look(true);
     }
     async function replaceAll() {
+      if (page.locked?.()) return;
       const ed = page.editor(), text = ed.getText();
       busy = true;
       const answer = await ask({ q: query(), text, by: by.value });

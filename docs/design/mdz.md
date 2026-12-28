@@ -7,8 +7,7 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
   the replacing of a file in one step and the folder of a text without a place are used again as well.
-- New and open: writing one, and saving back into it.
-- Before Colophon opens a file from somebody else, one thing of [security.md](security.md) has to exist: code that came with it does not run unasked (section 6).
+- `pdfmd --serve report.mdz` opens one in the studio, to read only when somebody else made it, and saves it back (3.36.18, 3.36.19). Open: the Mac's and the Windows app's own windows, and the window for a shared copy.
 
 ## 2. Decided by the author
 - pdfmd's `.mdz` is a superset of MDZip's: MDZip files open normally in Colophon, with pdfmd's extras on top. The other direction need not be complete.
@@ -150,7 +149,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 ## 5. Saving
 
 ### Saving back into the file
-Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). Not built: Colophon UI wiring (Command-S save, closing prompt, crash recovery offer and conflict/symlink dialogs). Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
+Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). The page does the asking (3.36.19, "Colophon and the archive"). Not built: the windows of the Mac and Windows apps (opening, closing, the offer after a crash). Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
 - A save takes every file of the record that is still there, the new ones, and from the old archive what could not be unpacked. What a new `.mdz` leaves out
   (`.DS_Store`, LaTeX's leftovers, `node_modules`, `.git/`) stays out here too; every other new file goes in, the build history and backups included, since
   everything stays inside by default (3.36.15). A file that is gone was deleted by the person.
@@ -186,6 +185,16 @@ The server is built (3.36.18) in `lib/pdfmd_serve/archive.py` (`tests/test_serve
 - When the server ends without a word from its window, unsaved text stays for the next start, mere results are saved, and a folder with neither is taken away.
 - The live view runs no filter of the document's own, for any project, so a protected text is shown as it always would be.
 
+The page is built (3.36.19, Colophon 0.6.12) in `gui/web/js/mdz.js` (`tests/test_web_mdz.py`, and `tests/test_mdz_browser.py` in a browser without a window). One line over the window says one thing at a time, in
+this order: a save that failed; a second copy that was made; open to read only, with Enable Editing; the file is gone; text from before a crash; another program changed the file; code that is not run, with Decide.
+- **Read only** is kept three times: the server refuses, the editor takes no key, and every command that would change something says why it does not.
+- **The question about code** comes with the first build, names each file and shows its beginning; its usual answer runs nothing. "Do Not Run It" counts as long as the window is open.
+- **Saved by itself** means in the folder. The status bar says "Not in report.mdz yet" until Save has written the file; a click there saves it.
+- Nothing new since the last save writes nothing, so a file that another program changed gets no second copy for nothing.
+- **A document's own HTML** is cleaned before it is shown, for every project: a redirect (`<meta http-equiv>`) took the whole window to another address, which the server's policy does not stop. The styles of a foreign
+  archive are left out too, and nothing in the live view can lie over the window's controls: either could hide the line that says whose file it is. This passes T-016 of the specification, the recommendations included.
+- For the native windows: `appDirty` counts the archive, `appSaveAll` writes it, `appCloseArchive(discard)` ends the opening.
+
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of
 pages and the same words.
@@ -214,7 +223,7 @@ folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixt
 ## 6. Files from somebody else
 
 ### Opening a foreign file safely
-Partly built (3.36.0, 3.36.9). For CLI builds, `lib/pdfmd_mdz/trust.py` checks OS download marks (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows) and the local saved-archive registry (`mdz-saved.txt`, written by `write_mdz()` and never trusting `manifest.json`); a quarantine mark always overrides `mdz-saved.txt`. When a foreign archive carries code (`.qmd` entry, `runs_by_itself()` files, or project `.lua` files outside `pdfmd/`), pdfmd checks per-file + code-hash trust memory (`trusted-mdz.json`) and, on an interactive TTY without `PDFMD_NO_PROMPT`, prompts `[y] once / [a] always for this file / [n] no`. Non-interactive runs hold the code without prompting and name `--trust-embedded`. Permissions that were given for good (`allow-document-tool-paths`, a trusted folder) do not reach a foreign archive. Processes that the run starts are told by an environment variable. Names, sizes and the lone folder below are built. Not built: everything in Colophon (protected read-only view, Enable Editing, GUI prompt).
+Partly built (3.36.0, 3.36.9). For CLI builds, `lib/pdfmd_mdz/trust.py` checks OS download marks (`com.apple.quarantine` on macOS, `Zone.Identifier` with `ZoneId >= 3` on Windows) and the local saved-archive registry (`mdz-saved.txt`, written by `write_mdz()` and never trusting `manifest.json`); a quarantine mark always overrides `mdz-saved.txt`. When a foreign archive carries code (`.qmd` entry, `runs_by_itself()` files, or project `.lua` files outside `pdfmd/`), pdfmd checks per-file + code-hash trust memory (`trusted-mdz.json`) and, on an interactive TTY without `PDFMD_NO_PROMPT`, prompts `[y] once / [a] always for this file / [n] no`. Non-interactive runs hold the code without prompting and name `--trust-embedded`. Permissions that were given for good (`allow-document-tool-paths`, a trusted folder) do not reach a foreign archive. Processes that the run starts are told by an environment variable. Names, sizes and the lone folder below are built. In Colophon the read-only view, Enable Editing and the question about code are built for the page (3.36.19).
 
 An `.mdz` is made to be passed on, and Colophon builds for its live view as soon as a text is open. So opening is what a double click on a Word file with macros is, and
 it goes as there, in two steps that are kept apart:
@@ -248,8 +257,8 @@ Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 2 (CLI trust pro
 | 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | built for CLI (3.36.9) | first-use prompt (`[y]/[a]/[n]`), OS marks (`com.apple.quarantine`, `Zone.Identifier`), `mdz-saved.txt` local save registry, and `trusted-mdz.json` code-hash trust memory in `lib/pdfmd_mdz/trust.py`; GUI prompt belongs to step 4 |
 | 3. pdfmd writes | built (3a 3.36.7, 3b 3.36.8) | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: `--share`, `--share-list`, `--share-with`/`--share-without`, `--share-keep` and isolated build check |
-| 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
-| 5. Colophon saves back | backend built (3.36.10); UI left | `lib/pdfmd_mdz/save.py`: sibling record and preserved-entries ZIP, hash-based conflict copies, manifest merging, symlink policies and atomic verified writes (`P-001`–`P-008`); Colophon wiring remains |
+| 4. Colophon opens | server and page built (3.36.18, 3.36.19); the Mac's windows left | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
+| 5. Colophon saves back | server and page built (3.36.18, 3.36.19); closing a native window left | `lib/pdfmd_mdz/save.py`: sibling record and preserved-entries ZIP, hash-based conflict copies, manifest merging, symlink policies and atomic verified writes (`P-001`–`P-008`) |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |
 | 7. Later | | history and builds inside, merging two copies, the preview at the space bar, import and export |
 

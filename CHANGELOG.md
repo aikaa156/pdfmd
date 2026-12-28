@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.19 — 2026-12-28 — Colophon 0.6.12
+
+Pre-edit state: commit `fff8e859`.
+
+**The studio's page opens an `.mdz` to read only, asks before its code runs, and saves it.**
+`[mdz]` The page's half of Colophon's steps 4 and 5, for the browser, the Mac and Windows.
+
+- `gui/web/js/mdz.js` (new): one line over the window with one thing at a time (read only and
+  Enable Editing, code that is not run, text from before a crash, a file that is gone or that
+  another program changed, a save that failed). Save writes the open texts, then the `.mdz`;
+  saving by itself stays in the working folder, and the status bar says that the file does not
+  have it yet. The question about code comes with the first build or export; its usual answer
+  runs nothing.
+- `gui/web/js/app.js`, `editor.js`, `findbar.js`, `pdfview.js`, `vendor/cm/entry.js`: an editor
+  that takes no change (`setReadOnly`), and commands that say why they do nothing. For the
+  native windows: `appDirty` and `appSaveAll` count the archive, `appCloseArchive` ends it.
+- **Fixed for every project: a document could take the window to another address.** A
+  `<meta http-equiv="refresh">` in a text was obeyed by the live view; the server's policy
+  stops scripts, not a redirect. Found with MDZip's hostile file. The live view now leaves out
+  what acts by itself (`harmless()`), and nothing in it can lie over the window's controls;
+  the styles of a foreign archive stay out.
+- `lib/pdfmd_serve/archive.py`: `gone`, when the archive is not where it was.
+- `tests/test_web_mdz.py` (new, 11 tests under node), `tests/test_mdz_browser.py` with
+  `tests/page_in_browser.js` (new, three tests in Chrome or Edge without a window: T-016 of
+  MDZip's specification, which was skipped until now; a stranger's overlay and style; from
+  read only to a saved file). On CI they run only where `PDFMD_TEST_BROWSER` names a browser.
+- Not verified: Safari's engine (the Mac window), Firefox, the plain text box by hand.
+
 ## v3.36.18 — 2026-12-28
 
 Pre-edit state: commit `3ddb5918`.

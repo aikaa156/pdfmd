@@ -6607,7 +6607,7 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
 
 `pdfmd --serve report.mdz` (v3.36.18) opens a whole project in one file: it is unpacked into a folder of its own in pdfmd's data folder
 (`studio/mdz/`) and served as any project; the JSON line names the `archive`. `GET /api/project` then has an `mdz` object, which
-`GET /api/mdz` gives alone: `{file, place, protected, why, code: {state, files}, changed, outside, recovered, links}`.
+`GET /api/mdz` gives alone: `{file, place, protected, why, code: {state, files}, changed, outside, gone, recovered, links}`.
 
 - An archive that this computer did not save is `protected`: every request that writes or builds is refused (403 `protected`) until
   `PUT /api/mdz {"editing": true}`. Its code is a question of its own: `code.state` is `none`, `own`, `held`, `once` or `always`, and

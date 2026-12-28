@@ -2,6 +2,7 @@
 // CodeMirror 6 here, a plain textarea as the fallback, the native TextKit 2 editor in a Mac panel later) without touching the UI:
 //   setText(text, documentKey?)  forgetDocument(documentKey)  getText()  size()  onChange(fn())  onSelection(fn({from,to,line,start,at}))  selection()  setSelection(from,to,quiet)
 //   (start: where the caret's line starts; at: the caret)  slice(from,to)  selectedSize()  selectedTexts()  (of every selection, a text of its own)
+//   setReadOnly(on)  (the text can be selected and searched but not changed, by no key and no member below that puts something in; setText still shows another one)
 //   setSyntax(table, name)  (colours: the table is syntax/syntaxes.json, name one of its syntaxes; a plain textarea cannot colour)
 //   outside {take(key, edits, marks, text), marks(key), count(key), onChange(fn), next(kind?), keepAll(), keepMine(key), putAllBack()}  (what another program changed, by merge.js; null = cannot show it)
 //   sizeChanged()  (the size of its letters, --ed-size, is another one)
@@ -36,6 +37,7 @@
       },
       showFound() { /* a textarea cannot mark a part of its text: the selected match is all that shows */ },
       change(changes) {
+        if (ta.readOnly) return;
         let out = "", at = 0; for (const c of changes) { out += ta.value.slice(at, c.from) + c.insert; at = c.to; }
         const from = changes[0].from, to = at, back = document.activeElement; ta.focus(); ta.setSelectionRange(from, to);
         if (!document.execCommand("insertText", false, out.slice(from))) { ta.setRangeText(out.slice(from), from, to, "end"); ta.dispatchEvent(new Event("input")); }      // the command keeps Undo, where the browser has it
@@ -47,6 +49,7 @@
       onScroll(fn) { ta.addEventListener("scroll", fn, { passive: true }); },
       setSyntax() { /* a textarea cannot colour */ },
       setIndent(width) { ta.style.tabSize = width; },
+      setReadOnly(on) { ta.readOnly = on; },
       setPairs() { /* a textarea cannot mark a part of its text */ },
       sizeChanged() {},
       slice: (from, to) => ta.value.slice(from, to),
@@ -54,8 +57,8 @@
       selectedTexts: () => [ta.value.slice(ta.selectionStart, ta.selectionEnd)],
       outside: null,
       decorate() { /* a textarea cannot mark a range: the preview side still highlights */ },
-      replaceSelection(text, selectInserted) { ta.focus(); ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, selectInserted ? "select" : "end"); ta.dispatchEvent(new Event("input")); },
-      replaceRange(from, to, text, selFrom, selTo) { ta.focus(); ta.setRangeText(text, from, to, "preserve"); ta.setSelectionRange(selFrom == null ? from + text.length : selFrom, selTo == null ? (selFrom == null ? from + text.length : selFrom) : selTo); ta.dispatchEvent(new Event("input")); },
+      replaceSelection(text, selectInserted) { if (ta.readOnly) return; ta.focus(); ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, selectInserted ? "select" : "end"); ta.dispatchEvent(new Event("input")); },
+      replaceRange(from, to, text, selFrom, selTo) { if (ta.readOnly) return; ta.focus(); ta.setRangeText(text, from, to, "preserve"); ta.setSelectionRange(selFrom == null ? from + text.length : selFrom, selTo == null ? (selFrom == null ? from + text.length : selFrom) : selTo); ta.dispatchEvent(new Event("input")); },
       undo() { ta.focus(); document.execCommand("undo"); }, redo() { ta.focus(); document.execCommand("redo"); },
       lineCount: () => ta.value.split("\n").length,
       composing: () => composing,

@@ -82,6 +82,10 @@ A folder opens with the tabs it had (setting `reopenTabs`; `GET` and `PUT /api/t
 A text without a place (`pdfmd --serve-new`; `unsaved: true` in `GET /api/project`) counts as not saved, whatever is written to its folder. Save posts
 `place` to the native window, which has the panel; `appPlace` gives it the proposed name, `appMoved` takes the tabs over in the folder it was
 saved to, `DELETE /api/unsaved` takes the first folder away. In a bare browser, which has no such panel, Save says where the text is kept.
+An `.mdz` (`pdfmd --serve report.mdz`; `mdz` in `GET /api/project`) opens to read only when somebody else made it. `js/mdz.js` holds the line over the
+window (Enable Editing, code that is not run, a second copy beside a file that another program changed) and Save, which writes the open texts into
+the working folder and then the `.mdz`; saving by itself stays in the folder. A document's own HTML is cleaned before the live view shows it
+(`harmless` in `js/app.js`). `tests/page_in_browser.js` drives the page in a browser without a window (`tests/test_mdz_browser.py`).
 A line above the text explains what is not obvious once to each person (`HINTS` in `js/app.js`); `GET` and `PUT /api/hints` remember which
 were read, in `studio/hints.json` of the same folder. Bare pdfmd uses its ranking as usual.
 

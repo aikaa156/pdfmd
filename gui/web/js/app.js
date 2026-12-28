@@ -95,8 +95,8 @@
     S.editor.onChange(onEdit);
     S.editor.onSelection(onSelection);
     S.editor.onScroll(() => S.together?.textScrolled());
-    setIndent(); sizeText(); spaceText(); setPairs();
-    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, readable: () => !!file() && !file().view, num, label: keyLabel });
+    setIndent(); sizeText(); spaceText(); setPairs(); S.editor.setReadOnly?.(!!S.mdz?.readOnly());
+    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(), num, label: keyLabel });
     S.editor.outside?.onChange(() => { if (waiting() !== drawTabs.waiting) renderTabs(); else { renderNotice(); reportState(); } saveSoon(); });
     applySyntax(S.cur);
   }
@@ -149,7 +149,7 @@
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
     Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
-      changed: () => { if (S.files[path] === f) renderTabs(); }, openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
+      changed: () => { if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;
   }
   const pdfHere = () => file()?.pdf || null, unsavedMarks = p => !!S.files[p]?.pdf?.dirty();
@@ -208,6 +208,7 @@
     learnWhole(path).then(findPdf); listAnew(path);
   }
   async function newFile() {      // a new empty file as a new tab of the project (the native command T)
+    if (S.mdz?.refuse()) return;
     let n = 1, name = "untitled.md"; while (S.files[name] || S.project.tree.some(t => t.name === name)) name = "untitled-" + (++n) + ".md";
     await api.createFile(name);
     S.project = await api.project();
@@ -386,13 +387,42 @@
   window.appOnlyText = async () => { await saveAll(); S.project = await api.project(); return S.tabs.length === 1 && !file().view && S.project.tree.length === 1 ? S.editor.getText() : null; };
   async function save() {
     if (S.project?.unsaved) { askPlace(); return; }
+    if (S.mdz) { await S.mdz.save(); return; }
     const path = S.cur, f = file(); if (f?.pdf) { if (await f.pdf.save()) toast("Saved " + path); return; }
     if (!f || f.view) return;
-    const text = f.text = S.editor.getText();
-    if (!await writeTab(path, f, text)) { renderTabs(); return; }
-    renderTabs(); toast("Saved " + path);
-    if (path === S.cur && setting("renderMode") === "watch") renderLive(true);
+    if (await saveText(path, f)) toast("Saved " + path);
   }
+  async function saveText(path, f) {
+    const text = f.text = S.editor.getText(), done = await writeTab(path, f, text);
+    renderTabs(); if (!done) return false;
+    if (path === S.cur && setting("renderMode") === "watch") renderLive(true);
+    return true;
+  }
+  // ---------- an opened .mdz: js/mdz.js says what the line is and when the file is written; every text and mark goes into its folder first ----------
+  function openArchive(state) {
+    S.mdz = state ? AppMdz.start({ state, api, ask, toast, draw: showArchive,
+      saveTexts: async () => { const f = file(); if (f && !f.view && !await saveText(S.cur, f)) return false; await saveAll(); await saveMarks(); return !anyDirty() && !S.tabs.some(p => S.files[p]?.lost || unsavedMarks(p)); },
+      files: list => el("div", {}, "A build can run it, and it can do whatever you can do on this computer. Let it run only when you trust who sent the file.",
+        el("div", { className: "codeFiles" }, list.map(f => el("details", {}, el("summary", {}, f.path), el("pre", {}, f.preview))))),
+      allowed: async what => {
+        S.editor.setReadOnly?.(S.mdz.readOnly());
+        if (what === "code") { S.project = await api.project().catch(() => S.project); renderSide(); }          // files that a program runs by itself are in the folder only now
+        refreshAll(); S.editor.focus?.();
+      } }) : null;
+    S.editor?.setReadOnly?.(!!S.mdz?.readOnly()); showArchive();
+  }
+  function showArchive() {
+    if (!S.mdz) return;
+    const now = S.mdz.bar(), box = $("#mdzBar"), status = $("#stMdz"), says = now ? now.kind + now.says : "";
+    status.hidden = !S.mdz.dirty(); status.textContent = "Not in " + S.mdz.file() + " yet"; status.title = "Your changes are kept, but the file itself is written only when you save. A click saves it.";
+    box.hidden = !now; if (box.dataset.says !== says) {
+      box.dataset.says = says;
+      const words = el("span", { textContent: now?.says || "" }); words.setAttribute("role", "status");
+      box.replaceChildren(...(now ? [icon(now.kind === "protected" ? "lock" : now.kind === "code" ? "code" : "warn"), words, ...now.buttons.map(([label, run]) => { const b = el("button", { type: "button", className: "btn", textContent: label }); b.addEventListener("click", run); return b; })] : []));
+    }
+    reportState();
+  }
+  $("#stMdz").addEventListener("click", () => S.mdz?.save());
 
   // Saving never writes over what another program wrote: the server refuses it (409), the file's changes are merged into the tab, and it is saved again.
   // Not where the merge finds lines that both changed: nobody has seen the other version yet, so the notice comes first.
@@ -410,7 +440,7 @@
         if (f.lost) return no(path + LOST[f.lost] + ".");
         if (f.conflict || unseen(path, seen)) return false;
         text = path === S.cur ? S.editor.getText() : f.text;
-        try { await api.writeFile(path, text); f.saved = text; delete f.unsaved; delete f.unsure; mainStays(path); if (/\.tex$/i.test(path)) buildHint(); return true; } catch (e) {
+        try { await api.writeFile(path, text); S.mdz?.touched(); f.saved = text; delete f.unsaved; delete f.unsure; mainStays(path); if (/\.tex$/i.test(path)) buildHint(); return true; } catch (e) {
           const version = JSON.stringify(api.fileVersion(path));
           if (!e.status) f.unsure = [...f.unsure || [], text];
           if (e.status === 409 || e.status === 404) await checkFileDisk(path, f, true);
@@ -436,7 +466,7 @@
         api.restoreFileVersion(path, { ...api.fileVersion(path), mtime: e.answer.mtime, hash: e.answer.hash });
         await api.writeFile(path, text);
       }
-      f.saved = text; delete f.lost; delete f.unsaved; delete f.unsure;
+      S.mdz?.touched(); f.saved = text; delete f.lost; delete f.unsaved; delete f.unsure;
     } catch (e) {
       if (!e.status) f.unsure = [...f.unsure || [], text];
       await checkFileDisk(path, f, true);         // there is a file again: its text is merged now
@@ -521,11 +551,11 @@
   const ENCODINGS = { "utf-8": "UTF-8", "utf-8-sig": "UTF-8 with BOM" }, encodingHere = () => (S.cur && !file()?.view && api.encodingOf ? api.encodingOf(S.cur) : "");
   function showEncoding() { const e = encodingHere(); $("#stEncoding").textContent = ENCODINGS[e] || e; $("#stEncoding").hidden = !e; }
   function encodingMenu(e) {
-    const here = encodingHere();
+    const here = encodingHere(); if (S.mdz?.refuse()) return;
     showAt(e.currentTarget, Object.entries(ENCODINGS).map(([name, label]) => ({ label, check: name === here, run: () => { if (name === here) return; api.chooseEncoding(S.cur, name); save(); } })));
   }
   function endsMenu(e) {
-    const ends = endsHere();
+    const ends = endsHere(); if (S.mdz?.refuse()) return;
     showAt(e.currentTarget, Object.entries(ENDS).map(([end, label]) => ({ label, check: ends.length === 1 && ends[0] === end, run: () => { if (ends.length === 1 && ends[0] === end) return; api.chooseLineEnding(S.cur, end); save(); } })));
   }
   function showCounts() {
@@ -546,6 +576,14 @@
     } else { live.textContent = ""; live.append(el("p", { className: "dim" }, isDocument(S.cur) ? "No live view of this kind of file: Build shows it as a PDF." : "No preview for this kind of file.")); }
     S.renderedFor = S.cur; S.lastHtml = live.innerHTML;
   }
+  // What a document's own HTML may put into this window: nothing that acts by itself (a redirect, another base for the links, a page or a style sheet from elsewhere) and no
+  // script; the server's policy stops scripts too, but not a redirect. The styles of somebody else's .mdz stay out: they could hide the line that says whose it is.
+  function harmless(html) {
+    const t = document.createElement("template"); t.innerHTML = html;
+    for (const e of t.content.querySelectorAll("script, meta, base, link, iframe, frame, object, embed" + (S.project?.mdz?.why ? ", style" : ""))) e.remove();
+    for (const e of t.content.querySelectorAll("*")) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || (/^(xlink:)?(href|src|action|formaction)$/i.test(a.name) && /^(javascript|vbscript):/i.test(a.value.replace(/[\x00-\x20]/g, "")))) e.removeAttribute(a.name);
+    return t;
+  }
   let asked = 0, drawn = 0;                       // live views asked for, and the newest that is on the screen
   async function renderLive(fromSave, force = false) {
     const f = file(); if (!f) return;
@@ -560,7 +598,8 @@
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
     const another = S.renderedFor !== path;
-    live.innerHTML = html; $("#liveView").scrollTop = top; liveBlocks = null;
+    const made = harmless(html); if (S.channel) html = made.innerHTML;
+    live.replaceChildren(made.content); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender; banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
     S.renderedFor = S.cur; S.lastHtml = html;
     if (S.channel) S.channel.postMessage({ html });
@@ -716,8 +755,9 @@
     const base = source.replace(/\.[^./]+$/, ""), name = base + (f.id === "md" ? ".assembled." : ".") + f.extension;
     return name === source ? base + "." + f.id.replace(/[^A-Za-z0-9]+/g, "-") + "." + f.extension : name;
   }
-  function exportDialog(f) {
+  async function exportDialog(f) {
     const source = buildTarget(false), d = $("#dialog"); if (!source) { toast("Nothing to export: open a document (" + DOCUMENTS + ")"); return; }
+    if (S.mdz && !await S.mdz.mayBuild()) return;
     const name = el("input", { type: "text", id: "exportName", value: outName(f, source), spellcheck: false }), cmd = el("pre", { className: "cmd" }), said = el("div", { id: "exportSays", className: "err", role: "alert" });
     const go = el("button", { className: "btn primary", id: "exportGo", textContent: "Export", onclick: () => start() }), close = el("button", { className: "btn", textContent: "Cancel", onclick: () => d.close() });
     const show = () => { cmd.textContent = `pdfmd ${source} ${f.pdfmd.join(" ")} -o ${name.value}`; go.textContent = "Export"; said.textContent = ""; go.disabled = !name.value.trim(); };
@@ -806,6 +846,7 @@
   function busy(on) { S.building = on; if (!on) S.exporting = S.stoppable = false; reportState(); }
   async function runBuild(whole = false) {
     if (S.building) { if (S.stoppable) { S.stoppable = false; $("#buildBtn").textContent = "Stopping…"; await api.stopBuild(); } return; }
+    if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
     const target = buildTarget(whole); if (!target) { busy(false); toast("Nothing to build: open a document (" + DOCUMENTS + ")"); return; }
     const left = await unsaved(); if (left) { busy(false); toast("Not built: " + left); return; }
@@ -1150,10 +1191,13 @@
     "view.reload": reload, "view.codeMirror": () => switchEditorKind("codemirror"), "view.plainBox": () => switchEditorKind("plain"),
     "window.nextTab": () => cycleTab(1), "window.previousTab": () => cycleTab(-1),
   };
+  // An .mdz that is open to read only: what would change something says so instead.
+  const CHANGES = /^(file\.newTab|edit\.(undo|redo|replace|symbol|keepChanges|putBackChanges))$/, unlessLocked = run => () => (S.mdz?.refuse() ? undefined : run());
+  for (const id in COMMANDS) if (CHANGES.test(id)) COMMANDS[id] = unlessLocked(COMMANDS[id]);
   // Insert and Format: every command of the table that puts something into the text.
   const puts = id => { const c = S.commands.commands[id]; return !!c && (c.text || c.lines || c.shift || c.heading) !== undefined; };
   const zooms = id => /^view\.(zoomIn|zoomOut|actualSize)$/.test(id);
-  function takeCommands(table) { S.commands = table; for (const id in table.commands) if (puts(id)) COMMANDS[id] = () => { const by = table.commands[id].shift; if (by && pdfHere()) pdfHere().travel(by); else if (S.cur && !file().view) (S.asks[id] || insert)(id); }; }
+  function takeCommands(table) { S.commands = table; for (const id in table.commands) if (puts(id)) COMMANDS[id] = () => { const by = table.commands[id].shift; if (by && pdfHere()) pdfHere().travel(by); else if (S.cur && !file().view && !S.mdz?.refuse()) (S.asks[id] || insert)(id); }; }
   // which rows carry a tick, and which are not there where the page runs
   const layoutIs = l => () => S.layout === l, panelIs = p => () => !!S.sideOpen && S.panel === p;
   const CHECKED = {
@@ -1243,14 +1287,16 @@
   // The native window before the app quits: whether anything is unsaved now (the state it was told may be a key press late), and saving
   // every tab that has changes ({dirty: some tab still has them}: a save was refused, the window then keeps the app from quitting).
   // Lines that wait for a choice count as unsaved: the other program's version of them would go with the window. So does the text of a file that is gone.
-  window.appDirty = () => homeless() || anyDirty() || S.tabs.some(p => S.files[p]?.lost || outsideOf(p).both || unsavedMarks(p));
+  window.appDirty = () => homeless() || !!S.mdz?.dirty() || anyDirty() || S.tabs.some(p => S.files[p]?.lost || outsideOf(p).both || unsavedMarks(p));
   const saveMarks = () => Promise.all(S.tabs.filter(unsavedMarks).map(p => S.files[p].pdf.save()));
   // The native windows call this before they close or quit: what the pause in the typing would save is saved now. true = something is left that only the person can settle.
   window.appSettle = async () => {
     while (S.tabs.some(p => S.files[p]?.saving)) await new Promise(r => setTimeout(r, 20));
-    await Promise.all([autosave(), num("autosaveDelayMs") > 0 ? saveMarks() : null]);
+    await Promise.all([autosave(), num("autosaveDelayMs") > 0 ? saveMarks() : null]); await S.mdz?.refresh();
     return window.appDirty();
   };
+  // The native window that closes for good: the .mdz's folder is taken away. `discard`: also with changes that are not in the file. {closed, kept?} or {error}
+  window.appCloseArchive = async discard => { try { return S.mdz ? await S.mdz.close(!!discard) : { closed: true }; } catch (e) { return { error: e.message }; } };
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && S.project && window.appDirty()) e.preventDefault(); });      // the native windows ask by themselves
   // A replacement server has another origin. Transfer open buffers and the exact versions they
   // were opened against, so an external edit during the restart still produces a conflict.
@@ -1310,6 +1356,7 @@
     await saveAll(); await saveMarks();
     const waiting = S.tabs.find(p => S.files[p]?.lost || outsideOf(p).both), lost = S.files[waiting]?.lost;
     if (waiting) { if (waiting !== S.cur) await openFile(waiting); toast(lost ? waiting + LOST[lost] + "." + ONLY_HERE : "Choose between your lines and the other program's in " + waiting + " first", 4500); }
+    else if (S.mdz && !S.mdz.readOnly()) await S.mdz.save();
     return { dirty: window.appDirty() };
   };
   // ---------- a file that another program changed: js/merge.js says what becomes of it, the editor marks it ----------------------
@@ -1431,6 +1478,7 @@
         const f = S.files[p];
         if (f && !f.view && !f.saving && await checkFileDisk(p, f)) changed = true;
       }
+      await S.mdz?.refresh();
       if (changed) { renderTabs(); saveSoon(); }              // a file that is back, or was merged: what waited for that is saved
     } finally { S.checkingDisk = false; }
   }
@@ -1444,7 +1492,7 @@
   window.appCommand = name => { const c = COMMANDS[NAMES[name] || name]; if (!c) return false; c(); return true; };
   window.appHas = name => (NAMES[name] || name) in COMMANDS;
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
-  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
+  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
   // The Mac's window has no title bar of its own: the page's bar is it. {left, right: the room its buttons take, height}; null in a full screen, where they are away.
   window.appFrame = room => {
     const style = document.documentElement.style; document.body.classList.toggle("framed", !!room);
@@ -1533,7 +1581,7 @@
       on: () => flag("scrollTogether") && S.layout === "split" && S.view === "html" && S.renderedFor === S.cur && !!file() && !file().view });
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
-    mountEditor(""); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
+    mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
     $("#createFirstFile").onclick = () => newFile().catch(e => toast(e.message));
     $("#chooseMain").onclick = chooseMain;
     $$("#menus .menu").forEach(b => { b.onclick = () => showAt(b, menuItems(b.dataset.menu)); b.onmouseenter = () => { if (opener && opener !== b && opener.dataset.menu) b.onclick(); }; });

@@ -76,6 +76,9 @@ body[data-layout=preview] #workHead { grid-template-columns: minmax(0, max-conte
 #work { grid-area: work; display: grid; grid-template-columns: calc(var(--split) - var(--gap) / 2) var(--gap) minmax(0, 1fr); min-width: 0; min-height: 0; padding-right: var(--gap); background: var(--bg2); }
 #editorPane, #previewPane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--sheet); }
 body.first-tab:not([data-side=off]) #editorPane, body.first-tab[data-layout=preview]:not([data-side=off]) #previewPane { border-top-left-radius: 0; }      /* the first tab runs straight down into its sheet */
+#work { grid-template-rows: auto minmax(0, 1fr); } #mdzBar { grid-area: 1 / 1 / auto / -1; } #editorPane, #splitWork, #previewPane { grid-row: 2; }
+#mdzBar:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: var(--gap); padding: 7px 10px 7px 14px; border-radius: var(--sheet); background: var(--active); color: var(--fg); font-size: 12.5px; } #mdzBar .i { flex: none; color: var(--accent); } #mdzBar span { flex: 1 1 240px; overflow-wrap: anywhere; } #mdzBar .btn { white-space: nowrap; }
+.codeFiles { max-height: 40vh; margin-top: 8px; overflow: auto; } .codeFiles pre { margin: 4px 0 8px; padding: 6px 8px; background: var(--bg2); border-radius: var(--r); font: 11.5px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 #editorPane { grid-column: 1; } #splitWork { grid-column: 2; } #previewPane { grid-column: 3; } /* named, else what is left moves into the first column when another is hidden */
 #status { grid-area: stat; display: flex; gap: 14px; align-items: center; padding: 0 10px; background: var(--bg2); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
 
@@ -96,8 +99,8 @@ body.preview-only #work { grid-template-columns: 0 0 minmax(0,1fr); }
 body.result #topbar { display: none; } body.result #app { grid-template-rows: 0 minmax(0,1fr) 0; }      /* beside a native text: the view alone, without the row */
 /* a narrow window: the result under the text, not beside it */
 @media (max-width: 700px) {
-  body[data-layout=split] #work { grid-template-columns: minmax(0,1fr); grid-template-rows: calc(var(--split) - var(--gap) / 2) var(--gap) minmax(0,1fr); }
-  body[data-layout=split] #editorPane { grid-area: 1 / 1; } body[data-layout=split] #splitWork { grid-area: 2 / 1; cursor: row-resize; } body[data-layout=split] #previewPane { grid-area: 3 / 1; }
+  body[data-layout=split] #work { grid-template-columns: minmax(0,1fr); grid-template-rows: auto calc(var(--split) - var(--gap) / 2) var(--gap) minmax(0,1fr); }
+  body[data-layout=split] #editorPane { grid-area: 2 / 1; } body[data-layout=split] #splitWork { grid-area: 3 / 1; cursor: row-resize; } body[data-layout=split] #previewPane { grid-area: 4 / 1; }
   body[data-layout=split] #workHead { grid-template-columns: minmax(0, 1fr) max-content; } body[data-layout=split] #splitWork::after { inset: -3px 0; } body[data-layout=split] #splitWork::before { inset: calc(50% - 1.5px) var(--sheet); } .menu { padding: 4px 6px; } #newTabBtn, #tabs .x, body:not([data-side=off]) #tabs { display: none !important; } #stWords, #stChars, #stKind { display: none; }
 }
 /* `#result`, beside a native window's text: that window has the switch for the PDF, and the ground is the text's own, whatever the theme */
@@ -186,6 +189,7 @@ body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg)
 #log .outcome { margin: -12px -14px 12px; }
 .outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); font: 13px/1.4 var(--sans); } #log .outcome div { flex-basis: 100%; }
 .banner { position: sticky; top: 0; z-index: 2; padding: 5px 14px; font-size: 11.5px; background: var(--active); color: var(--accent); border-bottom: 1px solid var(--line); }
+#liveView { contain: layout paint; }      /* nothing in a document can lie over the window's own controls */
 #live { max-width: 46em; margin: 0 auto; padding: 22px 28px 60px; color: var(--pv-fg); font: 15px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif; }
 #live h1 { font-size: 1.5em; line-height: 1.25; margin: 1.4em 0 .5em; } #live > :first-child, #live > :first-child > :first-child { margin-top: 0; } #live h2 { font-size: 1.2em; } #live h3 { font-size: 1.05em; }
 #live #title-block-header { margin-bottom: 1.6em; text-align: center; }

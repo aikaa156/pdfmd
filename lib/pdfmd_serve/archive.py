@@ -38,7 +38,7 @@ def told(studio) -> dict:
     files = [{"kind": item.kind, "path": item.path, "preview": item.preview} for item in archive.code()] if state != "own" else []
     return {"file": archive.archive.name, "place": studio.display(archive.archive.parent), "protected": archive.protected, "why": archive.why,
             "code": {"state": state, "files": files}, "changed": "" if archive.protected else archive.changed(), "outside": archive.outside(),
-            "recovered": archive.recovered, "links": list(archive.record.symlinks)}
+            "gone": not archive.archive.is_file(),            "recovered": archive.recovered, "links": list(archive.record.symlinks)}
 
 
 def state(studio, query: dict, body: dict) -> tuple[int, dict]:

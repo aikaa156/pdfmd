@@ -186,6 +186,8 @@ window.AppEditorCM = function (parent, initial) {
   let documentKey = null
   // Tab, Shift+Tab and Backspace as ../../js/insert.js has them (window.AppInsert), for the Mac's editor too; Esc and then Tab leaves the editor. Return is CodeMirror's.
   let indent = {width: 4, spaces: true}, wrap = 50, marked = {}
+  let locked = false
+  const lock = new Compartment(), lockLook = () => EditorState.readOnly.of(locked)
   const tabs = new Compartment(), tabLook = () => [EditorState.tabSize.of(indent.width), indentUnit.of(indent.spaces ? " ".repeat(indent.width) : "\t")]
   const press = name => v => {
     const s = v.state.selection.main, e = window.AppInsert && !v.state.readOnly ? window.AppInsert.key(name, v.state.doc.toString(), s.from, s.to, indent) : null
@@ -199,7 +201,7 @@ window.AppEditorCM = function (parent, initial) {
       doc: text || "",
       extensions: [
         lineNumbers({domEventHandlers: {mousedown: pressLine}}), foldGutter(), history(), drawSelection(), highlightActiveLine(), EditorView.lineWrapping,
-        tabs.of(tabLook()), tabKeys, hangLimit, hang, pairRules, pairs, markdown(), syntaxState, regions, colours, look, marks, finds, outside,
+        tabs.of(tabLook()), lock.of(lockLook()), tabKeys, hangLimit, hang, pairRules, pairs, markdown(), syntaxState, regions, colours, look, marks, finds, outside,
         keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !silent) changeFn()
@@ -230,7 +232,7 @@ window.AppEditorCM = function (parent, initial) {
         documentKey = key
         const cached = states.get(key)
         view.setState(cached && cached.doc.toString() === text ? cached : newState(text))
-        view.dispatch({effects: [tabs.reconfigure(tabLook()), setHang.of(wrap), setPairs.of(marked)]})           // the setting may have changed while another tab was shown
+        view.dispatch({effects: [tabs.reconfigure(tabLook()), lock.reconfigure(lockLook()), setHang.of(wrap), setPairs.of(marked)]})           // the setting may have changed while another tab was shown
       } else {
         view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: text}})
       }
@@ -243,6 +245,7 @@ window.AppEditorCM = function (parent, initial) {
     getText: () => view.state.doc.toString(),
     size: () => view.state.doc.length,
     setIndent(width, spaces, wrapped = wrap) { indent = {width, spaces}; wrap = wrapped; view.dispatch({effects: [tabs.reconfigure(tabLook()), setHang.of(wrap)]}) },
+    setReadOnly(on) { locked = on; view.dispatch({effects: lock.reconfigure(lockLook())}) },
     setPairs(rules) { marked = rules; view.dispatch({effects: setPairs.of(rules)}) },
     sizeChanged() { view.requestMeasure() },
     slice(from, to) { return view.state.sliceDoc(from, to) },
@@ -253,7 +256,7 @@ window.AppEditorCM = function (parent, initial) {
     selection,
     setSelection(from, to) { view.dispatch({selection: {anchor: from, head: to == null ? from : to}, scrollIntoView: true}) },
     showFound(places) { view.dispatch({effects: setFound.of(places)}) },
-    change(changes) { view.dispatch({changes, userEvent: "input.replace", annotations: isolateHistory.of("full"), scrollIntoView: true}) },
+    change(changes) { if (!locked) view.dispatch({changes, userEvent: "input.replace", annotations: isolateHistory.of("full"), scrollIntoView: true}) },
     scrollTo(line, column = 1) {
       const l = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines))), at = l.from + (column > 1 ? window.AppPlaces.offset(column, l.text) : 0)
       view.dispatch({selection: {anchor: at}, effects: EditorView.scrollIntoView(at, {y: "start", yMargin: 20})})
@@ -282,11 +285,13 @@ window.AppEditorCM = function (parent, initial) {
     setSyntax(table, name) { view.dispatch({effects: setSyntax.of({compiled: table ? Engine.compile(table) : null, name: name || "markdown"})}) },
     decorate(ranges, cls) { view.dispatch({effects: setMarks.of({ranges, cls: cls || "cm-mirror"})}) },
     replaceSelection(text, selectInserted) {
+      if (locked) return
       const s = view.state.selection.main
       view.dispatch({changes: {from: s.from, to: s.to, insert: text}, selection: selectInserted ? {anchor: s.from, head: s.from + text.length} : {anchor: s.from + text.length}, scrollIntoView: true})
       view.focus()
     },
     replaceRange(from, to, text, selFrom, selTo) {
+      if (locked) return
       const a = selFrom == null ? from + text.length : selFrom
       view.dispatch({changes: {from, to, insert: text}, selection: {anchor: a, head: selTo == null ? a : selTo}, scrollIntoView: true})
       view.focus()

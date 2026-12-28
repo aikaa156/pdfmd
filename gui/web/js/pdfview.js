@@ -26,7 +26,7 @@
     const list = el("div", { className: "pdfPages", tabIndex: 0 }), wait = el("div", { className: "empty", textContent: "Opening " + o.path + "…" }), says = el("div", { className: "pdfSays" });
     says.hidden = true;
     const bar = el("div", { className: "pdfBar" }), search = el("div", { className: "pdfFind", hidden: true }), box = el("div", { className: "pdfBox" }, bar, search, says, el("div", { className: "pdfBody" }, list, wait));
-    const top = () => done[done.length - 1] || null, dirty = () => top() !== saved, canMark = () => !!(state && !state.madeFrom && doc);
+    const top = () => done[done.length - 1] || null, dirty = () => top() !== saved, canMark = () => !!(state && !state.madeFrom && doc) && !o.locked?.();
 
     // ---- the bar ----
     const buttons = {}, swatches = el("span", { className: "swatches" }), undoBtn = button("undo", "Undo the last mark", () => undo());
