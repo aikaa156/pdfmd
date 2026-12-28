@@ -340,8 +340,54 @@ class Changes(WorkspaceBase):
             self.made.save()
             self.assertEqual(self.made.changed(), "")
 
+    def built(self, name, data):
+        """The file as a build of `report.md` leaves it: with its record."""
+        from pdfmd_output import keep
+
+        (self.made.folder / name).write_bytes(data)
+        with mock.patch.dict(os.environ, {"PDFMD_BUILD_LOG": "on"}):
+            keep.record_written([self.made.folder / "report.md"], [self.made.folder / name])
+
+    def test_a_result_that_somebody_changed_is_text(self):
+        """Marks in a PDF, corrections in a page: no build gives them back, so closing has to ask."""
+        self.built("report.pdf", b"%PDF-")
+        self.assertEqual(self.made.changed(), "results")
+        (self.made.folder / "report.pdf").write_bytes(b"%PDF- and a mark")
+        self.assertEqual(self.made.changed(), "text")
+        self.made.save()
+        self.assertEqual(self.made.changed(), "")
+        (self.made.folder / "report.html").write_text("<p>typed</p>", encoding="utf-8")
+        self.assertEqual(self.made.changed(), "text")
+
+    def test_data_with_an_ending_that_latex_uses_is_saved(self):
+        for name in ("spectrum.out", "notes.log"):
+            (self.made.folder / name).write_text("1 2 3\n", encoding="utf-8")
+            self.assertEqual(self.made.changed(), "text", name)
+            self.made.save()
+            self.assertIn(name, zipfile.ZipFile(self.archive).namelist())
+        (self.made.folder / "report.log").write_text("LaTeX's own\n", encoding="utf-8")
+        self.assertEqual(self.made.changed(), "")
+
+    @unittest.skipIf(os.name == "nt", "no such rights on Windows")
+    def test_a_save_keeps_the_rights_of_the_archive(self):
+        self.archive.chmod(0o664)
+        (self.made.folder / "report.md").write_text("# Ho\n", encoding="utf-8")
+        self.made.save()
+        self.assertEqual(self.archive.stat().st_mode & 0o777, 0o664)
+
+    def test_a_close_that_is_killed_half_way_is_not_offered_as_work(self):
+        def killed(*_arguments, **_options):
+            (self.made.folder / "a.png").unlink()
+            raise KeyboardInterrupt
+
+        with mock.patch("pdfmd_mdz.save.shutil.rmtree", side_effect=killed), self.assertRaises(KeyboardInterrupt):
+            self.made.close()
+        self.made.unlock()
+        self.assertEqual(workspace.left_over(self.place), [])
+        self.assertIsNone(workspace.resume(self.archive, self.place))
+
     def test_what_a_build_leaves_is_told_apart(self):
-        (self.made.folder / "report.pdf").write_bytes(b"%PDF-")
+        self.built("report.pdf", b"%PDF-")
         (self.made.folder / ".backups").mkdir()
         (self.made.folder / ".backups" / "report.hst").write_bytes(b"h")
         self.assertEqual(self.made.changed(), "results")

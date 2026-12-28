@@ -407,6 +407,19 @@ enum ArchiveSmoke {
               && js(giving, "document.body.inert") as? Bool == false, "\(leaves.map(String.init) ?? "nil") \(giving.closed) \(refusing.closed)")
         giving.window?.close(); refusing.window?.close()
 
+        // a folder's window that has answered is not typed in while another one is asked, and goes on after a Cancel
+        let plain = dir.appendingPathComponent("plain folder")
+        try! fm.createDirectory(at: plain, withIntermediateDirectories: true)
+        try! "# Plain\n".write(to: plain.appendingPathComponent("report.md"), atomically: true, encoding: .utf8)
+        let f = WebStudioController.open(folder: plain), (asks, _) = mine("asks.mdz", "Asked. ")
+        _ = PDFSmoke.wait(long) { f.ready }
+        var still: Bool?
+        asks.quitAnswer = .cancel; asks.duringQuestion = { still = js(f, "document.body.inert") as? Bool }; leaves = nil
+        WebStudioController.reviewBeforeQuit { leaves = $0 }
+        check("quitting: a folder's window takes no more words once it has answered, and goes on after a Cancel", PDFSmoke.wait(long) { leaves != nil } && leaves == false && still == true
+              && PDFSmoke.wait(3) { js(f, "document.body.inert") as? Bool == false }, "\(still.map(String.init) ?? "nil") \(leaves.map(String.init) ?? "nil")")
+        f.window?.close(); asks.window?.close()
+
         // the next start, while the old server still has the file; and a file that some other window left
         let (t7, busy) = mine("busy.mdz", "Still open. "), (t8, foreign) = mine("not ours.mdz", "Not ours. ")
         t7.window?.close(); t8.window?.close()

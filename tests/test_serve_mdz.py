@@ -27,6 +27,15 @@ PANDOC = shutil.which("pandoc")
 STRANGER = {"report.md": "# Hi\n\ntext\n", "report.lua": "-- code\n", "latexmkrc": "system('x');\n", "a.png": b"png"}
 
 
+def built(folder):
+    """`report.pdf` as a build of `report.md` leaves it: with its record."""
+    from pdfmd_output import keep
+
+    (folder / "report.pdf").write_bytes(b"%PDF-")
+    with mock.patch.dict(os.environ, {"PDFMD_BUILD_LOG": "on"}):
+        keep.record_written([folder / "report.md"], [folder / "report.pdf"])
+
+
 class Served(unittest.TestCase):
     def setUp(self):
         holder = tempfile.TemporaryDirectory()
@@ -187,8 +196,14 @@ class Saving(Served):
         (self.space.folder / "a:b.md").write_text("x\n", encoding="utf-8")
         self.assertIn("a:b.md", self.ask("POST", "/api/mdz", {}, 422)["error"])
 
+    def test_closing_asks_for_marks_in_a_pdf(self):
+        (self.space.folder / "report.pdf").write_bytes(b"%PDF- with a mark")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.assertEqual(self.ask("DELETE", "/api/mdz", {}, 409)["code"], "changed")
+        self.assertTrue((self.space.folder / "report.pdf").is_file())
+
     def test_closing_asks_for_text_and_keeps_what_a_build_left(self):
-        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        built(self.space.folder)
         self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "results")
         self.assertTrue(self.ask("DELETE", "/api/mdz", {})["closed"])
         self.assertIn("report.pdf", self.names(self.archive))
@@ -204,7 +219,7 @@ class Saving(Served):
         self.assertEqual(self.ask("POST", "/api/mdz", {}, 410)["code"], "closed")
 
     def test_results_make_no_copy_beside_an_archive_that_changed(self):
-        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        built(self.space.folder)
         self.pack({"report.md": "# Theirs\n"})
         self.ask("DELETE", "/api/mdz", {})
         self.assertEqual([path.name for path in self.root.glob("*.mdz")], ["report.mdz"])
@@ -232,7 +247,7 @@ class Endings(Served):
 
     def test_an_archive_that_was_moved_is_not_written_at_its_old_place(self):
         self.own()
-        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        built(self.space.folder)
         self.archive.rename(self.root / "moved.mdz")
         self.assertEqual(self.ask("DELETE", "/api/mdz", {}, 409)["code"], "gone")
         self.assertTrue(self.ask("DELETE", "/api/mdz", {"discard": True})["closed"])

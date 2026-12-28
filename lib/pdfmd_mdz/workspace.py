@@ -66,6 +66,7 @@ class Workspace:
         self._code = code                   # "own" | "held" | "once" | "always"
         self.recovered = recovered          # left by a program that ended without closing it
         self._digests: dict[Path, tuple] = {}
+        self._written: dict[Path, tuple] = {}
         self._named: dict[tuple, tuple] = {}
 
     @property
@@ -187,7 +188,7 @@ class Workspace:
     def changed(self) -> str:
         """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that.
         Nothing builds in a protected folder, so whatever changed there is another program's work."""
-        found = changes(self.record, self._digest)
+        found = changes(self.record, self._digest, self._made)
         return "text" if found and self.protected else found
 
     def gone(self) -> bool:
@@ -205,6 +206,16 @@ class Workspace:
         if self._digests.get(path, (None,))[0] != stamp:
             self._digests[path] = (stamp, archive_digest(path))
         return self._digests[path][1]
+
+    def _made(self, path: Path, document: Path) -> bool:
+        """`pdfmd_wrote`, remembered while the file stays the same. A no is asked again: the record of a build is written after its file."""
+        from pdfmd_output.keep import pdfmd_wrote
+
+        found = path.stat()
+        stamp = (found.st_size, found.st_mtime_ns, found.st_ino)
+        if self._written.get(path) != stamp and pdfmd_wrote(path, document):
+            self._written[path] = stamp
+        return self._written.get(path) == stamp
 
     def save(self, *, links: str = "keep") -> SaveResult:
         if self.protected:
@@ -227,7 +238,7 @@ class Workspace:
 
     def close(self) -> Path | None:
         """Takes the folder away, with what was not saved. The answer: the project's folder when it had to stay (a git repository)."""
-        kept = close_editing(self.record)
+        kept = close_editing(self.record, first=self.root / STATE)
         self.unlock()
         if kept is None:
             shutil.rmtree(self.root, ignore_errors=True)

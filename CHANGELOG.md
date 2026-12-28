@@ -1,5 +1,34 @@
 # Changelog — pdfmd.py
 
+## v3.36.42 — 2026-12-29 — Colophon 0.6.35
+
+Pre-edit state: commit `01dec8ad`.
+
+**Closing an `.mdz` never drops marks, corrections or data without a question.** A second
+reader of the closing (3.36.29b to d) found ways to lose work that nobody was asked about.
+
+- **A PDF with marks, or a page or Word file with corrections, beside the document of its
+  name** counted as something a build can make again. When its last save failed, or
+  another program had changed the archive, the working folder with the only copy was
+  deleted without a word. Only a file that pdfmd wrote and nobody changed since (by the
+  build records) counts so now; the others are asked about. With `build-log: off` a built
+  PDF is asked about too.
+- **`spectrum.out`, `notes.log`** and other new files with an ending that LaTeX uses were
+  never saved, and went with the folder. They are left out only beside a document of the
+  same name.
+- **A close that was killed half way** came back as "Your changes from last time", with
+  files missing that a save would then have taken out of the archive. The record goes
+  first now.
+- **A save keeps the rights of the archive**; it made the file readable for its owner alone.
+- **Quitting the Mac app**: a folder's window takes no more words once it has answered,
+  and a window that was opened meanwhile is asked too.
+
+`lib/pdfmd_mdz/save.py`, `workspace.py`, `gui/mac/Sources/Web/WebStudio.swift`. Tests in
+`test_mdz_workspace` and `test_serve_mdz`, and one check in `--smoke-mdz`; a real build
+through the studio's server is recognised in 8 ms. Older tests that wrote a "built" PDF by
+hand now leave its record. Not repaired: a save drops the file's extended attributes
+(Finder's tags). A half-deleted folder stays on the disk.
+
 ## v3.36.41a — 2026-12-28 — Colophon 0.6.34
 
 Pre-edit state: commit `b7ce5800`.

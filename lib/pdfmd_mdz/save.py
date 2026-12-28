@@ -396,10 +396,13 @@ def conflict_path(target: Path, *, host_label: str | None = None, now: datetime 
         index += 1
 
 
-def _is_new_junk_file(filename: str) -> bool:
+def _is_new_junk_file(filename: str, beside=()) -> bool:
+    """``beside``: the names in its folder. LaTeX's own files (`report.log`) are junk only beside their document: `spectrum.out` is somebody's data."""
     if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
         return True
-    return filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
+    lower = filename.casefold()
+    stem = next((lower[:-len(end)] for end in pdfmd_attach.BUNDLE_SKIP_SUFFIXES if lower.endswith(end)), None)
+    return stem is not None and any(name.casefold() in {stem + end for end in DOC_SUFFIXES} for name in beside)
 
 
 def _new_files(record: OpenRecord, work_dir: Path):
@@ -411,7 +414,7 @@ def _new_files(record: OpenRecord, work_dir: Path):
             if dirname not in SKIP_DIRS and not (folder_path / dirname).is_symlink()
         )
         for filename in sorted(filenames):
-            if _is_new_junk_file(filename):
+            if _is_new_junk_file(filename, filenames):
                 continue
             full = folder_path / filename
             if full.is_symlink() or not full.is_file():
@@ -421,18 +424,25 @@ def _new_files(record: OpenRecord, work_dir: Path):
                 yield rel, full
 
 
-def changes(record: OpenRecord, digest=None) -> str:
+def changes(record: OpenRecord, digest=None, made=None) -> str:
     """What a save would write: "" nothing; "results" only what a build leaves: a PDF or another result beside a document of its name, the build history,
-    backups; "text" anything else. ``digest(path)`` gives the SHA-256 of a file (a caller that asks often remembers it)."""
+    backups; "text" anything else. ``digest(path)`` gives the SHA-256 of a file (a caller that asks often remembers it). ``made(path, document)``: whether
+    pdfmd wrote the file as it is now; one with somebody's marks or corrections cannot be built again, so it is text."""
+    from pdfmd_output.keep import pdfmd_wrote
+
+    made = made or pdfmd_wrote
     digest = digest or archive_digest
     work_dir = Path(record.work_dir)
     found = ""
 
     def result(name: str) -> bool:
         path = Path(name)
-        beside = any((work_dir / path.with_suffix(end)).is_file() for end in DOC_SUFFIXES)
-        return ".backups" in path.parts or path.suffix.casefold() in (".hst", ".bak") or path.suffix.casefold() not in DOC_SUFFIXES and (
-            path.suffix.casefold() in RESULT_SUFFIXES and beside)
+        if ".backups" in path.parts or path.suffix.casefold() in (".hst", ".bak"):
+            return True
+        document = next((file for end in DOC_SUFFIXES if (file := work_dir / path.with_suffix(end)).is_file()), None)
+        if path.suffix.casefold() not in RESULT_SUFFIXES or document is None:
+            return False
+        return not (work_dir / path).is_file() or made(work_dir / path, document)               # one that is gone is built again
 
     def differs(name: str, entry: dict) -> bool:
         path = work_dir / Path(*name.split("/"))
@@ -738,6 +748,7 @@ def save_back(
                         rinfo = _copy_zip_info(arc_path, orig_info, compress_type=_compression_for(arc_path), regular=True)
                         zf.writestr(rinfo, payload)
         verify_archive(temporary)
+        _usual_mode(temporary, dest if dest.exists() else target)
         temporary.replace(dest)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -816,6 +827,14 @@ def _register(record: OpenRecord, dest: Path, digest: str) -> None:
         remember_trust(dest, code_digest(items), digest, [item.path for item in items])
 
 
+def _usual_mode(temporary: Path, old: Path) -> None:
+    """A temporary file is its maker's alone; the archive keeps the rights it had, so that others in a shared folder can still open it."""
+    try:
+        shutil.copymode(old, temporary)
+    except OSError:
+        pass                                                       # the archive is gone, or a disk without rights
+
+
 def _repository_outside(record: OpenRecord, work_dir: Path) -> bool:
     """Whether the folder holds a git repository, or a newer state of one, that no save put into the archive (`SKIP_DIRS`)."""
     for folder, _dirs, names in os.walk(work_dir / ".git"):
@@ -827,9 +846,10 @@ def _repository_outside(record: OpenRecord, work_dir: Path) -> bool:
     return False
 
 
-def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False) -> Path | None:
+def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_folder: bool = False, first: Path | None = None) -> Path | None:
     """Clean up the working folder (unless ``keep_folder=True``), record file and preserved zip. A git repository does not travel in the archive yet:
-    a folder with one stays, with its record, and is the answer."""
+    a folder with one stays, with its record, and is the answer. The record goes before the folder, and ``first`` before both: a half-deleted folder
+    without them is a leftover, and with them would look like somebody's work with files taken out."""
     work_dir = Path(record.work_dir)
     rec_path = Path(os.path.abspath(record_path)) if record_path is not None else record_path_for(work_dir)
     pres_path = preserved_path_for(work_dir)
@@ -837,8 +857,10 @@ def close_editing(record: OpenRecord, *, record_path: Path | None = None, keep_f
         emit("note", "mdz-git-kept", f"NOTE  {core.display_path(Path(record.archive_path))}: its git repository is not in the archive, so the working folder "
              f"stays: {core.display_path(work_dir)}", file=sys.stderr, source=Path(record.archive_path))
         return work_dir
+    if first is not None:
+        first.unlink(missing_ok=True)
+    rec_path.unlink(missing_ok=True)
     if not keep_folder and work_dir.exists():
         shutil.rmtree(work_dir, ignore_errors=True)
-    rec_path.unlink(missing_ok=True)
     pres_path.unlink(missing_ok=True)
     return None

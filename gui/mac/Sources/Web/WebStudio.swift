@@ -429,7 +429,9 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     /// go, and of them those first that lose nothing by it; the texts without a place come last, because their Save and Don't Save close them at once.
     static func reviewBeforeQuit(_ done: @escaping (Bool) -> Void) {
         var queue = all.filter { !$0.unsaved } + all.filter { $0.unsaved }, held: [(window: WebStudioController, ending: Ending)] = []
-        func stay() { for one in held { one.window.holdArchive(false) }; done(false) }
+        var seen = Set(queue.map(ObjectIdentifier.init)), settled: [WebStudioController] = []          // folders that have answered: nothing is typed there while the others are asked
+        func stay() { for c in held.map(\.window) + settled { c.holdArchive(false) }; done(false) }
+        func settle(_ c: WebStudioController) { c.holdArchive(true); settled.append(c); next() }
         func hold(_ c: WebStudioController, _ ending: Ending?) -> Bool {
             guard let ending else { c.holdArchive(false); stay(); return false }
             c.holdArchive(true)
@@ -446,7 +448,11 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
             }
         }
         func end() {
-            guard let at = held.indices.min(by: { turn(held[$0]) < turn(held[$1]) }) else { done(true); return }
+            guard let at = held.indices.min(by: { turn(held[$0]) < turn(held[$1]) }) else {
+                queue = all.filter { seen.insert(ObjectIdentifier($0)).inserted }          // opened while the others were asked
+                if queue.isEmpty { done(true) } else { next() }
+                return
+            }
             let one = held.remove(at: at)
             one.window.endArchive(one.ending, again: { if hold(one.window, $0) { end() } }) { gone in if gone { end() } else { stay() } }
         }
@@ -459,13 +465,13 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
             }
             if c.unsaved { c.settleUnsaved { gone in if gone { next() } else { stay() } }; return }
             c.askDirty { dirty in
-                guard dirty else { next(); return }
+                guard dirty else { settle(c); return }
                 switch c.askQuit() {
-                case .discard: next()
+                case .discard: settle(c)
                 case .cancel: stay()
                 case .save:
                     c.saveAll { saved in
-                        if saved { next(); return }
+                        if saved { settle(c); return }
                         if c.quitAnswer == nil {
                             let a = NSAlert()
                             a.messageText = "Some files of “\(c.projectName)” could not be saved."

@@ -219,7 +219,7 @@ class OpenSaveCloseTests(SaveBackBase):
         (work / "desktop.ini").write_bytes(b"junk")
         (work / "note.bak").write_bytes(b"junk")
         (work / "note.hst").write_bytes(b"junk")
-        (work / "build.aux").write_bytes(b"junk")
+        (work / "index.aux").write_bytes(b"junk")
         (work / ".pdfmd-mdz-stale.part").write_bytes(b"junk")
         (work / ".git").mkdir()
         (work / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
@@ -238,7 +238,7 @@ class OpenSaveCloseTests(SaveBackBase):
         self.assertIn("keep.txt", contents)
         for junk in (
             ".DS_Store", "Thumbs.db", "desktop.ini",
-            "build.aux", ".pdfmd-mdz-stale.part", ".git/HEAD",
+            "index.aux", ".pdfmd-mdz-stale.part", ".git/HEAD",
             "node_modules/pkg/index.js", "__pycache__/x.pyc",
         ):
             self.assertNotIn(junk, contents, junk)
