@@ -5,3 +5,7 @@ lib/pdfmd_config/templates/EISVOGEL-LICENSE -text
 docs/generated/*.md text eol=lf
 # The vendored STIX Two fallback copies are compared by their git blob SHA-1: keep their bytes exactly.
 data/fonts/** -text
+# Vendored upstream MDZip specification fixtures (CC BY 4.0): excluded from language stats and preserved byte-for-byte.
+tests/fixtures/vendor/** linguist-vendored
+tests/fixtures/vendor/**/*.mdz -text
+tests/fixtures/vendor/**/*.zip -text

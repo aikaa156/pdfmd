@@ -1,0 +1,38 @@
+{
+  "spec": {
+    "name": "mdzip-spec",
+    "version": "1.1.0"
+  },
+  "producer": {
+    "application": {
+      "name": "mdzip-cli",
+      "version": "1.2.0",
+      "url": "https://example.com/mdzip-cli"
+    },
+    "core": {
+      "name": "mdzip-core",
+      "version": "0.9.4",
+      "url": "https://example.com/mdzip-core"
+    }
+  },
+  "author": {
+    "name": "Guide Team",
+    "email": "guide@example.com",
+    "url": "https://example.com/guide-team"
+  },
+  "title": "Guide",
+  "entryPoint": "index.md",
+  "created": {
+    "when": "2026-03-16T09:00:00Z",
+    "by": {
+      "name": "Guide Team",
+      "email": "guide@example.com",
+      "url": "https://example.com/guide-team"
+    }
+  },
+  "modified": {
+    "when": "2026-03-17T10:30:00Z"
+  },
+  "cover": "assets/images/cover.png"
+}
+

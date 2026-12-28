@@ -8,15 +8,35 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from .container import Archive, MdzError, name_problem
 
 NAME = "manifest.json"
 MAJOR = 1                                           # the version of the specification that is read
-SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?")
+_PRERELEASE = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+SEMVER = re.compile(rf"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-{_PRERELEASE}(\.{_PRERELEASE})*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?")
+RFC3339 = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?(?:[Zz]|[+-]([0-9]{2}):([0-9]{2}))")
 MARKDOWN = (".md", ".markdown")
 SUPPORT = ("readme", "agents", "license", "changelog", "contributing")      # the specification's closed list [5.5]
-TEXTS = ("title", "language", "description", "version", "license", "cover")
+TEXTS = ("title", "language", "description", "version", "license")
+
+
+def is_rfc3339(value: str) -> bool:
+    """Whether ``value`` is an RFC 3339 ``date-time`` string (calendar-checked)."""
+    match = RFC3339.fullmatch(value)
+    if not match:
+        return False
+    year, month, day, hour, minute, second = (int(group) for group in match.groups()[:6])
+    try:
+        date(year, month, day)
+    except ValueError:
+        return False
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 60):
+        return False
+    if match.group(7) is not None:
+        return 0 <= int(match.group(7)) <= 23 and 0 <= int(match.group(8)) <= 59
+    return True
 
 
 @dataclass
@@ -97,6 +117,18 @@ def parse(raw: bytes) -> Manifest:
     for name in TEXTS:
         if name in data and found.text(name) is None:
             found.notes.append(("manifest-field", f"`{name}` in manifest.json is not a text; left out"))
+    if "cover" in data:
+        cover = data["cover"]
+        if not isinstance(cover, str) or not cover.strip():
+            found.notes.append(("manifest-field", "`cover` in manifest.json is not a text; left out"))
+        elif name_problem(cover[2:] if cover.startswith("./") else cover):
+            found.notes.append(("manifest-field", f"`cover` in manifest.json ({cover!r}) is not a valid archive path; left out"))
+    for name in ("created", "modified"):
+        if name in data:
+            value = data[name]
+            when = value.get("when") if isinstance(value, dict) else value
+            if not (isinstance(when, str) and is_rfc3339(when)):
+                found.notes.append(("manifest-field", f"`{name}` in manifest.json is not a valid RFC 3339 timestamp; left out"))
     if "author" in data and not isinstance(data["author"], dict):
         found.notes.append(("manifest-field", "`author` in manifest.json is not an object; left out"))
     if "keywords" in data and not (isinstance(data["keywords"], list) and all(isinstance(word, str) for word in data["keywords"])):

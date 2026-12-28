@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.6 — 2026-12-28
+
+Pre-edit state: commit `df24d50f`.
+
+**Vendor MDZip v1.2.2 spec fixtures and fix three manifest validation bugs.** Vendored the
+released `mdzip-spec` v1.2.2 `LICENSE` (CC BY 4.0) and `fixtures/` (52 files) under
+`tests/fixtures/vendor/mdzip-spec/` with SHA-256 checksums in `PROVENANCE.txt`, marked
+`tests/fixtures/vendor/**` as `linguist-vendored` (and `.mdz`/`.zip` as `-text`) in
+`.gitattributes`, and added `tests/test_mdz_spec.py`.
+
+Running the new conformance suite exposed five failures across three manifest checks in
+`lib/pdfmd_mdz/manifest.py`:
+
+- Reject numeric SemVer prerelease identifiers with leading zeros (e.g. `1.2.0-01`) while
+  still accepting alphanumeric prerelease identifiers and build metadata with leading zeros.
+- Validate `cover` as an archive-relative path via `name_problem()` (after stripping a
+  single leading `./`), emitting `manifest-field` when invalid.
+- Validate `created` and `modified` as RFC 3339 date-time strings (calendar-checked) in
+  both the legacy string form and the `{"when": ...}` object form, emitting
+  `manifest-field` when invalid.
+
+Verified with `tests.test_mdz_spec` and `tests.test_mdz` (62/62 OK, 4 skipped; no-Pandoc
+62/62 OK, 12 skipped), `tests.test_encoding_guard`, `tests.test_old_python_syntax` and
+`tests.test_diagnostic_ids` (27/27 OK, 1 skipped). Documented skips: link resolution
+(`T-011`), save filtering (`create-filter-cases.json`), save/mutation round-trips
+(`P-004`/`P-005`) and live browser canary (`T-016`).
+
 ## v3.36.5b — 2026-12-28
 
 Pre-edit state: commit `e8e6084a`.

@@ -1,5 +1,5 @@
 # Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 of section 7, reading, is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`); checked against 3.36.0.
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 of section 7, reading, is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); checked against 3.36.6.
 
 ## 1. Current truth (one screen)
 - `pdfmd x.mdz` builds the first file, `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). pdfmd writes none yet; Colophon does not claim the type.
@@ -64,9 +64,7 @@ linked files, and what concerns saving. `container.py` and `manifest.py` of the 
   `Infinity`, which is no JSON when the manifest is written again.
 
 ### Tests that can be taken over
-Not built. `fixtures/` of the specification (a released tag, with its checksums, and the credit CC BY 4.0 asks for) has the archives and JSON tables for the first file, manifests, names, links,
-links as files, limits, project mode, hostile content and keeping what is unknown over two saves. The five samples show the same by eye; `mdzip-test-files` (CC0) has files by other programs. pdfmd
-refuses names that Windows cannot hold (`CON.md`, a trailing dot), which the specification allows: such a file is reported by name and kept in the archive.
+Built (3.36.6). `fixtures/` of the specification (`v1.2.2`, vendored under `tests/fixtures/vendor/mdzip-spec/` with `LICENSE`, `PROVENANCE.txt` SHA-256 checksums, and `linguist-vendored` in `.gitattributes`) are exercised by `tests/test_mdz_spec.py`: first file, manifests, names, limits, project mode, hostile content and the read baseline of round-trip expectations. Link resolution (`T-011`), save filtering (`create-filter-cases.json`), save/mutation round-trips (`P-004`/`P-005`) and live browser/HTTP checks (`T-016`) remain skipped until those features exist. pdfmd refuses names that Windows cannot hold (`CON.md`, a trailing dot), which the specification allows: such a file is reported by name and kept in the archive.
 
 ## 4. Writing
 
@@ -218,11 +216,11 @@ it goes as there, in two steps that are kept apart:
 ## 7. Steps and their size
 
 ### Order of the work
-Partly built: step 1, without the fixtures. By size against each other, not in days:
+Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6). By size against each other, not in days:
 
 | Step | Size | Holds |
 |---|---|---|
-| 1. pdfmd reads | built (3.36.0), the fixtures left | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
+| 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4. In 3.36.0 nothing runs without `--trust-embedded`; the question and its memory are left |
 | 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
