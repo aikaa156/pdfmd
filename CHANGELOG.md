@@ -1,5 +1,38 @@
 # Changelog — pdfmd.py
 
+## v3.36.13 — 2026-12-28
+
+Pre-edit state: commit `9007995e`.
+
+**Fix restored kit preamble order and citation style placement.** Resolves both
+27 December `--attach-source` / `--restore` faults recorded in `docs/design/routes.md`
+(`pdfmd.py` stays 799 lines, 195 startup modules).
+
+- `lib/pdfmd_tex/inputs.py`: gave kit header files (`pdfmd-kit-*`) priority `-1` in
+  `preamble_candidates()` and pulled them to the front of `chosen` in
+  `document_preambles()`, so a restored kit package loads before the document's own or a
+  parent folder's preamble.
+- `lib/pdfmd_restore/__init__.py`: in `layout_from_source()`, placed fallback `.unpacked/`
+  files beside `main_name` under `RESTORE_CHAIN` (`main_name.with_name(...)`) instead of
+  at the restore root, and avoided doubling `metadata/` when restoring `data_files`
+  already rooted there. In `original_metadata_text()`, returned the rebuilt metadata text
+  even when `unedited=True` if embedding rewrote `bibliography`, `csl`, or
+  `pdfmd-options.csl` (e.g. absolute or `../` paths under `--bundle referenced`).
+- `lib/pdfmd_assemble/__init__.py`: in `embed_into_text()`, preserved the `.csl` suffix
+  when embedding extensionless `csl:` names (keeping bare `csl: mystyle` spellings intact
+  while rewriting `../` or absolute paths), and handled the `pdfmd-options.csl` alias
+  (string or `{file: ...}` mapping) when recording `csl_left`, embedding, and updating
+  rewritten paths.
+- `lib/pdfmd_attach/__init__.py`: in `bundle_files()`, checked both `path.name` and
+  `relative_posix(base, path)` against `data_names` so subdirectory `.bib`/`.csl` files
+  already embedded in the source are not duplicated in `extras`.
+- `tests/test_kit_carry.py`, `tests/test_attach.py`: added 7 regression tests covering
+  kit header ordering (unit + real `pdflatex` rebuild), extensionless CSL restore,
+  `pdfmd-options.csl` alias (string and dict), rewritten paths with `--keep-comments` /
+  `--bundle referenced`, `metadata/` subdir non-doubling, and `RESTORE_CHAIN` `.unpacked/`
+  placement.
+- Not verified: GitHub Actions CI was not triggered after pushing, per request.
+
 ## v3.36.12 — 2026-12-28
 
 Pre-edit state: commit `026bf579`.

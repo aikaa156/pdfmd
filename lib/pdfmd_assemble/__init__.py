@@ -1040,6 +1040,12 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
                      [str(item) for item in value] if isinstance(value, list) else []):
             if "://" not in name and (key, name) not in references:
                 references.append((key, name))
+    raw_opt_csl = options.get("csl")
+    opt_csl = (raw_opt_csl if isinstance(raw_opt_csl, str)
+               else raw_opt_csl.get("file") if isinstance(raw_opt_csl, dict) and isinstance(raw_opt_csl.get("file"), str)
+               else None)
+    if opt_csl and "://" not in opt_csl and ("csl", opt_csl) not in references:
+        references.append(("csl", opt_csl))
     bib_embedded: list[str] = []
     data_found: list[Path] = []                # the files behind them, which the `files` kind then leaves out
     bib_problems: list[str] = []
@@ -1110,13 +1116,15 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
                 if cited is not None:
                     plan.bib_report.append(f"{found.name}: {kept} of {total} entries")
             safe = found.name if shelf else safe_relative_path(name)
+            if key == "csl" and found.suffix.lower() == ".csl" and not safe.lower().endswith(".csl"):
+                safe = f"{safe}.csl"
             if shelf and safe not in plan.resource_data:
                 plan.resource_data.append(safe)
             blocks += "\n" + render_embedded_block("csl" if key == "csl" else "bibliography",
                                                    found.name, source, path=safe)
             bib_embedded.append(name)
             data_found.append(found)
-            if safe != name:
+            if safe != name and not (key == "csl" and safe == f"{name}.csl"):
                 # An absolute or `../` name cannot be written back as it is: the
                 # metadata then names the embedded file by its safe path.
                 renamed[name] = safe
@@ -1153,6 +1161,11 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
             merged[key] = renamed.get(value, value)
         elif renamed and isinstance(value, list):
             merged[key] = [renamed.get(str(item), item) for item in value]
+    if renamed and opt_csl and opt_csl in renamed:
+        if isinstance(raw_opt_csl, dict):
+            options["csl"] = {**raw_opt_csl, "file": renamed[opt_csl]}
+        else:
+            options["csl"] = renamed[opt_csl]
     if "metadata" in kinds and file_layers:
         from pdfmd_bibliography.sources import merge_inline_references
 

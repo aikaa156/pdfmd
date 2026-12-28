@@ -622,6 +622,20 @@ def original_metadata_text(manifest: dict, entry: dict, rebuilt: str, unedited: 
     if original is None or yaml is None or entry.get("kind") != "metadata":
         return rebuilt
     if unedited:
+        try:
+            orig_data = yaml.safe_load(original)
+            rebuilt_data = yaml.safe_load(rebuilt)
+        except yaml.YAMLError:
+            return original
+        if isinstance(orig_data, dict) and isinstance(rebuilt_data, dict):
+            for key in ("bibliography", "csl"):
+                if key in rebuilt_data and orig_data.get(key) != rebuilt_data.get(key):
+                    return rebuilt
+            rebuilt_opts = rebuilt_data.get("pdfmd-options")
+            orig_opts = orig_data.get("pdfmd-options")
+            if isinstance(rebuilt_opts, dict) and "csl" in rebuilt_opts:
+                if not isinstance(orig_opts, dict) or orig_opts.get("csl") != rebuilt_opts.get("csl"):
+                    return rebuilt
         return original
     try:
         return original if without_parts(yaml.safe_load(original)) == without_parts(yaml.safe_load(rebuilt)) else rebuilt
@@ -738,6 +752,7 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
     extras: dict[str, str] = {}
     strays: list[tuple[str, str, dict | None]] = []
     global_keys = (origin.get("files") or {}).get(origin.get("global")) or []
+    unpacked_dir = str(main_name.with_name(f"{main_name.stem}.unpacked"))
     for name, content in found.items():
         is_yaml = name.lower().endswith((".yaml", ".yml"))
         match = None
@@ -770,7 +785,11 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
             metadata_entry = next((entry for entry in metadata_entries if not is_global_layout_entry(entry)
                                    and restore_target_name(entry["path"])), None)
             folder = PurePosixPath(metadata_entry["path"]).parent if metadata_entry else PurePosixPath(".")
-            where = restore_target_name(str(folder / name))
+            candidate = PurePosixPath(name)
+            if folder != PurePosixPath(".") and candidate.parts[:len(folder.parts)] == folder.parts:
+                where = restore_target_name(name)
+            else:
+                where = restore_target_name(str(folder / name))
         else:
             where = None
         if where is None and is_yaml:
@@ -778,12 +797,12 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
             continue
         if match is not None and match["kind"] == "metadata":
             match["restored"] = str(where)
-        extras[str(where) if where else f"{main_name.stem}.unpacked/{name}"] = content
+        extras[str(where) if where else f"{unpacked_dir}/{name}"] = content
     own = [entry for entry in metadata_entries if entry.get("restored")]
     moved: list[str] = []
     for name, content, entry in strays:
         if not own:
-            extras[f"{main_name.stem}.unpacked/{name}"] = content    # found there by itself: nothing else to hide
+            extras[f"{unpacked_dir}/{name}"] = content    # found there by itself: nothing else to hide
             continue
         # NAME.unpacked/'s YAML is all the metadata a build reads, so there it would hide the folder's own files
         where = "outside/" + re.sub(r"^\d\d-", "", name)

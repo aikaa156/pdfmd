@@ -7,6 +7,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -208,6 +210,68 @@ class Carry(unittest.TestCase):
         self.lab(".kit", KIT + self.BLOCKS)
         _, _, manifest = self.attach(self.report(files=[(self.HELPER, "latex-keys: {course: Mine}\n")]))
         self.assertNotIn(self.HELPER, manifest["kits"][0]["carried"])
+
+    def test_restored_kit_header_precedes_own_and_parent_preambles(self):
+        md = self.report(preamble="\\newcommand{\\ownmacro}{1}\n")
+        attachments, _, _ = self.attach(md, "\\renewcommand{\\chem}{2}\n")
+        out = self.root / "course" / "lab1"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pdfmd.restore_attachments_in_place(self.pdf, attachments, out, False), 0)
+        parent_preamble = write(self.root / "course" / "metadata" / "preamble.tex", "\\newcommand{\\parentmacro}{1}\n")
+        write(self.root / "course" / "metadata" / "metadata.yaml", "author: Course\n")
+        self.reset()
+        meta_found = pdfmd.find_metadata(out, None, document=out / "report.md")
+        meta_list = meta_found if isinstance(meta_found, list) else [meta_found] if meta_found else []
+        preambles = pdfmd.document_preambles(out / "report.md", [], None, meta_list)
+        self.assertTrue(preambles[0].name.startswith(pdfmd.KIT_HEADER_PREFIX), preambles)
+        self.assertIn(out / "preamble.tex", preambles[1:])
+        self.assertIn(parent_preamble, preambles[1:])
+
+        meta_out = self.root / "meta-back"
+        write(self.folder / "metadata" / "preamble.tex", "\\renewcommand{\\chem}{2}\n")
+        self.reset()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            attachments2, _, _ = pdfmd.source_attachments(
+                md, self.pdf, [], [], [self.folder / "metadata" / "preamble.tex"], None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pdfmd.restore_attachments_in_place(self.pdf, attachments2, meta_out, False), 0)
+        preambles2 = pdfmd.document_preambles(meta_out / "report.md", [], None, [])
+        self.assertTrue(preambles2[0].name.startswith(pdfmd.KIT_HEADER_PREFIX), preambles2)
+        self.assertIn(meta_out / "metadata" / "preamble.tex", preambles2[1:])
+
+    @unittest.skipUnless(shutil.which("pandoc") and shutil.which("pdflatex"), "needs Pandoc and pdfLaTeX")
+    def test_restored_kit_and_own_preamble_rebuild_with_pdflatex(self):
+        kit = self.root / "kits" / "lab"
+        write(kit / "labstyle.sty",
+              "\\ProvidesPackage{labstyle}[2026/10/31 v2.5.1 test]\n"
+              "\\DeclareOption{orgchem}{}\\ProcessOptions\\relax\n"
+              "\\newcommand{\\kitmacro}{FROMKIT}\n")
+        write(kit / "chemicals.tex", "\\newcommand{\\chem}{1}\n")
+        md = self.report(files=[("preamble.tex", "\\renewcommand{\\kitmacro}{OVERRIDDEN}\n")])
+        md.write_text("---\ntitle: T\npdfmd-options: {kit: lab:org}\n---\n\nHello \\kitmacro.\n", encoding="utf-8")
+        built = self.root / "built.pdf"
+        env = {**os.environ, "PDFMD_CONFIG": str(self.root / "cfg.yaml"), "PDFMD_NO_PROMPT": "1",
+               "XDG_CACHE_HOME": str(self.root / "cache1"), "XDG_DATA_HOME": str(self.root / "data1"),
+               "XDG_CONFIG_HOME": str(self.root / "cfg1")}
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"), str(md), "-e", "pdflatex",
+                               "--attach-source", "-o", str(built)], env=env, capture_output=True, text=True,
+                              encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        kit.parent.rename(self.root / "kits-gone")
+        restored = self.root / "restored-latex"
+        env2 = {**os.environ, "PDFMD_CONFIG": "off", "PDFMD_NO_PROMPT": "1",
+                "XDG_CACHE_HOME": str(self.root / "cache2"), "XDG_DATA_HOME": str(self.root / "data2"),
+                "XDG_CONFIG_HOME": str(self.root / "cfg2")}
+        res = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"), "--restore", str(built),
+                              "-o", str(restored)], env=env2, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        rebuilt = self.root / "rebuilt.pdf"
+        rebuild = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"), str(restored / "report.md"),
+                                  "-e", "pdflatex", "-o", str(rebuilt)], env=env2, capture_output=True, text=True,
+                                 encoding="utf-8")
+        self.assertEqual(rebuild.returncode, 0, rebuild.stdout + rebuild.stderr)
+        text = "".join(page.extract_text() or "" for page in pypdf.PdfReader(rebuilt).pages)
+        self.assertIn("OVERRIDDEN", text)
 
 
 if __name__ == "__main__":

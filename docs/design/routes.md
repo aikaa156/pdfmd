@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.13 (2026-12-28, restored kit preamble ordering and citation style placement).
 True as of pdfmd 3.35.191 (2026-12-25, absolute paths of pictures and SVG files, with the build cache).
 True as of pdfmd 3.35.187 (2026-12-25, a space in the value of a Pandoc option).
 True as of pdfmd 3.35.186 (2026-12-25, `-r --recursive` and closed folders).
@@ -451,8 +452,14 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   (WARN lines only), or Pandoc puts the caption in its place.
 - A link to a settings file that no longer leads anywhere stops the build with `[Errno 2] No such file or directory` and no
   word that it is a link (tried).
-- Seen on real reports on 27 December, not made small yet: a report with a kit and a preamble of its own is restored with the preamble before the kit's package, so it does not build; a citation style is
-  restored where the build does not look.
+- Fixed in 3.36.13 (seen on real reports on 27 December): a restored document with a kit
+  header (`pdfmd-kit-*.tex`) and its own or a parent folder's preamble now orders the kit
+  header first (`preamble_candidates()`, `document_preambles()`); `RESTORE_CHAIN` places
+  fallback `.unpacked/` folders beside the restored document. Citation styles specified
+  without `.csl`, via `pdfmd-options.csl` (string or mapping), via absolute or `../` paths
+  under `--keep-comments`/`--bundle referenced`, or under `metadata/` now restore with a
+  `.csl` suffix, preserve the rewritten safe path, avoid `metadata/metadata/` doubling
+  and avoid duplicate entries in `extras`.
 
 ### Pandoc's warnings with the build cache
 Built (3.35.176). With `--cache` Pandoc only writes the `.tex`, and what it said while it did (an unknown citation, a div that

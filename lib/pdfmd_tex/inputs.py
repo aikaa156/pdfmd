@@ -721,6 +721,8 @@ def preamble_candidates(directory: Path, document_stem: str) -> list[Path]:
     # Generic files load first; document-specific settings then override them.
     def priority(path: Path) -> tuple[int, str]:
         name = path.name.casefold()
+        if name.startswith(core.KIT_HEADER_PREFIX.casefold()):
+            return (-1, name)
         if name == "preamble.tex":
             return (0, name)
         if name == "latex-preamble.tex":
@@ -747,6 +749,9 @@ def document_preambles(md_path: Path, pandoc_options: list[str], no_auto: list[s
     found = [] if core.discovery_disabled(no_auto, "preamble") else find_preambles(md_path.parent, md_path.stem, pandoc_options)
     named = [] if core.auto_disabled(no_auto, "preamble") else core.frontmatter_extra_preambles(md_path, metadata_files)
     chosen = core.deferred("pdfmd_metadata", "with_parent_preambles")(found, md_path, pandoc_options, no_auto, metadata_files) + named
+    prefix = core.KIT_HEADER_PREFIX.casefold()
+    chosen = [path for path in chosen if path.name.casefold().startswith(prefix)] + [
+        path for path in chosen if not path.name.casefold().startswith(prefix)]
     return [path for path in chosen if path != md_path.resolve()] if md_path.suffix.casefold() == ".tex" else chosen
 
 

@@ -612,7 +612,7 @@ def bundle_files(md_path: Path, parts: list[Path], preamble_files: list[Path] | 
             elif pictures is not None and path not in pictures:
                 pictures.append(path)
             return False
-        if path.name in data_names and path.suffix.lower() in (".bib", ".csl", ".bibtex"):
+        if (path.name in data_names or core.relative_posix(base, path) in data_names) and path.suffix.lower() in (".bib", ".csl", ".bibtex"):
             return False                                 # already embedded in the source
         found.append(path)
         return True

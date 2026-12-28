@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
@@ -1638,3 +1639,183 @@ class HiddenSource(unittest.TestCase):
                 self.assertIn("hidden", manifest["comments_stripped"])
                 self.assertNotIn("WARN  hidden:", said)
         self.assertEqual(pdfmd.comment_kind_set("hide"), pdfmd.comment_kind_set("hidden"))
+
+
+@unittest.skipIf(pypdf is None, "pypdf not installed")
+class CitationAndChainRestore(unittest.TestCase):
+    """Regression coverage for restored citation style paths and RESTORE_CHAIN `.unpacked/` placement."""
+
+    STYLE = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">\n'
+        '  <info><title>Custom</title><id>http://example.com/custom</id><updated>2020-01-01T00:00:00Z</updated></info>\n'
+        '  <citation><layout prefix="[[CUSTOM:" suffix="]]"><text variable="title"/></layout></citation>\n'
+        '</style>\n'
+    )
+    BIB = "@article{a, title={HelloWorld}, author={Bob}, year={2020}}\n"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def attach_and_restore(self, document: Path, metadata=(), *, out: Path,
+                           with_csl: bool = True, bundle: str | None = None) -> tuple[dict, str]:
+        pdf = blank_pdf(self.root / f"{out.name}.pdf")
+        with mock.patch.object(pdfmd, "CSL_ATTACH_CLI", with_csl), \
+                mock.patch.object(pdfmd, "BUNDLE_CLI", bundle), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            entries, merged, manifest = pdfmd.source_attachments(
+                document, pdf, [], list(metadata), [], None)
+            pdfmd.write_pdf_attachments(pdf, entries)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pdfmd.restore_from_pdf(pdf, out), 0)
+        return manifest, merged
+
+    def rebuild_plain(self, document: Path) -> str:
+        output = self.root / f"{document.stem}-{id(document)}.txt"
+        env = {**os.environ, "PDFMD_CONFIG": "off", "PDFMD_NO_PROMPT": "1",
+               "XDG_CONFIG_HOME": str(self.root / "cfg"),
+               "XDG_CACHE_HOME": str(self.root / "cache"),
+               "XDG_DATA_HOME": str(self.root / "data")}
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"),
+                               str(document), "--to", "plain", "-o", str(output)],
+                              env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return output.read_text(encoding="utf-8")
+
+    def test_extensionless_csl_restores_with_csl_suffix_and_rebuilds(self):
+        csl_dir = self.root / "data" / "pandoc" / "csl"
+        csl_dir.mkdir(parents=True)
+        (csl_dir / "mystyle.csl").write_text(self.STYLE, encoding="utf-8")
+        (self.project / "refs.bib").write_text(self.BIB, encoding="utf-8")
+        doc = self.project / "doc.md"
+        doc.write_text("---\ntitle: T\nbibliography: refs.bib\ncsl: mystyle\n---\n\nSee [@a].\n", encoding="utf-8")
+        with mock.patch.object(pdfmd, "pandoc_user_data_dir", return_value=self.root / "data" / "pandoc"):
+            out = self.root / "ext-front"
+            self.attach_and_restore(doc, out=out)
+        self.assertTrue((out / "mystyle.csl").is_file())
+        self.assertFalse((out / "mystyle").exists())
+        if shutil.which("pandoc"):
+            self.assertIn("[[CUSTOM:HelloWorld]]", self.rebuild_plain(out / "doc.md"))
+
+        (self.project / "metadata").mkdir()
+        meta = self.project / "metadata" / "metadata.yaml"
+        meta.write_text("csl: mystyle\n", encoding="utf-8")
+        doc.write_text("---\ntitle: T\nbibliography: refs.bib\n---\n\nSee [@a].\n", encoding="utf-8")
+        with mock.patch.object(pdfmd, "pandoc_user_data_dir", return_value=self.root / "data" / "pandoc"):
+            out_meta = self.root / "ext-meta"
+            self.attach_and_restore(doc, [meta], out=out_meta)
+        self.assertTrue((out_meta / "metadata" / "mystyle.csl").is_file())
+        self.assertFalse((out_meta / "metadata" / "mystyle").exists())
+        if shutil.which("pandoc"):
+            self.assertIn("[[CUSTOM:HelloWorld]]", self.rebuild_plain(out_meta / "doc.md"))
+
+    def test_pdfmd_options_csl_alias_embeds_and_records_csl_left(self):
+        (self.project / "metadata").mkdir()
+        (self.project / "metadata" / "mystyle.csl").write_text(self.STYLE, encoding="utf-8")
+        (self.project / "refs.bib").write_text(self.BIB, encoding="utf-8")
+        doc = self.project / "doc.md"
+        doc.write_text("---\ntitle: T\nbibliography: refs.bib\n---\n\nSee [@a].\n", encoding="utf-8")
+        meta = self.project / "metadata" / "metadata.yaml"
+
+        for label, body, expected_left in (
+            ("str", "pdfmd-options:\n  csl: mystyle\n", "mystyle"),
+            ("dict", "pdfmd-options:\n  csl:\n    file: mystyle.csl\n    spacing: 1.5\n", "mystyle.csl"),
+        ):
+            with self.subTest(label=label):
+                meta.write_text(body, encoding="utf-8")
+                out_off = self.root / f"alias-off-{label}"
+                manifest_off, _ = self.attach_and_restore(doc, [meta], out=out_off, with_csl=False)
+                self.assertEqual(manifest_off.get("csl_left"), [expected_left])
+                self.assertFalse((out_off / "metadata" / "mystyle.csl").exists())
+
+                out_on = self.root / f"alias-on-{label}"
+                manifest_on, _ = self.attach_and_restore(doc, [meta], out=out_on, with_csl=True)
+                self.assertNotIn("csl_left", manifest_on)
+                self.assertTrue((out_on / "metadata" / "mystyle.csl").is_file())
+                if shutil.which("pandoc"):
+                    self.assertIn("[[CUSTOM:HelloWorld]]", self.rebuild_plain(out_on / "doc.md"))
+
+    def test_rewritten_csl_path_in_metadata_survives_keep_comments_restore(self):
+        shared = self.root / "shared"
+        shared.mkdir()
+        style_path = shared / "mystyle.csl"
+        style_path.write_text(self.STYLE, encoding="utf-8")
+        (self.project / "metadata").mkdir()
+        (self.project / "refs.bib").write_text(self.BIB, encoding="utf-8")
+        doc = self.project / "doc.md"
+        doc.write_text("---\ntitle: T\nbibliography: refs.bib\n---\n\nSee [@a].\n", encoding="utf-8")
+        meta = self.project / "metadata" / "metadata.yaml"
+
+        for label, value in (
+            ("abs", style_path.as_posix()),
+            ("parent", "../../shared/mystyle.csl"),
+            ("parent-opts", {"file": "../../shared/mystyle.csl", "spacing": 1.5}),
+        ):
+            with self.subTest(label=label):
+                if isinstance(value, dict):
+                    meta.write_text(f"# comment\npdfmd-options:\n  csl:\n    file: {value['file']}\n    spacing: 1.5\n",
+                                    encoding="utf-8")
+                else:
+                    meta.write_text(f"# comment\ncsl: {value}\n", encoding="utf-8")
+                out = self.root / f"rewrite-{label}"
+                manifest, _ = self.attach_and_restore(doc, [meta], out=out, with_csl=True, bundle="referenced")
+                self.assertIn("metadata/metadata.yaml", manifest.get("metadata_texts", {}))
+                self.assertTrue((out / "metadata" / "mystyle.csl").is_file())
+                restored_meta = (out / "metadata" / "metadata.yaml").read_text(encoding="utf-8")
+                self.assertNotIn("shared/", restored_meta)
+                self.assertIn("mystyle.csl", restored_meta)
+                if shutil.which("pandoc"):
+                    self.assertIn("[[CUSTOM:HelloWorld]]", self.rebuild_plain(out / "doc.md"))
+
+    def test_metadata_subdir_csl_is_not_doubled_or_duplicated_in_extras(self):
+        (self.project / "metadata").mkdir()
+        (self.project / "metadata" / "mystyle.csl").write_text(self.STYLE, encoding="utf-8")
+        meta = self.project / "metadata" / "metadata.yaml"
+        meta.write_text("author: Bob\n", encoding="utf-8")
+        (self.project / "refs.bib").write_text(self.BIB, encoding="utf-8")
+        doc = self.project / "doc.md"
+        doc.write_text("---\ntitle: T\nbibliography: refs.bib\ncsl: metadata/mystyle.csl\n---\n\nSee [@a].\n",
+                       encoding="utf-8")
+        out = self.root / "no-double"
+        manifest, _ = self.attach_and_restore(doc, [meta], out=out, with_csl=True, bundle="referenced")
+        self.assertTrue((out / "metadata" / "mystyle.csl").is_file())
+        self.assertFalse((out / "metadata" / "metadata" / "mystyle.csl").exists())
+        self.assertNotIn("metadata/mystyle.csl", [item["path"] for item in manifest.get("extras", [])])
+
+    def test_restore_chain_places_unpacked_fallback_beside_main_document(self):
+        source = "---\npdfmd-assembled: true\ntitle: T\npdfmd-options:\n  embedded: [preamble]\n" \
+                 "  origin:\n    preamble:\n      - name: extra.tex\n        lines: 1\n" \
+                 f"        sha256: {pdfmd.sha256_text('% extra')}\n" \
+                 "header-includes: |\n  % extra\n  % pdfmd: end of embedded preamble\n---\n\nBody.\n"
+        manifest = {
+            "format": pdfmd.ATTACH_FORMAT_PLAIN,
+            "pdfmd": pdfmd.PDFMD_VERSION,
+            "kind": "source",
+            "mode": "document",
+            "name": "doc.md",
+            "source": pdfmd.ATTACH_SOURCE,
+            "sha256": pdfmd.sha256_text(source),
+            "comments_stripped": [],
+            "no_auto": None,
+            "chunks": [{"path": "doc.md", "head": "", "lead": 0, "lines": 1,
+                        "sha256": pdfmd.sha256_text("Body.\n"), "front_matter": True}],
+            "layout": [],
+            "data_files": [],
+            "images": [],
+            "chain": ["lab3"],
+        }
+        attachments = {
+            pdfmd.ATTACH_SOURCE: source.encode("utf-8"),
+            pdfmd.ATTACH_MANIFEST: json.dumps(manifest).encode("utf-8"),
+        }
+        out = self.root / "chain-out"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pdfmd.restore_attachments(self.root / "x.pdf", attachments, out, False), 0)
+        self.assertTrue((out / "lab3" / "doc.md").is_file())
+        self.assertTrue((out / "lab3" / "doc.unpacked" / "extra.tex").is_file())
+        self.assertFalse((out / "doc.unpacked").exists())
