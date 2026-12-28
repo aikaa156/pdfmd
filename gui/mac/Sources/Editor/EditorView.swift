@@ -787,9 +787,10 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     }
 
     /// Scrolls so that a place is at the top: a line, counted by line feeds, with a fraction (12.5 is the middle of line 12), or nil for the end. The caret stays.
-    func scroll(toPlace place: Double?) {
+    /// `drawn`: how far it is drawn to the text's end instead, 0 to 1 (js/together.js, `pull`).
+    func scroll(toPlace place: Double?, drawn: Double = 0) {
         let tv = parts.textView, clip = parts.scroll.contentView
-        guard let window = tv.window, let text = tv.textStorage?.mutableString else { return }
+        guard let text = tv.textStorage?.mutableString else { return }
         func put(_ y: CGFloat) {
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: y), size: clip.bounds.size)).origin)
             if let layout = tv.textLayoutManager { layout.textViewportLayoutController.layoutViewport() }
@@ -807,12 +808,10 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             if r.location == NSNotFound { break }
             start = NSMaxRange(r)
         }
-        let end = text.range(of: "\n", options: .literal, range: NSRange(location: start, length: text.length - start)).location
-        func row(_ at: Int) -> NSRect { tv.convert(window.convertFromScreen(tv.firstRect(forCharacterRange: NSRange(location: at, length: 0), actualRange: nil)), from: nil) }
-        tv.scrollRangeToVisible(NSRange(location: start, length: 0))
         for _ in 0..<2 {                         // the rows that came into sight have their real heights the second time
-            let first = row(start), last = row(end == NSNotFound ? text.length : end)
-            put(first.minY + max(0, last.maxY - first.minY) * CGFloat(place - place.rounded(.down)))
+            guard let line = parts.highlighter?.frame(ofLineAt: start) else { return }
+            let y = line.minY + line.height * CGFloat(place - place.rounded(.down))
+            put(y + max(0, tv.frame.maxY - clip.bounds.height - y) * CGFloat(drawn))
         }
     }
 
@@ -1071,6 +1070,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         if item.action == #selector(previewAsHTML(_:)) { item.state = studio.isShown && !studio.showsPDF ? .on : .off; return studio.isShown }
         if item.action == #selector(previewAsPDF(_:)) { item.state = studio.isShown && studio.showsPDF ? .on : .off; return studio.isShown }
         if item.action == #selector(toggleScrollTogether(_:)) { item.state = Settings.flag("studioFollow") ? .on : .off }
+        if item.action == #selector(toggleMarkSource(_:)) { item.state = Settings.flag("studioMark") ? .on : .off }
         if item.action == #selector(toggleLineNumbers(_:)) { item.title = Settings.flag("lineNumbers") ? "Hide Line Numbers" : "Show Line Numbers" }
         if item.action == #selector(toggleStatusBar(_:)) { item.title = Settings.flag("statusBar") ? "Hide Status Bar" : "Show Status Bar" }
         return true
@@ -1078,8 +1078,10 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
 
     @objc func toggleScrollTogether(_ sender: Any?) {
         Settings.set("studioFollow", Settings.flag("studioFollow") ? 0 : 1)
-        studio.followText(anew: true)
+        studio.followText()
     }
+
+    @objc func toggleMarkSource(_ sender: Any?) { Settings.set("studioMark", Settings.flag("studioMark") ? 0 : 1) }          // every live view hears of it (Settings.changed)
 
     @objc func toggleWrap(_ sender: Any?) {
         Settings.set("wrapLines", Settings.flag("wrapLines") ? 0 : 1)   // every open window follows (settingsChanged)

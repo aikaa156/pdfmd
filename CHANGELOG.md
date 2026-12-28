@@ -1,5 +1,43 @@
 # Changelog — pdfmd.py
 
+## v3.36.29j — 2026-12-28 — Colophon 0.6.28
+
+Pre-edit state: commit `d633d052`.
+
+**The text and the live view move together evenly, and two switches are easy to find.**
+While one side was scrolled the other stood still and then jumped after it; block after
+block lit up in the text when the page passed under a resting pointer; and the only way to
+stop either was a line in a menu or in the settings.
+
+- **The cause in the Mac's window**: every step of a scroll cancelled the step before it
+  and waited 80 ms again, so the live view moved only when the text stood. Now it goes
+  along, at most one step per `studioScrollDelayMs` (16 instead of 80; the setting's
+  meaning is new), one at a time, and while the page is busy only the last place is kept.
+  It counted whole lines, and now counts fractions.
+- **Who leads** is known, not guessed: the side that a person moves, as the page always had it. What
+  the text does while it follows moves nothing.
+- **A line that is partly out of sight** was measured by the part that can be seen, so the
+  text leapt to and fro by a window's height in long lines (found by the new check). It is
+  measured by the layout.
+- **`js/together.js`**: between two blocks the way is interpolated instead of jumping at
+  their edges; lines above the first block (the document's settings) get up to half a
+  window; over the last screenful the side that follows is drawn to its own end instead of
+  leaping there. A long comment in the middle is still passed in one step, because the
+  live view has nothing of it.
+- **Nothing is marked while the live view scrolls**; after a short rest (`mirrorRestMs`,
+  150, in the page) the block under the pointer is.
+- **One quiet button (⋯) over the live view** with two ticks, Scroll Together and
+  Highlight the Source, which stand in the View menu too (`view.markSource`; in the Mac's
+  window the setting `studioMark`, new). Beside a PDF it is not shown.
+- **The text's colours come while one scrolls**, not only after it (`scrollDelayMs` counts
+  from the first step that leaves the coloured lines).
+
+Tests: `--smoke-live` (17 new checks; the first of them and the one of the colours failed
+before: the view stood at 1 place in 60 looks, now 59, and 58 of 60 looks had plain text,
+now 32 with the reserve of coloured lines off), also with the older text engine; the
+page's self-test in the Mac app's window; `test_web` for the way there and back. Not
+verified by hand: how it feels under a real trackpad, the look of the button, Windows.
+
 ## v3.36.29i — 2026-12-28 — Colophon 0.6.27
 
 Pre-edit state: commit `72391545`.

@@ -129,6 +129,7 @@
     { key: "renderMode", kind: "choice", choices: ["auto", "instant", "watch", "manual"], default: "auto", tab: "Live view", help: "when the live view follows the text: instant = after every pause in the typing, watch = when the file is saved, manual = on Reload, auto = instant for files up to renderAutoMaxLines lines, else watch" },
     { key: "scrollTogether", kind: "flag", default: "1", tab: "Live view", help: "1 = the text and the live view scroll together, whichever of them is moved (0 = each by itself)" },
     { key: "mirrorSource", kind: "flag", default: "1", tab: "Live view", help: "1 = a selection in the source marks the part of the preview that it makes, and a block under the pointer marks its source lines" },
+    { key: "mirrorRestMs", kind: "number", default: "150", tab: "Live view", help: "nothing is marked while the live view scrolls, nor until it has rested this many milliseconds" },
   ];
   // the colours follow the syntax table, so that a role added there has its row; the themes are what the page carries
   const shared = F.settingsSchema.filter(s => !EXTRA.some(e => e.key === s.key) && !/^(color|category)\./.test(s.key)).map(s => (/^theme(Dark)?$/.test(s.key) ? { ...s, kind: "choice", choices: Object.keys(F.themes) } : s));

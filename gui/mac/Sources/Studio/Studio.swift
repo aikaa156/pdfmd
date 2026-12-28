@@ -146,6 +146,8 @@ final class PreviewPane: NSView {
     var live: LiveView? { didSet { oldValue?.removeFromSuperview(); if let live { live.web.pageZoom = CGFloat(html.zoom); addSubview(live, positioned: .above, relativeTo: html); needsLayout = true } } }
     let pdf = PDFView()
     let noPDF = NSTextField(labelWithString: "")
+    /// One quiet button instead of one for each: a small menu with a tick at what is on.
+    let more = NSButton()
     private let bar = NSView()
     static let barHeight: CGFloat = 30
 
@@ -163,8 +165,13 @@ final class PreviewPane: NSView {
         pdf.autoScales = true
         pdf.displayMode = .singlePageContinuous
         for v in [bar, html, pdf, noPDF] as [NSView] { addSubview(v) }
-        bar.addSubview(modes)
-        bar.addSubview(status)
+        more.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Options of the live view")
+        more.isBordered = false
+        more.contentTintColor = .secondaryLabelColor
+        more.toolTip = "Scrolling together, highlighting"
+        more.target = self
+        more.action = #selector(showOptions(_:))
+        for v in [modes, status, more] as [NSView] { bar.addSubview(v) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -174,7 +181,8 @@ final class PreviewPane: NSView {
         let h = Self.barHeight
         bar.frame = NSRect(x: 0, y: bounds.height - h, width: bounds.width, height: h)
         modes.frame = NSRect(x: 8, y: 4, width: 110, height: 22)
-        status.frame = NSRect(x: 126, y: 7, width: max(0, bounds.width - 134), height: 16)
+        more.frame = NSRect(x: bounds.width - 32, y: 4, width: 24, height: 22)
+        status.frame = NSRect(x: 126, y: 7, width: max(0, bounds.width - 134 - (more.isHidden ? 0 : 28)), height: 16)
         let body = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - h)
         html.frame = body
         live?.frame = body
@@ -197,7 +205,20 @@ final class PreviewPane: NSView {
         live?.isHidden = pdfMode
         pdf.isHidden = !pdfMode || !hasPDF
         noPDF.isHidden = !pdfMode || hasPDF
+        more.isHidden = pdfMode         // both are about the live view
+        needsLayout = true
     }
+
+    /// The same commands as in the View menu, which ticks them (`validateMenuItem` of the window).
+    var options: NSMenu {
+        let menu = NSMenu()
+        for id in ["view.scrollTogether", "view.markSource"] where id == "view.scrollTogether" || live != nil {          // pandoc's plain page does not know its lines
+            guard let title = CommandTable.shared.commands[id]?.title, let action = CommandTable.shared.action(id) else { continue }
+            menu.addItem(NSMenuItem(title: title, action: Selector(action.selector), keyEquivalent: ""))
+        }
+        return menu
+    }
+    @objc private func showOptions(_ sender: NSButton) { options.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: sender) }
 }
 
 /// The result beside the text in the editor window: the live view or the PDF of the last build (⌘↩). The live view is the studio's page (`LiveView`), made by pdfmd from the text in
@@ -287,6 +308,7 @@ final class StudioController: NSObject {
     func hide() {
         guard let owner, let window = owner.window, pane != nil else { return }
         renderWork?.cancel()
+        scrollWork?.cancel(); scrollWork = nil
         for o in observers { NotificationCenter.default.removeObserver(o) }
         observers = []
         dropLive()
@@ -319,8 +341,13 @@ final class StudioController: NSObject {
         let clip = owner.parts.scroll.contentView
         clip.postsBoundsChangedNotifications = true
         observers.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in self?.editorScrolled() })
+        for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {          // a mouse without a gesture has the second only
+            observers.append(center.addObserver(forName: name, object: owner.parts.scroll, queue: .main) { [weak self] _ in self?.leads = .text; self?.editorScrolled() })
+        }
         observers.append(center.addObserver(forName: NSTextView.didChangeSelectionNotification, object: owner.parts.textView, queue: .main) { [weak self] _ in
-            guard let self, let tv = self.owner?.parts.textView, !self.editedSinceRender else { return }       // the page has an older text: its lines are others
+            guard let self, let tv = self.owner?.parts.textView else { return }
+            if !self.moving { self.leads = .text }
+            guard !self.editedSinceRender else { return }       // the page has an older text: its lines are others
             self.pane?.live?.select(tv.selectedRange())
         })
     }
@@ -343,12 +370,11 @@ final class StudioController: NSObject {
         pane.live = live
         if !showsPDF { pane.status.stringValue = "Starting pdfmd…" }
         live.onMarks = { [weak self] ranges in self?.marks?.show(self?.editedSinceRender == false ? ranges : []) }
-        live.onLine = { [weak self] line in self?.owner?.goTo(line: line) }
-        live.onScroll = { [weak self] place in
+        live.onLine = { [weak self] line in self?.moveText { $0.goTo(line: line) } }          // the view was clicked in, and stays where it is
+        live.onScroll = { [weak self] place, drawn in
             guard let self, let owner = self.owner, self.isShown, !self.showsPDF, Settings.flag("studioFollow") else { return }
-            self.scrollWork?.cancel()
-            owner.scroll(toPlace: place)
-            self.led = self.firstLine()
+            self.scrollWork?.cancel(); self.scrollWork = nil
+            self.moveText { _ in owner.scroll(toPlace: place, drawn: drawn) }
         }
         live.onOpen = { [weak self] path in if let owner = self?.owner { SidebarController.open(place.folder.appendingPathComponent(path), beside: owner) } }
         live.onDrawn = { [weak self] _, problem in
@@ -375,7 +401,7 @@ final class StudioController: NSObject {
     func documentChanged() {
         guard isShown, !closed else { return }
         editedSinceRender = true
-        led = nil
+        leads = .text
         if let sibling = source?.deletingPathExtension().appendingPathExtension("pdf"), FileManager.default.fileExists(atPath: sibling.path) { pdfURL = sibling }
         takeLive()
         applyMode()
@@ -401,39 +427,56 @@ final class StudioController: NSObject {
         return min(1, max(0, Double(scroll.contentView.bounds.origin.y / room)))
     }
 
+    /// Which of the two a person moves; the other one follows and never leads back (as in js/together.js).
+    private enum Side { case text, view }
+    private var leads = Side.text
+
     private func editorScrolled() {
-        guard isShown, !showsPDF, Settings.flag("studioFollow") else { return }
-        scrollWork?.cancel()
+        // what the text does while it follows, its rows getting their real heights too, moves nothing; a key that scrolls it does
+        if leads == .view {
+            guard !moving, NSApp.currentEvent?.type == .keyDown, let tv = owner?.parts.textView, tv.window?.firstResponder === tv else { return }
+            leads = .text
+        }
+        guard isShown, !showsPDF, Settings.flag("studioFollow"), scrollWork == nil else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if self.pane?.live != nil { self.followText() } else if let f = self.editorFraction() { self.pane?.html.scroll(toFraction: f) }
+            self.scrollWork = nil
+            guard self.leads == .text else { return }
+            if self.pane?.live != nil { self.follow() } else if let f = self.editorFraction() { self.pane?.html.scroll(toFraction: f) }
         }
-        scrollWork = work
+        scrollWork = work           // not put off by the next step: it goes along while the scrolling lasts
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(max(0, Settings.int("studioScrollDelayMs"))), execute: work)
     }
 
-    /// The first line on the screen after the live view had moved the text. While the text stands there (a line more or less: the rows get their real
-    /// heights as they are drawn) it does not lead back.
-    private var led: Int?
+    private func moveText(_ how: (EditorWindowController) -> Void) {
+        guard let owner else { return }
+        moving = true
+        how(owner)
+        moving = false
+        leads = .view
+    }
+    private var moving = false
 
-    func followText(anew: Bool = false) {
-        if anew { led = nil }
-        guard isShown, !showsPDF, Settings.flag("studioFollow"), let live = pane?.live, let line = firstLine() else { return }
-        if let led, abs(line - led) <= 1 { return }
-        led = nil
-        live.follow(line)
+    /// The text leads, and the live view goes where it is.
+    func followText() { leads = .text; follow() }
+
+    private func follow() {
+        guard isShown, !showsPDF, Settings.flag("studioFollow"), let live = pane?.live, let place = topPlace() else { return }
+        live.follow(place)
     }
 
-    /// The line at the top of the text's window (1 = the first), as the page counts them: by line feeds.
-    private func firstLine() -> Int? {
-        guard let tv = owner?.parts.textView, let text = tv.textStorage?.mutableString, let top = owner?.parts.highlighter?.visibleCharacters()?.location else { return nil }
+    /// The line at the top of the text's window (1 = the first) with the fraction of it that is scrolled off, as the page counts them: by line feeds. And how far the text is drawn to its
+    /// end, as `pull` in js/together.js.
+    private func topPlace() -> (line: Double, drawn: Double)? {
+        guard let parts = owner?.parts, let text = parts.textView.textStorage?.mutableString, let top = parts.highlighter?.topLine() else { return nil }
         var n = 1, from = 0
-        while from < top {
-            let r = text.range(of: "\n", options: .literal, range: NSRange(location: from, length: top - from))
+        while from < top.start {
+            let r = text.range(of: "\n", options: .literal, range: NSRange(location: from, length: top.start - from))
             if r.location == NSNotFound { break }
             n += 1; from = NSMaxRange(r)
         }
-        return n
+        let clip = parts.scroll.contentView.bounds, most = parts.textView.frame.maxY - clip.height, way = min(clip.height, most / 2)
+        return (Double(n) + min(0.999, max(0, top.fraction)), way > 0 ? Double(min(1, max(0, 1 - (most - clip.minY) / way))) : 0)
     }
 
     // MARK: HTML

@@ -8,7 +8,7 @@ import WebKit
 enum LiveSmoke {
     static func run(_ program: String) {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        Settings.store.set(120, forKey: "studioPreviewDelayMs"); Settings.store.set(60, forKey: "studioScrollDelayMs")
+        Settings.store.set(120, forKey: "studioPreviewDelayMs")
         var failures = 0
         func check(_ name: String, _ ok: Bool, _ detail: String = "") {
             print("\(ok ? "ok  " : "FAIL") \(name) \(detail)")
@@ -116,6 +116,34 @@ enum LiveSmoke {
         c.toggleScrollTogether(nil)
         check("... on again: the view is where the text is", wait(5) { js("document.querySelector('#liveView').scrollTop") as? Int == 0 })
 
+        // moved without a pause, as a hand does it: the other side goes along, evenly, and nobody leads back
+        func spread(_ v: [Double]) -> (places: Int, back: Double) {        // how many places it stood at, and the most it went back by
+            (Set(v.map { $0.rounded() }).count, zip(v, v.dropFirst()).map { $0 - $1 }.max() ?? 0)
+        }
+        func moveText(from y: Double, steps: Int, by step: Double, each: () -> Void) {
+            for i in 1...steps { clip.scroll(to: NSPoint(x: 0, y: y + Double(i) * step)); c.parts.scroll.reflectScrolledClipView(clip); each(); _ = wait(0.016) { false } }
+        }
+        c.goTo(line: line(of: "Paragraph 30:")); _ = wait(1) { false }
+        var seen: [Double] = []
+        moveText(from: clip.bounds.minY, steps: 60, by: 9) { s.pane!.live!.web.evaluateJavaScript("document.querySelector('#liveView').scrollTop") { r, _ in if let y = r as? Double { seen.append(y) } } }
+        let along = spread(seen)
+        check("the view goes along while the text is being scrolled", along.places >= 30 && along.back < 2, "\(along.places) places in \(seen.count) looks, back by \(along.back)")
+        _ = wait(1) { false }
+        _ = js("(() => { const v = document.querySelector('#liveView'); v.dispatchEvent(new WheelEvent('wheel', {bubbles: true})); window.put = v.scrollTop; window.pushed = 0; return 0 })()")
+        var stands: [Double] = []
+        for _ in 1...60 {          // timers of a page that nobody sees are slow, so the steps come from here
+            s.pane!.live!.web.evaluateJavaScript("(() => { const v = document.querySelector('#liveView'); window.pushed = Math.max(window.pushed, Math.abs(v.scrollTop - window.put)); v.scrollTop += 9; window.put = v.scrollTop; v.dispatchEvent(new Event('scroll')); return 0 })()", completionHandler: nil)
+            _ = wait(0.016) { false }
+            stands.append(clip.bounds.minY)
+        }
+        let went = spread(stands), pushed = js("window.pushed") as? Double ?? 999
+        check("the text goes along while the view is being scrolled", went.places >= 30 && went.back < 2, "\(went.places) places, back by \(went.back)")
+        check("... and never moves the view", pushed < 1.5, "by \(pushed)")
+        for tail in [2000.0, 4000.0] {              // far: the rows down there get their real heights only now
+            _ = js(wheel.replacingOccurrences(of: "Y", with: "\(Int(tail))")); _ = wait(0.7) { false }
+            check("a jump to \(Int(tail)) stays where it was put", abs((js("document.querySelector('#liveView').scrollTop") as? Double ?? -9) - tail) < 1.5, "\(js("document.querySelector('#liveView').scrollTop") ?? "nil")")
+        }
+
         // a link, the window's colours, the PDF's age
         _ = js("document.querySelector('#live a[href=\"parts/10-one.md\"]').click()")
         check("a link opens the file in a tab of this window", wait(10) { NSDocumentController.shared.documents.contains { $0.fileURL?.lastPathComponent == "10-one.md" } })
@@ -133,6 +161,70 @@ enum LiveSmoke {
         check("one made after the text is not", s.pane!.status.stringValue == "a text.pdf", s.pane!.status.stringValue)
         s.setMode(pdf: false)
         check("back to the live view", !s.pane!.live!.isHidden && s.pane!.pdf.isHidden)
+
+        // a page as people write them: settings at the top, a long comment, a table, a long line, and a text whose end is no neighbour of the view's
+        var mixed = "---\ntitle: Mixed\n" + (1...30).map { "key-\($0): value\n" }.joined() + "---\n\n"
+        for i in 1...12 { mixed += "## Part \(i)\n\n" + String(repeating: "A line that is a good deal longer than the window is wide. ", count: 8) + "\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\n- one\n- two\n\n" }
+        mixed += "<!--\n" + (1...40).map { "a remark, line \($0)\n" }.joined() + "-->\n\n"
+        for i in 13...20 { mixed += "## Part \(i)\n\nSome words.\n\n```\ncode\n\nmore\n```\n\n" }
+        let other = dir.appendingPathComponent("mixed.md")
+        try! mixed.write(to: other, atomically: true, encoding: .utf8)
+        if let m = Smoke.open(other)?.controller {
+            m.window!.setFrame(NSRect(x: 0, y: 0, width: 900, height: 600), display: false)
+            if !m.studio.isShown { m.studio.show(growWindow: true) }
+            m.window!.layoutIfNeeded()
+            _ = wait(30) { m.studio.pane?.live?.drawings ?? 0 >= 1 }
+            func page(_ code: String) -> Any? { var value: Any?, done = false; m.studio.pane?.live?.web.evaluateJavaScript(code) { r, _ in value = r; done = true }; _ = wait(5) { done }; return value }
+            let box = m.parts.scroll.contentView, most = page("(() => { const v = document.querySelector('#liveView'); v.dispatchEvent(new WheelEvent('wheel', {bubbles: true})); window.put = 0; window.pushed = 0; return v.scrollHeight - v.clientHeight })()") as? Double ?? 0
+            var places: [Double] = [box.bounds.minY]
+            let step = 12.0
+            for _ in 0...Int(most / step) + 1 {
+                m.studio.pane!.live!.web.evaluateJavaScript("(() => { const v = document.querySelector('#liveView'); window.pushed = Math.max(window.pushed, Math.abs(v.scrollTop - window.put)); v.scrollTop += \(step); window.put = v.scrollTop; v.dispatchEvent(new Event('scroll')); return 0 })()", completionHandler: nil)
+                _ = wait(0.016) { false }
+                places.append(box.bounds.minY)
+            }
+            _ = wait(0.5) { false }
+            places.append(box.bounds.minY)
+            // the comment is passed in one step, as the view has nothing of it; no other step comes near a window's height, and none goes back
+            let steps = zip(places, places.dropFirst()).map { $1 - $0 }, long = steps.sorted(by: >), window = Double(box.bounds.height)
+            check("the view scrolls: the text leaps over what the view does not have, and nowhere else", long[0] < 42 * 22 && long[1] < window / 2 && steps.min()! > -2, "\(long.prefix(4).map { Int($0) }), back by \(-steps.min()!), a window is \(Int(window))")
+            check("... at the top neither, where the settings are", steps.prefix(20).max()! < window / 4, "\(Int(steps.prefix(20).max()!))")
+            check("... and both are at their end together", box.bounds.maxY >= m.parts.textView.frame.maxY - 2 && (page("window.pushed") as? Double ?? 99) < 1.5, "\(box.bounds.maxY) of \(m.parts.textView.frame.maxY), pushed by \(page("window.pushed") ?? "nil")")
+
+            // the text's colours keep up while it is scrolled without a pause
+            Settings.store.set(0, forKey: "highlightMarginLines")
+            var plain = 0
+            for i in 1...60 { box.scroll(to: NSPoint(x: box.bounds.minX, y: CGFloat(i * 60))); m.parts.scroll.reflectScrolledClipView(box); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.008)); if m.parts.highlighter?.isUpToDate != true { plain += 1 } }
+            check("the colours come while the text is being scrolled", plain < 45, "\(plain) of 60 looks without")
+            _ = wait(0.2) { false }
+            check("... and are all there when it stands", m.parts.highlighter?.isUpToDate == true)
+            Settings.set("highlightMarginLines", nil)
+            print("     one look at 5000 blocks: \(page("(() => { const v = document.querySelector('#liveView'), n = [...document.querySelectorAll('#live [data-pos]')], b = Array.from({length: 5000}, (_, i) => ({lines: [i + 1, i + 1], node: n[i % n.length]})), t = (v.scrollTop = 900, performance.now()); for (let i = 0; i < 20; i++) AppTogether.placeOf(v, b); return (performance.now() - t) / 20 })()") ?? "nil") ms")
+            // nothing is marked while the view moves under a pointer that rests; when it stands, what is under it then
+            _ = page("(() => { const v = document.querySelector('#liveView'), r = v.getBoundingClientRect(); v.scrollTop = 400; window.at = {bubbles: true, clientX: r.left + 120, clientY: r.top + 200}; return 0 })()")
+            _ = wait(3) { false }
+            let hover = "(() => { const n = document.elementFromPoint(at.clientX, at.clientY); n.dispatchEvent(new MouseEvent('mouseover', at)); return n.tagName })()"
+            _ = page(hover)
+            check("the pointer marks the source here too", wait(5) { !m.studio.marked.isEmpty })
+            let first = m.studio.marked
+            _ = page("(() => { const v = document.querySelector('#liveView'); const was = document.elementFromPoint(at.clientX, at.clientY).closest('[data-pos]'); for (let i = 0; i < 60; i++) { v.scrollTop += 20; const n = document.elementFromPoint(at.clientX, at.clientY).closest('#live [data-pos]'); if (i > 9 && n && n !== was) break; } v.dispatchEvent(new Event('scroll')); " + hover + "; return 0 })()")
+            check("while the view scrolls nothing is marked", wait(1) { m.studio.marked.isEmpty })
+            check("... and when it rests, what is under the pointer now", wait(5) { !m.studio.marked.isEmpty && m.studio.marked != first }, "\(first) \(m.studio.marked)")
+            // the quiet button
+            let rows = m.studio.pane!.options.items
+            for row in rows { row.target = m; _ = m.validateMenuItem(row) }
+            check("one button has both, ticked", rows.map(\.title) == ["Scroll Together", "Highlight the Source"] && rows.allSatisfy { $0.state == .on } && !m.studio.pane!.more.isHidden, "\(rows.map(\.title))")
+            m.toggleMarkSource(nil)
+            check("Highlight the Source off: the marks go, and none come", wait(5) { m.studio.marked.isEmpty } && page(hover) != nil && !wait(0.5) { !m.studio.marked.isEmpty })
+            m.toggleMarkSource(nil)
+            _ = page(hover)
+            check("... on again", wait(5) { !m.studio.marked.isEmpty })
+            m.studio.setMode(pdf: true)
+            check("beside a PDF the button is not there", m.studio.pane!.more.isHidden)
+            m.studio.setMode(pdf: false)
+            m.studio.hide()
+            (m.document as? NSDocument)?.close()
+        } else { check("the mixed text opens", false) }
 
         // a part, by its own name in the folder; then no server
         if let p = NSDocumentController.shared.documents.first(where: { $0.fileURL?.lastPathComponent == "10-one.md" }) as? EditorDocument, let pc = p.controller {

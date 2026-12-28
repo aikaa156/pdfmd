@@ -12,7 +12,7 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
     private var page: URL?                  // the address the page was loaded from; a server that was started again has another one
     private(set) var ready = false
     private var path = "", text = "", sent = 0
-    private var selection = NSRange(location: 0, length: 0), line: Int?
+    private var selection = NSRange(location: 0, length: 0), place: (line: Double, drawn: Double)?, following = false
     /// For the self-test: how often the page has drawn a text.
     private(set) var drawings = 0
 
@@ -21,7 +21,7 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
     var onLine: ((Int) -> Void)?
     var onOpen: ((String) -> Void)?
     /// The view was scrolled: the place at its top, a line with a fraction, nil at the end.
-    var onScroll: ((Double?) -> Void)?
+    var onScroll: ((Double?, Double) -> Void)?
     var onDrawn: ((Double, String) -> Void)?
     var onFailure: ((String) -> Void)?
 
@@ -43,6 +43,7 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         watch.append(NotificationCenter.default.addObserver(forName: FolderServer.changed, object: server, queue: .main) { [weak self] _ in self?.serverChanged() })
         watch.append(NotificationCenter.default.addObserver(forName: Settings.changed, object: nil, queue: .main) { [weak self] _ in
             self?.followSystem()
+            self?.markSource()
             self?.web.evaluateJavaScript("window.appColours && (window.appColours(\(Palette.forPage())), 0)", completionHandler: nil)
         })
         server.join(self)
@@ -88,11 +89,19 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         selection = range
         if ready { call("appResult.select(from, to)", ["from": range.location, "to": NSMaxRange(range)]) }
     }
-    /// The line at the top of the text's window.
-    func follow(_ line: Int?) {
-        self.line = line
-        if ready, let line { call("appResult.line(n)", ["n": line]) }
+    /// The line at the top of the text's window, with a fraction, and how far the text is drawn to its end.
+    func follow(_ place: (line: Double, drawn: Double)?) {
+        self.place = place
+        guard ready, !following, let place else { return }
+        // one at a time: while the page is busy only the last place is kept, so it never runs behind
+        following = true
+        web.callAsyncJavaScript("window.appResult.line(line, drawn)", arguments: ["line": place.line, "drawn": place.drawn], in: nil, in: .page) { [weak self] _ in
+            guard let self else { return }
+            self.following = false
+            if let now = self.place, now.line != place.line || now.drawn != place.drawn { self.follow(now) }
+        }
     }
+    private func markSource() { if ready { call("appResult.mark(on)", ["on": Settings.flag("studioMark")]) } }
     private func call(_ code: String, _ values: [String: Any]) { web.callAsyncJavaScript("window." + code, arguments: values, in: nil, in: .page, completionHandler: nil) }
 
     // MARK: what the page says
@@ -102,7 +111,8 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         switch type {
         case "ready":
             ready = true
-            show(text, path: path); follow(line); select(selection)
+            following = false
+            markSource(); show(text, path: path); follow(place); select(selection)
         case "drawn":
             guard said["path"] as? String == path else { return }
             drawings += 1
@@ -115,7 +125,7 @@ final class LiveView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
                 return NSRange(location: from, length: to - from)
             })
         case "line": if let n = (said["line"] as? NSNumber)?.intValue, n > 0 { onLine?(n) }
-        case "top": if let n = (said["line"] as? NSNumber)?.doubleValue { onScroll?(n > 0 ? n : nil) }
+        case "top": if let n = (said["line"] as? NSNumber)?.doubleValue { onScroll?(n > 0 ? n : nil, (said["drawn"] as? NSNumber)?.doubleValue ?? 0) }
         case "open": if let name = said["path"] as? String { onOpen?(name) }
         default: break
         }

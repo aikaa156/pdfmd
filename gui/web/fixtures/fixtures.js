@@ -3537,6 +3537,7 @@ window.FIXTURES = {
      "view.sidePanel",
      "view.files",
      "view.scrollTogether",
+     "view.markSource",
      "-",
      "view.wrap",
      "view.lineNumbers",
@@ -3916,6 +3917,13 @@ window.FIXTURES = {
    },
    "view.scrollTogether": {
     "title": "Scroll Together",
+    "in": [
+     "text",
+     "studio"
+    ]
+   },
+   "view.markSource": {
+    "title": "Highlight the Source",
     "in": [
      "text",
      "studio"

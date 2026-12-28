@@ -30,7 +30,7 @@ enum SettingsWords {
             ("Pictures and Tables", ["pictureFolder", "pictureName", "tableFolder", "tableName", "tableGridColumns", "tableGridRows", "tableAskCells"]),
             ("New Documents", ["newFileName", "newFileExtension"]),
         ],
-        "Studio": [("", ["startupWindow", "studioPaneMode", "studioFollow"])],
+        "Studio": [("", ["startupWindow", "studioPaneMode", "studioFollow", "studioMark"])],
         "Preview": [("In Finder's Preview", ["previewFirst", "previewMetadata", "previewBreaks"]), ("Look", ["previewFont", "previewSize", "previewLineHeight", "previewWidth", "previewWindowWidth", "previewWindowHeight", "previewBackground"]), ("Source", ["previewSourceSize"])],
         "PDF": [("Pages", ["pdfDisplayMode", "pdfOpenFit"]), ("Sidebar", ["pdfThumbnails", "pdfSidebarMode"]), ("File", ["pdfAutoReload"])],
         "Popup": [
@@ -107,6 +107,7 @@ enum SettingsWords {
         "htmlOpenAs": "", "htmlAutoReload": "It stays at the same place on the page. Otherwise it waits for Reload.",
         "startupWindow": "The result takes a moment longer to open.", "studioPaneMode": "The live view follows your typing; the PDF is what Build made.",
         "studioFollow": "Whichever of the two is moved, the other one follows. Also in the View menu.",
+        "studioMark": "A block under the pointer marks its lines in the text, and a selection marks its part of the live view. Also in the View menu.",
         "buildArguments": "As typed in the Terminal, for example --engine typst. Exports use them as well.",
         "buildOpensPDF": "In a window of its own; the keyboard stays with the text.",
         "buildWhenWatched": "When pdfmd --watch is rebuilding this file on every save already, Build only saves it. This builds it as well.",

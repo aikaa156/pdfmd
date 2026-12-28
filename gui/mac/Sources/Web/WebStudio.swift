@@ -750,6 +750,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     @objc func printPDF(_ sender: Any?) { pageCommand(sender) }
     @objc func togglePreview(_ sender: Any?) { pageCommand(sender) }
     @objc func toggleScrollTogether(_ sender: Any?) { pageCommand(sender) }
+    @objc func toggleMarkSource(_ sender: Any?) { pageCommand(sender) }
     @objc func showBuildLog(_ sender: Any?) { pageCommand(sender) }
     @objc func zoomIn(_ sender: Any?) { pageCommand(sender) }
     @objc func zoomOut(_ sender: Any?) { pageCommand(sender) }
@@ -758,7 +759,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(pageCommand(_:)), #selector(insertTemplate(_:)), #selector(toggleSidePanel(_:)), #selector(togglePreview(_:)), #selector(toggleScrollTogether(_:)): if item.identifier?.rawValue == "view.preview" { item.title = "Show Result" }; item.state = (state["checked"] as? [String] ?? []).contains(item.identifier?.rawValue ?? "") ? .on : .off
+        case #selector(pageCommand(_:)), #selector(insertTemplate(_:)), #selector(toggleSidePanel(_:)), #selector(togglePreview(_:)), #selector(toggleScrollTogether(_:)), #selector(toggleMarkSource(_:)): if item.identifier?.rawValue == "view.preview" { item.title = "Show Result" }; item.state = (state["checked"] as? [String] ?? []).contains(item.identifier?.rawValue ?? "") ? .on : .off
         case #selector(saveDocument(_:)): item.title = "Save"
         case #selector(newTab(_:)): item.title = "New Tab"
         case #selector(fitPage(_:)): item.title = "Last Tab"

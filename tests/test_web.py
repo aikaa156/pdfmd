@@ -417,25 +417,33 @@ for (const [text, named, pinned, none] of JSON.parse(process.argv[2])) {
     def test_a_place_in_the_live_view_and_back(self):
         """js/together.js on blocks of known heights: a list with its items, blank lines between the blocks, a hidden block."""
         self.run_js(r'''
-vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/together.js"), "utf8"), {window}); const { show, placeOf } = window.AppTogether;
+vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/together.js"), "utf8"), {window}); const { show, placeOf, pull } = window.AppTogether, near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.02, `${what}: ${a}, not ${b}`);
 const view = { scrollTop: 0, clientHeight: 100, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 50 }) };
 const block = (first, last, y, height) => ({ lines: [first, last], node: { getBoundingClientRect: () => ({ top: 50 + y - view.scrollTop, height }) } });
 const blocks = [block(3, 3, 0, 40), block(5, 8, 60, 200), block(10, 15, 280, 300), block(10, 11, 280, 100), block(12, 15, 380, 200), block(16, 16, 0, 0), block(17, 20, 600, 100)];
-for (const [place, top] of [[1, 0], [2, 0], [3, 0], [5, 60], [7, 160], [9, 260], [9.5, 260], [10, 280], [11, 330], [12, 380], [14, 480], [17, 600], [19, 650], [40, 700]]) { show(view, blocks, place); assert.equal(view.scrollTop, top, "line " + place); }
+// the first block stands at the very top and has two lines above it: they get half a window (50), and what follows is where it was
+for (const [place, top] of [[1, 0], [2, 14.29], [3, 28.57], [5, 60], [7, 160], [9, 260], [9.5, 270], [10, 280], [11, 330], [12, 380], [14, 480], [17, 600], [19, 650], [40, 700]]) { show(view, blocks, place); near(view.scrollTop, top, "line " + place); }
 show(view, blocks, Infinity); assert.equal(view.scrollTop, 1000); view.scrollTop = 900; assert.equal(placeOf(view, blocks), Infinity);
-for (const [top, place] of [[0, 1], [60, 5], [160, 7], [330, 11], [480, 14], [590, 16], [650, 19]]) { view.scrollTop = top; assert.equal(placeOf(view, blocks), place, "at " + top); }
+for (let top = 1, last = 1; top < 700; top += 3) { view.scrollTop = top; const place = placeOf(view, blocks); assert.ok(place >= last, "never back"); last = place; show(view, blocks, place); near(view.scrollTop, top, "there and back"); }
+// a block that stands elsewhere (a footnote's text at the end of the page) is no step on the way
+show(view, [...blocks, block(4, 4, 800, 20)], 19); near(view.scrollTop, 650, "with a footnote");
+// many lines that the view does not show: no more of the text goes by in a step than the way over half a window gives
+const settings = [block(40, 40, 0, 20), block(42, 60, 30, 600)]; view.scrollTop = 50; const half = placeOf(view, settings); assert.ok(half > 42); view.scrollTop = 5; near(placeOf(view, settings), 1 + (half - 1) / 10, "the settings");
+// the end: the last screenful draws the one that follows to its own end
+for (const [top, drawn] of [[0, 0], [800, 0], [850, 0.5], [900, 1]]) { view.scrollTop = top; near(pull(view), drawn, "pull at " + top); }
+assert.equal(pull({ scrollTop: 0, clientHeight: 100, scrollHeight: 90 }), 0); show(view, blocks, 17, 0.5); near(view.scrollTop, 750, "half drawn");
 assert.equal(placeOf(view, []), null); show(view, [], 5); assert.equal(view.scrollTop, 0);
 ''')
 
     def test_the_menus_are_the_shared_ones_as_this_system_writes_them(self):
         script = r'''
-S.project = {main: "a.md", tree: []}; S.exports = []; S.settings = {scrollTogether: "1"}; S.editor = {kind: "codemirror"}; S.layout = "focus"; S.sideOpen = true; S.panel = "files";
+S.project = {main: "a.md", tree: []}; S.exports = []; S.settings = {scrollTogether: "1", mirrorSource: "1"}; S.editor = {kind: "codemirror"}; S.layout = "focus"; S.sideOpen = true; S.panel = "files";
 const mac = process.env.PLATFORM === "MacIntel", rows = id => menuItems(id).map(r => r === "-" ? r : r.label + (r.keys ? " " + r.keys : "") + (r.check ? " ✓" : "")).join("|");
 assert.equal(rows("file"), mac ? "New Tab|-|Close Tab|Save ⌘S|-|Export As|Save for Sharing…|Print PDF… ⌘P|-|Build ⌘↩|Build the Whole Document ⇧⌘↩|Pin as the Main Document|-|Settings… ⌘,"
   : "New Tab|-|Close Tab|Save Ctrl+S|-|Export As|Save for Sharing…|Print PDF… Ctrl+P|-|Build Ctrl+Enter|Build the Whole Document Ctrl+Shift+Enter|Pin as the Main Document|-|Settings… Ctrl+,", "a browser keeps the keys of a new tab and of closing one for itself");
 assert.equal(rows("help"), "About Colophon");
 assert.equal(rows("format").split("|").slice(0, 4).join("|"), mac ? "Bold ⌘B|Italic ⌘I|Code ⇧⌘E|-" : "Bold Ctrl+B|Italic Ctrl+I|Code Ctrl+Shift+E|-");
-assert.match(rows("view"), /^Editor and Result\|Editor Only\|Result Only\|Result in a Browser Tab\|Focus Mode ✓\|-\|Sidebar (⌥⌘S|Ctrl\+\\) ✓\|Files and Outline ✓\|Scroll Together ✓\|-\|Reload/);
+assert.match(rows("view"), /^Editor and Result\|Editor Only\|Result Only\|Result in a Browser Tab\|Focus Mode ✓\|-\|Sidebar (⌥⌘S|Ctrl\+\\) ✓\|Files and Outline ✓\|Scroll Together ✓\|Highlight the Source ✓\|-\|Reload/);
 for (const id of ["file", "edit", "view", "insert", "format", "help"]) assert.doesNotMatch(rows(id), /^-|-\|-|-$/, "no line at an end, no two in a row");
 // a window of its own: it hands every key over, and has a folder to open where the shell offers it
 window.NATIVE = {post: m => { S.posted = m; }}; if (!mac) window.__colophonHost = {openFolder: true, openFolderLabel: "Ctrl+Shift+K"};

@@ -1,6 +1,6 @@
 import Foundation
 
-let appVersion = "0.6.27"
+let appVersion = "0.6.28"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:
@@ -78,7 +78,7 @@ enum Settings {
         Item(key: "themeWindow", value: 1, label: "Window follows the theme", help: "1 = the window is dark around a dark theme's text and light around a light one's, whatever the system has; 0 = the window keeps the system's appearance", tab: "Colours", kind: .flag),
         Item(key: "highlightMarginLines", value: 150, label: "Coloured lines beyond the screen", help: "lines coloured above and below the visible text", tab: "Colours"),
         Item(key: "highlightDelayMs", value: 120, label: "Pause after typing (ms)", help: "pause after typing before the visible text is recoloured", tab: "Colours"),
-        Item(key: "scrollDelayMs", value: 20, label: "Pause after scrolling (ms)", help: "pause after scrolling out of the coloured range before it is recoloured", tab: "Colours"),
+        Item(key: "scrollDelayMs", value: 20, label: "Colours follow a scroll after (ms)", help: "how long after a scroll has left the coloured lines the next ones are coloured, also while it goes on", tab: "Colours"),
         Item(key: "highlightMaxMB", value: 0, label: "Colours off above (MB)", help: "above this size the colours are off (0 = never)", tab: "Colours"),
         Item(key: "toolCacheSeconds", value: 600, label: "Remember the tools found for (s)", help: "how long the pdfmd found on this Mac (and pandoc) is remembered before the shell is asked again; the command line (colophon render) and the app share the answer", tab: "General"),
         Item(key: "toolDiscoveryTimeout", value: 8, label: "Wait for tool discovery (s)", help: "seconds allowed for each login shell tool lookup, version check or short pdfmd command", tab: "General"),
@@ -102,8 +102,9 @@ enum Settings {
         Item(key: "studioPaneMode", value: 0, label: "The result shows", help: "0 = the live view (pdfmd, or pandoc alone where pdfmd cannot run; it follows the typing); 1 = the PDF of the last build (command return). The pane's switch sets it", tab: "Studio", kind: .choice([0, 1])),
         Item(key: "studioPreviewDelayMs", value: 300, label: "Pause before the live view updates (ms)", help: "the live view is made again after the typing has paused this long", tab: "Studio"),
         Item(key: "studioFollow", value: 1, label: "Text and live view scroll together", help: "1 = whichever of the two is scrolled, the other one shows the same place at its top (pandoc's own page only follows the text, by the fraction of the way down)", tab: "Studio", kind: .flag),
+        Item(key: "studioMark", value: 1, label: "Highlight the source", help: "1 = the block under the pointer in the live view marks its lines in the text, and a selection in the text marks its block", tab: "Studio", kind: .flag),
         Item(key: "mirrorOpacity", value: 30, label: "Marked lines in the text (%)", help: "how strong the ground is behind the lines that belong to the block under the pointer in the live view; 0 = none", tab: "Studio"),
-        Item(key: "studioScrollDelayMs", value: 80, label: "Pause before the live view follows a scroll (ms)", help: "the live view follows the text's scrolling after it has paused this long", tab: "Studio"),
+        Item(key: "studioScrollDelayMs", value: 16, label: "The live view follows a scroll every (ms)", help: "while the text is scrolled the live view goes along in steps this far apart; 16 = with every picture of a 60 Hz screen", tab: "Studio"),
         Item(key: "studioRenderTimeout", value: 20, label: "Stop pandoc after (s)", help: "a preview that takes longer than this is stopped (a filter that hangs); 0 = never", tab: "Studio"),
         Item(key: "studioPaneWidth", value: 520, label: "Result width (pt)", help: "the width of the result when it opens; dragging its edge sets it", tab: "Studio"),
         Item(key: "studioMinEditorWidth", value: 300, label: "Least width of the text (pt)", help: "the divider cannot be dragged to make the text narrower than this", tab: "Studio"),

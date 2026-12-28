@@ -98,9 +98,14 @@ final class Highlighter: NSObject, NSTextStorageDelegate {
     @objc private func scrolled() {
         guard enabled, let visible = visibleCharacters() else { return }
         if colored.location == NSNotFound || NSIntersectionRange(visible, colored).length < visible.length {
+            guard !scrollWaits else { return }          // not put off by the next step: a long scroll would go through plain text
+            scrollWaits = true
             schedule(afterMs: Settings.int("scrollDelayMs"))
         }
     }
+    private var scrollWaits = false
+    /// Whether all that is on the screen has its colours.
+    var isUpToDate: Bool { visibleCharacters().map { colored.location != NSNotFound && NSIntersectionRange($0, colored).length == $0.length } ?? true }
 
     private func schedule(afterMs: Int) {
         pending?.cancel()
@@ -135,10 +140,42 @@ final class Highlighter: NSObject, NSTextStorageDelegate {
         return lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
     }
 
+    /// Where the line at the top of the window starts, and how much of its height is scrolled off (0 to 1).
+    func topLine() -> (start: Int, fraction: Double)? {
+        guard let tv = textView, let text = tv.textStorage?.mutableString else { return nil }
+        let y = tv.visibleRect.minY - tv.textContainerOrigin.y, at: Int
+        if let tlm = tv.textLayoutManager, let tcm = tlm.textContentManager {
+            guard let top = tlm.fragment(near: y) else { return nil }
+            at = tcm.offset(from: tcm.documentRange.location, to: top.rangeInElement.location)
+        } else if let lm = tv.layoutManager, let container = tv.textContainer, text.length > 0 {
+            at = lm.characterIndexForGlyph(at: lm.glyphIndex(for: NSPoint(x: 0, y: max(0, y)), in: container))
+        } else { return (0, 0) }
+        let start = text.lineRange(for: NSRange(location: min(at, text.length), length: 0)).location
+        guard let frame = frame(ofLineAt: start), frame.height > 0 else { return (start, 0) }
+        return (start, Double(min(1, max(0, (tv.visibleRect.minY - frame.minY) / frame.height))))
+    }
+
+    /// The place of the whole line that starts there, in the text's view, on the screen or not. (`firstRect(forCharacterRange:)` gives the part of it that can be seen, and the window's
+    /// edge for a line that is out of sight.)
+    func frame(ofLineAt start: Int) -> NSRect? {
+        guard let tv = textView, let text = tv.textStorage?.mutableString else { return nil }
+        let origin = tv.textContainerOrigin
+        if let tlm = tv.textLayoutManager, let tcm = tlm.textContentManager {
+            guard let at = tcm.location(tcm.documentRange.location, offsetBy: start) else { return nil }
+            tlm.ensureLayout(for: NSTextRange(location: at))
+            return (tlm.textLayoutFragment(for: at) ?? tlm.fragment(near: .greatestFiniteMagnitude))?.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
+        }
+        guard let lm = tv.layoutManager, let container = tv.textContainer else { return nil }
+        guard start < text.length else { return lm.extraLineFragmentRect.offsetBy(dx: origin.x, dy: origin.y) }
+        let line = text.lineRange(for: NSRange(location: start, length: 0))
+        return lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: line, actualCharacterRange: nil), in: container).offsetBy(dx: origin.x, dy: origin.y)
+    }
+
     // MARK: the pass
 
     func highlightNow() {
         pending?.cancel()
+        scrollWaits = false
         guard enabled, let syntax, let tv = textView, let storage = tv.textStorage else { return }
         let ns = storage.mutableString
         let n = ns.length

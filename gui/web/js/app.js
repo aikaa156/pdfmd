@@ -642,15 +642,24 @@
     if (leaves[0]) { const v = $("#liveView"), r = leaves[0].getBoundingClientRect(), vr = v.getBoundingClientRect(); if (r.top < vr.top + 30 || r.bottom > vr.bottom - 30) v.scrollTop += r.top - vr.top - vr.height / 3; }
   }
   // the other way, only as a mark: the block under the pointer shows its lines in the source (decorate is part of the contract)
-  document.addEventListener("mouseover", e => {
+  // Not while the view moves: block after block would pass under a pointer that rests, and the marks would hop through the text. When it stands again, what is under the pointer then is marked.
+  let pointer = null, moving = 0;
+  document.addEventListener("mouseover", e => { pointer = [e.clientX, e.clientY]; if (!moving) markUnder(e.target); });
+  document.addEventListener("mousemove", e => { pointer = [e.clientX, e.clientY]; }, { passive: true });
+  $("#liveView").addEventListener("scroll", () => {
+    if (!moving) S.editor?.decorate([]);
+    clearTimeout(moving);
+    moving = setTimeout(() => { moving = 0; const at = pointer && document.elementFromPoint(...pointer); if (at) markUnder(at); }, num("mirrorRestMs"));
+  }, { passive: true });
+  function markUnder(at) {
     if (!flag("mirrorSource") || !S.editor) return;
-    const n = e.target.closest && e.target.closest("#live [data-pos]");
+    const n = at.closest && at.closest("#live [data-pos]");
     if (!n) { S.editor.decorate([]); return; }
     const r = blockLines(n); if (!r) return;
     const starts = lineStarts(S.editor.getText()), end = i => (i < starts.length ? starts[i] - 1 : S.editor.getText().length);
     S.editor.decorate([{ from: starts[r[0] - 1], to: end(r[1]) }]);
-  });
-  document.addEventListener("mouseout", e => { if (!e.relatedTarget && S.editor) S.editor.decorate([]); });       // the pointer left the page, for the text beside it perhaps
+  }
+  document.addEventListener("mouseout", e => { if (!e.relatedTarget) { pointer = null; if (S.editor) S.editor.decorate([]); } });       // the pointer left the page, for the text beside it perhaps
   // a double click on a block puts the caret at its first line in the text
   document.addEventListener("dblclick", e => {
     const n = S.editor && e.target.closest && e.target.closest("#live [data-pos]"), r = n && blockLines(n);
@@ -1127,6 +1136,7 @@
     if (key === "textInset" || key === "lineNumberSeparator") spaceText();
     if (key === "autosaveDelayMs") saveSoon();
     if (key === "scrollTogether") { S.together?.followText(); reportState(); }
+    if (key === "mirrorSource") { S.editor.decorate([]); mirror(S.editor.selection()); reportState(); }
     if (key === "tabNameMin") renderTabs();
     if (key === "fileIcons" && S.panel === "files") renderSide();
     if (key === "mainDocument") api.project().then(p => { S.project = p; showMain(); }, () => {});
@@ -1198,6 +1208,7 @@
   function refreshAll() { const f = file(); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
+  function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
   // Everything the page does, by its name in commands.json.
   const COMMANDS = {
     "app.about": about, "app.settings": () => setPanel("settings"),
@@ -1211,7 +1222,7 @@
     "view.split": () => setLayout("split"), "view.editorOnly": () => setLayout("editor"), "view.previewOnly": () => setLayout("preview"),
     "view.preview": () => setLayout(resultShown() ? "editor" : "split"), "view.log": () => { if (!resultShown()) setLayout("split"); setView("log"); },
     "edit.symbol": () => symbolsPicker([$("#insertBtn"), $("#menus [data-menu=insert]"), $("#menuBtn")].find(b => b.offsetParent) || $("#topbar")),
-    "view.previewTab": () => setLayout("tab"), "view.focus": () => setLayout("focus"), "view.scrollTogether": () => { const on = flag("scrollTogether") ? "0" : "1"; S.settings.scrollTogether = on; api.setSetting("scrollTogether", on); applySetting("scrollTogether"); },
+    "view.previewTab": () => setLayout("tab"), "view.focus": () => setLayout("focus"), "view.scrollTogether": () => turn("scrollTogether"), "view.markSource": () => turn("mirrorSource"),
     "view.zoomIn": () => (pdfHere() ? pdfHere().zoom(1) : sizeText(S.larger + num("fontSizeStep"))), "view.zoomOut": () => (pdfHere() ? pdfHere().zoom(-1) : sizeText(S.larger - num("fontSizeStep"))), "view.actualSize": () => (pdfHere() ? pdfHere().zoom(0) : sizeText(0)),
     "view.sidePanel": () => setSide(!S.sideOpen), "view.files": () => setPanel("files"),
     "view.reload": reload, "view.codeMirror": () => switchEditorKind("codemirror"), "view.plainBox": () => switchEditorKind("plain"),
@@ -1229,7 +1240,7 @@
   const CHECKED = {
     "view.split": layoutIs("split"), "view.editorOnly": layoutIs("editor"), "view.previewOnly": layoutIs("preview"), "view.focus": layoutIs("focus"),
     "file.pinMain": () => !!S.project.mainPinned && S.cur === S.project.main, "view.sidePanel": () => S.sideOpen, "view.preview": resultShown, "view.files": panelIs("files"),
-    "view.scrollTogether": () => flag("scrollTogether"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
+    "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
   const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
@@ -1559,7 +1570,7 @@
   async function startResult() {
     document.body.classList.add("preview-only", "result");
     const tell = m => { if (window.NATIVE) window.NATIVE.post(m); };
-    let text = "", sel = { from: 0, to: 0 }, first = null, busy = false, again = false, marked = "[]", blocks = [];
+    let text = "", sel = { from: 0, to: 0 }, first = null, drawn = 0, busy = false, again = false, marked = "[]", blocks = [];
     [S.project, S.settings, S.syntaxes] = await Promise.all([api.project(), api.settings(), api.syntaxes()]);
     window.appColours = colourText; colourText(window.__colophonColours);
     S.editor = {
@@ -1568,10 +1579,10 @@
       decorate: marks => { const now = JSON.stringify(marks); if (now !== marked) { marked = now; tell({ type: "marks", marks }); } },
     };
     // the block that holds the line is put at the top of the view, as far in as the line is
-    const follow = () => { if (first !== null) AppTogether.show($("#liveView"), blocks, first); };
+    const follow = () => { if (first !== null) AppTogether.show($("#liveView"), blocks, first, drawn); };
     // the other way: the window is told what is at the top when the view was moved here
     const together = AppTogether.start({ view: $("#liveView"), text: el("div"), blocks: () => blocks, on: () => !busy,
-      editor: () => ({ topPlace: () => null, showPlace: place => { first = place; tell({ type: "top", line: place === Infinity ? 0 : place }); } }) });
+      editor: () => ({ topPlace: () => null, lineCount: () => 0, showPlace: (place, end) => { first = place; drawn = end; tell({ type: "top", line: place === Infinity ? 0 : place, drawn }); } }) });
     async function draw() {
       if (busy) { again = true; return; }
       busy = true;
@@ -1589,7 +1600,9 @@
         return draw();
       },
       select(from, to) { sel = { from, to }; mirror(sel); },
-      line(n) { first = n; together.caretMoved(); if (!busy) follow(); },
+      // the line at the top of the window's text, with a fraction, and how far it is drawn to its end
+      line(n, end = 0) { first = n; drawn = end; together.caretMoved(); if (!busy) follow(); },
+      mark(on) { S.settings.mirrorSource = on ? "1" : "0"; S.editor.decorate([]); mirror(sel); },
     };
     tell({ type: "ready" });
   }
@@ -1610,13 +1623,14 @@
     const asks = AppAttach.start({ api, setting, num, ask, toast, dialog: $("#dialog"), document: () => S.cur, place, added: listAnew,
       selected: () => { const { from, to } = S.editor.selection(); return S.editor.getText().slice(from, to); } });
     S.asks = { "insert.image": asks.image, "insert.table": asks.table };
-    S.together = AppTogether.start({ view: $("#liveView"), text: $("#editor"), editor: () => S.editor, blocks: blocksNow,
+    S.together = AppTogether.start({ view: $("#liveView"), text: $("#editor"), scroller: () => $("#editor .cm-scroller") || $("#editor textarea"), editor: () => S.editor, blocks: blocksNow,
       on: () => flag("scrollTogether") && S.layout === "split" && S.view === "html" && S.renderedFor === S.cur && !!file() && !file().view });
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
     mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
     $("#createFirstFile").onclick = () => newFile().catch(e => toast(e.message));
     $("#chooseMain").onclick = chooseMain;
+    $("#liveMore").onclick = () => showAt($("#liveMore"), ["view.scrollTogether", "view.markSource"].map(c => ({ label: titleOf(c), check: CHECKED[c](), run: COMMANDS[c] })));
     $$("#menus .menu").forEach(b => { b.onclick = () => showAt(b, menuItems(b.dataset.menu)); b.onmouseenter = () => { if (opener && opener !== b && opener.dataset.menu) b.onclick(); }; });
     $("#sideBtn").onclick = COMMANDS["view.sidePanel"]; $("#resultBtn").onclick = COMMANDS["view.preview"]; $("#buildFirst").onclick = () => runBuild();
     $("#tabs").addEventListener("scroll", tabsBeyond); new ResizeObserver(tabsBeyond).observe($("#tabs"));
