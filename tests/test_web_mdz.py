@@ -48,6 +48,8 @@ class OpenedArchive(unittest.TestCase):
   let m = make({protected: true, why: "not-saved-here", code: {state: "held", files: FILES}});
   assert.equal(m.readOnly(), true); assert.match(m.bar().says, /report\.mdz/); assert.match(m.bar().says, /not saved .*on this computer/); assert.equal(m.bar().kind, "protected");
   assert.equal(m.refuse(), true); assert.match(toasts.pop(), /Enable Editing/);
+  there.changed = "text"; await m.refresh(); assert.equal(m.dirty(), true, "another program wrote into its folder"); there.changed = ""; await m.refresh(); assert.equal(m.dirty(), false);
+  there.gone = true; await m.refresh(); assert.equal(m.dirty(), false); there.gone = false; await m.refresh();
   assert.equal(await m.save(), false); assert.equal(await m.mayBuild(), false); assert.deepEqual(sent, [], "neither saved nor asked about its code");
   await press(m, "Enable Editing");
   assert.deepEqual(sent, [["PUT", {editing: true}]]); assert.deepEqual(allowed, ["editing"]); assert.equal(m.readOnly(), false); assert.equal(m.refuse(), false);
@@ -113,7 +115,7 @@ class OpenedArchive(unittest.TestCase):
 
     def test_an_archive_that_is_gone_is_written_again(self):
         self.run_js(r'''run(async () => {
-  const m = make({gone: true}); assert.match(m.bar().says, /moved, renamed or deleted/); assert.equal(m.dirty(), false, "a file that was only moved holds no window open");
+  const m = make({gone: true}); assert.match(m.bar().says, /moved, renamed or deleted/); assert.equal(m.dirty(), true, "its text may be nowhere else");
   api.saveMdz = async () => { sent.push("saved"); there.gone = false; return {...there, saved: "report.mdz", conflict: null}; };
   await press(m, "Write It Again"); assert.deepEqual(sent, ["saved"]); assert.equal(m.bar(), null);
 });''')
@@ -134,12 +136,16 @@ class OpenedArchive(unittest.TestCase):
   assert.equal(locked, false); await save(); assert.equal(disk["a.md"], "a, mine"); assert.deepEqual(sent, [["POST", undefined]]); assert.equal(window.appDirty(), false);
   text = "a, again"; assert.equal(await window.appSettle(), true, "in the folder, not in the archive"); assert.equal(disk["a.md"], "a, again");
   assert.equal((await window.appSaveAll()).dirty, false); assert.equal(sent.length, 2); assert.deepEqual(JSON.parse(JSON.stringify(await window.appCloseArchive(true))), {closed: true});
+  text = "typed after the last look"; sent = []; const late = JSON.parse(JSON.stringify(await window.appCloseArchive(false))); assert.equal(late.code, "changed"); assert.deepEqual(sent, []); assert.equal(document.body.inert, false);
+  await save(); assert.equal((await window.appCloseArchive(false)).closed, true); assert.equal(document.body.inert, true, "nothing is typed into a closed one"); document.body.inert = false; sent = [1, 2, 3];
   // protected: no command that changes something does anything
   there = state({protected: true, why: "not-saved-here"}); openArchive({...there}); assert.equal(locked, true);
   let made = 0; context.api.createFile = async () => { made++; }; context.api.build = async () => { made++; return {ok: true}; }; S.editor.replaceSelection = () => { made++; };
   S.editor.undo = S.editor.redo = () => { made++; };
   for (const id of ["file.newTab", "file.build", "file.buildWhole", "file.save", "edit.undo", "edit.redo", "edit.replace", "format.bold", "insert.comment", "insert.image"]) { assert.ok(COMMANDS[id], id); await COMMANDS[id](); }
   assert.equal(made, 0); assert.equal(sent.length, 3); await runBuild(); assert.equal(made, 0);
+  let posted = []; window.NATIVE = {post: m => posted.push(m.type)}; openInItsApp("letter.docx"); assert.deepEqual(posted.filter(t => t === "openFile"), [], "another program could write into it");
+  there = state({}); openArchive({...there}); openInItsApp("letter.docx"); assert.deepEqual(posted.filter(t => t === "openFile"), ["openFile"]); delete window.NATIVE;
 });''')
 
 

@@ -321,9 +321,10 @@ def api_command(words: list[str], *, profile=None) -> int:
         return 2
     if words[0].upper() == "GET" and words[1].rstrip("/") == "/api/mdz/left":
         # what a crash left of opened archives: for the window that starts again, so it belongs to no project
-        from pdfmd_mdz.workspace import left_over
+        from pdfmd_mdz.workspace import look
         from .core import API_VERSION
-        print(json.dumps({"left": [{"archive": str(item.archive), "name": item.name} for item in left_over(archive_place())], "api": API_VERSION}, ensure_ascii=False, indent=2))
+        left, in_use = look(archive_place())
+        print(json.dumps({"left": [{"archive": str(item.archive), "name": item.name} for item in left], "open": [str(path) for path in in_use], "api": API_VERSION}, ensure_ascii=False, indent=2))
         return 0
     project = serve_core(Path.cwd())
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/build":

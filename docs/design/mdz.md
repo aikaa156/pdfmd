@@ -173,9 +173,10 @@ send it) and never shared by two archives.
 - `PDFMD_MDZ_HELD` names the folder while its code is held, `PDFMD_MDZ_FOREIGN` as long as the archive is somebody else's: what a run packs out of it (`--to mdz`, `--share`) is not the person's own either. A Quarto file
   of a held folder is not run.
 - **What a save would write** (`Workspace.changed()`) is told in three words: nothing, `results` (a PDF or another result beside a document of its name, the build history, backups) or `text`. Closing asks only for
-  `text`; mere results are saved without a question, unless another program changed the archive meanwhile.
+  `text`; mere results are saved without a question, unless another program changed the archive meanwhile. In a protected folder nothing builds, so any change is `text`.
+- **An archive that is gone** (moved, renamed, deleted) leaves its folder as what may be the last copy: closing asks, nothing is written at the old place unasked, and the folder waits for the next start.
 - **A lock of the system's** says that a program has the folder open; it ends with the program. A folder without one that holds something unsaved was left by a crash and is offered (`left_over()`, `resume()`); one
-  without changes is taken away.
+  without changes is taken away. `look()` also names the archives still in use, so a window that starts again does not take "in use" for "nothing left".
 
 ### Colophon and the archive
 The server is built (3.36.18) in `lib/pdfmd_serve/archive.py` (`tests/test_serve_mdz.py`): `pdfmd --serve FILE.mdz` serves the working folder, `/api/mdz` tells the state and takes the answers. All windows share it.
@@ -193,7 +194,9 @@ this order: a save that failed; a second copy that was made; open to read only, 
 - Nothing new since the last save writes nothing, so a file that another program changed gets no second copy for nothing.
 - **A document's own HTML** is cleaned before it is shown, for every project: a redirect (`<meta http-equiv>`) took the whole window to another address, which the server's policy does not stop. The styles of a foreign
   archive are left out too, and nothing in the live view can lie over the window's controls: either could hide the line that says whose file it is. This passes T-016 of the specification, the recommendations included.
-- For the native windows: `appDirty` counts the archive, `appSaveAll` writes it, `appCloseArchive(discard)` ends the opening.
+- **No other program gets a file of a protected archive**: "Open in Its Own App" says that editing has to be enabled first, since what the program saved would be lost with the folder.
+- For the native windows: `appDirty` counts the archive, `appSaveAll` writes it, `appCloseArchive(discard)` ends the opening. It takes no typing from its call on and refuses (`code: "changed"`) when something was typed
+  after the last save.
 
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of

@@ -8,7 +8,7 @@ window.AppMdz = { start(o) {
   let now = o.state, note = null, without = false, saving = null, written = 0, looked = !now.recovered, outsideSeen = false;
   const KEEP = [["keep", "Keep Them"], ["remove", "Leave Them Out"], ["regular", "Make Text Files of Them"]];
   const ANSWERS = [["without", "Do Not Run It"], ["once", "Run It While Open"], ["always", "Always Run It for This File"]];
-  const held = () => now.code.state === "held", dirty = () => !now.protected && now.changed === "text";
+  const held = () => now.code.state === "held", dirty = () => now.changed === "text" || now.gone && !now.protected;
   function take(state) { now = state; if (!now.outside) outsideSeen = false; o.draw(); }
   const sorry = e => (e.status ? e.message.replace(/\.$/, "") : `${now.file} was not saved: pdfmd's server does not answer`);
 

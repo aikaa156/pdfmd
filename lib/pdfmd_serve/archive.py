@@ -37,8 +37,8 @@ def told(studio) -> dict:
     state = archive.code_state()
     files = [{"kind": item.kind, "path": item.path, "preview": item.preview} for item in archive.code()] if state != "own" else []
     return {"file": archive.archive.name, "place": studio.display(archive.archive.parent), "protected": archive.protected, "why": archive.why,
-            "code": {"state": state, "files": files}, "changed": "" if archive.protected else archive.changed(), "outside": archive.outside(),
-            "gone": not archive.archive.is_file(),            "recovered": archive.recovered, "links": list(archive.record.symlinks)}
+            "code": {"state": state, "files": files}, "changed": archive.changed(), "outside": archive.outside(),
+            "gone": not archive.archive.is_file(), "recovered": archive.recovered, "links": list(archive.record.symlinks)}
 
 
 def state(studio, query: dict, body: dict) -> tuple[int, dict]:
@@ -81,15 +81,18 @@ def save(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def close(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`DELETE /api/mdz {discard?}`: takes the working folder away. Text that is not in the archive is refused (409 `changed`) unless `discard` is true."""
+    """`DELETE /api/mdz {discard?}`: takes the working folder away. Text that is not in the archive (409 `changed`), or an archive that is not on the disk any more (409 `gone`), is refused unless
+    `discard` is true."""
     archive = _opened(studio)
     if body.keys() - {"discard"} or not isinstance(body.get("discard", False), bool):
         raise ApiError(400, "body", "`discard` is true or false")
     with studio.lock:
         if studio.job is not None:
             studio.job.stop()
-        if not body.get("discard") and not archive.protected and archive.changed() == "text":
+        if not body.get("discard") and archive.changed() == "text":
             raise ApiError(409, "changed", f"{archive.archive.name} has changes that are not saved")
+        if not body.get("discard") and archive.gone():
+            raise ApiError(409, "gone", f"{archive.archive.name} is not on the disk any more: it was moved, renamed or deleted")
         kept = finish(studio, discard=body.get("discard", False))
         return 200, {"closed": True, **({"kept": studio.display(kept)} if kept else {})}
 
@@ -97,7 +100,7 @@ def close(studio, query: dict, body: dict) -> tuple[int, dict]:
 def finish(studio, *, discard: bool = False):
     """The end of the opening. What builds left is saved first, unless another program changed the archive: that is no reason for a second copy."""
     archive = studio.archive
-    if not discard and not archive.protected and archive.changed() == "results" and not archive.outside():
+    if not discard and not archive.protected and archive.changed() == "results" and not archive.gone() and not archive.outside():
         try:
             archive.save(links=studio.archive_links or "keep")
         except (OSError, ValueError):
@@ -113,11 +116,12 @@ def finish(studio, *, discard: bool = False):
 
 
 def server_ends(studio) -> None:
-    """The server ends without a word from its window. Text that is not in the archive waits in its folder for the next start; anything else is tidied up."""
+    """The server ends without a word from its window. Text that is not in the archive, and the folder of an archive that is gone, wait
+    for the next start; anything else is tidied up."""
     archive = studio.archive
     if archive is None:
         return
-    if not archive.protected and archive.changed() == "text":
+    if archive.changed() == "text" or archive.gone():
         archive.unlock()
     else:
         finish(studio)

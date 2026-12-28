@@ -125,8 +125,14 @@ class Workspace:
     # ---- saving ------------------------------------------------------------------------------------------------------------
 
     def changed(self) -> str:
-        """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that."""
-        return changes(self.record, self._digest)
+        """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that.
+        Nothing builds in a protected folder, so whatever changed there is another program's work."""
+        found = changes(self.record, self._digest)
+        return "text" if found and self.protected else found
+
+    def gone(self) -> bool:
+        """Whether this folder may be the last copy: the archive was moved, renamed or deleted. A protected one was never the person's to keep."""
+        return not self.protected and not self.archive.is_file()
 
     def outside(self) -> bool:
         """Whether another program changed the archive since it was opened or saved here."""
@@ -227,21 +233,27 @@ def _roots(place: Path) -> list[Path]:
 
 def left_over(place: Path) -> list[Workspace]:
     """What programs that ended without closing left with something unsaved in it, newest first. None of them is locked afterwards."""
-    found = []
+    return look(place)[0]
+
+
+def look(place: Path) -> tuple[list[Workspace], list[Path]]:
+    """`left_over`, and the archives that a program still has open: nothing can be said of their text yet."""
+    found, in_use = [], []
     for root in _roots(place):
         try:
             made = _load(root)
-        except InUse:
+        except InUse as error:
+            in_use.append(Path(error.args[0]))
             continue
         if made is not None:
-            if not made.protected and made.changed():
+            if made.changed() or made.gone():
                 found.append(made)
             made.unlock()
-    return found
+    return found, in_use
 
 
 def resume(archive: Path, place: Path) -> Workspace | None:
-    """The folder that a crash left of ``archive``, when something in it was not saved. One without changes is taken away. InUse: it is open now."""
+    """The folder that a crash left of ``archive``, when something in it was not saved or the archive is gone. One without changes is taken away. InUse: it is open now."""
     archive = Path(os.path.abspath(archive))
     for root in _roots(place):
         try:
@@ -253,7 +265,7 @@ def resume(archive: Path, place: Path) -> Workspace | None:
         made = _load(root)
         if made is None:
             continue
-        if not made.protected and made.changed():
+        if made.changed() or made.gone():
             return made
         made.close()
     return None

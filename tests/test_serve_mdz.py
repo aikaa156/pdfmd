@@ -205,6 +205,50 @@ class Saving(Served):
         self.assertFalse(self.ask("GET", "/api/mdz")["recovered"])
 
 
+class Endings(Served):
+    """What closing must not do: write an archive that nobody asked for, or take away the last copy of something."""
+
+    def setUp(self):
+        super().setUp()
+        self.archive = self.pack({"report.md": "# Hi\n"})
+
+    def own(self):
+        trust.record_saved(self.archive)
+        return self.serve(self.archive)
+
+    def test_an_archive_that_was_moved_is_not_written_at_its_old_place(self):
+        self.own()
+        (self.space.folder / "report.pdf").write_bytes(b"%PDF-")
+        self.archive.rename(self.root / "moved.mdz")
+        self.assertEqual(self.ask("DELETE", "/api/mdz", {}, 409)["code"], "gone")
+        self.assertTrue(self.ask("DELETE", "/api/mdz", {"discard": True})["closed"])
+        self.assertEqual([path.name for path in self.root.glob("*.mdz")], ["moved.mdz"])
+
+    def test_a_server_that_ends_keeps_the_folder_of_an_archive_that_is_gone(self):
+        self.own()
+        self.archive.unlink()
+        self.core.close()
+        self.assertFalse(self.archive.exists())
+        self.assertEqual([item.archive for item in workspace.left_over(self.place)], [self.archive])
+        self.serve(self.archive)
+        self.assertTrue(self.ask("GET", "/api/mdz")["recovered"])
+        self.ask("POST", "/api/mdz", {})
+        self.assertEqual(self.names(self.archive)["report.md"], b"# Hi\n")
+
+    def test_what_another_program_wrote_into_a_protected_folder_is_not_thrown_away(self):
+        self.serve(self.archive)
+        (self.space.folder / "report.md").write_text("# From another program\n", encoding="utf-8")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.assertEqual(self.ask("DELETE", "/api/mdz", {}, 409)["code"], "changed")
+        self.core.close()
+        self.assertEqual(len(workspace.left_over(self.place)), 1)
+
+    def test_a_protected_archive_that_is_gone_closes(self):
+        self.serve(self.archive)
+        self.archive.unlink()
+        self.assertTrue(self.ask("DELETE", "/api/mdz", {})["closed"])
+
+
 class Links(Served):
     def setUp(self):
         super().setUp()
@@ -284,6 +328,9 @@ class CommandLine(Served):
                                 encoding="utf-8", env=self.env, timeout=60)
         self.assertEqual((second.returncode, second.stdout), (2, ""))
         self.assertIn("is open already", second.stderr)
+        while_open = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--api", "GET", "/api/mdz/left"], cwd=self.root, capture_output=True, text=True,
+                                    encoding="utf-8", env=self.env, timeout=60)
+        self.assertEqual((json.loads(while_open.stdout)["left"], json.loads(while_open.stdout)["open"]), ([], [str(archive)]))
         process.kill()
         process.wait(timeout=30)
         listed = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--api", "GET", "/api/mdz/left"], cwd=self.root, capture_output=True, text=True,

@@ -155,8 +155,10 @@
   const pdfHere = () => file()?.pdf || null, unsavedMarks = p => !!S.files[p]?.pdf?.dirty();
   // A Word file, an archive: no text in any encoding. A window can hand it to its own app; a page in a browser cannot.
   const opensFiles = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.openFiles);
+  // Not from an archive that is open to read only: the other program would write into its working folder.
+  function openInItsApp(path) { if (!S.mdz?.refuse()) window.NATIVE.post({ type: "openFile", path }); }
   function showBinary(path, v) {
-    const open = el("button", { type: "button", className: "btn", textContent: "Open in Its Own App", onclick: () => window.NATIVE.post({ type: "openFile", path }) });
+    const open = el("button", { type: "button", className: "btn", textContent: "Open in Its Own App", onclick: () => openInItsApp(path) });
     v.append(el("div", { className: "notText" }, el("b", {}, path.split("/").pop()), el("span", {}, "This file is not text, so it cannot be shown or edited here." + (opensFiles() ? "" : " Open it in its own app.")), opensFiles() ? open : ""));
   }
   // A file that is not UTF-8 is shown as it reads in an encoding, not in the editor: pdfmd builds UTF-8 text only, so it can be converted here.
@@ -1296,7 +1298,14 @@
     return window.appDirty();
   };
   // The native window that closes for good: the .mdz's folder is taken away. `discard`: also with changes that are not in the file. {closed, kept?} or {error}
-  window.appCloseArchive = async discard => { try { return S.mdz ? await S.mdz.close(!!discard) : { closed: true }; } catch (e) { return { error: e.message }; } };
+  window.appCloseArchive = async discard => {
+    if (!S.mdz) return { closed: true };
+    document.body.inert = true;                                    // what is typed from here on would be in no file
+    try {
+      if (!discard && window.appDirty()) throw Object.assign(new Error(`${S.mdz.file()} has changes that are not saved`), { code: "changed" });
+      return await S.mdz.close(!!discard);
+    } catch (e) { document.body.inert = false; return { error: e.message, code: e.code || "" }; }
+  };
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && S.project && window.appDirty()) e.preventDefault(); });      // the native windows ask by themselves
   // A replacement server has another origin. Transfer open buffers and the exact versions they
   // were opened against, so an external edit during the restart still produces a conflict.

@@ -6616,9 +6616,10 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
   another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
   `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
 - `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left) or `"text"`. `DELETE /api/mdz` closes it, saves mere
-  results by itself and refuses to lose text (409 `changed`) unless `{"discard": true}`.
-- A program that ends without closing leaves the folder when it holds unsaved text: opening the same file again goes on with it
-  (`recovered`), and `pdfmd --api GET /api/mdz/left` lists what waits. A file that is open already is refused (exit status 2).
+  results by itself and refuses, unless `{"discard": true}`, to lose text (409 `changed`) or the folder of an archive that was moved or
+  deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.
+- A program that ends without closing leaves the folder when it holds unsaved text or its archive is gone: opening the same file again goes
+  on with it (`recovered`), and `pdfmd --api GET /api/mdz/left` lists what waits (`left`) and the archives a program still has `open`. A file that is open already is refused (exit status 2).
 
 The JSON is a public contract for other programs too, and `pdfmd --api METHOD PATH [JSON]` answers one request on stdout without a server
 (`JSON` may be `-` to read it from standard input; the exit status is 1 for an error answer):

@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.20 — 2026-12-28 — Colophon 0.6.13
+
+Pre-edit state: commit `e522cb09`.
+
+**Closing an `.mdz` in the studio loses nothing and writes nothing unasked.** `[mdz]` A
+review of the windows' side tried the endings and found four faults in the server and the
+page:
+
+- An archive that was moved while it was open, with a new PDF in its folder, was written again at
+  its old place by closing. Closing now refuses (409 `gone`) unless the person gives the folder up.
+- An archive that was deleted while it was open went with its folder, which was the last copy. It
+  counts as unsaved now, the folder stays when the server ends, and the next start offers it.
+- What another program saved into the folder of a protected archive was thrown away without a word.
+  It counts as unsaved text now, and "Open in Its Own App" asks for Enable Editing first.
+- `appCloseArchive(false)` could close over words typed after the last save. The page takes no
+  typing from the call on, looks once more and refuses (`code: "changed"`).
+
+`pdfmd --api GET /api/mdz/left` also names the archives a program still has `open`: a window that
+started again while the old server was ending took them for nothing left.
+
+Tests: `tests/test_serve_mdz.py` (`Endings`, the command line), `tests/test_web_mdz.py`; each new
+check failed before, but the one that a protected archive that is gone closes, which held already.
+Not verified by hand: the page on screen, Windows.
+
 ## v3.36.19b — 2026-12-28
 
 Pre-edit state: commit `4302f156`.
