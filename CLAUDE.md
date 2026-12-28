@@ -38,13 +38,12 @@ every rule they cannot read in AGENTS.md (the workspace, the trailer, what their
 report), and a worktree of their own when runs go in parallel. Concurrency, model and effort follow the maintainer's
 global settings.
 
-Review uses a mechanical gate plus a fresh reviewer sub-agent on delegated batches, so the orchestrator does not burn
-context reading whole diffs itself. A script runs the gate: the commits (one per item, its trailer, `git status` clean),
+Every delegated batch goes through a mechanical gate. A batch that could lose somebody's text or run a stranger's code is
+also read by a fresh reviewer sub-agent; the diff of any other batch you read yourself. A script runs the gate: the commits (one per item, its trailer, `git status` clean),
 each entry's "Pre-edit state" equal to the commit's parent, `wc -l pdfmd.py`, ruff, the touched test modules re-run
 outside the agent's sandbox with the real cache and config folders listed before and after, the files a commit adds
-outside tests/, and whether each commit adds or changes a test. A red gate holds the batch on its branch; a fresh
-sub-agent reads the diff and reports only problems before landing. You read every report, the reviewer's findings and
-the gate's summary, inspect a hunk directly where a gate or reviewer flags an issue, and run `split_check` for a move or
+outside tests/, and whether each commit adds or changes a test. A red gate holds the batch on its branch; a
+reviewer reports only problems, before landing. You read every report, the reviewer's findings and the gate's summary, inspect a hunk directly where a gate or reviewer flags an issue, and run `split_check` for a move or
 refactor. A stop for a choice no decision covers is yours to settle only when it is mechanical (recorded, the author
 told); otherwise it goes to the author.
 
