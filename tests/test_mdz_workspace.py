@@ -261,7 +261,7 @@ class Permissions(WorkspaceBase):
         self.assertEqual(self.opened(archive).code_state(), "always")
         self.pack({**files, "b.qmd": "```{r}\nsystem('x')\n```\n"})
         changed = self.opened(archive)
-        self.assertEqual((changed.code_state(), [item.path for item in changed.waiting()]), ("held", ["b.qmd"]))
+        self.assertEqual((changed.code_state(), [item.path for item in changed.waiting()]), ("held", ["a.lua", "b.qmd"]))      # all of it: a `.qmd` may start any file
 
     def test_a_crash_keeps_what_was_allowed_and_nothing_more(self):
         archive = self.pack(self.NAMED)

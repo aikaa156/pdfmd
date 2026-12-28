@@ -97,6 +97,30 @@ def asks_no_git(folder: Path) -> bool:
     return holds(folder) or (top := limited_folder()) is not None and top.resolve() in (folder.resolve(), *folder.resolve().parents)
 
 
+VOUCHED: set[Path] = set()                          # files of code that the person's own settings name, wherever they lie (`vouch`)
+
+
+def vouch(path: Path) -> None:
+    if os.environ.get(HELD) or os.environ.get(FOREIGN):
+        VOUCHED.add(path.resolve())
+
+
+def strange(path: Path) -> bool:
+    """Whether code lies outside the archive whose code is held or was allowed file by file, and is not the person's own either: what their settings name, what lies
+    in their configuration or in the folders of their kits, and pdfmd's own filters. An archive could name any file of this computer, and the question shows only
+    what came in the archive."""
+    if not os.environ.get(HELD) and limited_folder() is None:
+        return False
+    from pdfmd_base import core
+
+    path = path.resolve()
+    if path in VOUCHED:
+        return False
+    inside = (os.environ.get(HELD), os.environ.get(FOREIGN), (checking() or {}).get("real"))
+    own = (core.config_root(), Path(__file__).parents[1], *(place.folder for place in core.kit_locations(project=False)))
+    return not any(path.is_relative_to(Path(folder).resolve()) for folder in (*filter(None, inside), *own))
+
+
 def may_run(folder: Path, path: Path) -> bool:
     limited = allowed_in(folder)
     if limited is None or not path.is_file():

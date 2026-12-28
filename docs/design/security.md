@@ -267,7 +267,7 @@ path always checks it and permits the edit only after saving a copy.
 
 Tool location keys and engine selections in project layers take bare names
 by default. The tool location keys resolve names through PATH, and only the
-tool's own names count, with a version or a variant behind them (3.36.43).
+tool's own names count, with a version behind them (3.36.43, 3.36.44).
 `pager_command`, a whole command, needs the permission (3.36.43). A project Lua
 reader requires permission even when its filename is bare, and then uses the
 Lua trust checks. Paths can come from the user

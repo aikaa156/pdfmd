@@ -383,25 +383,28 @@ def resolve_from_format(md_path: Path, cli_from: str | None,
     return reader, note
 
 
-def _note_global_reader_path(document, metadata_files, script, extensions, path, *, override):
-    """Report the alternative for a bare reader selected from global metadata."""
-    if "/" in script or "\\" in script or Path(script).drive:
-        return
-    config = core.load_package("pdfmd_config")
-    from pdfmd_config.limits import _first_report
-
-    for _, source, options, global_layer in config.option_layers(document, list(metadata_files)):
+def _reader_source(document, metadata_files, *, override):
+    """(the file that selects the reader, whether it is one of the person's own settings), or (None, False)."""
+    for _, source, options, global_layer in core.load_package("pdfmd_config").option_layers(document, list(metadata_files)):
         if override:
             options = options.get("flavour-overrides", {})
             if not isinstance(options, dict):
-                return  # A scalar ends the layered mapping.
+                break  # A scalar ends the layered mapping.
             names = ("reader",)
         else:
             names = ("flavour", "flavor", "reader")
         if any(name in options for name in names):
-            break
-    else:
+            return source, global_layer
+    return None, False
+
+
+def _note_global_reader_path(document, metadata_files, script, extensions, path, *, override):
+    """Report the alternative for a bare reader selected from global metadata."""
+    if "/" in script or "\\" in script or Path(script).drive:
         return
+    from pdfmd_config.limits import _first_report
+
+    source, global_layer = _reader_source(document, metadata_files, override=override)
     if not global_layer or source not in metadata_files or not core.is_global_metadata(source):
         return
     alternative = source.absolute().parent / script
@@ -434,6 +437,8 @@ def flavour_reader(md_path: Path, metadata_files: list[Path] = (), *,
         script, extensions = lua
         # Keep the file checked here even if a later Pandoc pass changes directory.
         path = (core.metadata_cwd(metadata_files, md_path.parent) / script).absolute()
+        if _reader_source(md_path, metadata_files, override=spec is None)[1]:
+            core.deferred("pdfmd_mdz", "vouch")(path)
         if core.check_lua_filters(md_path, [path], core.resolve_strict(md_path, metadata_files), role="reader"):
             _note_global_reader_path(md_path, metadata_files, script, extensions, path, override=spec is None)
             return str(path) + extensions, None

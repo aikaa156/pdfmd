@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.44 — 2026-12-29
+
+Pre-edit state: commit `79e77f56`.
+
+**Code that lies outside a stranger's `.mdz` does not run for it.** A text of the archive
+could name a filter, a reader or a Word profile by a path that leads out of it; the
+question about the archive's code did not show such a file, and it was not held. Now only
+what the person's own settings name, and what lies in their configuration or kits folders,
+runs from outside; the rest is left out with `mdz-code-outside`. `--trust-embedded` and
+archives that were saved here work as before.
+
+**"Always" and the `.qmd` files of an archive.** A `.qmd` was listed only as the first
+file, so a window forgot an "always" for an archive with no other code, and did not notice
+that Quarto's settings had changed in one with other code. Every `.qmd` is listed now, and
+when an archive with one changes outside of pdfmd, the question comes for all of its code.
+
+A Lua reader or Word profile that was shown and allowed runs in a window too, as on the
+command line. The name of a tool in a project may have a version behind it and nothing
+else (`pandoc-3.5`): v3.36.43 let any word stand there.
+
+Tests: tests/test_mdz_trust.py (filters, readers, profiles, kits and settings files outside, after a
+yes and a no), tests/test_mdz_workspace.py, tests/test_tool_locations.py. Tried by hand and refused
+already before: Pandoc defaults files and `pandoc-options` that name a filter. Not run on Windows.
+
 ## v3.36.43 — 2026-12-29
 
 Pre-edit state: commit `a8db8857`.

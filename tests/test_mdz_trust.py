@@ -120,7 +120,7 @@ class InspectCodeTests(TrustBase):
 
         self.assertEqual(
             set(by_path),
-            {"chapter.qmd", "index.lua", "filters/named.lua", ".latexmkrc", "tools/helper.exe", "pdfmd/tex/pkg.lua", "pdfmd/used/other.lua"},
+            {"chapter.qmd", "other.qmd", "index.lua", "filters/named.lua", ".latexmkrc", "tools/helper.exe", "pdfmd/tex/pkg.lua", "pdfmd/used/other.lua"},
         )
         self.assertEqual(by_path["chapter.qmd"].kind, "quarto")
         self.assertEqual(by_path["chapter.qmd"].preview, "```{python}")
@@ -133,9 +133,9 @@ class InspectCodeTests(TrustBase):
         self.assertEqual(by_path["tools/helper.exe"].kind, "auto-run")
         self.assertEqual(by_path["tools/helper.exe"].preview, "binary file")
 
-        # When entry is index.md, chapter.qmd is NOT reported as a quarto code item
+        # a .qmd is listed when it is not the first file, too
         md_items = trust.inspect_code(found, parsed, "index.md")
-        self.assertNotIn("chapter.qmd", {item.path for item in md_items})
+        self.assertIn("chapter.qmd", {item.path for item in md_items})      # a window builds any file, and what may run is the same list
 
     def listed(self, files: dict, entry: str = "index.md") -> set[str]:
         return {item.path for item in trust.inspect_code(*self.open_archive(self.pack(files)), entry)}
@@ -735,7 +735,7 @@ class AYesIsForTheFilesThatWereShownTests(TrustBase):
         self.use_isolated_env()
         folder = self.root / "in"
         folder.mkdir()
-        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(folder)}), mock.patch.object(pdfmd, "ALLOW_DOCUMENT_LIMITS_CLI", (("shown-code",),)):
+        with mock.patch.dict(os.environ, {"PDFMD_MDZ_FOREIGN": str(folder)}):
             pdfmd_mdz.allow_only(folder, set())
             self.assertEqual((limits.granted("tool-paths"), limits.granted("tool-paths", code_file=True)), (False, True))
             with mock.patch.object(limits, "user_option", return_value=True):
@@ -743,12 +743,33 @@ class AYesIsForTheFilesThatWereShownTests(TrustBase):
             with mock.patch.dict(os.environ, {"PDFMD_MDZ_HELD": str(folder)}):
                 self.assertFalse(limits.granted("tool-paths", code_file=True))
 
+    @unittest.skipUnless(os.name == "posix", "needs a shell")
+    @needs_pandoc(3, 1, 3)
+    def test_code_outside_the_archive_runs_only_when_the_persons_own_settings_name_it(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        for name in ("filter.txt", "reader.lua", "profile.lua", "kit.lua", "mine.lua"):
+            (outside / name).write_text(f"io.open([[{self.root / name}.RAN]], 'w'):close()\n" + ("function Reader(t, o) return pandoc.Pandoc({}) end\n" if name == "reader.lua" else "return {}\n"),
+                                        encoding="utf-8")
+        (outside / "x.kit").write_text("kit-format: 1\nname: x\nlua: kit.lua\n", encoding="utf-8")
+        (outside / "far.yaml").write_text("pdfmd-options: {lua-filter: filter.txt}\n", encoding="utf-8")
+        (self.cfg / "config.yaml").write_text(f"options: {{lua-filter: '{outside / 'mine.lua'}'}}\n", encoding="utf-8")
+        for answer in ("n", "y"):
+            for options in (f"lua-filter+: '{outside / 'filter.txt'}'", f"lua-filter-before-citeproc: '{outside / 'filter.txt'}'", f"reader: '{outside / 'reader.lua'}'",
+                            f"yaml: '{outside / 'far.yaml'}'", f"kit: '{outside / 'x.kit'}'", f"office: {{profile: '{outside / 'profile.lua'}'}}"):
+                with self.subTest(answer=answer, options=options):
+                    target = ["--to", "docx"] if "office" in options else []
+                    (self.root / "mine.lua.RAN").unlink(missing_ok=True)
+                    said = self.answered({"index.md": f"---\npdfmd-options:\n  {options}\n---\n\n# Hi\n"}, answer, *target)
+                    self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options and "yaml" not in options else [], said)
+
     def test_always_for_a_quarto_file_is_for_the_very_same_archive(self):
         """`_quarto.yml` names scripts of its own, which the question does not list."""
         self.use_isolated_env()
+        entry = "index.md"                                      # as in a window, where any file can be built
         def items(files):
             arc = self.pack(files)
-            return arc, trust.inspect_code(*self.open_archive(arc), "a.qmd")
+            return arc, trust.inspect_code(*self.open_archive(arc), entry)
         arc, code = items({"a.qmd": "# Hi\n", "_quarto.yml": "project: {}\n"})
         trust.remember_trust(arc, trust.code_digest(code), trust.archive_digest(arc), ["a.qmd"])
         self.assertIsNotNone(trust.trusted_bytes(arc, code))

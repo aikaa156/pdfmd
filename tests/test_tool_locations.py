@@ -64,7 +64,7 @@ class DocumentPins(unittest.TestCase):
             bin_dir = root / "bin"
             bin_dir.mkdir()
             marker = project / "used"
-            program = bin_dir / "pandoc-custom"
+            program = bin_dir / "pandoc-9.9"
             program.write_text(f"#!{sys.executable}\n"
                                "from pathlib import Path\n"
                                "import subprocess, sys\n"
@@ -235,9 +235,9 @@ class ToolLocations(unittest.TestCase):
         def kept(options):
             with redirect_stderr(io.StringIO()):
                 return project_pins(doc, doc, options)
-        for key, good, bad in (("pandoc-path", ("pandoc", "Pandoc.exe", "pandoc-3.5", "pandoc3", "pandoc-nightly"), ("sh", "bash", "python3", "pandocx", "sh pandoc", "$SHELL")),
-                               ("chrome-path", ("chrome", "google-chrome-stable", "chromium-browser", "brave", "msedge"), ("osascript",)),
-                               ("ghostscript-path", ("gs", "gswin64c", "gs-10.04"), ("gsed", "gsh")), ("dot-path", ("dot",), ("dot_clean",)),
+        for key, good, bad in (("pandoc-path", ("pandoc", "Pandoc.exe", "pandoc-3.5", "pandoc3"), ("sh", "bash", "python3", "pandocx", "pandoc-lua", "pandoc-server", "sh pandoc", "$SHELL")),
+                               ("chrome-path", ("chrome", "google-chrome-stable", "chromium-browser", "brave", "msedge"), ("osascript", "chrome-lua")),
+                               ("ghostscript-path", ("gs", "gswin64c", "gs-10.04"), ("gsed", "gsh")), ("dot-path", ("dot",), ("dot_clean", "dot2tex")),
                                ("poppler-path", ("pdftotext",), ("perl",)), ("soffice-path", ("soffice", "libreoffice7.6"), ("sh",)),
                                ("typst-path", ("typst-0.13",), ("env",)), ("mmdc-path", ("mmdc",), ("node",)), ("mutool-path", ("mutool",), ("sh",)),
                                ("tesseract-path", ("tesseract",), ("sh",))):

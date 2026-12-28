@@ -285,6 +285,9 @@ it goes as there, in two steps that are kept apart:
   keeps the hashes of all that was shown. Known limit: a file that an allowed filter loads itself (`dofile`) is not listed, so "always" lasts when only that file changes.
   A yes is no permission for tool paths (`granted(…, code_file=True)` in `pdfmd_config/limits.py` is for the shown filter, reader or Word profile alone). A `.qmd` can start what
   `_quarto.yml` names, so its "always" is for the very same archive. Signs that steer a terminal are written out in the question (`trust.visible()`).
+  Every `.qmd` is listed, since a window builds any file. `--to html,docx` asks once for each format (known, a nuisance only).
+- **Code outside the archive** never runs for it, whatever was answered, unless it is the person's own: named by their settings, or in their configuration or kits folders
+  (`pdfmd_mdz.strange()`, asked by `check_lua_filters()` and for Word profiles, 3.36.44). An archive could otherwise name a file that came beside it.
 - **A filter of the person's own in an archive that came without code** is held and called the stranger's until the question is answered (seen 29 December 2026). Not built: such an archive should
   start with an empty list of allowed code instead of "held".
 - **A packed `.git/`**: its `config` and hooks name programs that git starts by itself, for a mere `git status` too. They count as code, and pdfmd asks git nothing in a stranger's archive, also after a yes to other code

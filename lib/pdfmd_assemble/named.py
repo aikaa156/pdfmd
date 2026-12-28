@@ -58,6 +58,7 @@ def names(options, kind, suffix=''):
 def files(document, metadata_files, kind, *, no_auto=None):
     """Nearest lists replace, key+: (or key+=:) appends; resolve only the effective names."""
     held = []
+    own = {path for _, path, _ in global_option_layers()}
     for owner, options in reversed(list(sources(document, metadata_files))):
         present, values = names(options, kind)
         if present:
@@ -80,6 +81,8 @@ def files(document, metadata_files, kind, *, no_auto=None):
                       f"at {path}; building without it", file=sys.stderr)
                 continue
             raise UsageError(f"{owner}: pdfmd-options.{kind} names {name!r}, which doesn't exist at {path}")
+        if owner in own or core.is_global_metadata(owner):
+            core.deferred("pdfmd_mdz", "vouch")(path)       # the person's own settings name it, wherever it lies
         if path not in resolved:
             resolved.append(path)
     return resolved

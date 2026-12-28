@@ -88,7 +88,6 @@ def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeIte
 
     del manifest  # reserved for future manifest-level code checks
     items: list[CodeItem] = []
-    entry_is_qmd = Path(entry).suffix.casefold() == ".qmd"
     with open_zip(found.path) as archive:
         def names_of(name: str, settings: bool):
             blocks = contents(archive, found.files[name], name)
@@ -97,8 +96,8 @@ def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeIte
 
         named = named_code(found.files, names_of)
         for name in sorted(found.files):
-            if entry_is_qmd and name == entry:
-                kind = "quarto"
+            if name.casefold().endswith(".qmd"):
+                kind = "quarto"                     # also one that is not the first file: a window builds any of them
             elif name not in named and is_sidecar(name) and not name.startswith(BESIDE):
                 continue
             elif runs_by_itself(name):

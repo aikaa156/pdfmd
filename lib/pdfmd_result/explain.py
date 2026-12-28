@@ -711,6 +711,9 @@ def catalogue():
     add("mdz-not-unpacked",
         "This system cannot hold a file of the .mdz under its name, so it stays inside.",
         "Rename it in the archive on a system that can hold it.")
+    add("mdz-code-outside",
+        "A document in somebody else's .mdz names a Lua filter or reader that lies outside the archive.",
+        "Read the file first. To use it, name it in your own config, or unpack the archive and build the folder.")
     add("mdz-code-held",
         "Code that came in the .mdz (a filter, or a file that a tool runs by itself) was not run.",
         "Read it with pdfmd --unpack FILE.mdz, then add --trust-embedded to run it.")

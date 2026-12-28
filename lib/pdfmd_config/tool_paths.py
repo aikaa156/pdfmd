@@ -24,14 +24,14 @@ def has_directory(value: str) -> bool:
 
 
 def names_another_program(tool: str, value: str) -> bool:
-    """Whether a name without a folder is that of some other program, which a project may not start. The tool's own names count, with a version or a variant
-    behind them (`pandoc-3.5`, `chromium-browser`, `gs.exe`)."""
+    """Whether a name without a folder is that of some other program, which a project may not start. The tool's own names count, with a version
+    behind them (`pandoc-3.5`, `gs.exe`), and nothing else: Pandoc is another program under another name."""
     tools = core.load_package("pdfmd_engines.tools").FOUND_TOOLS
     names = next(programs for key, programs, *_ in tools.values() if key == tool)
     if tool == "chrome-path":
         browsers = core.load_package("pdfmd_direct.html").PATH_NAMES
         names = (*names, *browsers, *(name for group in browsers.values() for name in group))
-    return not re.fullmatch(rf"(?:{'|'.join(map(re.escape, names))})(?:[-.@]?[0-9][\w.+-]*|[-.][\w.+-]+)?", value.strip(), re.I)
+    return not re.fullmatch(rf"(?:{'|'.join(map(re.escape, names))})(?:[-.@]?[0-9]+(?:\.[0-9]+)*)?(?:\.(?:exe|cmd|bat|com))?", value.strip(), re.I)
 
 
 def reader_path(value) -> bool:

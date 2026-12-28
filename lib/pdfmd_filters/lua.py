@@ -39,6 +39,7 @@ def find_lua_filters(md_path: Path, metadata_files: list[Path], no_auto: list[st
     """
     directories: list[Path] = core.accessory_directories(md_path.parent, md_path.stem)
     directories += [metadata.parent for metadata in metadata_files]
+    own = [metadata.parent for metadata in metadata_files if core.is_global_metadata(metadata)]
     wanted = (f"{md_path.stem}.lua", *package_lua_names(md_path, metadata_files, no_auto))
     found: list[Path] = []
     seen: set[Path] = set()
@@ -56,6 +57,8 @@ def find_lua_filters(md_path: Path, metadata_files: list[Path], no_auto: list[st
                 if candidate.is_file() and candidate not in seen:
                     seen.add(candidate)
                     found.append(candidate)
+                    if directory in own:
+                        core.deferred("pdfmd_mdz", "vouch")(candidate)
     for item in kits:                                                    # the Lua filters a chosen kit names
         for path in item.kit.lua:
             candidate = path.resolve()
@@ -125,8 +128,12 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
     if not filters:
         return filters
     if os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN"):
-        from pdfmd_mdz import holds
+        from pdfmd_mdz import holds, strange
 
+        if outside := [path for path in filters if strange(path)]:
+            emit("warning", "mdz-code-outside", f"WARN  {core.display_path(md_path)}: the Lua {role} {', '.join(path.name for path in outside)} lies outside the .mdz "
+                 "that names it and was not run. Name it in your own config if you want it", file=sys.stderr, source=md_path, degraded="code-not-run")
+            filters = [path for path in filters if path not in outside]
         held = [path for path in filters if holds(path)]
         if held:
             emit("warning", "mdz-code-held", f"WARN  {core.display_path(md_path)}: the Lua {role} {', '.join(path.name for path in held)} came in the .mdz "

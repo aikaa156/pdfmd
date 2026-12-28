@@ -25,7 +25,6 @@ LIMITS = (
     "pandoc-memory", "shrink-timeout", "soffice-timeout", "wikilink-embed-depth",
 )
 TOOL_PATHS = "tool-paths"
-SHOWN_CODE = "shown-code"                           # beside the names of --allow-document-limits, never one of them: a yes to the code of an .mdz that was shown
 PERMISSIONS = (*LIMITS, TOOL_PATHS)
 PREFIX = "allow-document-"
 RETAINED_METADATA_CAP = "retained-global-metadata-max-bytes"
@@ -266,10 +265,7 @@ def granted(name: str, *, code_file: bool = False) -> bool:
     if name == TOOL_PATHS and held_archive():
         from pdfmd_mdz import HELD
 
-        if not code_file or os.environ.get(HELD):
-            return False
-        if any(SHOWN_CODE in group for group in core.ALLOW_DOCUMENT_LIMITS_CLI):
-            return True
+        return code_file and not os.environ.get(HELD)
     return core.option_flag(user_option(permission(name))) is True
 
 

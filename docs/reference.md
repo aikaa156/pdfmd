@@ -950,7 +950,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   other code of the archive stays held, a filter embedded in a text too (`--trust-embedded` runs all). Without a terminal or with `PDFMD_NO_PROMPT`, code stays held and
   the message names `--trust-embedded`. A lasting permission for tool paths and a trusted folder do not count for an archive.
   A yes, for once or always, is for the code files that were shown (v3.36.43): the archive still names no program by its path and no file
-  outside of it, git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
+  outside of it, a filter, reader or Word profile outside of it runs only when your own settings name it (`mdz-code-outside`, v3.36.44), git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
   `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
   Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
@@ -4493,7 +4493,7 @@ The Tool locations section of `--setup` also works for a folder. The keys `pando
 `tesseract-path`, `soffice-path`, `dot-path`, `mmdc-path`, `poppler-path`, `ghostscript-path` and `mutool-path`
 are also `pdfmd-options` keys and flags (for example `--pandoc-path PATH`). Flags have priority over document, metadata,
 folder, per-install and user defaults. In project files, use a bare program name from PATH: one of the tool's own, with a
-version or a variant behind it if you like (`pandoc-3.5`, `chromium-browser`). Any other name needs the permission below (v3.36.43).
+version behind it if you like (`pandoc-3.5`). Any other name needs the permission below (v3.36.43).
 Selecting a Lua reader from project settings requires the tool-paths permission even for a bare Lua filename.
 
 To use a path, put it in the user config or pass it on the command line. A path may name a program file or its directory

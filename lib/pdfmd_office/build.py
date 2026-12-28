@@ -120,13 +120,13 @@ def _profile_unusable(document, path, reason):
              file=sys.stderr, source=document)
 
 
-def _held(path: Path) -> bool:
+def _held(path: Path, own: bool) -> bool:
     """A profile is Lua too: one that came in an .mdz runs when the person was asked about it."""
     if not (os.environ.get("PDFMD_MDZ_HELD") or os.environ.get("PDFMD_MDZ_FOREIGN")):
         return False
-    from pdfmd_mdz import holds
+    from pdfmd_mdz import holds, strange
 
-    return holds(path)
+    return holds(path) or not own and strange(path)
 
 
 def select_office_profile(md_path, metadata_files, options, packages, *, source, no_auto):
@@ -155,7 +155,7 @@ def select_office_profile(md_path, metadata_files, options, packages, *, source,
         roots = () if isolated or user_layer or path is None else trusted_roots(md_path)
         allowed = user_layer or not isolated and (granted(TOOL_PATHS, code_file=True)
                   or path is not None and trusted_source(origin, roots) and trusted_source(path, roots))
-        if path is not None and allowed and _held(path):
+        if path is not None and allowed and _held(path, own=user_layer):
             allowed = False
         if path is not None and allowed:
             if not path.is_file():
