@@ -44,6 +44,7 @@ FORMAT_EXTENSION = {
     "json": ".json", "man": ".man", "ipynb": ".ipynb",
     "asciidoc": ".adoc", "asciidoctor": ".adoc",
     "textile": ".textile", "mediawiki": ".wiki", "opml": ".opml",
+    "mdz": ".mdz",
     # Not a Pandoc writer: pdfmd's own "stop after assembling" stage (--stop-at
     # markdown / --assemble-only). See write_assembled_markdown().
     ASSEMBLED_FORMAT: ASSEMBLED_SUFFIX,
@@ -71,6 +72,7 @@ EXTENSION_FORMAT = {
     ".json": "json", ".pdf": "pdf", ".png": "png", ".svg": "svg", ".jpg": "jpg", ".jpeg": "jpg", ".tif": "tiff", ".tiff": "tiff", ".eps": "eps", ".ps": "ps", ".webp": "webp",
     **{"." + name: name for name in CALIBRE_ONLY_FORMATS},
     ".doc": "doc",                                                    # LibreOffice writes it (v3.29.1; see soffice_goal)
+    ".mdz": "mdz",
 }
 
 

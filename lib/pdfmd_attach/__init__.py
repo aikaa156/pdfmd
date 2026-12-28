@@ -946,12 +946,37 @@ def pdf_carries_excerpts(source: Path | io.BytesIO) -> bool:
 FONT_KEYS = ("mainfont", "sansfont", "monofont", "mathfont", "CJKmainfont", "CJKsansfont", "CJKmonofont")
 
 
+def bundle_package_names(md_path: Path, metadata_files: list[Path]) -> tuple[bool, tuple[str, ...]]:
+    """Whether personal TeX packages should be bundled, and any explicit package names.
+
+    ``--bundle-packages`` enables bundling of all referenced user-tree packages.
+    ``pdfmd-options.bundle-packages`` accepts a boolean, a list of package names, or a
+    comma-separated string of package names.
+    """
+    if core.BUNDLE_PACKAGES_CLI is not None:
+        return bool(core.BUNDLE_PACKAGES_CLI), ()
+    raw = core.first_pdfmd_option(md_path, metadata_files, "bundle-packages")
+    if raw is None or raw is False:
+        return False, ()
+    if raw is True:
+        return True, ()
+    if isinstance(raw, list):
+        names = tuple(str(item).strip() for item in raw if str(item).strip())
+        return bool(names), names
+    if isinstance(raw, str):
+        flag = core.option_flag(raw)
+        if flag is not None:
+            return flag, ()
+        names = tuple(item.strip() for item in raw.split(",") if item.strip())
+        return bool(names), names
+    return bool(core.option_flag(raw)), ()
+
+
 def resolve_bundle_packages(md_path: Path, metadata_files: list[Path]) -> bool:
     """Whether the TeX packages and classes of the user's own tree that a preamble loads are
     stored too: --bundle-packages, else `pdfmd-options.bundle-packages`."""
-    if core.BUNDLE_PACKAGES_CLI is not None:
-        return core.BUNDLE_PACKAGES_CLI
-    return bool(core.option_flag(core.first_pdfmd_option(md_path, metadata_files, "bundle-packages")))
+    enabled, _ = bundle_package_names(md_path, metadata_files)
+    return enabled
 
 
 def attachment_requirements(merged: str, deps: list[dict], stored: set[str], pdf_path: Path | None) -> dict:

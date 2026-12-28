@@ -1,8 +1,8 @@
 # Design: `.mdz`, a whole project in one file (draft 2, public-safe body)
-Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 of section 7, reading, is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); checked against 3.36.6.
+Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 real documents (27 December 2026). Step 1 (reading) is built in 3.36.0 (`lib/pdfmd_mdz`, `tests/test_mdz.py`) with the v1.2.2 fixtures vendored in 3.36.6 (`tests/fixtures/vendor/mdzip-spec/`, `tests/test_mdz_spec.py`); step 3a (writing and sidecar round-trip) is built in 3.36.7 (`lib/pdfmd_mdz/writer.py`, `tests/test_mdz_write.py`); checked against 3.36.7.
 
 ## 1. Current truth (one screen)
-- `pdfmd x.mdz` builds the first file, `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). pdfmd writes none yet; Colophon does not claim the type.
+- `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code that came in it does not run (3.36.0). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7). Save-for-sharing (step 3b) and Colophon open/save are not built yet.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
@@ -31,6 +31,9 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 - The preview shows the newest PDF inside; without one, a PDF put together for the purpose.
 - `.mdz` opens pdfmd 3.36 and Colophon 0.6.
 - On hold: `.kitz`, a whole kit in one file. Its icons are drawn; opening one must ask before it runs any code.
+- The shared copy (`--share`, step 3b) is always built once from itself (with personal `TEXMFHOME`, kits and Pandoc data dir cut off, keeping system TeX Live) and compared before being handed over (decided 2026-12-28).
+- Host/global settings that participated in a build travel in `pdfmd/above/global.yaml` (plain YAML, outside the project's `.pdfmd/`) and apply as the lowest layer when opened elsewhere (decided 2026-12-28; built in 3.36.7).
+- Personal packages in `pdfmd/tex/` stay plain deflated entries (not `.tar.xz`, which is reserved for `pdfmd/builds.tar.xz` of old PDFs); only named packages are bundled (decided 2026-12-28; built in 3.36.7 via list/comma/boolean `pdfmd-options.bundle-packages`).
 
 ## 3. Reading
 
@@ -69,7 +72,7 @@ Built (3.36.6). `fixtures/` of the specification (`v1.2.2`, vendored under `test
 ## 4. Writing
 
 ### How a pdfmd project is stored
-Not built. The folder as it is, and one folder of ours beside it for what does not lie in the project:
+Built (3.36.7) in `lib/pdfmd_mdz/writer.py` (with round-trip read in `route.py` and `manifest.dump()`/`merge_manifest()`; `pdfmd/history.bundle` and `pdfmd/builds.tar.xz` remain later). The folder as it is, and one folder of ours beside it for what does not lie in the project:
 
 ```
 report.mdz
@@ -216,13 +219,13 @@ it goes as there, in two steps that are kept apart:
 ## 7. Steps and their size
 
 ### Order of the work
-Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6). By size against each other, not in days:
+Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6) and step 3a (writing and sidecar round-trip in 3.36.7). By size against each other, not in days:
 
 | Step | Size | Holds |
 |---|---|---|
 | 1. pdfmd reads | built (3.36.0, fixtures 3.36.6) | the package with container, manifest, first file, limits and the fixtures; `pdfmd x.mdz -o x.pdf`; `--list`, `--unpack x.mdz`; `--check` says what is not as the specification asks |
 | 2. No unasked code | medium | the first-use prompt of security.md, at least for archives. Before step 4. In 3.36.0 nothing runs without `--trust-embedded`; the question and its memory are left |
-| 3. pdfmd writes | medium | `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents; then the shared copy with its list and its check |
+| 3. pdfmd writes | 3a built (3.36.7), 3b left | 3a: `pdfmd report.md -o report.mdz`, `above/`, `used/` and `tex/`, the page of contents, atomic write and verification. 3b: the shared copy with its list and its isolated build check |
 | 4. Colophon opens | medium | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | large | the record, the comparison, the second copy, closing. Here a fault loses work, so it comes after 1 and 3 are tested |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |
@@ -231,6 +234,6 @@ Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6). By size against each 
 Steps 1 and 3 are of use without Colophon.
 
 ## 8. Decisions pending
-The first six are answered (section 2). Left, each with a recommendation:
-1. The shared copy is built once from itself and compared before it is handed over: always (recommended; it takes as long as a build), or only when asked?
-2. Settings of this computer that took part in a build (a citation style, a paper size in the global metadata): written into the manifest and used when the file is opened elsewhere (recommended), or only named?
+All eight decisions are answered (section 2). On 2026-12-28 the author confirmed:
+1. The shared copy (step 3b) is always built once from itself (personal `TEXMFHOME`, kits and Pandoc data dir cut off; system TeX Live kept) and compared before being handed over.
+2. Host/global settings that took part in a build travel as `pdfmd/above/global.yaml` (not inside the project's `.pdfmd/`) and apply as the lowest layer when opened elsewhere; `pdfmd/tex/` stays plain deflated entries rather than `.tar.xz`.

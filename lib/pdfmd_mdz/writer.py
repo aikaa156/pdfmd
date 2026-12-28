@@ -1,0 +1,871 @@
+"""Write a pdfmd project into a single `.mdz` archive (docs/design/mdz.md, step 3a).
+
+Packs the project folder byte-for-byte (including hidden `.pdfmd/` and `.backups/*.hst`),
+skips OS/build junk and LaTeX leftovers, resolves symlinks while recording them in the
+manifest, lifts the archive root up to two levels for referenced sibling folders
+(`bundle_reach`), copies ancestor `.pdfmd/` layers and global metadata into `pdfmd/above/`,
+external bibliography/CSL/reference-doc files into `pdfmd/used/`, and requested personal
+TeX packages into `pdfmd/tex/`. Generates a page of contents (`index.md` / `contents.md`)
+for multi-part projects and non-Markdown main files, writes atomically via a sibling temp
+file, and verifies the archive by reading it back before replacing the target.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import sys
+import time
+import urllib.parse
+import zipfile
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import pdfmd_attach
+from pdfmd_base import UsageError, core
+from pdfmd_log import emit
+
+from . import SUFFIX
+from .container import MdzError, open_zip, read, read_file
+from .manifest import MARKDOWN, NAME, dump, first_file, merge_manifest, parse
+from .route import limits
+
+SPEC_VERSION = "1.2.2"
+SKIP_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
+SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__"})
+STORED_SUFFIXES = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf",
+    ".zip", ".xz", ".gz", ".bz2", ".mp4", ".mov",
+    ".woff2", ".avif", ".heic",
+})
+DOC_SUFFIXES = (".md", ".markdown", ".tex", ".typ", ".qmd")
+HEADING_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
+DEFAULT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def _zip_time(mtime: float | None = None) -> tuple[int, int, int, int, int, int]:
+    if mtime is None:
+        return DEFAULT_ZIP_TIME
+    local = time.localtime(mtime)
+    if local.tm_year < 1980:
+        return DEFAULT_ZIP_TIME
+    return (local.tm_year, local.tm_mon, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec)
+
+
+def _compression_for(name: str) -> int:
+    return zipfile.ZIP_STORED if Path(name).suffix.lower() in STORED_SUFFIXES else zipfile.ZIP_DEFLATED
+
+
+def _is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except (OSError, ValueError):
+        try:
+            Path(os.path.abspath(path)).relative_to(Path(os.path.abspath(parent)))
+            return True
+        except ValueError:
+            return False
+
+
+def _same_path(first: Path, second: Path) -> bool:
+    if os.path.abspath(first) == os.path.abspath(second):
+        return True
+    try:
+        return first.exists() and second.exists() and first.samefile(second)
+    except OSError:
+        return False
+
+
+def _is_temp_part(name: str) -> bool:
+    return name.startswith(".pdfmd-mdz-") and name.endswith(".part")
+
+
+def _load_existing_manifest(base: Path, output: Path) -> tuple[dict | None, dict[str, bytes]]:
+    """Existing manifest dict (from `base/manifest.json` or existing `output`), plus any TOC bytes from `output`."""
+    archived_files: dict[str, bytes] = {}
+    disk_manifest = base / NAME
+    if disk_manifest.is_file():
+        try:
+            parsed = parse(disk_manifest.read_bytes())
+            return parsed.data, archived_files
+        except (MdzError, OSError):
+            pass
+    if output.is_file():
+        try:
+            with open_zip(output) as zf:
+                if NAME in zf.namelist():
+                    parsed = parse(zf.read(NAME))
+                    generated = parsed.data.get("pdfmd", {}).get("generated")
+                    if isinstance(generated, dict):
+                        for gen_name in generated:
+                            if gen_name in zf.namelist():
+                                archived_files[gen_name] = zf.read(gen_name)
+                    return parsed.data, archived_files
+        except (MdzError, OSError, zipfile.BadZipFile):
+            pass
+    return None, archived_files
+
+
+def _effective_metadata(source: Path, metadata_files: list[Path]) -> dict:
+    """Merged metadata mapping across layers (lowest first, document front matter winning)."""
+    merged: dict = {}
+    ordered = core.pandoc_metadata_order(list(metadata_files)) if metadata_files else []
+    for path in ordered:
+        data = core.metadata_file_yaml(path)
+        for key, value in data.items():
+            if key == "pdfmd-options":
+                continue
+            merged[key] = value
+    if source.suffix.lower() in (".md", ".markdown", ".qmd"):
+        try:
+            front = core.front_matter_dict(source.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            front = {}
+        for key, value in front.items():
+            if key == "pdfmd-options":
+                continue
+            merged[key] = value
+    return merged
+
+
+def _part_label(part: Path) -> str:
+    try:
+        text = part.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return part.stem
+    front = core.front_matter_dict(text)
+    title = front.get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    body = core.LEADING_FRONT_MATTER_RE.sub("", text, count=1)
+    match = HEADING_RE.search(body)
+    if match:
+        return match.group(1).strip()
+    return part.stem
+
+
+def _toc_content(title: str, targets: list[tuple[str, str]]) -> bytes:
+    lines = [f"# {title}", ""]
+    for label, rel_path in targets:
+        link = urllib.parse.quote(rel_path, safe="/")
+        lines.append(f"- [{label}]({link})")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def _disambiguate_used_name(name: str, used_names: set[str]) -> str:
+    if name not in used_names:
+        return name
+    stem = Path(name).stem
+    suffix = Path(name).suffix
+    index = 2
+    while True:
+        candidate = f"{stem}-{index}{suffix}"
+        if candidate not in used_names:
+            return candidate
+        index += 1
+
+
+def _collect_external_used(
+    source: Path,
+    base: Path,
+    metadata_files: list[Path],
+    pandoc_options: list[str] | tuple[str, ...],
+    archive_paths_by_resolved: dict[Path, str],
+) -> tuple[dict, dict[str, bytes], dict[str, dict]]:
+    """Collect bibliography, csl and reference-doc entries, copying external files into `pdfmd/used/`."""
+    from pdfmd_config.pandoc_defaults import option_values
+
+    data_dir = None
+    try:
+        from pdfmd_engines import tools as engine_tools
+        data_dir = engine_tools.pandoc_user_data_dir()
+    except Exception:  # noqa: BLE001 -- optional helper
+        data_dir = None
+
+    cwd = base
+    try:
+        cwd = core.metadata_cwd(metadata_files, base)
+    except Exception:  # noqa: BLE001 -- fallback to project folder
+        cwd = base
+
+    # Collect (kind, raw_value, origin_dir) in priority order
+    candidates: list[tuple[str, str, Path]] = []
+
+    def add_values(kind: str, value, origin: Path) -> None:
+        if isinstance(value, str) and value.strip():
+            candidates.append((kind, value.strip(), origin))
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, str) and item.strip():
+                    candidates.append((kind, item.strip(), origin))
+
+    # CLI Pandoc options
+    for flag, kind in (("--bibliography", "bibliography"), ("--csl", "csl"), ("--reference-doc", "referenceDoc")):
+        for value in option_values(list(pandoc_options), flag):
+            add_values(kind, value, Path.cwd())
+
+    # Metadata files (strongest first for csl/referenceDoc; all for bibliography)
+    for path in (core.metadata_files_by_priority(list(metadata_files)) if metadata_files else []):
+        meta = core.metadata_file_yaml(path)
+        add_values("bibliography", meta.get("bibliography"), path.parent)
+        add_values("csl", meta.get("csl"), path.parent)
+        add_values("referenceDoc", meta.get("reference-doc"), path.parent)
+        opts = meta.get("pdfmd-options")
+        if isinstance(opts, dict) and isinstance(opts.get("office"), dict):
+            add_values("referenceDoc", opts["office"].get("reference-doc"), path.parent)
+
+    # Document front matter (highest priority for csl/referenceDoc)
+    front: dict = {}
+    if source.suffix.lower() in (".md", ".markdown", ".qmd"):
+        try:
+            front = core.front_matter_dict(source.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            front = {}
+    doc_candidates: list[tuple[str, str, Path]] = []
+    for key, kind in (("bibliography", "bibliography"), ("csl", "csl"), ("reference-doc", "referenceDoc")):
+        val = front.get(key)
+        items = val if isinstance(val, list) else ([val] if isinstance(val, str) else [])
+        for item in items:
+            if isinstance(item, str) and item.strip():
+                doc_candidates.append((kind, item.strip(), base))
+    front_opts = front.get("pdfmd-options")
+    if isinstance(front_opts, dict) and isinstance(front_opts.get("office"), dict):
+        ref = front_opts["office"].get("reference-doc")
+        if isinstance(ref, str) and ref.strip():
+            doc_candidates.append(("referenceDoc", ref.strip(), base))
+    # Prepend document front matter before metadata files so it wins for singular fields
+    candidates = doc_candidates + candidates
+
+    def resolve_path(kind: str, raw: str, origin: Path) -> Path | None:
+        if raw.startswith(("http://", "https://", "data:", "mailto:")):
+            return None
+        path = Path(raw).expanduser()
+        names = [path]
+        if kind == "csl" and not path.suffix:
+            names.append(Path(raw + ".csl").expanduser())
+        search_dirs = [origin, base, cwd]
+        if data_dir is not None:
+            if kind == "csl":
+                search_dirs.extend((data_dir / "csl", data_dir))
+            elif kind == "referenceDoc":
+                search_dirs.extend((data_dir / "templates", data_dir))
+            else:
+                search_dirs.append(data_dir)
+        for cand in names:
+            if cand.is_absolute():
+                if cand.is_file():
+                    return cand.resolve()
+            else:
+                for folder in search_dirs:
+                    hit = folder / cand
+                    if hit.is_file():
+                        return hit.resolve()
+        return None
+
+    used_entries: dict[str, bytes] = {}
+    used_meta: dict[str, dict] = {}
+    used_names: set[str] = set()
+    resolved_to_archive: dict[Path, str] = dict(archive_paths_by_resolved)
+    bib_paths: list[str] = []
+    csl_path: str | None = None
+    ref_doc_path: str | None = None
+
+    for kind, raw, origin in candidates:
+        hit = resolve_path(kind, raw, origin)
+        if hit is None:
+            continue
+        if hit in resolved_to_archive:
+            arc_path = resolved_to_archive[hit]
+        else:
+            name = _disambiguate_used_name(hit.name, used_names)
+            used_names.add(name)
+            arc_path = f"pdfmd/used/{name}"
+            used_entries[arc_path] = hit.read_bytes()
+            used_meta[arc_path] = {"kind": kind, "name": hit.name}
+            resolved_to_archive[hit] = arc_path
+        if kind == "bibliography":
+            if arc_path not in bib_paths:
+                bib_paths.append(arc_path)
+        elif kind == "csl" and csl_path is None:
+            csl_path = arc_path
+        elif kind == "referenceDoc" and ref_doc_path is None:
+            ref_doc_path = arc_path
+
+    pandoc_block: dict = {}
+    if bib_paths:
+        pandoc_block["bibliography"] = bib_paths[0] if len(bib_paths) == 1 else bib_paths
+    if csl_path is not None:
+        pandoc_block["csl"] = csl_path
+    if ref_doc_path is not None:
+        pandoc_block["referenceDoc"] = ref_doc_path
+    return pandoc_block, used_entries, used_meta
+
+
+def _collect_above(base: Path, source: Path, metadata_files: list[Path]) -> dict[str, bytes]:
+    """Copy participating ancestor `.pdfmd/` layers and active global metadata into `pdfmd/above/`."""
+    above_entries: dict[str, bytes] = {}
+    base_resolved = base.resolve()
+    try:
+        layers = core.folder_walk(str(base_resolved))
+    except OSError:
+        layers = ()
+    ancestors = [entry for entry in layers if entry[0].parent.resolve() != base_resolved]
+    for index, (pdfmd_dir, _cfg, meta_path) in enumerate(reversed(ancestors)):
+        cfg_file = pdfmd_dir / "config.yaml"
+        if cfg_file.is_file():
+            above_entries[f"pdfmd/above/{index}/config.yaml"] = cfg_file.read_bytes()
+        if meta_path is not None and meta_path.is_file():
+            above_entries[f"pdfmd/above/{index}/metadata.yaml"] = meta_path.read_bytes()
+
+    local_files = [path for path in metadata_files if not core.is_global_metadata(path)]
+    global_file = None
+    try:
+        global_file = core.deferred("pdfmd_metadata", "chosen_global_metadata")(source, local_files)
+    except Exception:  # noqa: BLE001 -- fall back to raw global metadata file
+        try:
+            global_file = core.deferred("pdfmd_metadata", "global_metadata_file")()
+        except Exception:  # noqa: BLE001
+            global_file = None
+    if global_file is not None and global_file.is_file():
+        above_entries["pdfmd/above/global.yaml"] = global_file.read_bytes()
+    return above_entries
+
+
+def _collect_tex_packages(
+    source: Path,
+    parts: list[Path],
+    base: Path,
+    metadata_files: list[Path],
+    no_auto: list[str] | None,
+    pandoc_options: list[str] | tuple[str, ...],
+    meta: dict,
+) -> tuple[dict[str, bytes], list[str]]:
+    """Copy requested personal TeX packages (and companions/graphics) into `pdfmd/tex/`."""
+    enabled, named = pdfmd_attach.bundle_package_names(source, metadata_files)
+    if not enabled:
+        return {}, []
+
+    preambles: list[Path] = []
+    try:
+        preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
+    except Exception:  # noqa: BLE001 -- non-Markdown or missing helper
+        preambles = []
+
+    deps: list[dict] = []
+    seen_paths: set[Path] = set()
+
+    def record_dep(dep: dict) -> None:
+        resolved = dep["path"].resolve()
+        if resolved in seen_paths or _is_relative_to(resolved, base):
+            return
+        seen_paths.add(resolved)
+        deps.append(dep)
+
+    if named:
+        seeds: list[Path] = []
+        for pkg in named:
+            candidates = (pkg,) if Path(pkg).suffix else (pkg, f"{pkg}.sty", f"{pkg}.cls", f"{pkg}.tex")
+            hit = next((found for found in (pdfmd_attach.find_in_tex_tree(c) for c in candidates) if found is not None), None)
+            if hit is None:
+                continue
+            kind = {".sty": "package", ".cls": "class"}.get(hit.suffix.lower(), "input")
+            try:
+                raw = hit.read_bytes()
+            except OSError:
+                continue
+            record_dep({
+                "name": hit.name,
+                "kind": kind,
+                "path": hit,
+                "version": None,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            })
+            seeds.append(hit)
+        if seeds:
+            for dep in pdfmd_attach.tex_tree_dependencies(seeds, [], base, include_local=False):
+                record_dep(dep)
+            for seed in seeds:
+                try:
+                    content = seed.read_text(encoding="utf-8-sig", errors="replace")
+                except OSError:
+                    continue
+                for graphic in pdfmd_attach.graphics_named_in(content):
+                    record_dep({
+                        "name": graphic.name,
+                        "kind": "graphic",
+                        "path": graphic,
+                        "version": None,
+                        "sha256": hashlib.sha256(graphic.read_bytes()).hexdigest(),
+                    })
+    else:
+        scan_sources = [*preambles]
+        if source.suffix.lower() in pdfmd_attach.TEX_SOURCE_SUFFIXES:
+            scan_sources.append(source)
+        extra_texts: list[str] = []
+        header_text = core.header_includes_text(meta.get("header-includes"))
+        if header_text:
+            extra_texts.append(header_text)
+        try:
+            from pdfmd_tex.references import markdown_tex
+            for item in (source, *parts):
+                if item.suffix.lower() in MARKDOWN:
+                    extra_texts.append(markdown_tex(item.read_text(encoding="utf-8-sig", errors="replace")))
+        except OSError:
+            pass
+        for dep in pdfmd_attach.tex_tree_dependencies(scan_sources, extra_texts, base, include_local=False):
+            record_dep(dep)
+
+    for comp in pdfmd_attach.package_companions(deps, base):
+        record_dep(comp)
+
+    entries: dict[str, bytes] = {}
+    used_names: set[str] = set()
+    package_names: list[str] = []
+    for dep in deps:
+        name = _disambiguate_used_name(dep["path"].name, used_names)
+        used_names.add(name)
+        entries[f"pdfmd/tex/{name}"] = dep["path"].read_bytes()
+        if dep["kind"] in ("package", "class"):
+            stem = Path(name).stem
+            if stem not in package_names:
+                package_names.append(stem)
+    package_names.sort()
+    return entries, package_names
+
+
+def _find_sibling_files(
+    source: Path,
+    parts: list[Path],
+    base: Path,
+    output: Path,
+    metadata_files: list[Path],
+    no_auto: list[str] | None,
+    pandoc_options: list[str] | tuple[str, ...],
+) -> tuple[list[Path], int]:
+    """Referenced files in sibling folders within `bundle_reach(base)` (at most 2 levels up)."""
+    reach = pdfmd_attach.bundle_reach(base)
+    if reach is None:
+        return [], 0
+    preambles: list[Path] = []
+    try:
+        preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
+    except Exception:  # noqa: BLE001
+        preambles = []
+    found, outside = pdfmd_attach.bundle_files(
+        source,
+        parts,
+        preambles,
+        "referenced",
+        set(),
+        output,
+        [],
+        base=base,
+        reach=reach,
+        metadata_files=metadata_files,
+    )
+    siblings: list[Path] = [path for path in found if not _is_relative_to(path, base)]
+    # bundle_files excludes referenced images outside `base` (for PDF --attach-source).
+    # For .mdz lifting, include referenced sibling images/files within `reach` too.
+    if outside:
+        from pdfmd_excerpts.discovery import private_paths
+        private = private_paths([source, *parts], metadata_files)
+        seen = {Path(os.path.abspath(p)) for p in siblings}
+        for raw in outside:
+            candidate = Path(os.path.abspath(raw))
+            if candidate in seen or _is_relative_to(candidate, base) or not candidate.is_file():
+                continue
+            if _is_relative_to(candidate, reach) and pdfmd_attach.bundle_member_allowed(candidate, reach) and not private.contains(candidate):
+                siblings.append(candidate)
+                seen.add(candidate)
+    if not siblings:
+        return [], 0
+    up = next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
+    if not up:
+        return [], 0
+    return siblings, up
+
+
+def verify_archive(path: Path) -> None:
+    """Read back and verify an `.mdz` archive before replacing the destination."""
+    found = read(path, limits())
+    if NAME not in found.files:
+        raise MdzError("ERR_MANIFEST_INVALID", "written archive has no manifest.json")
+    parsed = parse(read_file(found, NAME))
+    first_file(found, parsed)
+    with open_zip(path) as check:
+        bad = check.testzip()
+    if bad is not None:
+        raise MdzError("ERR_ZIP_INVALID", f"read-back CRC check failed on {bad}")
+
+
+def write_mdz(
+    source: Path,
+    output: Path,
+    *,
+    parts: list[Path] | None = None,
+    metadata_files: list[Path] | None = None,
+    no_auto: list[str] | None = None,
+    pandoc_options: list[str] | tuple[str, ...] = (),
+) -> Path:
+    """Write the project containing ``source`` into ``output`` atomically and verify it."""
+    source = Path(os.path.abspath(source))
+    if not source.is_file():
+        raise UsageError(f"{source}: no such file")
+    output = Path(os.path.abspath(output))
+    base = Path(os.path.abspath(source.parent))
+
+    if no_auto is None:
+        try:
+            no_auto = core.effective_no_auto(source, None)
+        except Exception:  # noqa: BLE001
+            no_auto = None
+
+    if metadata_files is None:
+        try:
+            metadata_files = core.scaffold_metadata_files(source, None, no_auto=no_auto)
+        except Exception:  # noqa: BLE001
+            metadata_files = []
+
+    if parts is None:
+        parts = []
+        if source.suffix.lower() in MARKDOWN:
+            try:
+                plan = core.plan_scaffold(source, [], no_auto, None)
+                if plan is not None and plan.scaffold.resolve() == source.resolve():
+                    parts = list(plan.parts)
+            except Exception:  # noqa: BLE001
+                parts = []
+
+    meta = _effective_metadata(source, metadata_files)
+    existing_manifest, archived_toc_bytes = _load_existing_manifest(base, output)
+    existing_generated = (
+        existing_manifest.get("pdfmd", {}).get("generated", {})
+        if isinstance(existing_manifest, dict) and isinstance(existing_manifest.get("pdfmd"), dict)
+        else {}
+    )
+    if not isinstance(existing_generated, dict):
+        existing_generated = {}
+
+    siblings, up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
+    archive_root = base.parents[up - 1] if up else base
+    root_prefix = base.relative_to(archive_root).as_posix() if up else ""
+
+    def prefixed(rel: str) -> str:
+        return f"{root_prefix}/{rel}" if root_prefix else rel
+
+    # Pack project folder byte-for-byte (including hidden files, skipping junk & target archive).
+    archive_entries: dict[str, tuple[bytes, tuple[int, int, int, int, int, int]]] = {}
+    symlinks: dict[str, str] = {}
+    archive_paths_by_resolved: dict[Path, str] = {}
+
+    for folder, dirnames, filenames in os.walk(base, followlinks=False):
+        folder_path = Path(folder)
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            if dirname in SKIP_DIRS:
+                continue
+            dir_full = folder_path / dirname
+            if dir_full.is_symlink() and not dir_full.exists():
+                target = os.readlink(dir_full)
+                emit("warning", "mdz-dead-link", f"WARN  {core.display_path(dir_full)}: symlink target {target!r} cannot be read; skipped",
+                     file=sys.stderr, source=dir_full)
+                continue
+            if not dir_full.is_symlink():
+                kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+
+        for filename in sorted(filenames):
+            if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+                continue
+            if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
+                continue
+            full = folder_path / filename
+            if _same_path(full, output):
+                continue
+            rel = Path(os.path.relpath(full, base)).as_posix()
+            arc_path = prefixed(rel)
+            if arc_path == NAME:
+                continue  # manifest.json is written fresh (merging unknown fields from existing)
+            if full.is_symlink():
+                link_target = os.readlink(full)
+                try:
+                    payload = full.read_bytes()
+                    stat_info = full.stat()
+                except OSError:
+                    emit("warning", "mdz-dead-link", f"WARN  {core.display_path(full)}: symlink target {link_target!r} cannot be read; skipped",
+                         file=sys.stderr, source=full)
+                    continue
+                archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+                symlinks[arc_path] = link_target
+                try:
+                    archive_paths_by_resolved[full.resolve()] = arc_path
+                except OSError:
+                    pass
+                continue
+            try:
+                payload = full.read_bytes()
+                stat_info = full.stat()
+            except OSError:
+                continue
+            archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+            try:
+                archive_paths_by_resolved[full.resolve()] = arc_path
+            except OSError:
+                pass
+
+    # Include ONLY referenced sibling files within bundle_reach.
+    for sib in siblings:
+        try:
+            arc_path = sib.relative_to(archive_root).as_posix()
+            payload = sib.read_bytes()
+            stat_info = sib.stat()
+        except (OSError, ValueError):
+            continue
+        if arc_path not in archive_entries:
+            archive_entries[arc_path] = (payload, _zip_time(stat_info.st_mtime))
+            try:
+                archive_paths_by_resolved[sib.resolve()] = arc_path
+            except OSError:
+                pass
+
+    main_rel = Path(os.path.relpath(source, base)).as_posix()
+    main_arc = prefixed(main_rel)
+    needs_toc = bool(parts) or source.suffix.lower() not in MARKDOWN
+    generated: dict[str, str] = {}
+    entry_point = main_arc
+
+    if needs_toc:
+        title = meta.get("title") if isinstance(meta.get("title"), str) and meta.get("title").strip() else source.stem
+        if parts:
+            targets = [(_part_label(part), Path(os.path.relpath(part, base)).as_posix()) for part in parts]
+        else:
+            targets = [(source.name, main_rel)]
+        toc_bytes = _toc_content(title, targets)
+
+        # Pick TOC path: index.md, then contents.md, then safe fallback.
+        # Respect existing user-edited generated TOC (hash mismatch keeps user's bytes).
+        lowered_existing = {key.casefold(): key for key in archive_entries}
+        candidates = ["index.md", "contents.md", "pdfmd-contents.md"]
+        chosen_arc: str | None = None
+        keep_user_bytes: bytes | None = None
+
+        for rel_cand in candidates:
+            arc_cand = prefixed(rel_cand)
+            on_disk = arc_cand in archive_entries
+            existing_key = lowered_existing.get(arc_cand.casefold())
+            recorded_hash = existing_generated.get(arc_cand)
+            if not on_disk and existing_key is None:
+                if arc_cand in archived_toc_bytes and isinstance(recorded_hash, str):
+                    actual_hash = hashlib.sha256(archived_toc_bytes[arc_cand]).hexdigest()
+                    if actual_hash != recorded_hash:
+                        chosen_arc = arc_cand
+                        keep_user_bytes = archived_toc_bytes[arc_cand]
+                        break
+                chosen_arc = arc_cand
+                break
+            if on_disk and isinstance(recorded_hash, str):
+                actual_hash = hashlib.sha256(archive_entries[arc_cand][0]).hexdigest()
+                if actual_hash == recorded_hash:
+                    chosen_arc = arc_cand
+                    break
+                # Hash mismatch: user edited the generated TOC; keep theirs.
+                chosen_arc = arc_cand
+                keep_user_bytes = archive_entries[arc_cand][0]
+                break
+
+        if chosen_arc is None:
+            index = 2
+            while True:
+                arc_cand = prefixed(f"contents-{index}.md")
+                if arc_cand.casefold() not in lowered_existing:
+                    chosen_arc = arc_cand
+                    break
+                index += 1
+
+        if keep_user_bytes is not None:
+            archive_entries[chosen_arc] = (keep_user_bytes, archive_entries.get(chosen_arc, (b"", DEFAULT_ZIP_TIME))[1])
+        else:
+            archive_entries[chosen_arc] = (toc_bytes, DEFAULT_ZIP_TIME)
+            generated[chosen_arc] = hashlib.sha256(toc_bytes).hexdigest()
+        entry_point = chosen_arc
+
+    # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/
+    above_entries = _collect_above(base, source, metadata_files)
+    for arc_path, payload in above_entries.items():
+        archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
+    pandoc_block, used_entries, used_meta = _collect_external_used(
+        source, base, metadata_files, pandoc_options, archive_paths_by_resolved,
+    )
+    for arc_path, payload in used_entries.items():
+        archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
+    tex_entries, bundled_packages = _collect_tex_packages(
+        source, parts, base, metadata_files, no_auto, pandoc_options, meta,
+    )
+    for arc_path, payload in tex_entries.items():
+        archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
+    # Other top-level document candidates in base
+    excluded_docs = {main_arc}
+    if needs_toc:
+        excluded_docs.add(entry_point)
+    other_docs = sorted(
+        prefixed(entry.name)
+        for entry in base.iterdir()
+        if entry.is_file()
+        and entry.suffix.lower() in DOC_SUFFIXES
+        and prefixed(entry.name) not in excluded_docs
+        and not entry.name.casefold() in SKIP_NAMES
+        and not _is_temp_part(entry.name)
+        and not entry.name.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
+        and not _same_path(entry, output)
+    )
+
+    fonts: list[str] = []
+    for key in pdfmd_attach.FONT_KEYS:
+        val = meta.get(key)
+        if isinstance(val, str) and val.strip() and val.strip() not in fonts:
+            fonts.append(val.strip())
+
+    kits: list[str] = []
+    try:
+        active = core.active_kits(source, metadata_files, no_auto)
+        kits = [item.kit.name for item in active if getattr(item, "kit", None) is not None]
+    except Exception:  # noqa: BLE001
+        kits = []
+
+    pdfmd_block: dict = {
+        "layout": 1,
+        "main": main_arc,
+        "documents": other_docs,
+        "generated": generated,
+        "pdfmdVersion": core.PDFMD_VERSION,
+    }
+    if fonts:
+        pdfmd_block["fonts"] = fonts
+    if bundled_packages:
+        pdfmd_block["packages"] = bundled_packages
+    if kits:
+        pdfmd_block["kits"] = kits
+    if symlinks:
+        pdfmd_block["symlinks"] = symlinks
+    if used_meta:
+        pdfmd_block["used"] = used_meta
+    if root_prefix:
+        pdfmd_block["rootPrefix"] = root_prefix
+
+    updates: dict = {
+        "spec": {"version": SPEC_VERSION},
+        "mode": existing_manifest.get("mode", "document") if isinstance(existing_manifest, dict) and existing_manifest.get("mode") in ("document", "project") else "document",
+        "entryPoint": entry_point,
+        "pdfmd": pdfmd_block,
+    }
+    if isinstance(meta.get("title"), str) and meta["title"].strip():
+        updates["title"] = meta["title"].strip()
+    author_val = meta.get("author")
+    if isinstance(author_val, str) and author_val.strip():
+        updates["author"] = {"name": author_val.strip()}
+    elif isinstance(author_val, dict) and isinstance(author_val.get("name"), str) and author_val["name"].strip():
+        updates["author"] = {"name": author_val["name"].strip()}
+    elif isinstance(author_val, list) and author_val:
+        names = [item["name"].strip() if isinstance(item, dict) and isinstance(item.get("name"), str) else str(item).strip() for item in author_val]
+        names = [n for n in names if n]
+        if names:
+            updates["author"] = {"name": ", ".join(names)}
+    lang_val = meta.get("lang") or meta.get("language")
+    if isinstance(lang_val, str) and lang_val.strip():
+        updates["language"] = lang_val.strip()
+    if isinstance(meta.get("description"), str) and meta["description"].strip():
+        updates["description"] = meta["description"].strip()
+    kw_val = meta.get("keywords")
+    if isinstance(kw_val, list) and kw_val and all(isinstance(w, str) for w in kw_val):
+        updates["keywords"] = list(kw_val)
+    if pandoc_block:
+        updates["pandoc"] = pandoc_block
+
+    if isinstance(existing_manifest, dict):
+        manifest_data = merge_manifest(existing_manifest, updates)
+        # Replace freshly computed collections inside pdfmd rather than keeping stale deleted entries.
+        for key in ("generated", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix"):
+            if key in pdfmd_block:
+                manifest_data["pdfmd"][key] = pdfmd_block[key]
+            else:
+                manifest_data["pdfmd"].pop(key, None)
+    else:
+        manifest_data = updates
+
+    manifest_bytes = dump(manifest_data)
+    archive_entries[NAME] = (manifest_bytes, DEFAULT_ZIP_TIME)
+
+    # Atomic write to sibling temp file + read-back verification + replace.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    handle = NamedTemporaryFile(dir=output.parent, prefix=".pdfmd-mdz-", suffix=".part", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            with zipfile.ZipFile(handle, "w") as zf:
+                for arc_path, (payload, ztime) in sorted(archive_entries.items()):
+                    info = zipfile.ZipInfo(arc_path, date_time=ztime)
+                    info.compress_type = _compression_for(arc_path)
+                    info.flag_bits |= 0x800 if any(ord(ch) > 127 for ch in arc_path) else 0
+                    zf.writestr(info, payload)
+        verify_archive(temporary)
+        temporary.replace(output)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return output
+
+
+def write_command(args) -> int:
+    """CLI handler for `pdfmd report.md -o report.mdz` and `pdfmd report.md --to mdz`."""
+    paths = [Path(p) for p in args.path or []]
+    if len(paths) > 1 or args.batch or args.report:
+        raise UsageError("writing an .mdz takes one project document: pdfmd report.md -o report.mdz")
+    if not paths:
+        candidates = sorted(Path.cwd().glob("*.md"), key=lambda p: p.name.casefold())
+        if len(candidates) != 1:
+            raise UsageError("name the main document to pack: pdfmd report.md -o report.mdz")
+        source = candidates[0]
+    else:
+        source = paths[0]
+    if not source.is_file():
+        emit("error", "mdz-write-error", f"ERROR  {core.display_path(source)}: no such file", file=sys.stderr, source=source)
+        return 1
+    out = args.out
+    if out is None:
+        out = source.with_suffix(SUFFIX)
+    elif out.is_dir():
+        out = out / (source.stem + SUFFIX)
+    elif not out.suffix:
+        out = out.with_suffix(SUFFIX)
+
+    no_auto = None
+    try:
+        no_auto = core.effective_no_auto(source, args.no_auto)
+    except Exception:  # noqa: BLE001
+        no_auto = args.no_auto
+    metadata_files = None
+    if args.metadata_file is not None:
+        try:
+            metadata_files = core.scaffold_metadata_files(source, args.metadata_file, no_auto=no_auto)
+        except Exception:  # noqa: BLE001
+            metadata_files = None
+
+    try:
+        write_mdz(
+            source,
+            out,
+            metadata_files=metadata_files,
+            no_auto=no_auto,
+            pandoc_options=list(getattr(args, "pandoc_options", None) or ()),
+        )
+    except (MdzError, OSError, UsageError) as error:
+        emit("error", "mdz-write-error", f"ERROR  {core.display_path(out)}: could not write .mdz ({error})",
+             file=sys.stderr, source=source)
+        return 1
+    emit("result", None, f"OK    {core.display_path(source)} > {core.display_path(out)}")
+    return 0

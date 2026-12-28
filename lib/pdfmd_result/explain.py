@@ -714,6 +714,12 @@ def catalogue():
     add("mdz-limit-invalid",
         "A limit for .mdz files in your config is not a number of 0 or more, so the default is used.",
         "Correct the mdz-max-... option; 0 is no limit.")
+    add("mdz-dead-link",
+        "A symbolic link inside the project points to a missing or unreadable target, so it was skipped while writing the .mdz.",
+        "Fix or remove the broken symlink and write the .mdz again if the file is needed.")
+    add("mdz-write-error",
+        "Writing or read-back verifying the .mdz failed; any existing archive was left untouched.",
+        "Check free space, permissions, path limits and mdz-max-... settings, then try again.")
     add("tool-path-unusable",
         "A PATH entry for a tool exists but cannot be run (for example a link without .exe on Windows).",
         "Remove or rename the entry, or name the real tool with the tool-path setting or flag.")

@@ -944,7 +944,20 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   build. A lasting permission for tool paths and a trusted folder do not count for an archive. Raw LaTeX and Typst are
   read as in any document, so a PDF of a stranger's file can take in text files of this computer.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
-  `--unpack` writes every file, the code too.
+  For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
+  sidecar folder and any generated table-of-contents file whose SHA-256 still matches `pdfmd.generated` (if edited, it is
+  unpacked).
+- Writing an `.mdz` (v3.36.7): `pdfmd report.md -o report.mdz` or `pdfmd report.md --to mdz` (also in multi-target runs such as
+  `--to pdf,mdz`) packs the project folder byte-for-byte (including `.pdfmd/` and `.backups/*.hst`), skips `.DS_Store`,
+  `Thumbs.db`, `desktop.ini`, `.git/`, `node_modules/`, `__pycache__/`, LaTeX leftovers and the target `.mdz` itself, stores
+  already-compressed media/archives uncompressed (`ZIP_STORED`), resolves symlinks (recording targets in `pdfmd.symlinks` and
+  warning with `mdz-dead-link` on broken links), lifts the root up to two levels for referenced sibling folders (`bundle_reach`),
+  generates `index.md` (or `contents.md`) for multi-part projects and non-Markdown main files, and keeps host/ancestor settings
+  in `pdfmd/above/`, external bibliography/CSL/reference-doc files in `pdfmd/used/`, and requested personal TeX packages in
+  `pdfmd/tex/`. Writes go to a sibling `.part` temp file, are read back and verified, then replace the destination atomically.
+- On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
+  `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
+  built unless `--entry` is given.
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.
@@ -4910,6 +4923,8 @@ A whole project in one file, an `.mdz` ([MDZip](https://github.com/mdzip-project
 pictures and an optional `manifest.json`), can be the input (v3.36):
 
 ```bash
+pdfmd report.md -o report.mdz         # pack the project into report.mdz
+pdfmd report.md --to mdz              # same, beside report.md (works in --to pdf,mdz too)
 pdfmd project.mdz                     # project.pdf beside it, from the file that opens first
 pdfmd project.mdz --entry notes.md    # another file of it
 pdfmd project.mdz --list              # what is in it, and which file opens first
@@ -4921,7 +4936,8 @@ Which file is first is what the archive says, never a guess: with several and no
 archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
 Mermaid's tools would run) is not run, and named; read it, then add `--trust-embedded`. An archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
-programs do (the flavour `mdzip`), unless the project says otherwise. pdfmd does not write `.mdz` files yet.
+programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,
+`pdfmd/used/` and `pdfmd/tex/` beside it, and verifies the archive by reading it back before replacing the destination.
 
 An ebook can be the input too (v3.29): `pdfmd book.epub` builds `book.pdf` beside it, `pdfmd book.mobi -o book.md` writes its
 Markdown (with its pictures in `media/`) for you to edit, `pdfmd book.azw3 --to docx` a Word file. An EPUB is read by Pandoc;
@@ -6339,7 +6355,7 @@ pdfmd-options:
   attach-source: true            # alias: embed-source
   bundle: sources                # the default: the files the text reads, no images
                                  # `true`: and the images · `all`: the whole folder · `false`: the source alone
-  bundle-packages: true          # also your own LaTeX packages (see below)
+  bundle-packages: true          # also your own LaTeX packages (or a list/comma string of names; see below)
   strip-comments: true           # the default for the attached copy; see "Comments"
   attach-bibliography: used      # or `all`
   attach-csl: false              # the default: the citation style is named, not attached (see below)

@@ -1,5 +1,51 @@
 # Changelog — pdfmd.py
 
+## v3.36.7 — 2026-12-28
+
+Pre-edit state: commit `f6b7ea26`.
+
+**Implement `.mdz` writing and round-trip sidecar support (step 3a).** Adds writing a pdfmd
+project to an `.mdz` archive via `pdfmd report.md -o report.mdz` or `pdfmd report.md --to
+mdz` (including multi-target runs such as `--to pdf,mdz`), keeping `pdfmd_mdz` lazy-loaded
+at startup (`pdfmd.py` stays 799 lines).
+
+- `lib/pdfmd_mdz/manifest.py`: added `dump(data)` (canonical UTF-8 JSON with
+  `allow_nan=False`, rejecting `NaN`/`Infinity`) and `merge_manifest(existing, updates)`
+  preserving unknown fields at every depth.
+- `lib/pdfmd_mdz/writer.py`: packs the project folder byte-for-byte (including `.pdfmd/`
+  and `.backups/*.hst`), skips `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.git/`,
+  `node_modules/`, `__pycache__/`, `BUNDLE_SKIP_SUFFIXES`, the target `.mdz` itself and
+  `.pdfmd-mdz-*.part` temp files; stores already-compressed media/archives with
+  `ZIP_STORED` and text with `ZIP_DEFLATED`; resolves symlinks and records
+  `pdfmd.symlinks` (warning with `mdz-dead-link` on broken links); lifts the archive root
+  up to two levels for referenced sibling folders (`bundle_reach`, recording
+  `pdfmd.rootPrefix`); generates `index.md` (`contents.md` or fallback if taken) for
+  multi-part projects and non-Markdown main files, preserving user-edited TOCs by SHA-256;
+  writes `pdfmd/above/` (ancestor `.pdfmd/` layers plus active `global.yaml`),
+  `pdfmd/used/` (external bibliography/CSL/reference-doc) and `pdfmd/tex/` (requested
+  personal TeX packages); writes atomically via a sibling `.part` file with read-back
+  verification (`read()`, `parse()`, `first_file()`, `testzip()`), emitting
+  `mdz-write-error` on failure.
+- `lib/pdfmd_mdz/route.py`: keeps `pdfmd/` sidecar entries out of `in/project/`, layers
+  `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` beneath the project's `.pdfmd/`,
+  resolves `pdfmd/used/` entries in `below_everything()`, appends `pdfmd/tex/` to
+  `TEXINPUTS` after the project folder, selects `pdfmd.main` unless `--entry` is given,
+  and has `--unpack` skip `pdfmd/` and unedited generated TOCs for pdfmd-written
+  archives (third-party MDZip `--unpack` is unchanged).
+- `lib/pdfmd_attach/__init__.py`: added `bundle_package_names()` supporting boolean,
+  list and comma-separated `pdfmd-options.bundle-packages` (CLI `--bundle-packages` stays
+  boolean).
+- `lib/pdfmd_output/__init__.py`, `lib/pdfmd_run/__init__.py`,
+  `lib/pdfmd_result/explain.py`: registered `mdz`/`.mdz`, wired `write_command(args)`
+  before the Pandoc requirement check, and documented `mdz-dead-link` and
+  `mdz-write-error`.
+- `docs/reference.md`, `docs/design/mdz.md`, `TODO.md` and `docs/generated/` updated,
+  recording the two settled decisions (`--share` always verifies via isolated build; host
+  settings travel in `pdfmd/above/global.yaml` and `pdfmd/tex/` stays deflated).
+- Tests: `tests/test_mdz_write.py` (18 methods, TDD RED -> GREEN). Not verified: an
+  end-to-end LaTeX build compiling a personal package out of `pdfmd/tex/` (`test_mdz_write`
+  mocks `find_in_tex_tree` and asserts `texinputs_with_dir()`), and Windows runners.
+
 ## v3.36.6 — 2026-12-28
 
 Pre-edit state: commit `df24d50f`.

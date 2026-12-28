@@ -320,6 +320,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `md2pdf-ignored` | [lib/pdfmd_compat/__init__.py](../../lib/pdfmd_compat/__init__.py) |
 | `mdpdf-ignored` | [lib/pdfmd_compat/__init__.py](../../lib/pdfmd_compat/__init__.py) |
 | `mdz-code-held` | [lib/pdfmd_filters/lua.py](../../lib/pdfmd_filters/lua.py), [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-dead-link` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `mdz-irregular` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-left-out` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-limit-invalid` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
@@ -329,6 +330,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-read` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-refused` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-unpack-exists` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-write-error` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `metadata-alias` | [lib/pdfmd_args/metadata.py](../../lib/pdfmd_args/metadata.py) |
 | `metadata-read` | [lib/pdfmd_metadata/__init__.py](../../lib/pdfmd_metadata/__init__.py) |
 | `mono-font-missing` | [lib/pdfmd_unicode/fonts_choice.py](../../lib/pdfmd_unicode/fonts_choice.py) |

@@ -5,6 +5,7 @@ The descriptive ones are left out when they are wrong, with a note [6.4]. Unknow
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass, field
@@ -159,3 +160,25 @@ def first_file(found: Archive, manifest: Manifest) -> str:
     if not own and len(top) == 1:
         return top[0]
     raise MdzError("ERR_ENTRYPOINT_UNRESOLVED", "it holds no Markdown file" if not texts else "it does not say which of its files is the first", texts)
+
+
+def merge_manifest(existing: dict, updates: dict) -> dict:
+    """Recursively update ``existing`` with ``updates`` while preserving unknown fields at every depth."""
+    merged = copy.deepcopy(existing)
+    for key, value in updates.items():
+        if isinstance(merged.get(key), dict) and isinstance(value, dict):
+            merged[key] = merge_manifest(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def dump(data: dict) -> bytes:
+    """Serialize ``data`` as canonical UTF-8 JSON for ``manifest.json``, rejecting NaN/Infinity."""
+    if not isinstance(data, dict):
+        raise wrong("manifest.json must be a JSON object")
+    try:
+        text = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+    except (ValueError, TypeError, RecursionError) as error:
+        raise wrong(f"manifest.json cannot be serialized ({error})") from None
+    return text.encode("utf-8")
