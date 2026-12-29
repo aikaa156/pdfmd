@@ -419,6 +419,7 @@ window.openReader = async function (path) {
   tools.addEventListener("click", () => controls(viewer.tool));
   controls("select");
   window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
+  window.readerVisible = viewer.readerVisible;
   report(); window.NATIVE?.post({ type: "ready", live: true });
   await viewer.ready; arrange(0, true);
   const heading = el("div", "readerHeading");

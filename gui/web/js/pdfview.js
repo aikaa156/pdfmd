@@ -109,8 +109,20 @@
         advance.last = performance.now();
       }
     }, { passive: false });
+    let inactive = false;
+    function readerVisible(visible) {
+      if (closed || inactive === !visible) return;
+      inactive = !visible;
+      if (visible) { nearby(); return; }
+      // Keep the document, text selection and undo state. Only release the page bitmaps.
+      for (const p of near) {
+        p.task?.cancel(); p.task = null; p.drawn = 0;
+        if (p.canvas) { p.canvas.width = 0; p.canvas.remove(); p.canvas = null; }
+        p.page?.cleanup();
+      }
+    }
     function nearby() {
-      if (!pages.length || closed) return;
+      if (!pages.length || closed || inactive) return;
       if (flow !== "vertical") {
         const now = new Set(), i = rowIndex(current());
         for (let row = Math.max(0, i - 2); row <= i + 2; row++) {
@@ -188,22 +200,23 @@
     const deletions = page => [...gone.values()].filter(m => page == null || m.page === page).map(m => ({ deleted: true, id: m.file, pageIndex: m.page, popupRef: m.popup }));
     let editing = null;
     async function draw(p) {
-      if (!near.has(p) || !box.isConnected || closed) return;
-      const want = scale * (root.devicePixelRatio || 1), key = want + "/" + deletions(p.index).length + "/" + (editing?.file || ""); if (p.drawn === key) return;
-      p.drawn = key; p.task?.cancel();
+      if (inactive || !near.has(p) || !box.isConnected || closed) return;
+      const want = scale * (root.devicePixelRatio || 1), key = want + "/" + deletions(p.index).length + "/" + (editing?.file || ""); if (p.drawn?.key === key) return;
+      // A quick return to the tab can request the same scale before cancellation settles.
+      const request = p.drawn = { key }; p.task?.cancel();
       try {
         if (!p.page) { p.page = await doc.getPage(p.index + 1); p.view = viewport(p.page, 1); size(p); overlay(p); }
-        if (p.drawn !== key) return;
+        if (p.drawn !== request) return;
         const v = viewport(p.page, scale), k = Math.min(want / scale, Math.sqrt(MOST_PIXELS / (v.width * v.height))), canvas = el("canvas", { width: Math.floor(v.width * k), height: Math.floor(v.height * k) });
         const hidden = deletions(p.index);
         if (editing?.file && editing.page === p.index)
           hidden.push({deleted:true, id:editing.file, pageIndex:p.index, popupRef:editing.popup});
         tell(hidden);
         const task = p.task = p.page.render({ canvas, viewport: v, transform: k === 1 ? null : [k, 0, 0, k, 0, 0], annotationMode: root.pdfjs.AnnotationMode.ENABLE_STORAGE });
-        await task.promise; if (p.drawn !== key) return;
+        await task.promise; if (p.drawn !== request) return;
         p.canvas?.remove(); p.canvas = canvas; p.box.prepend(canvas); p.shown = new Set(gone.keys()); overlay(p);
         if (!p.words) { p.words = new root.pdfjs.TextLayer({ textContentSource: p.page.streamTextContent(), container: p.text, viewport: viewport(p.page, 1) }); await p.words.render(); p.text.append(p.blank = el("div", { className: "blank" })); showFound(p); await own(p); }
-      } catch (e) { if (p.drawn === key) p.drawn = 0; if (!/Cancel|Abort/.test(e.name || "")) console.warn(e); }
+      } catch (e) { if (p.drawn === request) p.drawn = 0; if (!/Cancel|Abort/.test(e.name || "")) console.warn(e); }
     }
     // What the file has on this page already: its marks, for the eraser, and its links.
     async function own(p) {
@@ -523,7 +536,7 @@
     showBar(); const ready = start();
     return {
       box, ready, dirty, save, copy, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
-      outline: () => doc?.getOutline(), go, layout, advance,
+      outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);
         try {
