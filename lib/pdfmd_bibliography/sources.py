@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from pdfmd_base import LIVE_CITATION_PATH, UsageError, cache_exact_bytes, core
+from pdfmd_yaml_support import safe_load_settings
 
 from pdfmd_base import pandoc_run
 from pdfmd_log import emit
@@ -159,7 +160,7 @@ def read_entries(path, *, on_preamble=None, verified=False):
             data = json.loads(text)
             entries = data.get("items", data) if isinstance(data, dict) else data
         elif suffix in (".yaml", ".yml"):
-            data = core.yaml.safe_load(text)
+            data = safe_load_settings(core.yaml, text)
             entries = data.get("references", []) if isinstance(data, dict) else data
         else:
             return None

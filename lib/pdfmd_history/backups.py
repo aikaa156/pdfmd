@@ -40,6 +40,7 @@ from pdfmd_base import UsageError, core
 from pdfmd_base.markdown import FRONT_MATTER_RE
 from pdfmd_base import timed
 from pdfmd_log import emit
+from pdfmd_yaml_support import safe_load_settings
 
 
 def entry_line(entry) -> str:
@@ -431,7 +432,7 @@ def init_backups_command(args) -> int:
             continue
         body = front.group("yaml") if target == document else target.read_text(encoding="utf-8-sig")
         try:
-            existing = yaml.safe_load(body) if yaml is not None else None
+            existing = safe_load_settings(yaml, body) if yaml is not None else None
         except yaml.YAMLError:
             existing = None
         existing = existing if isinstance(existing, dict) else {}

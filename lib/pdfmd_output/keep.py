@@ -21,6 +21,7 @@ from pathlib import Path
 from stat import S_ISREG
 
 from pdfmd_base import UsageError, core
+from pdfmd_yaml_support import safe_load_settings
 from pdfmd_log import emit
 from pdfmd_output import stale
 
@@ -107,7 +108,7 @@ def _text_settings(path: Path):
     yield core.front_matter_dict(text)
     for found in BLOCK_RE.finditer(text):
         try:
-            yield core.yaml.safe_load(found.group(1))
+            yield safe_load_settings(core.yaml, found.group(1))
         except (core.yaml.YAMLError, ValueError, RecursionError):
             continue
 

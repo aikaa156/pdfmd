@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from pdfmd_base import core
+from pdfmd_yaml_support import safe_load_settings
 from pdfmd_base.markdown import FRONT_MATTER_RE, METADATA_FENCE_RE
 
 
@@ -236,7 +237,7 @@ def frontmatter_margin_geometry_options(md_path: Path, variables: list[str],
             value = match.group(1).strip().strip("'\"")
             return [f"margin={value}"] if value else None
         try:
-            data = core.yaml.safe_load(block)
+            data = safe_load_settings(core.yaml, block)
         except core.yaml.YAMLError:
             continue
         if not isinstance(data, dict) or "margin" not in data:
@@ -488,7 +489,7 @@ def fix_typst_margin(text: str, is_metadata: bool = False) -> str:
 
     if core.yaml is not None:
         try:
-            data = core.yaml.safe_load(block)
+            data = safe_load_settings(core.yaml, block)
         except core.yaml.YAMLError:
             data = None
         if isinstance(data, dict) and "margin" not in data and "geometry" in data:

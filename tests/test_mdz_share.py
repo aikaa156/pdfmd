@@ -808,6 +808,35 @@ class UnreadableSettings(ShareBase):
         self.assertIn("metadata.yaml", files)
         self.assertIn(".pdfmd/config.yaml", files)
 
+    def test_a_value_that_does_not_fit_its_tag_is_an_error_of_the_file(self):
+        from pdfmd_mdz import share
+        from pdfmd_yaml_support import safe_load_settings
+
+        self.set_env_isolated()
+        for number, value in enumerate(("!!int foo", "!!float foo", "!!timestamp foo", "!!bool foo", "!!binary é")):
+            with self.subTest(value=value):
+                with self.assertRaises(pdfmd.yaml.YAMLError):
+                    safe_load_settings(pdfmd.yaml, f"toc: {value}\n")
+                proj = self.work / f"tag-{number}"
+                doc = self.write(proj / "report.md", "# Report\n")
+                self.write(proj / ".pdfmd" / "config.yaml", f"options:\n  toc: {value}\n")
+                pdfmd.folder_walk.cache_clear()
+                plan = share.plan_share(doc)
+                self.assertEqual([name for name, _ in plan.unreadable_settings], [".pdfmd/config.yaml"])
+
+    def test_an_impossible_date_does_not_stop_the_readers_of_a_build(self):
+        from pdfmd_page import fix_typst_margin, frontmatter_margin_geometry_options
+
+        self.set_env_isolated()
+        doc = self.write(self.work / "dated" / "report.md", "---\ndate: 2026-13-45\nmargin: 2cm\n---\n\n# Report\n")
+        meta = self.write(self.work / "dated" / "metadata.yaml", "date: 2026-13-45\n")
+        self.assertEqual(frontmatter_margin_geometry_options(doc, [], [meta]), ["margin=2cm"])
+        self.assertIn("2cm", fix_typst_margin(doc.read_text(encoding="utf-8")))
+        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "report.md", "--stop-at", "markdown", "-o", "all.md", "--embed-metadata"],
+                              cwd=doc.parent, env={**os.environ, "PDFMD_NO_PROMPT": "1"}, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("2026-13-45", (doc.parent / "all.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,8 @@ def safe_load_settings(backend, stream):
 
     A settings reader can diagnose the value while preserving the other
     YAML entries. Do not change the backend's loader or the interpreter limit.
-    A file nested deeper than the parser can follow is an error of the file, a `YAMLError`.
+    A date that no calendar has (`2026-13-01`) stays text, as for Pandoc. A file nested deeper than the parser can follow, or with a
+    value that is not what its tag says (`!!int foo`), is an error of the file, a `YAMLError`.
     """
     class SettingsLoader(backend.SafeLoader):
         def construct_checked_int(self, node):
@@ -46,6 +47,9 @@ def safe_load_settings(backend, stream):
         return backend.load(stream, Loader=SettingsLoader)
     except RecursionError:
         raise backend.YAMLError("it is nested too deeply") from None
+    except (ValueError, TypeError, AttributeError, LookupError, OverflowError) as error:         # PyYAML lets these out of its constructors
+        detail = f" ({error})" if isinstance(error, ValueError) else ""
+        raise backend.YAMLError(f"a value does not fit its tag{detail}") from None
 
 
 def description(backend) -> str:

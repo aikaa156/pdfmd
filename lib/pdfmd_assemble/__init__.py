@@ -47,6 +47,7 @@ from tempfile import mkdtemp
 from .paths import check_portable_parts, confined_destination
 
 from pdfmd_base import UsageError, core
+from pdfmd_yaml_support import safe_load_settings
 from pdfmd_base.markdown import BLANK_LINES, FRONT_MATTER_RE
 from pdfmd_base import timed
 
@@ -500,7 +501,7 @@ def unpack_assembled(path: Path, out_dir: Path | None, slim: bool = False, *, po
     preamble_unpacked = metadata_unpacked = False
     if front and core.yaml is not None:
         try:
-            loaded = core.yaml.safe_load(front.group("yaml"))
+            loaded = safe_load_settings(core.yaml, front.group("yaml"))
         except core.yaml.YAMLError:
             loaded = None
         if isinstance(loaded, dict):
@@ -904,7 +905,7 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
     document: dict = {}
     if front:
         try:
-            loaded = core.yaml.safe_load(front.group("yaml"))
+            loaded = safe_load_settings(core.yaml, front.group("yaml"))
         except core.yaml.YAMLError as error:
             raise UsageError(f"{core.display_path(first)}: its front matter does not parse as YAML "
                              f"({str(error).splitlines()[0]}); --embed-metadata cannot merge into it")

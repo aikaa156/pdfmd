@@ -293,9 +293,11 @@ class Mechanism(LimitProject):
         cases = (
             ("pdfmd-options: [\n", 0),
             ("---\npdfmd-options: [\n---\n", 0),
-            ("date: 2026-13-01\n", 0),
+            ("value: !!int foo\n", 0),
+            ("value: !!timestamp foo\n", 0),
             ("value: " + "[" * sys.getrecursionlimit() + "0" + "]" * sys.getrecursionlimit(), 0),
             ("title: Valid metadata\n", 2),
+            ("date: 2026-13-01\n", 2),           # text, as for Pandoc
             ("---\ntitle: Valid metadata\n---\n", 2),
         )
         for text, cap in cases:

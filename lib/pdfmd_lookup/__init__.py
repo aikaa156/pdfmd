@@ -22,6 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pdfmd_base import core
+from pdfmd_yaml_support import safe_load_settings
 from pdfmd_base.markdown import FRONT_MATTER_RE
 from pdfmd_log import emit
 
@@ -217,7 +218,7 @@ def lookup_fields(path: Path) -> list[tuple[str, str]]:
         data = None
         if core.yaml is not None:
             try:
-                data = core.yaml.safe_load(front.group(1))
+                data = safe_load_settings(core.yaml, front.group(1))
             except core.yaml.YAMLError:
                 data = None
         if isinstance(data, dict):
@@ -302,7 +303,7 @@ def document_priority(path: Path, *, head: str | None = None):
     if not front:
         return MISSING, ""
     try:
-        data = core.yaml.safe_load(front.group(1))
+        data = safe_load_settings(core.yaml, front.group(1))
     except core.yaml.YAMLError:
         return MISSING, ""
     if not isinstance(data, dict):

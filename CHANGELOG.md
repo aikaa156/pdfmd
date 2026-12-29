@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.71 — 2026-12-29
+
+Pre-edit state: commit `d200dfa8`.
+
+**A date that no calendar has no longer stops a build, and a value that does not fit its
+tag is an error of its file.** `date: 2026-13-45` in the front matter or in
+`metadata.yaml` is text for Pandoc and, since 3.36.64, for pdfmd's settings, but other
+readers of the same block (margins, the search for a document by its title,
+`--embed-metadata`, a document's `parts`, a YAML bibliography, `--init-backups`) still
+raised an error, and the build, or the build check of `--share`, ended with "month must be
+in 1..12". They now use the same reader, `safe_load_settings()`. That reader also turns
+what PyYAML lets out for `!!int foo`, `!!timestamp foo` or `!!bool foo` into an ordinary
+YAML error, so a `.pdfmd/config.yaml` with such a value gets its warning and is left out
+of the shared copy; it was a traceback.
+
+A metadata file with such a date counts as readable now, so the limits in it apply; the
+test of the retained global metadata (tests/test_document_limits.py) says so and has two
+really unreadable values instead.
+
+Tests:
+`test_a_value_that_does_not_fit_its_tag_is_an_error_of_the_file` and `test_an_impossible_date_does_not_stop_the_readers_of_a_build` in tests/test_mdz_share.py; by hand a build, `--check` and `--share` with its build check. Not changed: a metadata file with `title:
+!!int foo`, which Pandoc refuses, still goes into the copy, and the build check then fails
+with Pandoc's message.
+
 ## v3.36.70 — 2026-12-29
 
 Pre-edit state: commit `ece6fa27`.

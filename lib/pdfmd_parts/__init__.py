@@ -33,6 +33,7 @@ from tempfile import NamedTemporaryFile
 from pdfmd_lookup import LOOKUP_TIERS, LookupAmbiguous, rank_lookup
 
 from pdfmd_base import UsageError, core
+from pdfmd_yaml_support import safe_load_settings
 from pdfmd_base.markdown import FRONT_MATTER_RE, METADATA_FENCE_RE
 from pdfmd_flavours.markup import comment_source
 from pdfmd_reader.controls import repair_controls
@@ -327,7 +328,7 @@ def _probe_scaffold(
             text = candidate.read_text(encoding="utf-8-sig")
             front = core.LEADING_FRONT_MATTER_RE.match(text)
             if front and core.yaml is not None:
-                core.yaml.safe_load(front.group("yaml"))
+                safe_load_settings(core.yaml, front.group("yaml"))
             if requested is None:
                 requested = core.option_names(core.frontmatter_pdfmd_options(candidate), "yaml") or None
             found = core.find_metadata(candidate.parent.resolve(), requested,
@@ -338,7 +339,7 @@ def _probe_scaffold(
                 text = path.read_text(encoding="utf-8-sig")
                 front = METADATA_FENCE_RE.match(text)
                 if core.yaml is not None:
-                    core.yaml.safe_load(front.group("yaml") if front else text)
+                    safe_load_settings(core.yaml, front.group("yaml") if front else text)
             setting = core.parts_setting(candidate, metadata)
             if not setting:
                 return None
