@@ -863,7 +863,7 @@ class NarrowedErrorHandlers(WriteBase):
         proj = self.work / "listed-proj"
         doc = self.write(proj / "report.md", "---\ntitle: Listed\n---\n\nBody.\n")
         global_meta = self.work / "global-metadata.yaml"
-        global_meta.write_text("author: Global\n", encoding="utf-8")
+        global_meta.write_bytes(b"author: Global\n")
 
         # Handlers 1 & 2: _collect_external_used (pandoc_user_data_dir, metadata_cwd)
         for err in (ImportError("no engines"), OSError("probe failed"), subprocess.SubprocessError("timeout")):

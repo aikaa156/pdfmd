@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.78c — 2026-12-29
+
+Pre-edit state: commit `cc28e79a`.
+
+Tests only: `test_listed_errors_for_all_twelve_handlers_keep_fallback_behaviour` (3.36.77)
+wrote its metadata file as text and compared the archive's copy byte by byte; Windows
+writes `\r\n` for a line's end, so both native Windows jobs failed there. The file is
+written as bytes now. pdfmd had copied it as it was. Not run on Windows before this
+commit.
+
 ## v3.36.78b — 2026-12-29
 
 Pre-edit state: commit `70fd20e3`.
