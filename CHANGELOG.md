@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.89b — 2026-12-29 — Colophon 0.6.58
+
+Pre-edit state: commit `62935273`.
+
+**Repairs to the installer and the new text on Windows**, found by a second reader before
+either was published.
+
+- Setup looked only when it started whether Colophon is open, and by default Inno Setup offers to
+  close a program that uses its files. It now looks again right before it copies, and closes
+  nothing itself (`CloseApplications=no`).
+- Signing out of Windows closed a window without waiting for its question about unsaved text.
+  Windows is now told to wait, and the window asks.
+- Unsaved marks in a PDF beside a new text were not written before the text was copied to its
+  place. `appPlace` writes them first, and gives no place when that fails.
+- The setuptools that packs pdfmd for the installer has its version and checksum in `parts.json`,
+  and pip may fetch nothing else.
+- Setup refuses every folder but its own, also with `/DIR=`: an update deletes the `python` folder
+  there. Without the tick for `.mdz`, the type no longer points at a Colophon entry that is gone.
+- When pdfmd gives no answer while it copies a new text to its place, the message says that the
+  copy may be there only in part.
+- Tests: `tests/test_colophon_installer.py`, the page's selftest, `--smoke-unsaved` and `try.ps1`.
+  Not verified: the last two run on Windows only and have not run yet.
+
 ## v3.36.89a — 2026-12-29 — Colophon 0.6.57
 
 Pre-edit state: commit `8e675357`.

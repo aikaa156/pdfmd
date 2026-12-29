@@ -7,6 +7,21 @@ public partial class App : Application
     /// <summary>The name by which the installer sees that Colophon is open (AppMutex in installer/colophon.iss). It goes with the program.</summary>
     private static Mutex? _isOpen;
 
+    /// <summary>Windows signs out or shuts down. WPF would close every window without waiting for the answer to its question, so Windows is told to wait, and the windows with something
+    /// unsaved close as they always do. After that the person signs out again.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (AskBeforeSignOut()) e.Cancel = true;
+    }
+
+    internal bool AskBeforeSignOut()
+    {
+        var holding = Windows.OfType<MainWindow>().Where(w => w.HoldsUnsaved).ToList();
+        foreach (var window in holding) Dispatcher.BeginInvoke(new Action(() => { if (window.HoldsUnsaved) window.Close(); }));
+        return holding.Count > 0;
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

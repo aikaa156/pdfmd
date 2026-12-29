@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Work,      # a folder for the archives, the staged files and the installer; made if it is not there
     [string]$Iscc = "ISCC.exe",                       # Inno Setup's compiler, 6.6 or newer
-    [string]$Python = "python",                       # any Python 3.9 or newer with pip: it only packs pdfmd
+    [string]$Python = "python",                       # any Python 3.10 or newer with pip: it only packs pdfmd
     [switch]$Quick                                    # compresses less, for a trial build
 )
 
@@ -44,6 +44,11 @@ function Get-Python {
     Expand-Archive -LiteralPath $file -DestinationPath $folder
     $folder
 }
+function Get-Pinned([string]$name) {     # a file for pip, which then takes this version with this SHA-256 and no other
+    $file = Join-Path $Work "$name.txt"
+    Set-Content -LiteralPath $file -Value "$name==$($parts.$name.version) --hash=sha256:$($parts.$name.sha256)" -Encoding ASCII
+    $file
+}
 function Copy-Licence([string]$name, [string[]]$files) {
     $to = Join-Path $stage "licences\$name"
     New-Item -ItemType Directory -Force $to | Out-Null
@@ -69,7 +74,7 @@ if ($pth.Count -ne 1) { throw "The Python archive has $($pth.Count) ._pth files,
 $zip = [IO.Path]::GetFileNameWithoutExtension($pth[0].Name) + ".zip"
 [IO.File]::WriteAllLines($pth[0].FullName, @($zip, ".", "site-packages"))
 
-# 3 pdfmd and its one library. It is packed from an export of the last commit: in the checkout, setuptools would also pack modules
+# 3 pdfmd and its one library, packed with the setuptools of parts.json: left alone, pip would fetch the newest one and run it. It is packed from an export of the last commit: in the checkout, setuptools would also pack modules
 # that an earlier build left in its build folder.
 $source = Join-Path $Work "source"
 Clear-Made $source
@@ -78,9 +83,15 @@ Expand-Archive -LiteralPath "$source.zip" -DestinationPath $source -Force
 if (git -C $root status --porcelain) { Write-Warning "The checkout has changes that are not committed; pdfmd is packed without them." }
 $wheels = Join-Path $Work "wheels"
 Clear-Made $wheels
-$pinned = Join-Path $Work "pypdf.txt"
-Set-Content -LiteralPath $pinned -Value "pypdf==$($parts.pypdf.version) --hash=sha256:$($parts.pypdf.sha256)" -Encoding ASCII
-Invoke-Checked "packing pdfmd" { & $Python -m pip wheel --quiet --disable-pip-version-check --no-deps --wheel-dir $wheels $source }
+$tools = Join-Path $Work "tools"
+Clear-Made $tools
+$pinned = Get-Pinned "setuptools"
+Invoke-Checked "fetching setuptools" { & $Python -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes --target $tools -r $pinned }
+$before = $env:PYTHONPATH
+$env:PYTHONPATH = $tools
+try { Invoke-Checked "packing pdfmd" { & $Python -m pip wheel --quiet --disable-pip-version-check --no-deps --no-index --no-build-isolation --wheel-dir $wheels $source } }
+finally { $env:PYTHONPATH = $before }
+$pinned = Get-Pinned "pypdf"
 Invoke-Checked "fetching pypdf" { & $Python -m pip download --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes --dest $wheels -r $pinned }
 $packed = (Get-ChildItem -LiteralPath $wheels -Filter *.whl).FullName
 Invoke-Checked "installing pdfmd" { & $Python -m pip install --quiet --disable-pip-version-check --no-deps --no-index --no-compile --target $site $packed }

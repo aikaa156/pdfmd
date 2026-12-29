@@ -132,17 +132,18 @@ files is refused. It stops with an error when `dotnet` is missing, when `dotnet 
 
     powershell -ExecutionPolicy Bypass -File gui\win\installer\build.ps1 -Work FOLDER
 
-makes `FOLDER\out\ColophonSetup-VERSION.exe` with Inno Setup 6.6 or newer (`-Iscc` names its `ISCC.exe`, `-Python` a Python with pip; `dotnet` and `git` must be on
+makes `FOLDER\out\ColophonSetup-VERSION.exe` with Inno Setup 6.6 or newer (`-Iscc` names its `ISCC.exe`, `-Python` a Python 3.10 or newer with pip; `dotnet` and `git` must be on
 `PATH`). `-Quick` compresses less, for a trial. The run "gui-win" on GitHub builds it too, tries it and keeps it for some days.
 
 - **It only copies** the window with its support libraries, and pdfmd and pypdf with a Python of their own. Pandoc, Typst and the others are offered by Colophon's first window.
 - **What goes in** is written in `installer/parts.json`: version, address and SHA-256. An archive that is not in `FOLDER\archives` yet is fetched; one whose SHA-256 differs stops the
-  build. pdfmd is packed from the last commit, not from the checkout.
-- **For whom:** the person who runs it, without an administrator, in `%LOCALAPPDATA%\Programs\Colophon`. The `pdfmd` command is not added to the PC.
+  build. pdfmd is packed from the last commit, not from the checkout, with the setuptools named there.
+- **For whom:** the person who runs it, without an administrator, in `%LOCALAPPDATA%\Programs\Colophon` and nowhere else (`/DIR=` with another folder is refused). The `pdfmd` command is not added to the PC.
 - **One page:** the file types for which Colophon is offered in Open With, and a shortcut. It never becomes the default program; only `.mdz` opens in it by a double click where no
   other program has the type. Colophon starts by itself at the end. An update shows one sentence instead and keeps the ticks.
 - **The icons of the file types** are made by `scripts/build_win_file_icons.py` from the Mac's drawings. Windows shows one where a person made Colophon the program of the type.
-- **An open Colophon** has to be closed first; Setup says so and waits (`AppMutex`). So Colophon itself asks about unsaved text, and nothing is ended by force.
+- **An open Colophon** has to be closed first; Setup says so when it starts (`AppMutex`) and looks again before it copies. So Colophon itself asks about unsaved text; Setup closes nothing
+  (`CloseApplications=no`).
 - **WebView2** is fetched by Microsoft's bootstrapper, which is inside, on a PC without it. The build takes only one with Microsoft's signature.
 - **The Python is closed**: its `._pth` file names the only folders it reads, so no other Python on the PC changes it, and it changes none.
 - **An update** removes the old `python` and `licences` folders first. Uninstalling leaves `%LOCALAPPDATA%\Colophon` (settings) and `%LOCALAPPDATA%\pdfmd` (the programs that were fetched).

@@ -71,6 +71,8 @@ internal static class UnsavedSmoke
         var a = await New();
         checks.Check("Colophon opens on an empty text", a.IsUnsaved && await Text(a) == "" && !a.Dirtied, a.Title + " " + await Smoke.EvalString(a, "document.body.innerText.slice(0,200)"));
         checks.Check("it goes by no file name", a.Title == "Untitled", a.Title);
+        var app = (App)Application.Current;
+        checks.Check("... and does not hold up signing out of Windows", !app.AskBeforeSignOut() && !a.IsGone, "it was asked to close");
         a.Close();
         checks.Check("without a word in it, it closes without a question and leaves nothing", await Gone(a) && asked.Count == 0 && Folders().Length == 0 && WaitingTexts.All().Count == 0, string.Join(" | ", asked) + string.Join(", ", Folders()));
 
@@ -80,6 +82,8 @@ internal static class UnsavedSmoke
         File.WriteAllBytes(Path.Combine(b.Folder!, "dot.png"), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
         b.Close();
         checks.Check("closing asks, and Cancel keeps it", await Smoke.WaitUntil(() => asked.Count == 1, Short) && !b.IsGone && asked[0].Contains("Untitled"), string.Join(" | ", asked));
+        await Task.Delay(300);
+        checks.Check("signing out of Windows waits for the same question", app.AskBeforeSignOut() && await Smoke.WaitUntil(() => asked.Count == 2, Short) && !b.IsGone, string.Join(" | ", asked));
         await Task.Delay(300);
         string? proposed = null;
         b.PickPlace = name => { proposed = name; return null; };

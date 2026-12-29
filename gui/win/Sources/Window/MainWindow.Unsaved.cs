@@ -18,6 +18,9 @@ public partial class MainWindow
 
     internal bool IsUnsaved => _unsaved;
 
+    /// <summary>Whether Windows has to wait with signing out: something here is in no file of the person's, or the window is asking about it.</summary>
+    internal bool HoldsUnsaved => !_closed && (_dirty || _leaving);
+
     /// <summary>Stands in for the dialog under <c>--smoke</c>.</summary>
     internal Func<string, string?>? PickPlace { get; set; }
 
@@ -138,7 +141,7 @@ public partial class MainWindow
         var answer = await Task.Run(() => Copy(folder, new { path, file = Path.GetFullPath(chosen), replace = true }));      // the dialog has asked about a file that is there
         if (ServerCall.Text(answer, "folder") is { } home && ServerCall.Text(answer, "file") is { } file && answer!.Value.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Object)
             return new(home, file, names.EnumerateObject().Where(n => n.Value.ValueKind == JsonValueKind.String).ToDictionary(n => n.Name, n => n.Value.GetString()!));
-        if (!_closed) Inform("The text was not saved.\n\n" + (ServerCall.Text(answer, "error") ?? "pdfmd gave no answer in time."));
+        if (!_closed) Inform("The text was not saved.\n\n" + (ServerCall.Text(answer, "error") ?? "pdfmd gave no answer. What is at the place you chose may be there only in part; the whole text is still in this window."));
         return null;
     }
 

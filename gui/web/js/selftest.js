@@ -482,6 +482,9 @@
       check("Save asks for the place of a text that has none", posted.includes("place") && window.appDirty(), posted.join());
       const names = []; for (const text of ["# One *two*: a/b {#x}\n\nt\n", "---\ntitle: \"Pot & pan\"\n---\n\n# Other\n", "no title\n"]) { S.editor.setText(text, cur); names.push((await window.appPlace()).name); }
       check("... and proposes the title as its name", names.join("|") === "One two- a-b.md|Pot & pan.md|" + cur, names.join("|"));
+      let marks = true, works = false; S.files["marks.pdf"] = { view: "pdf", text: "", saved: "", pdf: { dirty: () => marks, save: async () => { if (works) marks = false; return works; } } }; S.tabs.push("marks.pdf");
+      const refused = await window.appPlace(); works = true; const place = await window.appPlace(); S.tabs = S.tabs.filter(p => p !== "marks.pdf"); delete S.files["marks.pdf"];
+      check("... only once the marks in a PDF are written too", refused === null && place && !marks, JSON.stringify([refused, place, marks]));
       delete S.project.unsaved; S.editor.setText(was, cur); await window.appSaveAll(); S.settings.autosaveDelayMs = pause; }
 
     // the line that explains something once: it names the key in force, goes for good when it was read, and Settings brings it back

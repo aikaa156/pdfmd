@@ -1,5 +1,5 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.89 and Colophon 0.6.57 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, the downloads as jobs, the first window on Windows and the installer built; their trial on Windows and the Mac's first window remain open).
+True as of pdfmd 3.36.89 and Colophon 0.6.58 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, the downloads as jobs, the first window on Windows and the installer built; their trial on Windows and the Mac's first window remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
@@ -62,13 +62,14 @@ text (3.36.89; [colophon.md: What the first use showed]). It comes once, when Co
 - As long as the live view needs Pandoc, the window does not say otherwise.
 
 ### The Windows installer
-Built (Colophon 0.6.57, `gui/win/installer/`; README.md there says what it does), not yet run on Windows. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person
+Built (Colophon 0.6.57, repaired in 0.6.58, `gui/win/installer/`; README.md there says what it does), not yet run on Windows. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person
 who runs it, without an administrator.
 - The packed Python is closed to every other one on the PC (its `._pth` file names all its folders); archives are taken only with the SHA-256 written down for them, Microsoft's WebView2 bootstrapper, whose bytes
   change at the same address, only with Microsoft's valid signature; pdfmd is packed from a commit, not from the working tree.
 - Open With for the file types that are ticked, never the default program. Only `.mdz` opens by a double click, and only where no other program has the type. The list is Inno's own list of tasks, always open: the drawn
   groups that fold would be a page of script. A type that is not ticked any more is taken back.
-- An open Colophon has to be closed first: Setup waits for that and closes nothing. So the question about unsaved text is Colophon's own.
+- An open Colophon has to be closed first: Setup looks when it starts and again before it copies, and closes nothing itself. So the question about unsaved text is Colophon's own.
+- Signing out of Windows waits for the same question (Colophon 0.6.58).
 - An update asks nothing again; it shows one sentence.
 - Open: the choice what goes with Colophon when it is removed (the fetched programs, the settings; both stay for now), Russian words, and the guide past SmartScreen beside the download.
 

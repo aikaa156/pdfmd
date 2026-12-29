@@ -26,7 +26,9 @@ SolidCompression=yes
 UninstallDisplayIcon={app}\colophon-win.exe
 UninstallDisplayName=Colophon
 ; Colophon holds this name while it is open (App.xaml.cs). Setup then asks the person to close it, and Colophon asks about what is not saved, as it always does.
+; Setup looks once when it starts, and again before it copies (PrepareToInstall). It never closes a program itself.
 AppMutex=ColophonIsOpen
+CloseApplications=no
 ChangesAssociations=yes
 ; One page: the file types the first time, a sentence for an update (ShouldSkipPage). Colophon opens by itself at the end.
 WizardStyle=modern dynamic
@@ -109,34 +111,62 @@ Root: HKCU; Subkey: "Software\Classes\.{#Ext}\OpenWithProgids"; ValueType: strin
 Root: HKCU; Subkey: "Software\Classes\.{#Ext}\OpenWithProgids"; ValueType: none; ValueName: "Colophon.File.{#Ext}"; Tasks: not {#Task}; Flags: deletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\Colophon.File.{#Ext}"; ValueType: none; Tasks: not {#Task}; Flags: deletekey dontcreatekey
 #endsub
-#expr Task = "text\mdz", Ext = "mdz", What = "Colophon Document", Icon = "mdz", OpenWith
-#expr Task = "text\md", Ext = "md", What = "Markdown", Icon = "md", OpenWith
-#expr Task = "text\md", Ext = "markdown", What = "Markdown", Icon = "md", OpenWith
-#expr Task = "text\qmd", Ext = "qmd", What = "Quarto", Icon = "qmd", OpenWith
-#expr Task = "pdf", Ext = "pdf", What = "PDF", Icon = "pdf", OpenWith
-#expr Task = "tex\tex", Ext = "tex", What = "LaTeX text", Icon = "tex", OpenWith
-#expr Task = "tex\tex", Ext = "ltx", What = "LaTeX text", Icon = "tex", OpenWith
-#expr Task = "tex\sty", Ext = "sty", What = "LaTeX package", Icon = "sty", OpenWith
-#expr Task = "tex\cls", Ext = "cls", What = "LaTeX class", Icon = "cls", OpenWith
-#expr Task = "tex\typ", Ext = "typ", What = "Typst text", Icon = "typ", OpenWith
-#expr Task = "sources\bib", Ext = "bib", What = "Sources", Icon = "bib", OpenWith
-#expr Task = "sources\csl", Ext = "csl", What = "Citation style", Icon = "csl", OpenWith
-#expr Task = "own\kit", Ext = "kit", What = "pdfmd kit", Icon = "kit", OpenWith
-#expr Task = "own\hst", Ext = "hst", What = "History of a document", Icon = "hst", OpenWith
-#expr Task = "set\yaml", Ext = "yaml", What = "Settings", Icon = "yaml", OpenWith
-#expr Task = "set\yaml", Ext = "yml", What = "Settings", Icon = "yaml", OpenWith
-#expr Task = "set\lua", Ext = "lua", What = "Pandoc script", Icon = "lua", OpenWith
-#expr Task = "set\latex", Ext = "latex", What = "LaTeX template", Icon = "template", OpenWith
-#expr Task = "set\typst", Ext = "typst", What = "Typst template", Icon = "template", OpenWith
-#expr Task = "plain\txt", Ext = "txt", What = "Plain text", Icon = "txt", OpenWith
-#expr Task = "plain\csv", Ext = "csv", What = "Table, with commas", Icon = "csv", OpenWith
-#expr Task = "plain\tsv", Ext = "tsv", What = "Table, with tabs", Icon = "tsv", OpenWith
-#expr Task = "web\html", Ext = "html", What = "Web page", Icon = "html", OpenWith
-#expr Task = "web\html", Ext = "htm", What = "Web page", Icon = "html", OpenWith
-#expr Task = "web\html", Ext = "xhtml", What = "Web page", Icon = "html", OpenWith
-#expr Task = "web\css", Ext = "css", What = "Web style", Icon = "css", OpenWith
-#expr Task = "web\json", Ext = "json", What = "Data", Icon = "json", OpenWith
-#expr Task = "web\svg", Ext = "svg", What = "Drawing", Icon = "svg", OpenWith
+#expr Task = "text\mdz", Ext = "mdz", What = "Colophon Document", Icon = "mdz"
+#expr OpenWith
+#expr Task = "text\md", Ext = "md", What = "Markdown", Icon = "md"
+#expr OpenWith
+#expr Task = "text\md", Ext = "markdown", What = "Markdown", Icon = "md"
+#expr OpenWith
+#expr Task = "text\qmd", Ext = "qmd", What = "Quarto", Icon = "qmd"
+#expr OpenWith
+#expr Task = "pdf", Ext = "pdf", What = "PDF", Icon = "pdf"
+#expr OpenWith
+#expr Task = "tex\tex", Ext = "tex", What = "LaTeX text", Icon = "tex"
+#expr OpenWith
+#expr Task = "tex\tex", Ext = "ltx", What = "LaTeX text", Icon = "tex"
+#expr OpenWith
+#expr Task = "tex\sty", Ext = "sty", What = "LaTeX package", Icon = "sty"
+#expr OpenWith
+#expr Task = "tex\cls", Ext = "cls", What = "LaTeX class", Icon = "cls"
+#expr OpenWith
+#expr Task = "tex\typ", Ext = "typ", What = "Typst text", Icon = "typ"
+#expr OpenWith
+#expr Task = "sources\bib", Ext = "bib", What = "Sources", Icon = "bib"
+#expr OpenWith
+#expr Task = "sources\csl", Ext = "csl", What = "Citation style", Icon = "csl"
+#expr OpenWith
+#expr Task = "own\kit", Ext = "kit", What = "pdfmd kit", Icon = "kit"
+#expr OpenWith
+#expr Task = "own\hst", Ext = "hst", What = "History of a document", Icon = "hst"
+#expr OpenWith
+#expr Task = "set\yaml", Ext = "yaml", What = "Settings", Icon = "yaml"
+#expr OpenWith
+#expr Task = "set\yaml", Ext = "yml", What = "Settings", Icon = "yaml"
+#expr OpenWith
+#expr Task = "set\lua", Ext = "lua", What = "Pandoc script", Icon = "lua"
+#expr OpenWith
+#expr Task = "set\latex", Ext = "latex", What = "LaTeX template", Icon = "template"
+#expr OpenWith
+#expr Task = "set\typst", Ext = "typst", What = "Typst template", Icon = "template"
+#expr OpenWith
+#expr Task = "plain\txt", Ext = "txt", What = "Plain text", Icon = "txt"
+#expr OpenWith
+#expr Task = "plain\csv", Ext = "csv", What = "Table, with commas", Icon = "csv"
+#expr OpenWith
+#expr Task = "plain\tsv", Ext = "tsv", What = "Table, with tabs", Icon = "tsv"
+#expr OpenWith
+#expr Task = "web\html", Ext = "html", What = "Web page", Icon = "html"
+#expr OpenWith
+#expr Task = "web\html", Ext = "htm", What = "Web page", Icon = "html"
+#expr OpenWith
+#expr Task = "web\html", Ext = "xhtml", What = "Web page", Icon = "html"
+#expr OpenWith
+#expr Task = "web\css", Ext = "css", What = "Web style", Icon = "css"
+#expr OpenWith
+#expr Task = "web\json", Ext = "json", What = "Data", Icon = "json"
+#expr OpenWith
+#expr Task = "web\svg", Ext = "svg", What = "Drawing", Icon = "svg"
+#expr OpenWith
 
 [Icons]
 Name: "{autoprograms}\Colophon"; Filename: "{app}\colophon-win.exe"
@@ -189,13 +219,18 @@ begin
     and (Found <> '') and (Found <> '0.0.0.0');
 end;
 
-{ Before anything is copied. A sentence as the answer keeps the page open: Back, then Install, tries again. }
+{ Before anything is copied. A sentence as the answer keeps the page open: Back, then Install, tries again.
+  The folder is always Colophon's own, also for /DIR= on the command line: an update and the removal delete the python folder in it. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
   Result := '';
-  if HasWebView2 then Exit;
+  if CompareText(RemoveBackslashUnlessRoot(WizardDirValue), ExpandConstant('{autopf}\Colophon')) <> 0 then
+    Result := 'Colophon can only be installed in ' + ExpandConstant('{autopf}\Colophon') + '.'
+  else if CheckForMutexes('ColophonIsOpen') then
+    Result := 'Colophon is open. Close it, then go back and try again. It asks about texts that are not saved.';
+  if (Result <> '') or HasWebView2 then Exit;
   ExtractTemporaryFile('webview2.exe');
   if not Exec(ExpandConstant('{tmp}\webview2.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) or not HasWebView2 then
     Result := 'Colophon shows its window with WebView2, a free part of Windows from Microsoft. This PC does not have it, and it could not be downloaded. ' +
@@ -203,19 +238,26 @@ begin
 end;
 
 { .mdz: a double-click opens Colophon where no other program has the type. It is taken back only when it is still ours. }
+procedure LetMdzGo;
+var
+  Holder: String;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Classes\.mdz', '', Holder) and (Holder = 'Colophon.File.mdz') then
+    RegDeleteValue(HKCU, 'Software\Classes\.mdz', '');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Holder: String;
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('text\mdz') and
-     (not RegQueryStringValue(HKCR, '.mdz', '', Holder) or (Holder = '')) then
+  if CurStep <> ssPostInstall then Exit;
+  if not WizardIsTaskSelected('text\mdz') then
+    LetMdzGo
+  else if not RegQueryStringValue(HKCR, '.mdz', '', Holder) or (Holder = '') then
     RegWriteStringValue(HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Holder: String;
 begin
-  if (CurUninstallStep = usUninstall) and RegQueryStringValue(HKCU, 'Software\Classes\.mdz', '', Holder) and (Holder = 'Colophon.File.mdz') then
-    RegDeleteValue(HKCU, 'Software\Classes\.mdz', '');
+  if CurUninstallStep = usUninstall then LetMdzGo;
 end;

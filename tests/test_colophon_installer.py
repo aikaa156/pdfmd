@@ -19,12 +19,18 @@ def section(name: str) -> str:
 class Installer(unittest.TestCase):
     def test_every_part_has_a_checksum_or_microsofts_signature(self):
         parts = json.loads((HERE / "parts.json").read_text(encoding="utf-8"))
-        self.assertEqual({name for name in parts if name != "about"}, {"python", "pypdf", "webview2"})
-        for name in ("python", "pypdf"):
+        self.assertEqual({name for name in parts if name != "about"}, {"python", "pypdf", "setuptools", "webview2"})
+        for name in ("python", "pypdf", "setuptools"):
             self.assertRegex(parts[name]["sha256"], r"\A[0-9a-f]{64}\Z")
             self.assertIn(parts[name]["version"], parts[name]["url"])
         self.assertIn("Get-AuthenticodeSignature", BUILD)
         self.assertEqual(BUILD.count("Invoke-WebRequest"), 2, "a new download needs a checksum or a signature")
+        calls = [line for line in BUILD.splitlines() if "-m pip " in line]
+        self.assertEqual(len(calls), 4)
+        for line in calls:
+            with self.subTest(line.strip()):
+                self.assertTrue("--require-hashes" in line or "--no-index" in line, "pip may fetch what nobody checked")
+                self.assertTrue("pip wheel" not in line or "--no-build-isolation" in line, "pip fetches a build tool of its own")
 
     def test_the_programs_that_colophon_offers_are_not_inside(self):
         for name in ("pandoc", "typst", "tectonic"):
@@ -32,8 +38,8 @@ class Installer(unittest.TestCase):
 
     def test_the_page_and_the_registry_name_the_same_types(self):
         tasks = dict(re.findall(r'^Name: "([a-z\\]+)"; Description: "([^"]+)"', section("Tasks"), re.MULTILINE))
-        rows = re.findall(r'^#expr Task = "([^"]+)", Ext = "([^"]+)", What = "[^"]+", Icon = "([^"]+)", OpenWith$', section("Registry"), re.MULTILINE)
-        self.assertEqual(len(rows), section("Registry").count("#expr"))
+        rows = re.findall(r'^#expr Task = "([^"]+)", Ext = "([^"]+)", What = "[^"]+", Icon = "([^"]+)"\n#expr OpenWith$', section("Registry"), re.MULTILINE)
+        self.assertEqual(2 * len(rows), section("Registry").count("#expr"))
         used = {task for task, _, _ in rows}
         self.assertEqual(used - set(tasks), set())
         self.assertEqual({task for task in tasks if "\\" in task} - used, set(), "a tick that does nothing")
@@ -69,6 +75,14 @@ class Installer(unittest.TestCase):
     def test_it_sees_an_open_colophon(self):
         name = re.search(r"^AppMutex=(\w+)$", SCRIPT, re.MULTILINE)[1]
         self.assertIn(f'new Mutex(false, "{name}")', (ROOT / "gui/win/App.xaml.cs").read_text(encoding="utf-8"))
+        self.assertIn(f"CheckForMutexes('{name}')", SCRIPT)          # again right before it copies: Colophon may have been opened since
+        self.assertIn("\nCloseApplications=no\n", SCRIPT)
+
+    def test_it_deletes_only_in_its_own_folder(self):
+        self.assertIn("if CompareText(RemoveBackslashUnlessRoot(WizardDirValue), ExpandConstant('{autopf}\\Colophon')) <> 0 then", SCRIPT)
+        for name in ("InstallDelete", "UninstallDelete"):
+            for line in re.findall(r"^Type: .*$", section(name), re.MULTILINE):
+                self.assertRegex(line, r'^Type: filesandordirs; Name: "\{app\}\\(python|licences)"$')
 
     def test_the_folder_of_the_python_is_the_one_colophon_looks_in(self):
         self.assertIn('Join-Path $stage "python"', BUILD)

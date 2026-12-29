@@ -24,6 +24,17 @@ function Test-Offered([string]$ending) {
     ($null -ne $key) -and ($key.GetValueNames() -contains "Colophon.File.$ending")
 }
 
+function Test-Refused([string]$name, [string[]]$more) {
+    $run = Start-Process -FilePath $Setup -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$(Join-Path $Logs "$name.log")`"") + $more) -Wait -PassThru
+    $run.ExitCode -ne 0
+}
+
+# Somebody else's folder, with a python folder in it
+$theirs = Join-Path $Logs "theirs"
+New-Item -ItemType Directory -Force (Join-Path $theirs "python") | Out-Null
+Set-Content -LiteralPath (Join-Path $theirs "python\mine.py") -Value "x"
+Confirm-That "it does not go into another folder" ((Test-Refused "other-folder" @("/DIR=`"$theirs`"")) -and (Test-Path -LiteralPath (Join-Path $theirs "python\mine.py")) -and -not (Test-Path -LiteralPath (Join-Path $theirs "colophon-win.exe")))
+
 Invoke-Setup $Setup "install" @()
 $exe = Join-Path $app "colophon-win.exe"
 Confirm-That "it is in the person's own folder" (Test-Path -LiteralPath $exe)
@@ -48,7 +59,12 @@ $env:COLOPHON_SMOKE_LOG = $null
 
 # An update: what an old version left goes, and a type that is not ticked any more is taken back
 Set-Content -LiteralPath (Join-Path $app "python\site-packages\old_module.py") -Value "x"
-Invoke-Setup $Setup "update" @("/TASKS=`"text,text\mdz,text\md,plain,plain\txt`"")
+$open = New-Object System.Threading.Mutex($false, "ColophonIsOpen")      # as Colophon does while it is open
+Confirm-That "no update while Colophon is open" ((Test-Refused "open" @()) -and (Test-Path -LiteralPath (Join-Path $app "python\site-packages\old_module.py")))
+$open.Dispose()
+Invoke-Setup $Setup "update" @("/TASKS=`"text,text\md,plain,plain\txt`"")
+$mdz = Get-Item -LiteralPath "HKCU:\Software\Classes\.mdz" -ErrorAction SilentlyContinue
+Confirm-That "without its tick, .mdz points at nothing of Colophon's" (-not (Test-Offered "mdz") -and (($null -eq $mdz) -or -not $mdz.GetValue("")))
 Confirm-That "an update takes old modules away" (-not (Test-Path -LiteralPath (Join-Path $app "python\site-packages\old_module.py")))
 Confirm-That "other ticks: .txt came, .pdf went, .md stayed" ((Test-Offered "txt") -and (Test-Offered "md") -and -not (Test-Offered "pdf") -and -not (Test-Path "HKCU:\Software\Classes\Colophon.File.pdf"))
 

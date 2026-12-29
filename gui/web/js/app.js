@@ -380,8 +380,8 @@
   }
   // The native window asks before its panel: everything is written to the folder first. {path, name}: the text the panel is about, or null when something could not be written.
   window.appPlace = async () => {
-    await saveAll();
-    if (!S.tabs.length || anyDirty()) return null;
+    await saveAll(); await saveMarks();
+    if (!S.tabs.length || anyDirty() || S.tabs.some(unsavedMarks)) return null;
     const path = file()?.view ? S.tabs.find(p => !S.files[p].view) || S.tabs[0] : S.cur;
     return { path, name: S.files[path].view ? path : proposedName(path, S.files[path].text) };
   };
