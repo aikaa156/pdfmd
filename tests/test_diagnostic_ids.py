@@ -161,7 +161,7 @@ class Explain(unittest.TestCase):
             encoding="utf-8"), re.MULTILINE))
         self.assertIn("indent-div-invalid", names)
         items = catalogue()
-        for name in names | set(CODES) | {"step-failed:attach-source", "engine-fallback", "usage-error"}:
+        for name in names | set(CODES) | {"step-failed:attach-source", "engine-fallback", "usage-error", "unknown"}:
             with self.subTest(name=name):
                 cause, fix = items[name]
                 self.assertTrue(cause and fix)

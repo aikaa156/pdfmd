@@ -1,4 +1,5 @@
 # Design: pdfmd for agents and the one result format (draft 1, public-safe body)
+True as of pdfmd 3.36.74 (2026-12-29, relayed warnings carry an id and id: null is forbidden in the result record).
 True as of pdfmd 3.35.92 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.35.20 (2026-12-13, report Lua diagnostics once per occurrence).
 True as of pdfmd 3.35.17 (2026-12-13, preserve the build stream for newly named Lua warnings).
@@ -183,12 +184,13 @@ doctor's JSON is its own shape. The same server could expose Colophon's API
 ("JSON API parity for Colophon"). Where the server lives is in section 7.
 
 ### An identifier for every diagnostic
-Partly built. The naming pass is done: `tests/unnamed_diagnostics.txt` has no entries left, and a new diagnostic without
-an id fails `tests/test_diagnostic_ids.py`. Not built: forbidding `id: null` in the record. Two warnings that
-pdfmd relays from Pandoc have one since 3.35.116 (`asset-skipped`, `math-not-converted`: lib/pdfmd_log/relayed.py), and
-`--mute` takes it; the other relayed lines still arrive with `id: null`, and notes may carry null too. Forbidding it
-needs an id for those lines first. Giving a warning an id only adds information, so it breaks no reader; until then
-programs must not depend on a null id.
+Built (3.36.74). The naming pass is done: `tests/unnamed_diagnostics.txt` has no entries left, and a new diagnostic without
+an id fails `tests/test_diagnostic_ids.py`. Warnings relayed from Pandoc or another tool carry an id in
+`lib/pdfmd_log/relayed.py` (`asset-skipped`, `math-not-converted`, and `writer-warning` for any other relayed warning),
+and `--mute` takes each of them; only `asset-skipped` and `math-not-converted` mark the build `degraded`. `id: null` is
+forbidden in the result record (`lib/pdfmd_result/__init__.py`): missing or ambiguous direct IDs fall back to `unknown`
+for warnings, notes and degradations (and `build-failed` for errors), and `Result.record()` rejects any null or empty
+diagnostic ID.
 
 ### Degradations that are not reported yet
 Partly built. `status` is `degraded` only where pdfmd knows the result is worse than asked, and each case is added where

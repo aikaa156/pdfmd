@@ -1,5 +1,39 @@
 # Changelog — pdfmd.py
 
+## v3.36.74 — 2026-12-29
+
+Pre-edit state: commit `5dfda228`.
+
+**Relayed warnings carry an ID, and `id: null` is forbidden in the result record.**
+
+- `lib/pdfmd_log/relayed.py` now assigns `writer-warning` (`DEFAULT_ID`) to any warning
+  line passed on from Pandoc, a user Lua filter or another build tool that does not match
+  a specific relayed rule (`asset-skipped`, `math-not-converted`), and exports
+  `degrades()` so only `asset-skipped` and `math-not-converted` mark a build `degraded`.
+- `--mute writer-warning` now strips those relayed warnings and their indented
+  continuation lines from console output, `--summary` and `--strict` while keeping them in
+  the build record; the patch report route (`lib/pdfmd_report/__init__.py`) now runs
+  `without_muted()` too, matching single-file and route-mode builds.
+- `emit_outcome()` in `lib/pdfmd_log/__init__.py` now uses `validated_id(relayed_id(line))`
+  so `-q` builds no longer emit a duplicate `writer-warning` entry alongside
+  `asset-skipped` or `math-not-converted`.
+- `lib/pdfmd_result/__init__.py` forbids `id: null` in the result record: missing,
+  ambiguous or unhashable direct IDs fall back to `unknown` for `warnings`, `notes` and
+  `degraded` (and `build-failed` for `error`), generic `writer-warning`/`unknown` copies
+  of a warning already emitted with a specific ID (including multi-line warnings captured
+  line-by-line) are deduplicated, and `Result.record()` raises `ValueError` if any
+  `warnings`, `notes`, `degraded`, `error` or `notice` entry has a null or empty ID.
+- Added dedicated explanations for `writer-warning` and `unknown` in
+  `lib/pdfmd_result/explain.py`, included `RELAYED_IDS` in `scripts/gen_reference.py`
+  (`docs/generated/diagnostics.md`), and updated `docs/reference.md`, `docs/agents.md`,
+  `docs/design/agents.md` and `TODO.md`.
+- Tests: expanded `tests/test_result.py` (every record checked for non-null IDs,
+  relayed-ID and degradation checks, `without_muted()`, `Result.record()` null-ID
+  refusal, deduplication under `-q` and multi-line warnings, Pandoc citeproc and custom
+  Lua filter builds, `-r` route and patch modes, and direct missing/ambiguous/unhashable
+  warning and note IDs) and `tests/test_diagnostic_ids.py` (`unknown` in explain
+  coverage). Not verified: Windows and Linux.
+
 ## v3.36.73 — 2026-12-29
 
 Pre-edit state: commit `0922e8a4`.

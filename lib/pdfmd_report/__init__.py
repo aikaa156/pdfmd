@@ -826,6 +826,9 @@ def _run(core, *, records, unread,
     report_problems = [*report_seen, *repair_warnings()]
     for line in report_seen:
         result_event("writer", line)
+    if result.returncode == 0 and result.stderr:
+        result_event("writer", result.stderr)
+        result.stderr = core.load_package("pdfmd_log.relayed").without_muted(result.stderr)
     summary.returned_diagnostics(result.stderr, report_problems)
     if result.returncode == 0:             # what Pandoc and its filters wrote (a filter's WARN lines too), once each
         known = {line.strip() for line in report_problems}

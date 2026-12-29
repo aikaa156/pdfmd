@@ -354,9 +354,11 @@ def emit_outcome(text: str, ok: bool, *, full_text: str | None = None) -> None:
     if not ok or visible("normal"):
         emit("normal" if ok else "error", "build-outcome", text, counted=False, logged=full_text is None)
     else:
+        from .relayed import relayed_id
+
         for line in text.splitlines():
             if WARNING_LINE_RE.match(line):
-                emit("warning", "writer-warning", line, counted=False, logged=full_text is None)
+                emit("warning", validated_id(relayed_id(line)), line, counted=False, logged=full_text is None)
             elif full_text is None:
                 transcript.record(line)
 

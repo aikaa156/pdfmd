@@ -3076,8 +3076,8 @@ and the build's metadata and folder settings enter the usual cascade.
 | `found` | Entries with `kind` and `path` for `metadata`, `preamble`, `filter`, `kit` and `csl`. A `parts` entry gives `count` in place of `path`. Kinds may be added in later versions. |
 | `code` | The code that the build ran: `kind` (`filter`, `reader` for a Lua reader, or `quarto`), `path` and `sha256` of each file. A filter that was refused or switched off is not listed, nor what a filter loads itself or what a tool finds without pdfmd (v3.36.26). |
 | `defaults` | Entries with `name` and `value`, such as the default margin or font. Ignore names you do not recognise. |
-| `warnings` | Diagnostic entries with `id`, `message`, `source` and `line`. Unknown IDs, paths and line numbers are null. Warnings are informational in this record. The existing `--strict` option still applies its own failure rules during the build. |
-| `notes` | Distinct informational diagnostics with `id` (possibly null) and `text`, including notes suppressed on the console. |
+| `warnings` | Diagnostic entries with `id`, `message`, `source` and `line`. Unknown paths and line numbers are null; `id` is never null. Warnings are informational in this record. The existing `--strict` option still applies its own failure rules during the build. |
+| `notes` | Distinct informational diagnostics with `id` and `text`, including notes suppressed on the console. |
 | `auto` | Distinct automatic decision kinds from the discovery summary, in encounter order. |
 | `cache_hits` | Counts by cache kind for reused auxiliary labels, table measurements, CSL and kit lookups when recorded. |
 | `attachments` | Successful PDF source attachments with destination `path`, embedded file `count`, `source_lines`, `extra_files` and `extra_bytes`. |
@@ -3087,10 +3087,11 @@ and the build's metadata and folder settings enter the usual cascade.
 | `timings` | `total_s` is elapsed command time. `build_s` is the timed build portion or null. `steps` lists timed steps with `name`, nesting `depth` (zero for a top-level step) and `seconds`. |
 | `record` | Path to the separate text build log. Null when there is no saved log, including on a usage error. |
 
-Diagnostic IDs use the spelling accepted by `--mute`. If an ID is missing or
-cannot identify one diagnostic, notes and warnings use null, degradations use `unknown`
-and errors use `build-failed`. Two warnings that pdfmd passes on from Pandoc have an ID too:
-`asset-skipped` ("Could not fetch resource") and `math-not-converted` ("Could not convert TeX math").
+Diagnostic IDs use the spelling accepted by `--mute` and are never null. If an ID is
+missing or cannot identify one diagnostic, warnings, notes and degradations use `unknown`
+and errors use `build-failed`. Warnings that pdfmd passes on from Pandoc or another tool
+carry an ID too: `asset-skipped` ("Could not fetch resource"), `math-not-converted`
+("Could not convert TeX math"), and `writer-warning` for any other relayed warning.
 
 The degradation IDs describe existing decisions and failures in the build.
 

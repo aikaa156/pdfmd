@@ -36,7 +36,6 @@ wanted yet, and the last section holds ideas that nobody has agreed to.
 - [ ] `table-keep` limits: grid tables, an opt-in orphan control, and a height-based rule (postponed) [tables.md: Keeping grid tables whole; Orphan and widow control for tables; Keeping a table whole by its height]
 - [ ] Quarto islands and streams, the trust model, `pdfmd --install quarto`, then the tiers [routes.md: Quarto islands and streams] [container.md: Quarto kit]
 - [ ] Agent-friendly pdfmd, low priority — add per-code --strict, a compact result format, and a tool schema or MCP front-end last [agents.md: Per-code strictness; Compact result lines; Tool schema and MCP front-end]
-- [ ] Give the warnings pdfmd relays from its tools an id, then forbid id: null in the result record [agents.md: An identifier for every diagnostic]
 - [ ] Classify the user guide's Pandoc gaps and closed won't-fix requests as done, worth doing or refused [routes.md: Pandoc user-guide gap audit]
 - [ ] A route for newer Eisvogel versions (`--install eisvogel` copies the bundled one) [kits.md: Newer Eisvogel versions]
 - [ ] Term-paper gaps: decide the backend and dictionary for opt-in en-GB/en-US spelling [flavour.md: Spelling check]

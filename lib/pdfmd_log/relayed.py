@@ -1,5 +1,6 @@
-"""Names for warnings that pdfmd only passes on from Pandoc. Their text is printed as Pandoc wrote it; the name is for the result
-record and for `--mute`. A name here also means that the output is worse than asked, so the record's `degraded` has it."""
+"""Names for warnings that pdfmd only passes on from Pandoc or another tool. Their text is printed as the tool wrote it;
+the name is for the result record and for `--mute`. Those in `DEGRADED` also mean that the output is worse than asked,
+so the record's `degraded` has them."""
 
 from __future__ import annotations
 
@@ -9,15 +10,26 @@ from pdfmd_base import core, result_event
 
 from . import is_muted, transcript
 
+DEFAULT_ID = "writer-warning"
+WARNING_LINE = re.compile(r"^\s*(?:\[pdfmd\]\s*)?(?:WARN\b|\[WARNING\])")
 RELAYED = ((re.compile(r"\s*\[WARNING\]\s*Could not fetch resource\b"), "asset-skipped"),
            (re.compile(r"\s*\[WARNING\]\s*Could not convert TeX math\b"), "math-not-converted"))
+DEGRADED = frozenset(name for _, name in RELAYED)
+RELAYED_IDS = frozenset({DEFAULT_ID, *(name for _, name in RELAYED)})
 # pdfmd's own filter warnings that formulas print as text in a writer without math.
 MATH_AS_TEXT = frozenset({"ebook-math-text", "weasyprint-formula", "weasyprint-katex-failed", "weasyprint-math-text",
                           "weasyprint-mathjax-failed", "weasyprint-mathjax-text"})
 
 
 def relayed_id(line: str) -> str | None:
-    return next((name for pattern, name in RELAYED if pattern.match(line)), None)
+    matched = next((name for pattern, name in RELAYED if pattern.match(line)), None)
+    if matched is not None:
+        return matched
+    return DEFAULT_ID if WARNING_LINE.match(line) else None
+
+
+def degrades(name: str | None) -> bool:
+    return name in DEGRADED
 
 
 def note_math(name: str, message: str) -> None:
@@ -29,7 +41,7 @@ def note_math(name: str, message: str) -> None:
 def without_muted(text: str) -> str:
     """A good build's writer output without the relayed warnings that `--mute` names, each with its indented lines. They stay
     in the build record."""
-    if not isinstance(text, str) or not any(is_muted(name) for _, name in RELAYED):
+    if not isinstance(text, str) or not any(is_muted(name) for name in RELAYED_IDS):
         return text
     kept, dropping = [], False
     for line in text.splitlines(keepends=True):

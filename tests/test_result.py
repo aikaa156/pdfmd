@@ -50,6 +50,14 @@ class Result(unittest.TestCase):
         self.assertEqual(record["status"], status)
         self.assertEqual(bool(record["degraded"]), status == "degraded")
         self.assertGreaterEqual(record["timings"]["total_s"], 0)
+        for field in ("warnings", "notes", "degraded"):
+            for entry in record[field]:
+                self.assertIsInstance(entry["id"], str, f"{field} entry has non-string id: {entry!r}")
+                self.assertTrue(entry["id"], f"{field} entry has empty id: {entry!r}")
+        for field in ("error", "notice"):
+            if record[field] is not None:
+                self.assertIsInstance(record[field]["id"], str, f"{field} has non-string id: {record[field]!r}")
+                self.assertTrue(record[field]["id"], f"{field} has empty id: {record[field]!r}")
         return record
 
     def test_api_wraps_the_complete_build_record(self):
@@ -170,6 +178,161 @@ note_math('calc-line', 'WARN  calc: printed as text')
             "degrade math-not-converted weasyprint: 1 formula is printed as text (simple ones in Unicode)",
             "degrade math-not-converted weasyprint: MathJax could not run (x); the formulas are printed as text"])
 
+    def test_relayed_warning_ids_and_degradation_flags(self):
+        with mock.patch.object(sys, "path", [str(ROOT), str(ROOT / "lib"), *sys.path]):
+            import pdfmd  # noqa: F401 -- bind core for without_muted -> core.record_note
+            from pdfmd_build import WriterDiagnostics
+            from pdfmd_log import MUTED, parse_mutes
+            from pdfmd_log.relayed import DEFAULT_ID, degrades, relayed_id, without_muted
+
+        self.assertEqual(DEFAULT_ID, "writer-warning")
+        cases = (
+            ("[WARNING] Could not fetch resource x.png: missing", "asset-skipped", True),
+            ("[WARNING] Could not convert TeX math '\\bad'", "math-not-converted", True),
+            ("[WARNING] Citeproc: citation nosuch not found", "writer-warning", False),
+            ("[WARNING] Missing character: There is no X in font Y", "writer-warning", False),
+            ("  [WARNING] Deprecated: old flag", "writer-warning", False),
+            ("WARN  custom-filter: hello", "writer-warning", False),
+            ("[pdfmd] WARN  nested", "writer-warning", False),
+            ("  indented continuation line", None, False),
+            ("plain output line", None, False),
+        )
+        for line, expected_id, expected_degrades in cases:
+            with self.subTest(line=line):
+                ident = relayed_id(line)
+                self.assertEqual(ident, expected_id)
+                self.assertEqual(degrades(ident), expected_degrades)
+
+        sample = WriterDiagnostics(
+            "[WARNING] Could not fetch resource x.png\n"
+            "[WARNING] Citeproc: citation nosuch not found\n"
+            "  indented citeproc detail\n"
+            "Plain line\n"
+        )
+        token = MUTED.set(parse_mutes("writer-warning"))
+        try:
+            filtered = without_muted(sample)
+        finally:
+            MUTED.reset(token)
+        self.assertIsInstance(filtered, WriterDiagnostics)
+        self.assertEqual(filtered, "[WARNING] Could not fetch resource x.png\nPlain line\n")
+
+    def test_record_forbids_null_diagnostic_ids(self):
+        with mock.patch.object(sys, "path", [str(ROOT), str(ROOT / "lib"), *sys.path]):
+            from pdfmd_result import Result as Record
+
+        for attr, key, value in (
+            ("warnings", (None, "nameless"), (None, None)),
+            ("warnings", ("", "empty"), (None, None)),
+            ("notes", (None, "nameless"), None),
+            ("notes", ("", "empty"), None),
+            ("degraded", (None, "nameless"), None),
+        ):
+            with self.subTest(attr=attr, key=key):
+                rec = Record()
+                rec.cwd = self.folder
+                getattr(rec, attr)[key] = value
+                with self.assertRaises(ValueError):
+                    rec.record(0)
+
+    def test_writer_warning_does_not_duplicate_identified_or_relayed_warnings(self):
+        script = """
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+import pdfmd
+from pdfmd_base import result_event
+from pdfmd_log import chatter_scope, emit_outcome
+from pdfmd_result import run
+
+def build():
+    result_event('diagnostic', 'warning', 'asset-large', 'WARN  over budget', 'chapter.md', None)
+    result_event('writer', 'WARN  over budget')
+    result_event('diagnostic', 'warning', 'multi-line', 'WARN  first line\\nsecond line', None, None)
+    result_event('writer', 'WARN  first line')
+    result_event('writer', '[WARNING] Could not fetch resource missing.png')
+    result_event('writer', '[WARNING] Citeproc: citation nosuch not found')
+    with chatter_scope('warnings'):
+        emit_outcome('[WARNING] Could not fetch resource missing.png\\n[WARNING] Citeproc: citation nosuch not found', True)
+
+run(build, [])
+"""
+        record = self.record(self.run_pdfmd(script=script, add_json=False), status="degraded")
+        self.assertEqual(
+            [(w["id"], w["message"]) for w in record["warnings"]],
+            [
+                ("asset-large", "over budget"),
+                ("multi-line", "first line\nsecond line"),
+                ("asset-skipped", "Could not fetch resource missing.png"),
+                ("writer-warning", "Citeproc: citation nosuch not found"),
+            ],
+        )
+        self.assertEqual([d["id"] for d in record["degraded"]], ["asset-skipped"])
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_other_relayed_warnings_get_writer_warning_id_and_can_be_muted(self):
+        self.write("chapter.md", "# T\n\n![P](missing.png)\n\n[@nosuch]\n")
+        for extra in ([], ["-q"]):
+            with self.subTest(chatter=extra):
+                (self.folder / "chapter.epub").unlink(missing_ok=True)
+                done = self.run_pdfmd("chapter.md", "--to", "epub", "--citeproc", "--no-backup", "--rewrite", *extra)
+                record = self.record(done, status="degraded")
+                self.assertEqual(sorted(self.ids(record, "warnings")), ["asset-skipped", "writer-warning"])
+                self.assertEqual(self.ids(record, "degraded"), ["asset-skipped"])
+
+        self.write("chapter.md", "# T\n\n[@nosuch]\n")
+        (self.folder / "chapter.epub").unlink(missing_ok=True)
+        done = self.run_pdfmd("chapter.md", "--to", "epub", "--citeproc", "--no-backup", "--rewrite")
+        record = self.record(done, status="ok")
+        self.assertEqual(self.ids(record, "warnings"), ["writer-warning"])
+        self.assertEqual(record["degraded"], [])
+
+        (self.folder / "chapter.epub").unlink(missing_ok=True)
+        muted = self.run_pdfmd("chapter.md", "--to", "epub", "--citeproc", "--no-backup", "--rewrite",
+                               "--strict", "--summary", "--mute", "writer-warning", add_json=False)
+        self.assertEqual(muted.returncode, 0, muted.stdout + muted.stderr)
+        self.assertNotIn("nosuch", muted.stdout + muted.stderr)
+        self.assertNotIn("warning", muted.stdout)
+
+        (self.folder / "chapter.epub").unlink(missing_ok=True)
+        muted_json = self.run_pdfmd("chapter.md", "--to", "epub", "--citeproc", "--no-backup", "--rewrite",
+                                    "--mute", "writer-warning")
+        muted_record = self.record(muted_json, status="ok")
+        self.assertEqual(self.ids(muted_record, "warnings"), ["writer-warning"])
+        self.assertNotIn("nosuch", muted_json.stderr)
+
+        self.write("custom.md", "# T\n\nBody.\n")
+        self.write("custom.lua", 'function Pandoc(doc)\n'
+                                 '  io.stderr:write("[WARNING] Custom filter note\\n  detail line\\n")\n'
+                                 '  return doc\nend\n')
+        (self.folder / "custom.html").unlink(missing_ok=True)
+        custom = self.run_pdfmd("custom.md", "-o", "custom.html", "--lua-filter", "custom.lua", "--no-backup")
+        custom_record = self.record(custom, status="ok")
+        self.assertEqual(self.ids(custom_record, "warnings"), ["writer-warning"])
+        self.assertIn("Custom filter note", custom_record["warnings"][0]["message"])
+        (self.folder / "custom.html").unlink(missing_ok=True)
+        custom_muted = self.run_pdfmd("custom.md", "-o", "custom.html", "--lua-filter", "custom.lua",
+                                      "--no-backup", "--strict", "--mute", "writer-warning", add_json=False)
+        self.assertEqual(custom_muted.returncode, 0, custom_muted.stdout + custom_muted.stderr)
+        self.assertNotIn("Custom filter note", custom_muted.stdout + custom_muted.stderr)
+        self.assertNotIn("detail line", custom_muted.stdout + custom_muted.stderr)
+
+        self.write("second.md", "# Second\n\nBody.\n")
+        for mode in ("route", "patch"):
+            with self.subTest(report_mode=mode):
+                self.write("metadata.yaml", f"pdfmd-options: {{report-build: {mode}}}\n")
+                (self.folder / f"rep-{mode}.epub").unlink(missing_ok=True)
+                rep = self.run_pdfmd("-r", "chapter.md", "second.md", "-o", f"rep-{mode}.epub",
+                                     "--citeproc", "--no-backup", "--rewrite")
+                rep_record = self.record(rep, status="ok")
+                self.assertIn("writer-warning", self.ids(rep_record, "warnings"))
+                (self.folder / f"rep-{mode}.epub").unlink(missing_ok=True)
+                rep_muted = self.run_pdfmd("-r", "chapter.md", "second.md", "-o", f"rep-{mode}.epub",
+                                           "--citeproc", "--no-backup", "--rewrite", "--strict",
+                                           "--mute", "writer-warning,report-chapter-unnumbered,book-unnumbered",
+                                           add_json=False)
+                self.assertEqual(rep_muted.returncode, 0, rep_muted.stdout + rep_muted.stderr)
+                self.assertNotIn("nosuch", rep_muted.stdout + rep_muted.stderr)
+
     @unittest.skipUnless(PANDOC, "needs Pandoc")
     def test_preview_discovery_defaults_report_and_picture_folder(self):
         self.write("metadata.yaml", "title: Discovery\n")
@@ -263,6 +426,10 @@ def build():
     result_event('diagnostic', 'warning', '  A-WARNING  ', 'WARN  named', None, None)
     result_event('diagnostic', 'warning', 'a-warning', 'WARN  named', 'chapter.md', 3)
     result_event('diagnostic', 'warning', 'left,right', 'WARN  ambiguous', None, None)
+    result_event('diagnostic', 'warning', None, 'WARN  missing', None, None)
+    result_event('diagnostic', 'note', '  A-NOTE  ', 'NOTE  named', None, None)
+    result_event('diagnostic', 'note', 'left,right', 'NOTE  ambiguous', None, None)
+    result_event('diagnostic', 'note', None, 'NOTE  missing', None, None)
     if sys.argv[1] == 'failed':
         result_event('diagnostic', 'error', '  BAD Route  ', 'ERROR  rejected', None, None)
         raise SystemExit(1)
@@ -277,9 +444,10 @@ run(build, [])
         with self.subTest(field="degraded"):
             self.assertEqual([entry["id"] for entry in degraded["degraded"]], ["a-warning", "unknown"])
         for record in (degraded, failed):
-            self.assertEqual([entry["id"] for entry in record["warnings"]], ["a-warning", None])
+            self.assertEqual([entry["id"] for entry in record["warnings"]], ["a-warning", "unknown", "unknown"])
             self.assertEqual(record["warnings"][0], {"id": "a-warning", "message": "named",
                                                      "source": str(self.folder / "chapter.md"), "line": 3})
+            self.assertEqual([entry["id"] for entry in record["notes"]], ["a-note", "unknown", "unknown"])
         self.assertEqual(failed["error"]["id"], "bad route")
 
     def test_unhashable_direct_diagnostic_ids_use_fallbacks(self):
@@ -305,7 +473,8 @@ run(build, [])
 """
         for value in (["single"], {"single": 1}):
             for level, code, status, field, fallback in (
-                ("warning", 0, "ok", "warnings", None),
+                ("warning", 0, "ok", "warnings", "unknown"),
+                ("note", 0, "ok", "notes", "unknown"),
                 ("degrade", 0, "degraded", "degraded", "unknown"),
                 ("error", 1, "failed", "error", "build-failed"),
             ):
@@ -314,7 +483,8 @@ run(build, [])
                     entries = self.record(done, code, status)[field]
                     entry = entries if level == "error" else entries[0]
                     self.assertEqual(entry["id"], fallback)
-                    self.assertEqual(entry["message"], "degraded" if level == "degrade" else "ERROR or warning")
+                    key = "text" if level == "note" else "message"
+                    self.assertEqual(entry[key], "degraded" if level == "degrade" else "ERROR or warning")
 
     def test_usage_errors_after_parsing_and_at_early_exits(self):
         (self.folder / "empty").mkdir()
@@ -675,9 +845,10 @@ with patch.object(pdfmd, 'picture_command', side_effect=AssertionError('reached 
                               "--mute", "rst-code-options", "-qqq")
         self.assertEqual(done.returncode, 0, done.stderr)
         result = json.loads(done.stdout)
-        self.assertEqual({note["id"] for note in result["notes"] if note["id"]},
+        self.assertEqual({note["id"] for note in result["notes"]},
                          {"rst-empty-directive", "rst-code-options", "rst-unresolved-roles"})
-        self.assertTrue(all(set(note) == {"id", "text"} for note in result["notes"]))
+        self.assertTrue(all(set(note) == {"id", "text"} and isinstance(note["id"], str) and note["id"]
+                            for note in result["notes"]))
         self.assertNotIn("rst code options ignored", done.stderr)
         self.assertEqual(result["outputs"][0]["bytes"], (self.folder / "out.html").stat().st_size)
         self.assertEqual(result["exit_code"], 0)

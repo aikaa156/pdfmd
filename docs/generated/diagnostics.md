@@ -18,7 +18,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `assemble-leading-title` | [lib/pdfmd_assemble/__init__.py](../../lib/pdfmd_assemble/__init__.py) |
 | `assemble-lua-missing` | [lib/pdfmd_assemble/named.py](../../lib/pdfmd_assemble/named.py) |
 | `asset-large` | [lib/pdfmd_build/results.py](../../lib/pdfmd_build/results.py) |
-| `asset-skipped` | [lib/pdfmd_lua/cache_images.lua](../../lib/pdfmd_lua/cache_images.lua) |
+| `asset-skipped` | [lib/pdfmd_log/relayed.py](../../lib/pdfmd_log/relayed.py), [lib/pdfmd_lua/cache_images.lua](../../lib/pdfmd_lua/cache_images.lua) |
 | `attach-source-failed` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
 | `attach-source-pypdf` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
 | `attachment-outside` | [lib/pdfmd_attach/__init__.py](../../lib/pdfmd_attach/__init__.py) |
@@ -317,6 +317,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `markdown-engine-ignored` | [lib/pdfmd_run/__init__.py](../../lib/pdfmd_run/__init__.py) |
 | `markup-kind-unknown` | [lib/pdfmd_flavours/markup.py](../../lib/pdfmd_flavours/markup.py) |
 | `math-digit` | [lib/pdfmd_build/results.py](../../lib/pdfmd_build/results.py) |
+| `math-not-converted` | [lib/pdfmd_log/relayed.py](../../lib/pdfmd_log/relayed.py) |
 | `mathjax-node` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `md-macro` | [lib/pdfmd_lua/md_macro.lua](../../lib/pdfmd_lua/md_macro.lua) |
 | `md-macro-defined` | [lib/pdfmd_filters/__init__.py](../../lib/pdfmd_filters/__init__.py) |
@@ -630,4 +631,4 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `wikilink-target-embed-depth` | [lib/pdfmd_obsidian/links.py](../../lib/pdfmd_obsidian/links.py) |
 | `wordcraft-alpha` | [lib/pdfmd_kits/engine.py](../../lib/pdfmd_kits/engine.py) |
 | `writer-engine-ignored` | [lib/pdfmd_run/__init__.py](../../lib/pdfmd_run/__init__.py) |
-| `writer-warning` | [lib/pdfmd_log/__init__.py](../../lib/pdfmd_log/__init__.py) |
+| `writer-warning` | [lib/pdfmd_log/relayed.py](../../lib/pdfmd_log/relayed.py) |

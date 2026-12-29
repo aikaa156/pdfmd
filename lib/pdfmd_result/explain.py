@@ -130,9 +130,15 @@ def catalogue():
         "The build record depends on the selected log mode and cache location.",
         "Check --build-log and choose a writable --cache-location.")
     add("build-outcome build-report run-result report-outcome report-result report-note "
-        "report-route-note writer-warning",
+        "report-route-note",
         "A build step returned information about its output.",
         "Read the step message and use --verbose to see the exact command.")
+    add("writer-warning",
+        "Pandoc, a filter or another build tool printed a warning that pdfmd passed on.",
+        "Read the tool's message, run with --verbose to see the command, or mute writer-warning.")
+    add("unknown",
+        "A diagnostic reached the result record without a single recognised ID.",
+        "Read the message text and inspect the build with --verbose.")
     add("build-failed report-failed run-error edit-build edit-rebuild office-build-error",
         "The requested build did not finish successfully.",
         "Inspect the first error in --last-build FILE --failed or rerun with --verbose.")

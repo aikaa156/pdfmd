@@ -479,6 +479,7 @@ def generate(max_tracked_files=MAX_TRACKED_FILES):
         import pdfmd
         from pdfmd_help import TOPICS, _full, _short, _topic
         from pdfmd_log import LUA_WARNING_FILTERS, parse_mutes
+        from pdfmd_log.relayed import RELAYED_IDS
         from pdfmd_setup import inventory, settings_for
 
         parser = pdfmd.build_parser()
@@ -506,6 +507,8 @@ def generate(max_tracked_files=MAX_TRACKED_FILES):
         for ident, name in LUA_WARNING_FILTERS.items():
             package = "pdfmd_office" if name == "office.lua" else "pdfmd_lua"
             diagnostics[ident].add(f"lib/{package}/{name}")
+        for ident in RELAYED_IDS:
+            diagnostics[ident].add("lib/pdfmd_log/relayed.py")
         install_data = _portable_install_data(pdfmd)
         return render(parser, settings_for(pdfmd.NO_AUTO_KINDS), inventory.FLAGS, inventory.OPTIONS,
                       inventory.REASONS, topics, help_text, diagnostics, tracked_sources(ROOT, max_tracked_files),

@@ -196,7 +196,7 @@ whole), `message` and `fix` (a sentence, or null when there is none). An empty l
 error, as with `--check` alone; `error` then repeats the first finding that is an error.
 
 Start with `exit_code`, `status`, `error` and `degraded`. Warnings and
-informational `notes` provide context, and their IDs may be null. The record
+informational `notes` provide context, and every diagnostic carries a non-null ID. The record
 also reports output bytes, stale paths, routes, engine candidates, observed
 cache hits, source attachment counts and build timings. The `record` path points to the full text log when one
 was saved. The `paths` field tells you how to read `outputs[].path`,

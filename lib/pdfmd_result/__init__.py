@@ -31,9 +31,10 @@ _NON_BUILD = (
     "list_parts", "watch",
 )
 _WARNING = re.compile(r"^\s*(?:\[pdfmd\]\s*)?(?:WARN\b|\[WARNING\])\s*")
+_GENERIC_WARNING_IDS = frozenset({"writer-warning", "unknown"})
 
 
-def _diagnostic_id(value, fallback=None):
+def _diagnostic_id(value, fallback="unknown"):
     try:
         hash(value)
     except TypeError:
@@ -193,23 +194,23 @@ class Result:
     def diagnostic(self, level, ident, text, source, line):
         text = self.finding_texts.get(text, text)
         if level == "error" and self.error is None and (ident or text.startswith("ERROR")):
-            self.error = {"id": ident or "build-failed", "message": text.strip(), "fix": None}
+            self.error = {"id": _diagnostic_id(ident, "build-failed"), "message": text.strip(), "fix": None}
         elif level == "note":
-            self.notes[_diagnostic_id(ident), text.strip()] = None
+            self.notes[_diagnostic_id(ident, "unknown"), text.strip()] = None
         elif level == "warning":
             message = _WARNING.sub("", text, count=1).strip()
-            key = (_diagnostic_id(ident), message)
+            key = (_diagnostic_id(ident, "unknown"), message)
             if key not in self.warnings or self.warnings[key] == (None, None):
                 self.warnings[key] = source, line
 
     def writer(self, text):
-        from pdfmd_log.relayed import relayed_id
+        from pdfmd_log.relayed import degrades, relayed_id
         for line in (text or "").splitlines():
             if not _WARNING.match(line):
                 continue
             name = relayed_id(line)
             self.diagnostic("warning", name, line, None, None)
-            if name is not None:
+            if degrades(name):
                 self.degrade(name, _WARNING.sub("", line, count=1).strip())
             if line.startswith("WARN  diagram: ") and "the setting `diagram-timeout` is 0" not in line:
                 self.degrade("diagram-failed", _WARNING.sub("", line, count=1))
@@ -328,11 +329,15 @@ class Result:
                 for path, message in self.stale.items():
                     self.written(path)
                     self.degrade("stale-output", message)
-        identified = {message for (ident, message), location in self.warnings.items()
-                      if ident is not None or location != (None, None)}
+        specific = {part for (ident, message), location in self.warnings.items()
+                    if ident not in _GENERIC_WARNING_IDS or location != (None, None)
+                    for part in (message, message.splitlines()[0].strip()) if part}
+        named = {message for (ident, message), location in self.warnings.items()
+                 if ident != "unknown" or location != (None, None)}
         warnings = [{"id": ident, "message": message, "source": self.path(source), "line": line}
                     for (ident, message), (source, line) in self.warnings.items()
-                    if ident is not None or source is not None or line is not None or message not in identified]
+                    if (ident not in _GENERIC_WARNING_IDS or source is not None or line is not None
+                        or (message not in specific and (ident != "unknown" or message not in named)))]
         error = None
         if status == 2:
             error = {"id": "usage-error", "message": self.usage_message, "fix": "pdfmd --help"}
@@ -354,6 +359,12 @@ class Result:
         if self.inputs is not None:
             preview.update({"dry_run": True, "inputs": [self.path(path) for path in self.inputs]})
             engine["chosen"] = next(iter(self.engine_candidates), None)
+        notes = [{"id": ident, "text": text} for ident, text in self.notes]
+        degraded = [{"id": ident, "message": message} for ident, message in self.degraded]
+        notice = self.notice(folders) if ok else None
+        for entry in (*warnings, *notes, *degraded, *(item for item in (error, notice) if item is not None)):
+            if not isinstance(entry["id"], str) or not entry["id"]:
+                raise ValueError(f"Result record entry is missing a diagnostic ID: {entry!r}")
         return {
             **preview,
             "api": 1,
@@ -372,7 +383,7 @@ class Result:
             "defaults": [{"name": name, "value": self.path(value) if isinstance(value, Path) else value}
                          for name, value in self.defaults.items()],
             "warnings": warnings,
-            "notes": [{"id": ident, "text": text} for ident, text in self.notes],
+            "notes": notes,
             "auto": list(self.auto),
             "cache_hits": self.cache_hits,
             "attachments": [
@@ -380,9 +391,9 @@ class Result:
                  "extra_files": extras, "extra_bytes": size}
                 for path, count, lines, extras, size in self.attachments
             ],
-            "degraded": [{"id": ident, "message": message} for ident, message in self.degraded],
+            "degraded": degraded,
             "error": error,
-            "notice": self.notice(folders) if ok else None,
+            "notice": notice,
             "timings": {
                 "total_s": round(time.monotonic() - self.started, 3),
                 "build_s": self.build_seconds,
