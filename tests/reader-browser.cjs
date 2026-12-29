@@ -29,6 +29,9 @@ if(layout){
     fs.writeFileSync(pdf,bytes);await page.reload();
     await page.waitForFunction(()=>document.body.innerText.includes('cannot be shown')||document.body.innerText.includes("can't be opened"));
     assert.ok((await page.locator('body').innerText()).includes(reason),reason);
+    const retry = page.getByText('Try Again',{exact:true});
+    assert.equal(await retry.evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await page.getByTitle('Undo the last mark').evaluate(b=>getComputedStyle(b).opacity),'0.34');
   }
   cp.execFileSync(py,['-c',"from pypdf import PdfWriter;import sys;w=PdfWriter();w.add_blank_page(300,400);w.encrypt('ключ ',algorithm='AES-256');w.write(sys.argv[1])",pdf]);
   await page.getByText('Try Again',{exact:true}).click();

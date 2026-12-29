@@ -131,11 +131,13 @@
 .readerThumb { width:100%; min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; }
 .readerThumb canvas { width:122px; height:auto; box-shadow:0 1px 4px #0003; }
 
-.reader { --selected:white; --desk:#e3e3e7; --field:white; --onAccent:white; --error:#c62620; }
+.reader { --selected:white; --desk:#e3e3e7; --field:white; --onAccent:white; --error:#c62620; --warning:#b85a00; }
 .waiting .pdfBody > .empty,.waiting .menuZoom,.waiting .menuZoom + button { display:none; }
 .reader .waiting .pdfPages,.waiting .zooms,.waiting .readerQuick { visibility:hidden; }
 .reader .waiting .pdfBar > :not(.readerActions),.reader .waiting .readerActions > :not(:last-child) { opacity:.34; pointer-events:none; }
-.reader .waiting .pdfBar button:disabled { opacity:1; }
+.reader .waiting .pdfBar .seg button:disabled { opacity:1; }
+.reader .waiting .readerActions button[title="Save menu"] { display:none; }
+.readerNotice.broken > div:first-child { color:var(--warning); }
 .waiting .readerSettings > :is(.readerAuto,button:not([title])) { display:none; }
 .reader .waiting .pdfBody { background:var(--desk); overflow:auto; }
 .readerNotice { position:absolute; inset:0; padding-top:min(104px,22vh); overflow:auto; text-align:center; color:var(--muted); line-height:19px; }
@@ -153,7 +155,7 @@
 .reader.readerDark {
   color-scheme:dark; --bg:#2d2d2f; --bg2:#1d1d1e; --fg:#e8e8ea; --muted:#a0a0a5;
   --line:#434346; --field:#38383b; --selected:#55555a; --accent:#4c9aff; --onAccent:#06101e;
-  --error:#ff8078; --desk:#19191a; --hover:rgba(255,255,255,.09); --chosen:rgba(0,0,0,.22);
+  --error:#ff8078; --warning:#ffb74a; --desk:#19191a; --hover:rgba(255,255,255,.09); --chosen:rgba(0,0,0,.22);
 }
 .readerDark :is(.pdfPage,.readerThumb) canvas { filter:brightness(.93); }
 .reader :is(.readerLayout,.readerParams,.pdfFind,.pdfFind input,select) { background-color:var(--field); color:var(--fg); }

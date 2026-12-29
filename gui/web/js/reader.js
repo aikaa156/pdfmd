@@ -210,14 +210,14 @@ window.openReader = async function (path) {
     field.focus(); field.select();
   }
   function failure(reason) {
-    message(labels.broken, labels[reason], '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
-    const row = el("div", "noticeActions"), retry = el("button", "primary", labels.retry);
+    message(labels.broken, labels[reason] + " " + labels.unchanged, '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
+    const row = el("div", "noticeActions"), retry = el("button", "", labels.retry);
     retry.onclick = () => location.reload(); row.append(retry);
     if (native) {
       const reveal = el("button", "", labels.reveal);
       reveal.onclick = () => send("reveal"); row.append(reveal);
     }
-    notice.classList.add("broken"); notice.append(el("div", "", labels.unchanged), row);
+    notice.classList.add("broken"); notice.append(row);
     retry.focus();
   }
   let reading = 0;
