@@ -284,9 +284,21 @@ Not built.
 - "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
 - The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
 
+### A trusted archive in the Mac's own window
+Not built, agreed on 2026-12-29 as something for later; the design below is a proposal. An archive from somebody else stays in the studio's window, whose page has the line, the questions and the protected state.
+- **What makes it possible:** the Mac's own window runs a `pdfmd --serve` for its live view already, and `--serve FILE.mdz` answers with the working folder, whose files that window can open like any others.
+- **What makes it the most expensive of these items:** closing, quitting and saving without losing text. That logic (`gui/mac/Sources/Web/Archive.swift`) belongs to the studio's window and asks its page by JavaScript.
+  The own window needs the same rules a second time, for documents of AppKit that save by themselves, and a reviewer for them. Title, Open Recent and tabs have to name the archive, not a file of the working folder.
+- **Order:** first the rules leave the studio's window for a part that both windows use; then the own window opens an archive that this computer saved; anything else goes on to the studio's window.
+
+### Pictures from the web kept in the file
+Not built, agreed on 2026-12-29 as something for later. The live view gets them for one window (3.36.55, `lib/pdfmd_serve/web_picture.py`, with its rule about the person's own network) and keeps nothing.
+- Proposal: the strip above the live view gets a second button that puts the pictures into the project's picture folder and changes their addresses in the text, as one step that Undo takes back. It works in a folder as well as in an
+  `.mdz`, and not in a protected one.
+
 ### What MDZip's programs can do and Colophon cannot
-Not built. Compared on 2026-12-29 with MDZip Studio 1.11.0 (Apache-2.0; Electron), its guide and its code, against the sources of Colophon 0.6.38. The order is a proposal, nothing in it is agreed one by one.
-1. **Small and useful at once,** in this order: pictures from the web downloaded into the file, asked for first and never from the person's own network; the space-bar preview of an `.mdz` on the Mac; search in the live view (the PDF has one).
+Partly built. Compared on 2026-12-29 with MDZip Studio 1.11.0 (Apache-2.0; Electron), its guide and its code, against the sources of Colophon 0.6.38. The order is a proposal, nothing in it is agreed one by one.
+1. **Small and useful at once:** the space-bar preview of an `.mdz` on the Mac (in work). For later: pictures from the web kept in the file (above), search in the live view ([colophon.md](colophon.md), "Search in the live view").
 2. **Middle:** a place in Colophon that shows which helper programs are missing (Mermaid and others) and installs them, together with the kits (until then the live view names the command, 0.6.39); a preview of recent files at the start; `.mmd` files with the drawing beside them; a video in a document; size and side of a picture asked for when it is put in; the manifest as a form; a note that a new version is out.
 3. **Large, with designs of their own:** import of Word and others ([colophon.md](colophon.md), "Opening a Word file as a project"), the preview pane of Windows, an MCP server ([agents.md](agents.md), "Tool schema and MCP front-end"), a window for Linux.
    The last two come later (agreed on 2026-12-29): an assistant can run pdfmd itself or use the JSON of `--serve` and `--api`, and on Linux Colophon runs in the browser.

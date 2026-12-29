@@ -1115,6 +1115,10 @@ Partly built, agreed on 2026-12-29.
   by number, after every redirect too), told apart by their first bytes, within `serve-picture-mb` and `serve-picture-seconds`. The button works in a protected `.mdz` as well.
 - Not built: a picture of this computer from outside the project's folder stays hidden, without a word.
 
+### Search in the live view
+Not built, agreed on 2026-12-29 as something for later. ⌘F searches the text, or the PDF when that is in front; the live view has no search of its own. Proposal: the same find bar over the live view when the caret is there or
+the result stands alone, with matches marked as in the PDF, and without replacing. The marks must survive the next render, which replaces the view's content.
+
 ### Text between two lines of dashes that is no header
 Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc
 reads that as a table without a header row, not as metadata. The rule belongs into the shared syntax table: the first line below the opening one that is neither
