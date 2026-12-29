@@ -125,9 +125,9 @@ pdfmd's plugin or extension model, with a kit that runs code flagged as such; a 
 a copy and a loader, not a migration like the one that filled the 3.33 line.
 
 pdfmd.py is a launchpad (799 lines at 3.36.0): imports, the loading and binding machinery, the state that must stay a
-module global, worker-state transfer, `main()` and the Python API. The split that made it so is done; SPLIT.md is its
-record and keeps the method (callers first, hubs last, moves separate from fixes; `scripts/split_spec.py`,
-`split_move.py`, `split_check.py`). New code goes into the package of its feature, even when the caller still sits in
+module global, worker-state transfer, `main()` and the Python API. The split that made it so is done (3.33; its record,
+`SPLIT.md`, and the two tools that moved the code are in git up to 3.36.71). What it taught holds for every move: callers
+first, hubs last, one move per commit, a move never mixed with a fix, and `scripts/split_check.py` as the proof. New code goes into the package of its feature, even when the caller still sits in
 pdfmd.py; a fix to code in pdfmd.py may stay in place. `wc -l pdfmd.py` before and after is part of every review, and a
 commit that makes it longer says why in its entry.
 
@@ -137,7 +137,7 @@ runs; pdfmd.py binds that proxy to itself (`pdfmd_base.bind()`). A package never
 names table (`names("pdfmd_x.role", "a b c")`, `pdfmd_base.names_into()`): pdfmd.py's `__getattr__` loads the package
 on first read. A name is either a module global or a table entry, never both, never registered twice; tests patch the
 pdfmd name, so calls to patchable names go through `core` even inside a package. `deferred()` remains for the nine
-stand-ins whose pdfmd name differs from the package's (SPLIT.md lists them).
+stand-ins whose pdfmd name differs from the package's (they stand together below `deferred()` in pdfmd.py).
 
 Load only what the run needs: a package is imported at start only when every run uses it; heavy standard-library modules
 (`urllib.request`, `ssl`, `http.server`, `tarfile` ...) are imported inside the package that uses them. Check a change

@@ -2,7 +2,7 @@
 `<package>-pdfmd.yaml` helper, the folders of the kits chosen for a document, `--kits`, the kits' header file (its place in the Pandoc
 command, what the other header files say settled with the kits' lines, the file in the cache folder), and the files a kit carries.
 
-Moved out of `pdfmd.py` unchanged (v3.33.22, SPLIT.md). `core` is the `pdfmd` module, bound when the module is first loaded (a stand-in in
+Moved out of `pdfmd.py` unchanged (v3.33.22). `core` is the `pdfmd` module, bound when the module is first loaded (a stand-in in
 `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names the code uses (`BUNDLE_SKIP_DIRS`, `KIT_HEADER_PREFIX`,
 `VERBOSE_OUTPUT`, `active_kits`, `auto_disabled`, `cache_root`, `configured_kits`, `display_path`, `find_kit`, `header_argument_positions`,
 `kit_cache`, `kit_explicit_sources`, `kit_locations`, `kit_preamble_kits`, `kit_writes_preamble`, `read_text_best_effort`, `run_probe`,

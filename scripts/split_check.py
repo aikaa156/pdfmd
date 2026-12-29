@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The proof of a pure move (SPLIT.md, step 7): the checkout's pdfmd before and after the move must say and make the same.
+"""The proof of a pure move: the checkout's pdfmd before and after the move must say and make the same.
 
     python3 scripts/split_check.py [--extra 'NAME:ARGS'] [--extra 'NAME!:ARGS'] ... [--real-data] [--keep]
 

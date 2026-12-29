@@ -1,7 +1,7 @@
 """The command-line side of `--serve` and `--api`: the project's main document and the files pdfmd discovers beside it, the live
 view's filters, the JSON core built for a folder, and the two commands.
 
-Moved out of `pdfmd.py` unchanged (v3.33.7, SPLIT.md). `core` is the `pdfmd` module (unrelated to this package's own `core.py`),
+Moved out of `pdfmd.py` unchanged (v3.33.7). `core` is the `pdfmd` module (unrelated to this package's own `core.py`),
 bound when the module is first loaded (the first binding wins); the pdfmd names the code uses are read as `core.X` when it runs.
 The package's own parts (`Core`, `run`), `pdfmd_web`, `pdfmd_lua` and the ranking classes are imported inside the functions, as
 they were, so this module stays light.

@@ -2,7 +2,7 @@
 (their own front matter and metadata files, `.pdfmd/ranking.yaml`, folder settings, the global `ranking.yaml` and the config), the
 clashes between documents, the candidates `pdfmd_ranking.choose` takes, and the command that explains the choice.
 
-Moved out of `pdfmd.py` unchanged (v3.33.19, SPLIT.md), with `RANKING_FILE`, `RANKING_DOCUMENT_KEYS` and `FOLDER_SETTINGS`. `core` is the
+Moved out of `pdfmd.py` unchanged (v3.33.19), with `RANKING_FILE`, `RANKING_DOCUMENT_KEYS` and `FOLDER_SETTINGS`. `core` is the
 `pdfmd` module, bound when the module is first loaded (a stand-in in `pdfmd.py` loads it on the first call; the first binding wins);
 the pdfmd names the code uses (`FOLDER_DIR`, `LookupAmbiguous`, `config_options`, `config_path`, `display_path`, `document_priority`,
 `find_local_metadata`, `find_markdown`, `folder_file_data`, `folder_walk`, `frontmatter_pdfmd_options`, `metadata_file_yaml`,

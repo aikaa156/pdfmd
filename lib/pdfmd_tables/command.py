@@ -2,7 +2,7 @@
 arguments (`csv_table_filter_args`, `csv_file_args`), the table-keep row count Pandoc gets (`table_keep_metadata`), and
 `--extract-tables` / `--expand-tables` (`tables_command`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.24, SPLIT.md), with `CSV_CUTS`. `core` is the `pdfmd` module, bound when the module is first
+Moved out of `pdfmd.py` unchanged (v3.33.24), with `CSV_CUTS`. `core` is the `pdfmd` module, bound when the module is first
 loaded (a stand-in in `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names the code uses
 (`AUTO_METADATA_DISABLED`, `CSV_DEFAULTS`, `CSV_DELIMITER_NAMES`, `CSV_DELIMITER_WORDS`, `CSV_ENV`, `CSV_NOTE_ENV`, `TABLE_KEEP_ENV`,
 `atomic_write_text`, `auto_disabled`, `backup_before_edit`, `cache_root`, `contains_csv_table`, `csv_count`, `csv_is_off`,

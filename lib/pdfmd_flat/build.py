@@ -1,7 +1,7 @@
 """The build side of flat Markdown and ASCII text (`--to gfm`, `--to txt`, `--to ascii`): the settings, the Pandoc writer, the
 filter arguments, the target's name and the finishing step that maps what the writer made itself.
 
-Moved out of `pdfmd.py` unchanged (v3.33.8, SPLIT.md), with `_PANDOC_EXTENSIONS`. `core` is the `pdfmd` module, bound when the module
+Moved out of `pdfmd.py` unchanged (v3.33.8), with `_PANDOC_EXTENSIONS`. `core` is the `pdfmd` module, bound when the module
 is first loaded (the first binding wins); the pdfmd names the code uses (`GFM_CLI`, `ASCII_CLI`, `ASCII_FORMATS`, `cache_root`
 and `run_probe`, which tests patch, and the rest) are read as `core.X` when it runs. `ascii_filter_args` names the script that
 the Lua filter's helper process runs by `core.__file__` (`pdfmd.py`), not by this module's own file. The package's own parts

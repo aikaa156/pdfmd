@@ -1,4 +1,4 @@
-"""v3.33.5: the split's deferred re-exports (SPLIT.md, step 6). A package that pdfmd.py does not load at start is reached
+"""v3.33.5: the split's deferred re-exports. A package that pdfmd.py does not load at start is reached
 through a stand-in (`deferred`) or `DEFERRED_NAMES`; it loads on first use and gets pdfmd as its `core`.
 
 v3.33.188: one `core` for every package (lib/pdfmd_base): `SharedCore`.
@@ -10,7 +10,7 @@ lib/ binds a bare name that is one of pdfmd's state names (a `global X` lost in 
 v3.33.189: the names table (phase 2's `names("pdfmd_x.role", "a b c")` lines, pdfmd_base.names_into): `names()` fills
 `DEFERRED_NAMES` and refuses what it cannot serve, a table entry read once is kept in pdfmd's globals (later reads never
 load anything), a patch of one is undone whether or not it had been read, `.cache_clear()` still reaches the real function;
-the table read from the source (as `scripts/split_move.py` reads it) is the table pdfmd has, each name in it once, and no
+the table read from the source is the table pdfmd has, each name in it once, and no
 module rebinds a name it serves (pdfmd would keep the first object)."""
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ class Deferred(unittest.TestCase):
         table: dict[str, str] = {}
         names = pdfmd_base.names_into(table)
         names("pdfmd_x.role", "a b "
-                              "c\n    d")                   # implicitly joined pieces, as scripts/split_move.py wraps them
+                              "c\n    d")                   # implicitly joined pieces
         names("pdfmd_x.role", "a")                          # the same entry again changes nothing
         names("pdfmd_y", "")
         self.assertEqual(table, dict.fromkeys("abcd", "pdfmd_x.role"))
@@ -340,7 +340,7 @@ def top_level_bindings(body: list[ast.stmt]) -> set[str]:
 
 def table_lines(tree: ast.Module) -> list[tuple[str, str]]:
     """(name, module) for each word of pdfmd.py's top-level `names("module", "a b c")` and `DEFERRED_NAMES.update(a=...)`
-    lines, in order; a `names(...)` line in any other shape (which `scripts/split_move.py` would not see) is an error."""
+    lines, in order; a `names(...)` line in any other shape is an error."""
     found: list[tuple[str, str]] = []
     for node in tree.body:
         call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
@@ -393,7 +393,7 @@ PROBE = textwrap.dedent("""\
 
 
 class SafetyNet(unittest.TestCase):
-    """Phase 2 moves definitions out of pdfmd.py by name (SPLIT.md); a slip in one shows here, not as a wrong build later."""
+    """Phase 2 moves definitions out of pdfmd.py by name; a slip in one shows here, not as a wrong build later."""
 
     @classmethod
     def setUpClass(cls):
@@ -446,13 +446,6 @@ class SafetyNet(unittest.TestCase):
         twice = sorted(name for name, count in Counter(name for name, _ in lines).items() if count > 1)
         self.assertEqual(twice, [], "a name in two table lines: the later one wins, the earlier one is dead")
         self.assertEqual(dict(lines), self.probe["table"])
-
-    @unittest.skipUnless(sys.version_info >= (3, 12), "scripts/split_move.py needs Python 3.12 (names inside f-strings)")
-    def test_the_mover_reads_the_same_table(self):
-        sys.path.insert(0, str(ROOT / "scripts"))
-        self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
-        import split_move
-        self.assertEqual(split_move.table_entries(self.tree), set(self.probe["table"]))
 
     def test_no_module_rebinds_a_name_it_serves_to_the_table(self):
         # pdfmd keeps the object it read first (3.33.189): a module that rebinds the name later would leave pdfmd.X stale

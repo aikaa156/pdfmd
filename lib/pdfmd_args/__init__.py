@@ -2,7 +2,7 @@
 `--help TOPIC`), with the `type=` checks of its options (`csv_note_argument`, `csv_count_argument`, `table_keep_argument`,
 `calc_round_argument`, `calc_digits_argument`) and the modes `--seed-labels` offers (`pdfmd_labels_modes`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.40, SPLIT.md), with `BUILD_LOG_MODES` (`--build-log MODE`) and `STOP_STAGES`
+Moved out of `pdfmd.py` unchanged (v3.33.40), with `BUILD_LOG_MODES` (`--build-log MODE`) and `STOP_STAGES`
 (`--stop-at STAGE`); `BUILD_LOG_CLI` stays in `pdfmd.py`; `ASSEMBLED_KEY` lives in `pdfmd_assemble.embed`,
 and `ASSEMBLED_FORMAT` and `ASSEMBLED_SUFFIX` live in `pdfmd_output`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins); the pdfmd names the
 code uses (`ASSEMBLED_SUFFIX`, `BOPEN_HELP`, `BUNDLE_MAX_MB`, `CACHE_LOCATIONS`, `CALC_ALIGNS`, `CALC_ROUNDS`, `CSS_SCOPES`,

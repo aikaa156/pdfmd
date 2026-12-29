@@ -9,7 +9,7 @@
 the order of the renderers (`native_order`), and what the tier could not honour (`native_note`, `native_lose`,
 `describe_native_changes`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.39, SPLIT.md), with the constants only this code reads (`NATIVE_SOURCE_SUFFIXES`,
+Moved out of `pdfmd.py` unchanged (v3.33.39), with the constants only this code reads (`NATIVE_SOURCE_SUFFIXES`,
 `NATIVE_READERS`, `NATIVE_META_KEYS`, the patterns from `HEADING_ATTR_RE` to `PAPER_SIZES`, the tables of the math converter from
 `MATH_GREEK` to `MARKDOWN_ESCAPE_RE`, `NO_BREAK_SPACE`, `MATHTEXT_REWRITES`, `CSV_DIV_LINE_RE`,
 `DIV_CLOSE_RE`, `DIV_ATTRIBUTE_RE`, `CSV_ALIGNMENTS`, `CSV_SEPARATOR_CELL_RE`, `CALIBRE_MARKDOWN_EXTENSIONS`, and

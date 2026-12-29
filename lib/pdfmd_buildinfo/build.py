@@ -2,7 +2,7 @@
 `time_breakdown`), and the record of a build (`BuildRecorder` with what it listens to, `build_log_mode_word`,
 `resolve_build_log`, `build_record_folders`, `record_module`), and `--last-build` (`last_build_command`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.23, SPLIT.md), with `BUILD_LOG_KEEP` and `BUILD_LOG_KILOBYTES`. `core` is the `pdfmd` module,
+Moved out of `pdfmd.py` unchanged (v3.33.23), with `BUILD_LOG_KEEP` and `BUILD_LOG_KILOBYTES`. `core` is the `pdfmd` module,
 bound when the module is first loaded (a stand-in in `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names
 the code uses (`AutoLog`, `BUILD`, `BUILD_LOG_CLI`, `BUILD_TIME_CLI`, `LOCAL_CACHE_DIRNAME`, `PDFMD_VERSION`, `TIME_FORMAT_CLI`,
 `cache_location`, `cache_root`, `config_options`, `display_path`, `engine_label`, `engine_version_line`, `find_markdown`,

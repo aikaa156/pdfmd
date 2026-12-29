@@ -1,7 +1,7 @@
 """The style sheets of a document, as pdfmd finds and applies them: the scope, the sources, the Pandoc options and variables they
 add, and the LaTeX headings (`--css`, `css-scope`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.10, SPLIT.md), with `CSS_COLOURS`, `CSS_HEADING_COMMANDS`, `CSS_HEADING_DEFAULTS` and
+Moved out of `pdfmd.py` unchanged (v3.33.10), with `CSS_COLOURS`, `CSS_HEADING_COMMANDS`, `CSS_HEADING_DEFAULTS` and
 `CSS_HEADING_OWN_RE`. `core` is the `pdfmd` module, bound when the module is first loaded (the first binding wins); the pdfmd
 names the code uses (`CSS_CLI`, `CSS_SCOPES`, `CSS_SCOPE_CLI` (rebound by `main()`), `cache_root`, which tests patch, and the
 rest) are read as `core.X` when it runs. The package's own reader (`import pdfmd_css`) is imported inside the functions, as it was.

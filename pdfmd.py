@@ -47,7 +47,7 @@ from __future__ import annotations
 # (2026-09-16, the author's call) as an honest baseline: this is where real
 # changelog tracking begins, not a claim about how many changes preceded it.
 
-PDFMD_VERSION = "3.36.71"
+PDFMD_VERSION = "3.36.72"
 import importlib.util
 import json  # noqa: F401 -- retained for the unchanged start-up module set (phase 2 move 17)
 import platform  # noqa: F401 -- preserve startup and the public module attribute
@@ -125,7 +125,7 @@ def lazy_import(name: str):
 pypdf = lazy_import("pypdf")
 
 
-# -- The packages split out of this file (SPLIT.md, entry 3fi) --------------------
+# -- The packages split out of this file --------------------
 # Each one reads pdfmd's own helpers and state as `core.X` when it runs and never imports pdfmd: run as a script this file
 # is `__main__`, and a second import would be a second copy with its own state. `core` is lib/pdfmd_base's one object for
 # every package, bound to this module below. The names below are re-exported, so `pdfmd.x` keeps working for the code that
@@ -136,7 +136,7 @@ def load_package(name: str):
 
 
 def deferred(module: str, name: str):
-    """A stand-in for the function `name` of `module`, a package that pdfmd.py does not load at start (SPLIT.md, step 6):
+    """A stand-in for the function `name` of `module`, a package that pdfmd.py does not load at start:
     the first call loads it, and every call goes to the real function. pdfmd.py's own calls keep their bare names."""
     def stand_in(*args, **kwargs):
         return getattr(load_package(module), name)(*args, **kwargs)

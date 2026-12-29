@@ -3,7 +3,7 @@
 document (`cache_directory`), found again when the document was moved (`adopt_moved_cache`, by `source_fingerprint`), and the
 temporary folders a run uses in place of one that cannot be written (`folder_is_writable`, `temporary_place`, `TEMPORARY_PLACES`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.33, SPLIT.md), with `CACHE_LOCATION_NAMES` and `TEMPORARY_PLACES`. `core` is the `pdfmd`
+Moved out of `pdfmd.py` unchanged (v3.33.33), with `CACHE_LOCATION_NAMES` and `TEMPORARY_PLACES`. `core` is the `pdfmd`
 module, bound by `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`CACHE_LOCATIONS`,
 `CACHE_LOCATION_CLI`, `CACHE_MANIFEST`, `LOCAL_CACHE_DIRNAME`, `config_options`, `frontmatter_pdfmd_options`, `metadata_file_yaml`,
 `metadata_files_by_priority` and `write_cache_manifest`) are read as `core.X` when it runs, so `CACHE_LOCATION_CLI`, which `main`

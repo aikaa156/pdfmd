@@ -1,7 +1,7 @@
 """The Obsidian vault side of reading a note: the vault's root and its `app.json` settings, the single-newline mode, and the
 picture embeds (`![[name.png|300]]`: their settings, the search for the file, the Markdown image they become, the Lua filter).
 
-Moved out of `pdfmd.py` unchanged (v3.33.12, SPLIT.md), with `EMBED_FIT_WORDS`, `EMBED_SEARCH_WORDS`, `NEWLINE_WORDS`,
+Moved out of `pdfmd.py` unchanged (v3.33.12), with `EMBED_FIT_WORDS`, `EMBED_SEARCH_WORDS`, `NEWLINE_WORDS`,
 `_EMBED_INDEX`, `_EMBED_SKIP_FOLDERS` and `_VAULT_ROOTS`; the two caches are this module's own dicts, which nothing rebinds
 (the tests empty them with `pdfmd._VAULT_ROOTS.clear()`, which `pdfmd.py` hands on through `DEFERRED_NAMES`). `core` is the `pdfmd`
 module, bound when the module is first loaded (the first binding wins); the pdfmd names the code uses (`FLAVOUR_PRESETS`,

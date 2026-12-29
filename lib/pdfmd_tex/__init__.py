@@ -12,7 +12,7 @@ place in the Markdown, `latex_error_place`, `latex_error_location` and `source_l
 cause, `probe_tex_cause`), `tex_argument` and `tex_file_argument`; it is not loaded at start. The module `repair` is the TeX self-repair, `markup` the
 universal markup's header. The module `inputs` holds TEXINPUTS/resource paths, front-matter options, preambles and header includes.
 
-Moved out of `pdfmd.py` unchanged (v3.33.36, SPLIT.md), with `TEX_CAUSES`, `TEX_PACKAGES`, `MAX_TEX_DIRECT_PASSES`,
+Moved out of `pdfmd.py` unchanged (v3.33.36), with `TEX_CAUSES`, `TEX_PACKAGES`, `MAX_TEX_DIRECT_PASSES`,
 `TEX_RERUN_TRIGGERS`, `TEX_LOG_WRAP_WIDTH`, `AUX_CLEAN_SUFFIXES` and `PLOT_CTX_TWICE`, `PLOT_CTX_MARGIN` and `PLOT_CTX_PLAIN` (the
 protocol they belong to is described in `pdfmd_tex.plots`, above `CACHE_HANDSHAKE`). `core` is the `pdfmd` module, bound by
 `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`ENGINE_FAMILY`, `LATEX_ENGINES`,

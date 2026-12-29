@@ -2,7 +2,7 @@
 extraction of the pictures a plain attach did not store (a JPEG as its own bytes, a raster as a PNG of its pixels, an SVG or PDF
 figure as a one-page PDF), and the rewriting of the image paths in Markdown and LaTeX when a restored picture got a new name.
 
-Moved out of `pdfmd.py` unchanged (v3.33.14, SPLIT.md), with `DECODE_LIMIT` and `SVG_UNITS`. `core` is the `pdfmd` module, bound by
+Moved out of `pdfmd.py` unchanged (v3.33.14), with `DECODE_LIMIT` and `SVG_UNITS`. `core` is the `pdfmd` module, bound by
 `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`GRAPHIC_RE`, `IMAGE_REF_RE`) are read as
 `core.X` when it runs, and so is `core.pypdf`, a lazy loader there, so pypdf is never imported at the top here (the
 `from pypdf.generic import ...` lines stay inside the functions, as they were).

@@ -2,7 +2,7 @@
 standard output (through a pager when that is a terminal), and the pager itself (`$PDFMD_PAGER`, `$PAGER`, the `pager_command`
 setting, `less -FRX`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.16, SPLIT.md), with `ANSI_LINK_TERMINALS`, `BINARY_TARGETS`, `VIEW_DROPPED` and `VIEW_PAGER`
+Moved out of `pdfmd.py` unchanged (v3.33.16), with `ANSI_LINK_TERMINALS`, `BINARY_TARGETS`, `VIEW_DROPPED` and `VIEW_PAGER`
 (and the comment that sat above them). `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins);
 the pdfmd names the code uses (`ANSI_COLOR_ENV`, `ANSI_FALLBACK_WIDTH`, `ANSI_LINKS_ENV`, `ANSI_WIDTH_ENV`, `DISPLAY_ALIAS`,
 `FORMAT_EXTENSION`, `LookupAmbiguous`, `ansi_columns`, `find_markdown`, `first_pdfmd_option`, `skip_never`, `split_command`) are read as

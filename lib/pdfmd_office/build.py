@@ -5,7 +5,7 @@ of an office build (`OfficeArguments`), the Pandoc runs and what finishes the fi
 `office_convert_asset`), `--check-docx` (`check_docx_command`, `print_office_check`, `describe_fragment`) and `--init-reference`
 (`init_reference`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.27, SPLIT.md). `core` is the `pdfmd` module, bound when the module is first loaded (a
+Moved out of `pdfmd.py` unchanged (v3.33.27). `core` is the `pdfmd` module, bound when the module is first loaded (a
 stand-in in `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names the code uses (`LATEX_ENGINES`,
 `OFFICE_REFERENCE_EXTENSIONS`, `__file__` -- `pdfmd.py` itself, which `--check-docx` runs as a child --, `accessory_directories`,
 `cache_root`, `config_root`, `display_path`, `find_markdown`, `installed_engines`, `log_cmd`, `office_module`, `office_packages`,

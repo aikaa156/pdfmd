@@ -5,7 +5,7 @@
 (`history_command`, `history_view_command`, `history_interactive`, `history_act`, `init_backups_command`, `document_versions`,
 `version_text`, `version_differs`, `restore_version`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.28, SPLIT.md), with `BACKUP_FORMATS`, `BACKUP_IGNORED_LINE_RE`, `HISTORY_SHOWN`,
+Moved out of `pdfmd.py` unchanged (v3.33.28), with `BACKUP_FORMATS`, `BACKUP_IGNORED_LINE_RE`, `HISTORY_SHOWN`,
 `LEGACY_BACKUP_DIRS`, `_COUNTER` and `_STRFTIME_PATTERNS`. `core` is the `pdfmd` module, bound when the module is first loaded (a
 stand-in in `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names the code uses (`AUTO_METADATA_DISABLED`,
 `DEFAULT_BACKUP_DIR`, `EMBED_BLOCK_RE`, `IGNORE_MARK_RE`, `SETUP_HEADER`, `atomic_write_text`, `backup_before_edit`, `backup_notice`,

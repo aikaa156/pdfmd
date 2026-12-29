@@ -1,4 +1,4 @@
-"""Moved out of pdfmd.py in phase 2 of the split (SPLIT.md, `pdfmd_edit.command`). pdfmd's own helpers, settings and
+"""Moved out of pdfmd.py in phase 2 of the split. pdfmd's own helpers, settings and
 state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base), never imported.
 
 The commands around the editor (the editor itself is the package's `__init__`): `pdfmd --edit` (`edit_command`; a PDF that

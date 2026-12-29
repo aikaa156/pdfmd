@@ -7,7 +7,7 @@ trust store of embedded Lua filters (`trust_store_path`, `trusted_hashes`, `reme
 and files a build of such a file writes out for itself (`embedded_resources`), and an assembled file unpacked again
 (`unpack_assembled`, `slim_assembled`, `split_preamble_parts`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.38, SPLIT.md), with the constants only this code reads (`PARTIAL_KEY`,
+Moved out of `pdfmd.py` unchanged (v3.33.38), with the constants only this code reads (`PARTIAL_KEY`,
 `ASSEMBLED_COMMENT`, `BIB_LINK_RE`, `BIB_SUFFIXES`, `PANDOC_CITE_RE`, `LATEX_CITE_RE` and `FILE_ONLY_OPTION_KEYS`) and the comment
 on the trust store. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins); the pdfmd names the
 code uses are read as `core.X` when it runs: `ACCESSORY_DIRNAME`, `ASSEMBLED_COMMENT_RE`, `ASSEMBLED_KEY`, `ASSEMBLED_SUFFIX`,

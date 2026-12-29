@@ -5,7 +5,7 @@ checked against a SHA-256: Typst's and Tectonic's release binaries (`install_typ
 repository (`install_kits`) and the fonts (`install_fonts`); with the argparse types of `--install` and `--uninstall` (`install_kind`,
 `uninstall_kind`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.35, SPLIT.md), with `INSTALL_SPECS`, the `TYPST_*`, `TECTONIC_*`, `D2_*`, `GRAPHVIZ_*` and
+Moved out of `pdfmd.py` unchanged (v3.33.35), with `INSTALL_SPECS`, the `TYPST_*`, `TECTONIC_*`, `D2_*`, `GRAPHVIZ_*` and
 `NODE_*` tables, `KATEX_SHA256`, `KATEX_KEPT`, `MATHJAX_REGISTRY`, `MATHJAX_SOURCE_SHA256`, `MATHJAX_FONT_SIZES`, the
 `MATHJAX_BUNDLE_*` lists, `DIAGRAM_INSTALLS`, `CALIBRE_REPOSITORY` and `KIT_SOURCES_DEFAULT`. `core` is the `pdfmd` module, bound by
 `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`INSTALL_KINDS`, `INSTALL_SIZES`, `KATEX_VERSION`,

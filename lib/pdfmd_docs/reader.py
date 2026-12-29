@@ -1,7 +1,7 @@
 """`pdfmd --doc`: the documents of this version, offline: the list, one document, a part of one, and the search over their
 headings and lines.
 
-Moved out of `pdfmd.py` unchanged (v3.33.9, SPLIT.md), with `DOCUMENTS` and `DOC_URL`. `core` is the `pdfmd` module, bound when
+Moved out of `pdfmd.py` unchanged (v3.33.9), with `DOCUMENTS` and `DOC_URL`. `core` is the `pdfmd` module, bound when
 the module is first loaded (the first binding wins); the pdfmd names the code uses (`PDFMD_VERSION`, `fence_after`, and
 `cache_root` and `which`, which tests patch) are read as `core.X` when it runs. `document_file` finds the checkout's copy of a
 document beside `core.__file__` (`pdfmd.py`); the bundled copy is found beside the package (`pdfmd_docs.__file__`) as before.

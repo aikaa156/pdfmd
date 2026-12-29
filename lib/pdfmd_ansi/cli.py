@@ -2,7 +2,7 @@
 math-as-text bridge and the three entry points that turn Pandoc's JSON AST (or, with no Pandoc, the built-in parser's tree)
 into styled text.
 
-Moved out of `pdfmd.py` unchanged (v3.33.6, SPLIT.md). `core` is the `pdfmd` module, bound when the module is first loaded (the
+Moved out of `pdfmd.py` unchanged (v3.33.6). `core` is the `pdfmd` module, bound when the module is first loaded (the
 first binding wins); the pdfmd names the code uses, `ANSI_*_ENV`, `ANSI_FALLBACK_WIDTH` and `inkmd_vendored` (patched by tests)
 among them, are read as `core.X` when it runs. The four ANSI environment/width constants moved here in v3.33.274.
 """

@@ -1,6 +1,6 @@
 """Restoring the source a PDF (or a Markdown file) carries: `--restore`, `--check-source` and the layout it writes back.
 
-Moved out of `pdfmd.py` unchanged (v3.33.29, SPLIT.md), with `RESTORE_CHAIN`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first
+Moved out of `pdfmd.py` unchanged (v3.33.29), with `RESTORE_CHAIN`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first
 binding wins); the pdfmd names the code uses are read as `core.X` when it runs, and so is `core.pypdf`, a lazy loader there, so pypdf is never imported at
 the top here. `VERBOSE_OUTPUT` is rebound by `main` and patched by tests, so it stays in `pdfmd.py` and is read as `core.VERBOSE_OUTPUT`.
 """

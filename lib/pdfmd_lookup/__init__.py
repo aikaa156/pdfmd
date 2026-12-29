@@ -3,7 +3,7 @@ that rank a name against file names, titles and aliases (`rank_lookup`, `LookupA
 document can be found by (`lookup_fields`), and the document's own `priority:` with what decides whether bare `pdfmd` chooses by it
 (`document_priority`, `priority_enabled`, `source_markdown`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.20, SPLIT.md), with `LOOKUP_MIN_PREFIX`, `LOOKUP_HEAD_BYTES`, `GENERATED_MARKDOWN_ENDINGS`, and
+Moved out of `pdfmd.py` unchanged (v3.33.20), with `LOOKUP_MIN_PREFIX`, `LOOKUP_HEAD_BYTES`, `GENERATED_MARKDOWN_ENDINGS`, and
 `LOOKUP_TIERS` and `LOOKUP_FIELD_WORDS` (which `rank_lookup` takes as the defaults of its parameters, so they have to exist when the
 module is imported; `pdfmd.py` re-exports them). `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding
 wins); the pdfmd names the code uses (`CYRILLIC_LOOSE`, `CYRILLIC_STRICT`, `LATIN_EXTRA`, `NO_AUTO_CLI`, `TRANSLIT_CYRILLIC`,

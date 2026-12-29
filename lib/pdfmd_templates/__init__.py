@@ -6,7 +6,7 @@ is. `description.txt` (one line, for the list) and `next.txt` (what to type next
 copied. The templates that come with pdfmd are in `data/`; your own go in a `templates/` folder of pdfmd's config folder
 (one folder or one .md file each), or anywhere, named by path.
 
-`init_command` is `pdfmd --init` itself, moved out of `pdfmd.py` unchanged (v3.33.2, SPLIT.md). `core` is the `pdfmd`
+`init_command` is `pdfmd --init` itself, moved out of `pdfmd.py` unchanged (v3.33.2). `core` is the `pdfmd`
 module, bound by `pdfmd.py` when it loads (the first binding wins); the command reads `core.config_root` and
 `core.display_path` when it runs.
 """

@@ -1,6 +1,6 @@
 """Which kits a build uses and what they add. Kit-code imports run only when needed.
 
-Moved out of pdfmd.py in phase 2 of the split (SPLIT.md, `pdfmd_kitset`). pdfmd's own helpers, settings and
+Moved out of pdfmd.py in phase 2 of the split. pdfmd's own helpers, settings and
 state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base), never imported."""
 
 from __future__ import annotations

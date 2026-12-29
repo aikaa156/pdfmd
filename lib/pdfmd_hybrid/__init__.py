@@ -1,7 +1,7 @@
 """The hybrid PDF (`--hybrid`): a PDF that carries the document it was made from as an OpenDocument attachment.
 
 `resolve_hybrid`, `odf_source_for`, `attach_hybrid` and `hybrid_after_success` are moved out of `pdfmd.py` unchanged
-(v3.33.4, SPLIT.md), with `HYBRID_FAMILY` and `HYBRID_DESCRIPTION`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it
+(v3.33.4), with `HYBRID_FAMILY` and `HYBRID_DESCRIPTION`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it
 loads (the first binding wins); the package reads `core.HYBRID_CLI` (rebound by `main()`), `core.HYBRID_MIME` (also read by
 the attachment readers in `pdfmd_restore`), `core.pypdf` (a lazy loader there, so it is never imported at the top here) and the
 other helpers named `core.X` when it runs.

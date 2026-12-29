@@ -118,7 +118,7 @@ Not built. 4.0 is a checkpoint, not a feature. It is also the one place for inco
    workflow may create Releases; no Release for any earlier tag; a later one only if it is wanted then). It is the
    version the DOI pins, so it has to be the most polished one: exactly `4.0.0`, after its release candidates (below). The Obsidian plugin's files go on the same Release, under
    a bare tag. Then the concept-DOI badge in the README and the DOI in `CITATION.cff` (which exists; licence MIT OR
-   Apache-2.0). Steps: install.md, "Zenodo DOI at 4.0" and "Obsidian plugin". `SPLIT.md` is archived with its tools, or deleted.
+   Apache-2.0). Steps: install.md, "Zenodo DOI at 4.0" and "Obsidian plugin".
 8. Colophon (the author's route to a possible audience) is not part of the gate unless the author says so.
 
 ### Release candidates before 4.0.0

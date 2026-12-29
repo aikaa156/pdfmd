@@ -4,7 +4,7 @@ installed (`default_monofont`, `fallback_font`, `preferred_font`), the `-V` argu
 (`font_args`), WeasyPrint's `@font-face` rules for that folder (`managed_fonts_css`), `--check-fonts` (`check_fonts`) and the
 per-script fallback of a build (`script_fallback`, `extra_fallback_fonts` and `extra_fallback_codes` for a glyph a filter wrote, with `unicode_code_text`, `unicode_forced` and `describe_code_points`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.34, SPLIT.md), with `DEFAULT_FONT`, `MONOFONT_STAND_INS`, `SERIF_STAND_INS`,
+Moved out of `pdfmd.py` unchanged (v3.33.34), with `DEFAULT_FONT`, `MONOFONT_STAND_INS`, `SERIF_STAND_INS`,
 `CODE_FONTS_TYPST`, `CODE_FONTS_HTML`, `EMOJI_FAMILIES` and `UNICODE_ENGINES`. Unlike the rest of this package, it reads pdfmd: `core`
 is the `pdfmd` module, bound when the module is first loaded (a stand-in in `pdfmd.py` loads it on the first call; the first binding
 wins), and the pdfmd names the code uses (`DEFAULT_MONOFONT`, `EMBED_BLOCK_RE`, `LATEX_ENGINES`, `PREFERRED_FONT`, `UNICODE_CODE_FONTS`,

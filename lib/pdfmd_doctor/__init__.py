@@ -3,7 +3,7 @@ what to run to fix what is missing; `deep_checks` for `--doctor --deep`, `foreig
 (`tool_note`, `user_path_hint`, `pandoc_limits`) and the command line as data for the completion scripts (`completion_options`,
 `completion_script`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.31, SPLIT.md), with `DEEP_SAMPLE` and `PANDOC_FEATURES`. `core` is the `pdfmd` module, bound by `pdfmd.py`
+Moved out of `pdfmd.py` unchanged (v3.33.31), with `DEEP_SAMPLE` and `PANDOC_FEATURES`. `core` is the `pdfmd` module, bound by `pdfmd.py`
 when it loads (the first binding wins); the pdfmd names the code uses are read as `core.X` when it runs, including the state that `main`
 rebinds (`TEX_FOUND_AT`, `TRANSLIT_PACKS`: they stay in `pdfmd.py`) and the functions that tests patch as `pdfmd.X` (`cache_root`, `data_root`,
 `engine_executable`, `katex_runtime`, `mathjax_fonts`, `mathjax_runtime`, `pandoc_version`, `resolve_calibre`, `resolve_soffice`,

@@ -1,4 +1,4 @@
-"""Moved out of pdfmd.py in phase 2 of the split (SPLIT.md, `pdfmd_engines.tools`). pdfmd's own helpers, settings and
+"""Moved out of pdfmd.py in phase 2 of the split. pdfmd's own helpers, settings and
 state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base), never imported."""
 
 from __future__ import annotations

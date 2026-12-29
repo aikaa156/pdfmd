@@ -4,7 +4,7 @@ for the "soffice" engine, `start_soffice_job` for an odt, rtf or doc target), Ca
 with `calibre_author_options`, `run_calibre` for the "calibre" engine with `drop_calibre_author`, `run_calibre_convert` for its targets) and a headless browser
 (`browser_page_css`, `run_browser_print`); and the authors Prince's PDF would leave out (`prince_author_options`, v3.33.66).
 
-Moved out of `pdfmd.py` unchanged (v3.33.26, SPLIT.md), with `CALIBRE_TABLE_CSS` and `PANDOC_TABLE_STYLE_RE`. `core` is the `pdfmd`
+Moved out of `pdfmd.py` unchanged (v3.33.26), with `CALIBRE_TABLE_CSS` and `PANDOC_TABLE_STYLE_RE`. `core` is the `pdfmd`
 module, bound by `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`BROWSER_ENGINES`, `CALIBRE_CSS`,
 `CALIBRE_OPTIONS`, `CITEPROC_DISABLED`, `DEFAULT_MARGIN`, `HTML_MATH_OPTIONS`, `PARTIAL_METADATA`, `SOFFICE_SHARED_FORMATS`,
 `atomic_write_pdf`, `author_names`, `contains_citations`, `csl_args`, `document_filter_args`, `effective_metadata`, `html_math_args`, `log_cmd`, `mapped_author`, `metadata_cwd`,

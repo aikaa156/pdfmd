@@ -2,7 +2,7 @@
 rows that run something instead of storing a value, the one-time hint that `--setup` exists, the flag names and topics the screens
 need from the argument parser, and the headers of the files it writes.
 
-Moved out of `pdfmd.py` unchanged (v3.33.21, SPLIT.md), with `FOLDER_HEADER`, `FOLDER_METADATA_HEADER` and `METADATA_HEADER`. `core` is the
+Moved out of `pdfmd.py` unchanged (v3.33.21), with `FOLDER_HEADER`, `FOLDER_METADATA_HEADER` and `METADATA_HEADER`. `core` is the
 `pdfmd` module, bound when the module is first loaded (a stand-in in `pdfmd.py` loads it on the first call; the first binding wins);
 the pdfmd names the code uses (`FOLDER_DIR`, `NO_AUTO_KINDS`, `PDFMD_VERSION`, `PRESET_CLI`, `PRESET_DEFAULT`, `PRESET_OFF`,
 `SETUP_HEADER`, `atomic_write_text`, `build_parser`, `config_path`, `config_root`, `display_path`, `folder_walk`,

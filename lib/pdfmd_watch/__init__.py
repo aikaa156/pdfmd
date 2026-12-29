@@ -1,6 +1,6 @@
 """`pdfmd --watch`: recompile a document whenever it or its accessory files change.
 
-`watch_signature`, `pinned_watch_argv` and `run_watch` moved out of `pdfmd.py` in v3.33.3 (SPLIT.md). `core`
+`watch_signature`, `pinned_watch_argv` and `run_watch` moved out of `pdfmd.py` in v3.33.3. `core`
 is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins); the package reads `core.WATCH_INTERVAL`, `core.build_parser`,
 `core.PARTS_DIR_ALIASES` and `core.accessory_directories` when it runs. `run_watch` re-runs the script `core.__file__`
 (`pdfmd.py`), not this package's `__file__`.

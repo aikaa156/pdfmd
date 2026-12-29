@@ -2,7 +2,7 @@
 of pdfmd (`pyproject.toml`: `pdfmd:mdpdf_main` and the rest), each of which translates that tool's own command line into pdfmd's
 and runs `main()`.
 
-Moved out of `pdfmd.py` unchanged (v3.33.15, SPLIT.md), with `INKMD_KEYS`, `MD2PDF_ENGINE_WORDS`, `MD2PDF_IGNORED_VALUE_KEYS`,
+Moved out of `pdfmd.py` unchanged (v3.33.15), with `INKMD_KEYS`, `MD2PDF_ENGINE_WORDS`, `MD2PDF_IGNORED_VALUE_KEYS`,
 `MD2PDF_VALUE_KEYS`, `MDPDF_KEYS`, `MDPDF_NPM_FLAGS` and `MDPDF_NPM_VALUE_KEYS`. `core` is the `pdfmd` module, bound by `pdfmd.py`
 when it loads (the first binding wins); the pdfmd names the code uses (`main`, `build_parser`) are read as `core.X` when it runs.
 `expand_glob` is `glob.glob`, imported here as `pdfmd.py` imports it.

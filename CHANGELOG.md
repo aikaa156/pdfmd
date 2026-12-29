@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.72 — 2026-12-29
+
+Pre-edit state: commit `2f4c49d6`.
+
+**`SPLIT.md` and the two tools that moved code out of `pdfmd.py` are gone.** The split was
+finished in 3.33.285, and nothing reads the record any more: `SPLIT.md`,
+`scripts/split_spec.py` and `scripts/split_move.py` stay in git up to 3.36.71.
+`scripts/split_check.py`, the proof that a move or a refactor changed nothing, stays, with
+its tests (tests/test_split_check.py, before tests/test_split_tools.py); the few rules
+that hold for later moves are in AGENTS.md. The packages' docstrings no longer point to
+the record. No code of pdfmd changed: the syntax trees of the shipped files are the same
+but for docstrings.
+
 ## v3.36.71a — 2026-12-29
 
 Pre-edit state: commit `6574e6b4`.

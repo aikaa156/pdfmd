@@ -2,7 +2,7 @@
 `left,middle,right` template, and the local files the document links to, attached beside the link (`--bookmarks`,
 `--header`, `--footer`, `--attach-links`, `--pdf-title` and the rest).
 
-Moved out of `pdfmd.py` unchanged (v3.33.13, SPLIT.md), with `HF_FIELDS`, `HF_FONT`, `HF_SIZE`, `HF_MARGIN` and
+Moved out of `pdfmd.py` unchanged (v3.33.13), with `HF_FIELDS`, `HF_FONT`, `HF_SIZE`, `HF_MARGIN` and
 `LINKED_FILE_LIMIT`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins); the pdfmd names the
 code uses (`POLISH_CLI`, `add_deflated_attachment`, `atomic_write_pdf`, `display_path`, `fence_after`) are read as `core.X` when it
 runs, and so is `core.pypdf`, a lazy loader there, so pypdf is never imported at the top here (the `from pypdf.generic import ...`

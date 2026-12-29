@@ -5,7 +5,7 @@ Markdown (`route_text_input`, `text_to_markdown_mode`).
 
 OCR version and system package-manager helpers are appended here in v3.33.258.
 
-Moved out of `pdfmd.py` unchanged (v3.33.25, SPLIT.md), with `BATCHOCR_REPOSITORY`, `BATCHOCR_TAG`, `BATCHOCR_TEXT_MIN`,
+Moved out of `pdfmd.py` unchanged (v3.33.25), with `BATCHOCR_REPOSITORY`, `BATCHOCR_TAG`, `BATCHOCR_TEXT_MIN`,
 `EBOOK_INPUT_EXTENSIONS` and `PDF_READ_FORMATS`. `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding
 wins); the pdfmd names the code uses (`ATTACH_MANIFEST`, `BATCHOCR_MIN`, `DISPLAY_ALIAS`, `EXTENSION_FORMAT`, `FORMAT_EXTENSION`,
 `OCR_PACKAGE_MANAGERS`, `PANDOC_MISSING`, `PDF_TO_STDOUT_CLI`, `batchocr_version`, `config_options`, `log_cmd`, `ocr_install_command`,

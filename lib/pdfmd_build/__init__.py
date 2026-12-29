@@ -1,4 +1,4 @@
-"""Moved out of pdfmd.py in phase 2 of the split (SPLIT.md, `pdfmd_build`). pdfmd's own helpers, settings and
+"""Moved out of pdfmd.py in phase 2 of the split. pdfmd's own helpers, settings and
 state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base), never imported.
 
 The build of one document: `convert_one` (every single-file build, `-b` and its `-j` workers, a parts build, `-r`'s files;
@@ -9,7 +9,7 @@ embedded bibliography files findable, the ODT route), `_convert_one_core` (disco
 cache route: Pandoc writes the .tex, pdfmd compiles it), with the build's defaults (`PREFERRED_FONT`,
 `DEFAULT_MONOFONT`, `DEFAULT_VARS`) and `WEASYPRINT_CSS_NOISE`. What a build leaves for the command line to report (the
 `LAST_*` label counts) and the calculator's seed files (`CALC_SEED`, `CALC_BELOW`, `CALC_DUMP`) stay pdfmd's state, written
-as `core.X = ...`, and so does `SOFFICE_TIMEOUT_NOW`; `DEFAULT_MARGIN` stays in pdfmd.py for now (SPLIT.md, moves 5 and 6).
+as `core.X = ...`, and so does `SOFFICE_TIMEOUT_NOW`; `DEFAULT_MARGIN` stays in pdfmd.py for now.
 `@timed` and `@noted` come from pdfmd_base, which is loaded already. The quoted annotations name pdfmd.py's `Built`,
 `EmbedRequest` and `LabelScan` and pdfmd_assemble's `EmbedPlan` as text: nothing evaluates them."""
 

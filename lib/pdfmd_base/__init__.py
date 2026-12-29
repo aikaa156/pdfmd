@@ -1,4 +1,4 @@
-"""The shared `core` of the pdfmd_* packages (phase 2 of the split, SPLIT.md; plan decision D2).
+"""The shared `core` of the pdfmd_* packages (phase 2 of the split).
 
 A package reads pdfmd's own helpers, settings and state as `core.X` when its code runs, never by importing pdfmd: run as a
 script, pdfmd.py is `__main__`, and a second import would be a second copy with its own state. `core` is one object for

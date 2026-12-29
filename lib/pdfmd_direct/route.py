@@ -1,4 +1,4 @@
-"""Moved out of pdfmd.py in phase 2 of the split (SPLIT.md, `pdfmd_direct.route`). pdfmd's own helpers, settings and
+"""Moved out of pdfmd.py in phase 2 of the split. pdfmd's own helpers, settings and
 state are read as `core.X` when the code runs (`core` is pdfmd: lib/pdfmd_base), never imported.
 
 The routes that build a document without Pandoc's discovery: the choice of a direct route for a `.typ` or `.html` input

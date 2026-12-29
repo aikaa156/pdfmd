@@ -1,7 +1,7 @@
 """`pdfmd --check` as pdfmd runs it: the discovery that `lint.py` does not do (which files make up the document, which metadata files
 apply, the keys of the bibliography it names) and the command itself.
 
-Moved out of `pdfmd.py` unchanged (v3.33.17, SPLIT.md). `core` is the `pdfmd` module, bound when the module is first loaded (a
+Moved out of `pdfmd.py` unchanged (v3.33.17). `core` is the `pdfmd` module, bound when the module is first loaded (a
 stand-in in `pdfmd.py` loads it on the first call; the first binding wins); the pdfmd names the code uses are read as `core.X`
 when it runs, among them `core.yaml` (pdfmd's own optional import, None without PyYAML) and `core.which`, which tests patch as
 `pdfmd.which`. The lazy loader `check_module()` is gone: the code imports `pdfmd_check` itself inside the functions.

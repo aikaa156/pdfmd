@@ -1,7 +1,7 @@
 """Comments cut out of the sources that leave the author's hands: `<!-- -->` in the Markdown (v3.22.0), `%` in a LaTeX
 preamble, `<!-- -->` in a CSL style, and which kinds of source lose them (v3.22.4).
 
-Moved out of `pdfmd.py` unchanged (v3.33.0, SPLIT.md). `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads
+Moved out of `pdfmd.py` unchanged (v3.33.0). `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads
 (the first binding wins); the code reads `core.FENCE_RE`, `core.COMMENT_KINDS` and `core.option_flag` when it runs.
 `fence_after`, the two fence patterns and `COMMENT_KINDS` moved here in v3.33.273; other packages reach them through
 the names table."""

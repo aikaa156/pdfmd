@@ -2,7 +2,7 @@
 `select_parts`, `plan_scaffold`, `scaffold_inputs`, `split_into_parts`) and the headings, labelled blocks and list items a build can be
 cut down to (`scan_headings`, `scan_items`, `find_heading`, `plan_sections`, `select_parts_and_sections`).
 
-Moved out of `pdfmd.py` unchanged (v3.33.30, SPLIT.md), with `Heading`, `ScaffoldPlan`, `SectionPlan` and the constants only they read
+Moved out of `pdfmd.py` unchanged (v3.33.30), with `Heading`, `ScaffoldPlan`, `SectionPlan` and the constants only they read
 (`ATTRIBUTE_ID_RE`, `ATX_HEADING_RE`, `HEADING_ATTRIBUTES_RE`, `HEADING_FIELD_WORDS`, `PARTS_SKIP_DIRS`, `PART_FENCE`,
 `SETEXT_UNDERLINE_RE`, `TABLE_LINE_RE`). `core` is the `pdfmd` module, bound by `pdfmd.py` when it loads (the first binding wins); the
 pdfmd names the code uses (`CYRILLIC_STRICT`, `DIV_FENCE_RE`, `FUZZY_LOOKUP`, `LATIN_EXTRA`, `LEADING_FRONT_MATTER_RE`,
