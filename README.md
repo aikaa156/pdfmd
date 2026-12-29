@@ -110,14 +110,23 @@ For worked examples of these tasks, see [`docs/recipes.md`](docs/recipes.md). Fo
 
 ## Colophon
 
-Colophon is the companion editor and live PDF reader built on top of `pdfmd`'s server core (`lib/pdfmd_serve/`):
+Colophon is the companion editor and live PDF reader built on top of `pdfmd`'s server core (`lib/pdfmd_serve/`).
+You write on one side; the other shows the live view as you type, or the PDF that `pdfmd` built.
 
-- **[macOS app (`gui/mac/README.md`)](gui/mac/README.md)** — native SwiftUI editor, live preview, equation popup,
-  and standalone PDF reader/annotator.
-- **[Windows shell (`gui/win/README.md`)](gui/win/README.md)** — native Windows desktop shell hosting the shared
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aliperdehan/pdfmd/main/docs/colophon-mac.png" width="760" alt="Colophon on the Mac: Markdown on the left, the PDF built from it on the right">
+</p>
+
+- **[macOS app (`gui/mac/README.md`)](gui/mac/README.md)** — a native AppKit editor with the live view, an equation popup,
+  and a PDF reader that also annotates.
+- **[Windows shell (`gui/win/README.md`)](gui/win/README.md)** — a native Windows desktop shell hosting the shared
   web UI over WebView2.
-- **[Web UI (`gui/web/README.md`)](gui/web/README.md)** — browser-based editor and preview served locally by
-  `pdfmd --serve` (CodeMirror 6 and pdf.js).
+- **[Web UI (`gui/web/README.md`)](gui/web/README.md)** — the same editor in your browser, served locally by
+  `pdfmd --serve` (CodeMirror 6 and pdf.js):
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aliperdehan/pdfmd/main/docs/colophon-web.png" width="760" alt="Colophon in the browser: the project's files, the text and the live view">
+</p>
 
 ## Documentation
 
