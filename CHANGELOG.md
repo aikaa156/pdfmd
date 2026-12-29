@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.75a — 2026-12-29
+
+Pre-edit state: commit `1a38e5c9`.
+
+Tests only: `--smoke-preview` wanted a picture of half the text's width to be exactly 350
+points wide. On a Mac whose scroll bars always show (GitHub's), the text has 17 points
+less and the picture 341.5, so the job `colophon` failed. The check takes half of the
+text's real width now; tried with both kinds of scroll bars (`-AppleShowScrollBars Always`
+gave the same failure before). The page itself was right.
+
 ## v3.36.75 — 2026-12-29
 
 Pre-edit state: commit `2e2642c1`.
