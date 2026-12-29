@@ -340,6 +340,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-share-check-skipped` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-code` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-not-kept` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-share-settings-unreadable` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-used-excluded` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-trust-declined` | [lib/pdfmd_mdz/trust.py](../../lib/pdfmd_mdz/trust.py) |
 | `mdz-trust-remembered` | [lib/pdfmd_mdz/trust.py](../../lib/pdfmd_mdz/trust.py) |

@@ -372,9 +372,9 @@ def _collect_above(base: Path, source: Path, metadata_files: list[Path]) -> dict
     except OSError:
         layers = ()
     ancestors = [entry for entry in layers if entry[0].parent.resolve() != base_resolved]
-    for index, (pdfmd_dir, _cfg, meta_path) in enumerate(reversed(ancestors)):
+    for index, (pdfmd_dir, cfg, meta_path) in enumerate(reversed(ancestors)):
         cfg_file = pdfmd_dir / "config.yaml"
-        if cfg_file.is_file():
+        if cfg is not None and cfg_file.is_file():
             above_entries[f"pdfmd/above/{index}/config.yaml"] = cfg_file.read_bytes()
         if meta_path is not None and meta_path.is_file():
             above_entries[f"pdfmd/above/{index}/metadata.yaml"] = meta_path.read_bytes()

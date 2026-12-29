@@ -744,6 +744,9 @@ def catalogue():
     add("mdz-share-used-excluded",
         "A file that the document references or that the last build opened is excluded from the shared .mdz.",
         "Include the file with --share-with NAME (or --share-with pictures=all), or expect the isolated build check to fail.")
+    add("mdz-share-settings-unreadable",
+        "A settings file in the project could not be read (invalid YAML, not UTF-8, not a mapping, or unreadable), so it was left out of the shared .mdz.",
+        "Correct or remove the named settings file and run --share again if the copy needs its settings.")
     add("mdz-share-code",
         "The shared .mdz holds files that a build runs: Lua filters, a Quarto document, or settings that a tool runs by itself.",
         "Whoever opens the copy is asked before they run. Leave them out with --share-without NAME if the copy is to be read only.")

@@ -238,6 +238,13 @@ class Faked(Checks):
         self.assertTrue(self.check(source).ok)
         self.assertIs(json.loads(self.builds[-1]["env"][CHECKED])["tools"], True)
 
+    def test_broken_metadata_yaml_is_skipped_in_baseline_layout_too(self):
+        source = self.write("report.md", "text")
+        self.write("metadata.yaml", "title: [unclosed\n")
+        result = self.check(source)
+        self.assertTrue(result.ok, result.message)
+        self.assertNotIn("metadata.yaml", self.own()[0]["beside"])
+
     def test_a_trusted_folder_allows_the_tools_of_its_own_settings_only(self):
         source = self.write("report.md", "text")
         self.write("filters/a.lua", "-- x")

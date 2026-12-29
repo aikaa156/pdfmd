@@ -23,6 +23,7 @@ from urllib.parse import unquote
 
 import pdfmd_attach
 from pdfmd_base import UsageError, core, emit_json_report
+from pdfmd_base.markdown import METADATA_FENCE_RE
 from pdfmd_log import emit
 from pdfmd_yaml_support import safe_load_settings
 
@@ -47,7 +48,7 @@ from .writer import (
     needs_contents,
     write_mdz,
 )
-from .yaml_block import with_block
+from .yaml_block import said, with_block
 
 DEFAULT_SHARE_EXCLUDE: tuple[str, ...] = (
     ".backups",
@@ -159,6 +160,7 @@ class SharePlan:
     archive_root: Path | None = None
     root_prefix: str = ""
     kept_raw: dict = field(default_factory=dict)
+    unreadable_settings: list[tuple[str, str]] = field(default_factory=list)
     code: list[str] = field(default_factory=list)       # the files that go in and that a build runs: whoever opens the copy is asked before they do
 
 
@@ -285,6 +287,52 @@ def _like_a_row(name: str) -> bool:
 def _file_word(rel: str) -> str:
     """What a file of the project is called in a choice: its path, with `./` before one that would be read as something else."""
     return f"./{rel}" if _like_a_row(rel) else rel
+
+
+def _is_project_settings_file(rel: str, full_abs: Path, metadata_abs: set[Path]) -> tuple[bool, bool]:
+    """Return `(is_settings, is_config)` for a project file relative path."""
+    parts = rel.casefold().split("/")
+    name = parts[-1]
+    parent = parts[-2] if len(parts) >= 2 else ""
+    if parent == ".pdfmd" and name == "config.yaml":
+        return True, True
+    if parent == ".pdfmd" and name in ("metadata.yaml", "metadata.yml"):
+        return True, False
+    if name in ("metadata.yaml", "metadata.yml") or full_abs in metadata_abs:
+        return True, False
+    return False, False
+
+
+def _settings_read_error(path: Path, *, is_config: bool) -> str | None:
+    """Return a short reason if settings file ``path`` cannot be read as a YAML mapping, else None."""
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        return error.strerror or str(error)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return "it is not UTF-8 text"
+    if core.yaml is None:
+        return None
+    if is_config:
+        body = text
+    else:
+        found = METADATA_FENCE_RE.match(text)
+        body = found.group("yaml") if found else text
+    try:
+        data = safe_load_settings(core.yaml, body)
+    except core.yaml.YAMLError as error:
+        return said(error)
+    except RecursionError:
+        return "it refers to itself, or is nested too deeply"
+    if data is not None and not isinstance(data, dict):
+        return "expected a mapping of settings"
+    return None
+
+
+def _unreadable_warning(rel: str, reason: str) -> str:
+    return f"{rel} cannot be read ({reason}) and is left out of the shared copy"
 
 
 def _file_size(path: Path) -> int:
@@ -689,6 +737,17 @@ def plan_share(
 
     project_files, top_folders = _collect_project_files(base, output_abs)
     main_rel = source.name
+    metadata_abs = {Path(os.path.abspath(p)) for p in metadata_files}
+    unreadable_settings: dict[str, str] = {}
+    for rel, full, _size in project_files:
+        if rel == main_rel:
+            continue
+        is_settings, is_config = _is_project_settings_file(rel, Path(os.path.abspath(full)), metadata_abs)
+        if not is_settings:
+            continue
+        reason = _settings_read_error(full, is_config=is_config)
+        if reason is not None:
+            unreadable_settings[rel] = reason
     top_folders = [folder for folder in top_folders if folder != ".backups"]        # its files are those of the rows for the history and the backups
     newest_pdf_cand = source.with_suffix(".pdf")
     newest_pdf = newest_pdf_cand if newest_pdf_cand.is_file() else None
@@ -918,6 +977,8 @@ def plan_share(
         # Determine inclusion
         if rel == main_rel:
             included = True
+        elif rel in unreadable_settings:
+            included = False
         elif rel in file_overrides:
             included = file_overrides[rel] == "in"
         elif newest_pdf_rel is not None and rel == newest_pdf_rel:
@@ -1124,7 +1185,7 @@ def plan_share(
     excluded_used: list[str] = []
     warnings: list[str] = []
     for rel, full, _size in project_files:
-        if rel not in excluded_project_rels:
+        if rel not in excluded_project_rels or rel in unreadable_settings:
             continue
         full_abs = Path(os.path.abspath(full))
         if parts_mode == "joined" and full_abs in part_abs:
@@ -1140,6 +1201,8 @@ def plan_share(
         name = next(dep["name"] for dep in pkg_deps[stem] if dep["kind"] in ("package", "class"))
         excluded_used.append(name)
         warnings.append(f"{name} is used by the build but excluded; the isolated check may fail on it")
+    for rel, reason in unreadable_settings.items():
+        warnings.append(_unreadable_warning(rel, reason))
 
     code = sorted(rel for rel in included_project_rels
                   if rel.casefold().endswith(".lua") or runs_by_itself(rel) or rel == source.name and source.suffix.casefold() == ".qmd")
@@ -1191,6 +1254,7 @@ def plan_share(
         archive_root=archive_root,
         root_prefix=root_prefix,
         kept_raw=kept,
+        unreadable_settings=list(unreadable_settings.items()),
         code=code,
     )
 
@@ -1448,7 +1512,8 @@ def _opened_root(base: Path) -> Path | None:
                  if folder.name == "above" and folder.parent.name == "mdz" and (folder / ".pdfmd" / "config.yaml").is_file()), None)
 
 
-def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path, bytes], left_out: list[Path], *, held: bool) -> tuple[Path, Path, Path]:
+def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path, bytes], left_out: list[Path], *, held: bool,
+               skip_baseline: list[Path] | tuple[Path, ...] = ()) -> tuple[Path, Path, Path]:
     """The project laid out below ``target`` with the bytes that went into the copy: the document in it, its folder, and what ``target`` stands for. What was left
     out of the copy is there as it is now, with the settings of the folders above it, each at its distance from the document, and what is unpacked beside the
     project of an opened archive. Files that a tool runs by itself are not there: no build says that it ran them, but for latexmk's (`_that_ran`)."""
@@ -1457,6 +1522,7 @@ def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path,
     above = [(layer[0], base.parents[len(real.parts) - len(layer[0].parts)]) for layer in core.folder_walk(str(real))
              if layer[0].parent != real and len(real.parts) - len(layer[0].parts) < len(base.parents)]
     beside = [path for path in (*taken, *left_out) if Path(path).drive == base.drive]
+    skip_abs = {Path(os.path.abspath(path)) for path in skip_baseline}
     unpacked = _opened_root(base)
     top = Path(os.path.commonpath([base, *([unpacked] if unpacked else ()), *(folder for _, folder in above), *(path.parent for path in beside)]))
 
@@ -1466,6 +1532,7 @@ def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path,
     def skip(folder: str, names: list[str]) -> list[str]:
         here = Path(folder)
         return [name for name in names if name in SKIP_DIRS or _same_path(here / name, archive_path) or by_itself(here / name)
+                or Path(os.path.abspath(here / name)) in skip_abs
                 or (here / name).is_symlink() and (here / name).is_dir() and _is_relative_to(here.resolve(), (here / name).resolve())]
 
     def copied(folder: Path, place: Path) -> None:
@@ -1481,7 +1548,7 @@ def _as_it_was(source: Path, archive_path: Path, target: Path, taken: dict[Path,
     for settings, folder in above:
         copied(settings, folder / settings.name)
     for path in beside:
-        if by_itself(path):
+        if by_itself(path) or Path(os.path.abspath(path)) in skip_abs:
             continue
         place = target / path.relative_to(top)
         place.parent.mkdir(parents=True, exist_ok=True)
@@ -1505,6 +1572,7 @@ def verify_shared_build(
     taken: dict[Path, bytes] | None = None,
     tex_taken: dict[Path, bytes] | None = None,
     left_out: list[Path] | tuple[Path, ...] = (),
+    skip_baseline: list[Path] | tuple[Path, ...] = (),
 ) -> VerifyResult:
     """Build the shared `.mdz` in an isolated environment and compare it with a build of the document. ``taken`` holds the bytes of each file that went into the copy
     (``tex_taken`` those of the packages): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
@@ -1549,7 +1617,7 @@ def verify_shared_build(
 
         def compared() -> subprocess.CompletedProcess:
             """The document's own build, with the person's settings and with what is held for it."""
-            document, folder, top = _as_it_was(source, archive_path, laid_out, taken, list(left_out), held=held)
+            document, folder, top = _as_it_was(source, archive_path, laid_out, taken, list(left_out), held=held, skip_baseline=skip_baseline)
             tops.append(top)
             env = {**os.environ, "PDFMD_NO_PROMPT": "1", CHECKED: json.dumps({"folder": str(laid_out), "real": str(top)})}
             env.update({name: str(iso_root) for name in (HELD, FOREIGN) if os.environ.get(name)})
@@ -1566,8 +1634,10 @@ def verify_shared_build(
             return build(document, baseline_pdf, folder, env)
 
         # Only a build says what it ran, and the PDF of an opened archive was made where it came from.
-        settings = [path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2]) if path is not None and path.is_file()]
-        files = [source, *(parts or ()), *taken, *tex_taken, *settings]
+        skip_abs = {Path(os.path.abspath(path)) for path in skip_baseline}
+        settings = [path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2])
+                    if path is not None and path.is_file() and Path(os.path.abspath(path)) not in skip_abs]
+        files = [path for path in (source, *(parts or ()), *taken, *tex_taken, *settings) if Path(os.path.abspath(path)) not in skip_abs]
         # For the document a trusted folder counts for the settings that lie in it. The copy has one answer for all of its files, so each has to have that trust.
         roots = trusted_roots(source)
         tools = granted(TOOL_PATHS) or bool(roots) and all(trusted_source(path, roots) for path in (source, *settings, *(parts or ()), *taken) if not _is_picture_rel(path.name, None))
@@ -1640,8 +1710,14 @@ def write_shared_mdz(
         )
     output = Path(os.path.abspath(output))
 
+    unreadable_msgs = {_unreadable_warning(rel, reason) for rel, reason in plan.unreadable_settings}
+    for rel, reason in plan.unreadable_settings:
+        emit("warning", "mdz-share-settings-unreadable",
+             f"WARN  {core.display_path(plan.base / rel)}: cannot be read ({reason}); left out of the shared copy",
+             file=sys.stderr, source=plan.base / rel)
     for warning in plan.warnings:
-        emit("warning", "mdz-share-used-excluded", f"WARN  {warning}", file=sys.stderr, source=plan.source)
+        if warning not in unreadable_msgs:
+            emit("warning", "mdz-share-used-excluded", f"WARN  {warning}", file=sys.stderr, source=plan.source)
 
     excluded_sib_abs = {Path(os.path.abspath(p)) for p in plan.excluded_siblings}
     excluded_used_abs = {Path(os.path.abspath(p)) for p in plan.excluded_used_paths}
@@ -1699,7 +1775,8 @@ def write_shared_mdz(
             for part in plan.parts:
                 taken.setdefault(part, part.read_bytes())
         check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options, taken=taken, tex_taken=tex_taken,
-                                    left_out=[*plan.excluded_siblings, *plan.excluded_used_paths])
+                                    left_out=[*plan.excluded_siblings, *plan.excluded_used_paths],
+                                    skip_baseline=[plan.base / rel for rel, _ in plan.unreadable_settings])
     return output, check
 
 

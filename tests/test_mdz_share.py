@@ -595,5 +595,123 @@ class ShareCliAndCheck(ShareBase):
         self.assertTrue(res_skip.skipped)
 
 
+class UnreadableSettings(ShareBase):
+    def test_broken_settings_files_are_left_out_with_warning(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        cases = (
+            (".pdfmd/config.yaml", b"options:\n  a: [1\n"),
+            (".pdfmd/config.yaml", b"- a\n- b\n"),
+            (".pdfmd/config.yaml", b"a: \xff\xfe\n"),
+            (".pdfmd/config.yaml", b"a: " + b"[" * 3000 + b"]" * 3000 + b"\n"),
+            (".pdfmd/metadata.yaml", b"title: [1\n"),
+            ("metadata.yaml", b"title: [unclosed\n"),
+            ("metadata.yml", b"- not a mapping\n"),
+            ("metadata/metadata.yaml", b"bad: \xff\xfe\n"),
+        )
+        for index, (rel, content) in enumerate(cases):
+            with self.subTest(rel=rel, index=index):
+                pdfmd.folder_walk.cache_clear()
+                proj = self.work / f"broken-{index}"
+                doc = self.write(proj / "report.md", "# Report\n\nBody.\n")
+                self.write(proj / rel, content)
+                with mock.patch.object(share, "emit") as emit_mock:
+                    plan = share.plan_share(doc)
+                self.assertEqual(emit_mock.call_args_list, [])
+                self.assertIn(rel, plan.excluded_project_rels)
+                self.assertNotIn(rel, plan.included_project_rels)
+                self.assertNotIn(rel, plan.excluded_used)
+                self.assertEqual(plan.deltas, {})
+                self.assertTrue(any(rel in w for w in plan.warnings), plan.warnings)
+
+                out = self.work / f"broken-{index}.mdz"
+                with mock.patch.object(share, "emit") as emit_mock:
+                    share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+                _, files = self.read_archive(out)
+                self.assertNotIn(rel, files)
+                self.assertIn("report.md", files)
+                emitted = [c.args for c in emit_mock.call_args_list if c.args[1] == "mdz-share-settings-unreadable"]
+                self.assertEqual(len(emitted), 1, emit_mock.call_args_list)
+                self.assertEqual(emitted[0][0], "warning")
+                self.assertIn(rel, emitted[0][2])
+
+    def test_named_metadata_file_that_cannot_be_read_is_left_out(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        proj = self.work / "named-broken"
+        doc = self.write(proj / "report.md", "---\npdfmd-options:\n  yaml: extra.yaml\n---\n\n# Report\n")
+        self.write(proj / "extra.yaml", "title: [unclosed\n")
+        plan = share.plan_share(doc)
+        self.assertIn("extra.yaml", plan.excluded_project_rels)
+        self.assertNotIn("extra.yaml", plan.included_project_rels)
+        self.assertTrue(any("extra.yaml" in w for w in plan.warnings), plan.warnings)
+        out = self.work / "named-broken.mdz"
+        with mock.patch.object(share, "emit") as emit_mock:
+            share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+        _, files = self.read_archive(out)
+        self.assertNotIn("extra.yaml", files)
+        self.assertIn("mdz-share-settings-unreadable", [c.args[1] for c in emit_mock.call_args_list])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod test")
+    def test_unreadable_permissions_on_settings_file(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        proj = self.work / "perm-broken"
+        doc = self.write(proj / "report.md", "# Report\n")
+        meta = self.write(proj / "metadata.yaml", "title: Ok\n")
+        meta.chmod(0o000)
+        self.addCleanup(lambda: meta.exists() and meta.chmod(0o644))
+        plan = share.plan_share(doc)
+        self.assertIn("metadata.yaml", plan.excluded_project_rels)
+        self.assertNotIn("metadata.yaml", plan.included_project_rels)
+        self.assertTrue(any("metadata.yaml" in w for w in plan.warnings), plan.warnings)
+
+    def test_valid_settings_and_non_settings_yaml_stay_included(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        proj = self.work / "valid-yaml"
+        doc = self.write(proj / "report.md", "# Report\n")
+        self.write(proj / ".pdfmd" / "config.yaml", "# comment only\n")
+        self.write(proj / "metadata.yaml", "---\ntitle: Valid\n---\n")
+        self.write(proj / "data" / "items.yaml", "- one\n- two\n")
+        self.write(proj / "data" / "broken.yaml", "a: [1\n")
+        plan = share.plan_share(doc)
+        for rel in (".pdfmd/config.yaml", "metadata.yaml", "data/items.yaml", "data/broken.yaml"):
+            self.assertIn(rel, plan.included_project_rels, rel)
+        self.assertEqual(plan.warnings, [])
+
+    def test_ancestor_unreadable_config_skipped_beside_valid_metadata(self):
+        from pdfmd_mdz import writer
+
+        self.set_env_isolated()
+        parent = self.work / "course"
+        proj = parent / "lab"
+        doc = self.write(proj / "report.md", "# Report\n")
+        self.write(parent / ".pdfmd" / "config.yaml", "options:\n  a: [1\n")
+        self.write(parent / ".pdfmd" / "metadata.yaml", "author: A\n")
+        pdfmd.folder_walk.cache_clear()
+        above = writer._collect_above(proj, doc, [])
+        self.assertNotIn("pdfmd/above/0/config.yaml", above)
+        self.assertIn("pdfmd/above/0/metadata.yaml", above)
+
+    @unittest.skipUnless(__import__("shutil").which("pandoc") and __import__("shutil").which("typst"), "needs Pandoc and Typst")
+    def test_cli_share_succeeds_with_broken_metadata_yaml(self):
+        proj = self.work / "cli-broken"
+        doc = self.write(proj / "report.md", "---\npdf-engine: typst\n---\n\n# Hi\n\nBody.\n")
+        self.write(proj / "metadata.yaml", "title: [unclosed\n")
+        out = self.work / "cli-broken.mdz"
+        done = self.run_pdfmd(str(doc), "--share", str(out), "--json", cwd=proj)
+        record = json.loads(done.stdout)
+        self.assertIn("mdz-share-settings-unreadable", [item["id"] for item in record["warnings"]])
+        self.assertTrue(out.is_file())
+        _, files = self.read_archive(out)
+        self.assertNotIn("metadata.yaml", files)
+        self.assertIn("report.md", files)
+
+
 if __name__ == "__main__":
     unittest.main()

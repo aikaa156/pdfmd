@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.57 — 2026-12-29
+
+Pre-edit state: commit `a2b61717`.
+
+**An unreadable settings file is now left out of a shared `.mdz` copy.** Previously, a
+broken `.pdfmd/config.yaml`, `.pdfmd/metadata.yaml`, `metadata.yaml`, `metadata.yml` or
+named metadata file was packed into the shared archive, causing `verify_shared_build()` to
+fail when Pandoc parsed it (and returning raw `.pdfmd/config.yaml` bytes when `share:`
+could not be stripped). In `lib/pdfmd_mdz/share.py`, `plan_share()` now detects project
+settings files that cannot be read (invalid YAML, non-UTF-8, non-mapping, recursion error
+or `OSError`), leaves them out of the copy without recording a delta or a bogus
+`excluded_used` entry, adds a warning to `plan.warnings`, and `write_shared_mdz()` emits
+`mdz-share-settings-unreadable` naming the file. `verify_shared_build()` and `_as_it_was()`
+also skip those unreadable settings files in the scratch baseline layout so the check does
+not fail on the broken file. In `lib/pdfmd_mdz/writer.py`, `_collect_above()` now skips an
+unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file.
+
+Tests: added `UnreadableSettings` in `tests/test_mdz_share.py` and
+`test_broken_metadata_yaml_is_skipped_in_baseline_layout_too` in
+`tests/test_mdz_share_check.py`. Not verified on Windows.
+
 ## v3.36.56 — 2026-12-29
 
 Pre-edit state: commit `9535493c`.

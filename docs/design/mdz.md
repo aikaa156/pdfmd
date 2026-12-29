@@ -278,8 +278,8 @@ mdzip-core-python (Apache-2.0, no dependencies, about 60 KB with links and writi
 folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixtures.
 
 ### Follow-ups agreed on 2026-12-29
-Not built.
-- A settings file that cannot be read (a typing error in it) is left out of a shared copy, with a warning that names it, instead of stopping the copy.
+Partly built.
+- Built (3.36.57): a settings file that cannot be read (a typing error in it, invalid UTF-8, not a mapping, or unreadable) is left out of a shared copy, with `mdz-share-settings-unreadable`, instead of stopping the copy (`plan_share()` in `lib/pdfmd_mdz/share.py`, and `_collect_above()` in `lib/pdfmd_mdz/writer.py`).
 - A save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download.
 - "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
 - The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
