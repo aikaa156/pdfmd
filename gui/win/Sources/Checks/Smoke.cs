@@ -90,8 +90,8 @@ internal static class Smoke
             try
             {
                 await third.StartAsync();
-                if (!await WaitUntilBool(third, "document.querySelectorAll('.readerTab').length === 2 && !!document.querySelector('.pdfPage canvas') && !document.querySelector('[title=\"Pen\"]').disabled", true, 20)) return 5;
-                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:300,clientY:200}));document.querySelector('.textEditor textarea').value='Test';document.querySelector('.textEditor textarea').dispatchEvent(new Event('input'));document.querySelector('.textEditor textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));0");
+                if (!await WaitUntilBool(third, "document.querySelectorAll('.readerTab').length === 2 && !!document.querySelector('.pdfPage canvas') && !document.querySelector('[data-control=pen]').disabled", true, 20)) return 5;
+                await third.EvalAsync("document.querySelector('[data-control=text]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:300,clientY:200}));document.querySelector('.textEditor textarea').value='Test';document.querySelector('.textEditor textarea').dispatchEvent(new Event('input'));document.querySelector('.textEditor textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));0");
                 if (!await WaitUntil(() => third.Dirtied, 3)) return 9;
                 await third.EvalAsync("document.querySelectorAll('.readerTab')[0].click();0");
                 if (!await WaitUntil(() => second.IsVisible && !third.IsVisible, 4)) return 40;
@@ -102,10 +102,10 @@ internal static class Smoke
                 if (third.Browser?.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Normal) return 45;
                 if (!third.Dirtied || !third.IsVisible || second.IsVisible) return 43;
                 log?.WriteLine("Inactive reader released canvases and recovered the dirty tab");
-                await third.EvalAsync("document.querySelector('[title=\"Pen\"]').click();0");
-                await third.EvalAsync("document.querySelector('[title=\"Move tab to a new window\"]').click();0");
+                await third.EvalAsync("document.querySelector('[data-control=pen]').click();0");
+                await third.EvalAsync("document.querySelector('[data-control=detach]').click();0");
                 if (!await WaitUntil(() => second.IsVisible && third.IsVisible, 5)) return 6;
-                if (!await WaitUntilBool(third, "document.querySelector('[title=\"Pen\"]').getAttribute('aria-pressed') === 'true'", true, 3)) return 8;
+                if (!await WaitUntilBool(third, "document.querySelector('[data-control=pen]').getAttribute('aria-pressed') === 'true'", true, 3)) return 8;
                 if (!third.Dirtied || second.Dirtied) return 10;
                 log?.WriteLine("Tab preference, detaching and unsaved state passed");
                 string? prompt = null;
@@ -118,7 +118,7 @@ internal static class Smoke
                 var before = File.ReadAllBytes(file);
                 if (!await WaitUntilBool(third, "!!document.querySelector('[data-action=save-as]')", true, 2)) return 20;
                 third.PickSaveAs = () => null;
-                await third.EvalAsync("document.querySelector('[title=\"Save menu\"]').click(); document.querySelector('[data-action=save-as]').click();0");
+                await third.EvalAsync("document.querySelector('[data-control=save-menu]').click(); document.querySelector('[data-action=save-as]').click();0");
                 await Task.Delay(300);
                 if (!third.Dirtied || third.CurrentFile != Path.GetFileName(file)) return 21;
                 third.PickSaveAs = () => file;
@@ -131,7 +131,7 @@ internal static class Smoke
                 if (!await WaitUntilBool(third, "!!document.querySelector('.pdfPage canvas')", true, 15)) return 24;
                 if (!before.SequenceEqual(File.ReadAllBytes(file)) || new FileInfo(saved).Length <= before.Length) return 25;
                 var initial = File.ReadAllBytes(saved);
-                await third.EvalAsync("document.querySelector('[title=\"Text box\"]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:320,clientY:260}));const input=document.querySelector('.textEditor textarea');input.value='Қазақша';input.dispatchEvent(new Event('input'));window.appSave();0");
+                await third.EvalAsync("document.querySelector('[data-control=text]').click();document.querySelector('.pdfPage').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,bubbles:true,clientX:320,clientY:260}));const input=document.querySelector('.textEditor textarea');input.value='Қазақша';input.dispatchEvent(new Event('input'));window.appSave();0");
                 if (!await WaitUntil(() => new FileInfo(saved).Length > initial.Length && !third.Dirtied, 20)) return 26;
                 if (!before.SequenceEqual(File.ReadAllBytes(file))) return 27;
                 log?.WriteLine("Save As cancel, source protection, active target and subsequent Save passed");

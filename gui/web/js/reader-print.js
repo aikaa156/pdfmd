@@ -1,16 +1,8 @@
 // The dialog owns one revision. Replacing it invalidates all outstanding renders.
 "use strict";
-window.readerPrint = function ({ el, viewer, store, download, current, locale, close }) {
-  const words = {
-    en: ["Print","Paper","Layout","Normal","Pages","All","This one","With marks","Numbers…","My marks",
-      "Cancel","Save PDF","Sheet","Page numbers","Preparing…","Cannot prepare this PDF.","System print…","Close"],
-    ru: ["Печать","Бумага","Раскладка","Обычная","Страницы","Все","Эта","С пометками","Номера…","Мои пометки",
-      "Отмена","Сохранить PDF","Лист","Номера страниц","Подготовка…","Не удалось подготовить PDF.","Системная печать…","Закрыть"],
-    kk: ["Басып шығару","Қағаз","Орналасу","Қалыпты","Беттер","Барлығы","Осы бет","Белгілері бар","Нөмірлер…","Менің белгілерім",
-      "Бас тарту","PDF сақтау","Парақ","Бет нөмірлері","Дайындалуда…","PDF дайындау мүмкін болмады.","Жүйелік басып шығару…","Жабу"]
-  };
+window.readerPrint = function ({ el, viewer, store, download, current, t, close }) {
   const [title, paperLabel, layout, normal, pages, all, here, marked, numbers, mine,
-    cancel, save, sheet, rangeLabel, loading, failure, system, dismiss] = words[locale] || words.en;
+    cancel, save, sheet, rangeLabel, loading, failure, system, dismiss] = ["Print", "Paper", "Layout", "Normal", "Pages", "All", "This one", "With marks", "Numbers…", "My marks", "Cancel", "Save PDF", "Sheet", "Page numbers", "Preparing…", "Cannot prepare this PDF.", "System print…", "Close"].map(word => t(word));
   const panel = el("dialog", "readerPrint"), preview = el("div", "sheetPreview"), settings = el("div", "sheetSettings");
   panel.setAttribute("aria-label", title);
   const button = (text, action) => {
@@ -98,7 +90,9 @@ window.readerPrint = function ({ el, viewer, store, download, current, locale, c
   }
   function fail(id, error) {
     if (id !== version || error.name === "RenderingCancelledException") return;
-    clear(); message.textContent = error.code === "pages" || error.code === "conflict" ? error.message : failure;
+    clear(); message.textContent = error.code === "pages" ?
+      t(error.message.startsWith("Choose pages") ? "Choose pages from 1 to {count}." : error.message, viewer.pages.length) :
+      error.code === "conflict" ? t("The file changed. Reopen it to continue.") : failure;
   }
   function update() {
     clear(); message.textContent = ""; preview.textContent = loading; preview.scrollTop = 0;

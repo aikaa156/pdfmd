@@ -75,7 +75,33 @@ if(layout){
   const menu=page.locator('.readerSettings');
   assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('/'));
   await menu.getByRole('radio',{name:'Light',exact:true}).check();
-  await menu.getByLabel('Language').selectOption('en');
+  const languages=menu.locator('.readerLanguage select');
+  assert.deepEqual(await languages.locator('option').evaluateAll(options=>options.map(o=>o.value)),['system','en','ru','kk']);
+  for(const [code,settings,pen,print,save,empty] of [
+    ['ru','Настройки чтения','Перо','Печать','Сохранить PDF','Нет страниц с пометками.'],
+    ['kk','Оқу параметрлері','Қалам','Басып шығару','PDF сақтау','Белгілері бар беттер жоқ.']]){
+    await languages.selectOption(code);
+    assert.equal(await page.locator('html').getAttribute('lang'),code);
+    assert.equal(await page.getByTitle(settings).count(),1);
+    assert.equal(await page.getByTitle(pen,{exact:true}).count(),1);
+    await page.getByTitle(print,{exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:print});
+    await dialog.locator('canvas').first().waitFor();
+    assert.ok(await dialog.getByRole('button',{name:save}).isEnabled());
+    assert.ok(await dialog.evaluate(d=>[...d.querySelectorAll('button,select,footer')].every(b=>b.scrollWidth<=b.clientWidth+1)));
+    await dialog.locator('.sheetModes button').nth(2).click();
+    await dialog.getByRole('alert').waitFor();
+    assert.equal(await dialog.getByRole('alert').innerText(),empty);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+f');
+    const find=page.locator('.pdfFind input');
+    await find.fill('missing-xyz-abc');
+    await page.waitForFunction(()=>document.querySelector('.pdfFind [role=status]').textContent && !document.querySelector('.pdfFind [role=status]').textContent.endsWith('…'));
+    assert.equal(await page.locator('.pdfFind [role=status]').textContent(),code==='ru'?'Не найдено':'Табылмады');
+    await page.keyboard.press('Escape');
+    await page.getByTitle(settings).click();
+  }
+  await languages.selectOption('en');
   assert.equal(await scheme(),'light');
   const before=await menu.locator('.zoom').innerText();
   await menu.getByTitle('Larger').click();
@@ -317,13 +343,14 @@ if(!layout){
   // The Windows host's own script: what it tells the window about the colours beside its buttons, and the window with nothing open.
   const source=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8').split('NativeScriptTemplate = """')[1].split('""";')[0];
   const script=source.replace('@@CHORD@@','{}').replace('@@LABEL@@','""').replace('@@ROOM@@','{right:138,height:40}').replace('@@KEEP@@','false').replace(/@@[A-Z]+@@/g,'null');
-  const native=await browser.newPage({viewport:{width:1000,height:700},colorScheme:'dark'});
+  const native=await browser.newPage({locale:'ru-RU',viewport:{width:1000,height:700},colorScheme:'dark'});
   await native.addInitScript({content:'window.said=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>said.push(m),addEventListener(){}};'+script});
   const frame=()=>native.evaluate(()=>said.filter(m=>m.type==='frame').at(-1));
   await native.goto(u.href);await native.locator('.pdfPage canvas').first().waitFor();
   assert.ok(await native.evaluate(()=>said.some(m=>m.type==='command'&&m.command==='opened')));
   assert.deepEqual(await frame(),{type:'frame',framed:true,look:{dark:true,back:'#1d1d1e',text:'#e8e8ea'}});
-  await native.getByTitle('Reader settings').click();
+  await native.getByTitle('Настройки чтения').click();
+  await native.getByLabel('Язык').selectOption('en');
   await native.getByRole('radio',{name:'Light',exact:true}).check();
   await native.waitForFunction(()=>said.filter(m=>m.type==='frame').at(-1).look.back==='#e9e9ec');
   assert.equal((await frame()).look.dark,false);

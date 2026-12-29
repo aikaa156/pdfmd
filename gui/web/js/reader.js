@@ -25,10 +25,18 @@ window.openReader = async function (path) {
     more: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2"/></svg>',
     close: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>'
   };
+  const languageState = readerLanguage(store);
+  const { t, bind, locale } = languageState;
   const el = (tag, cls, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  const labelEl = (tag, cls, key) => {
+    const node = el(tag, cls);
+    node.append(document.createTextNode(""));
+    bind(node.firstChild, key);
+    return node;
+  };
   const button = (label, name, run) => {
     const b = el("button", "readerButton");
-    b.title = label; b.setAttribute("aria-label", label);
+    b.dataset.control = name; bind(b, label, "title"); bind(b, label, "aria-label");
     b.innerHTML = icons[name] || "";
     b.onclick = run; return b;
   };
@@ -40,10 +48,10 @@ window.openReader = async function (path) {
   preferences.hidden = true;
   const useTabs = el("input", ""); useTabs.type = "checkbox"; useTabs.id = "readerTabs";
   useTabs.onchange = () => send("preference", { tabs: useTabs.checked });
-  const check = el("label", "", "Open PDFs in tabs"); check.append(useTabs);
+  const check = labelEl("label", "", "Open PDFs in tabs"); check.append(useTabs);
   const native = !!window.__colophonHost;
-  const detach = el("button", "", "Move tab to a new window");
-  detach.title = detach.textContent;
+  const detach = labelEl("button", "", "Move tab to a new window");
+  detach.dataset.control = "detach"; bind(detach, "Move tab to a new window", "title");
   detach.onclick = () => { preferences.hidden = true; send("detach"); };
   if (native) {
     preferences.append(check);
@@ -91,7 +99,7 @@ window.openReader = async function (path) {
   });
   body.append(surface); document.title = path + " — Colophon";
   const labels = {
-    language: "Language", english: "English", rotate: "Rotate the page", auto: "Save marks at once",
+    language: "Language", rotate: "Rotate the page", auto: "Save marks at once",
     drop: "Drop a PDF here", pick: "Open…", recent: "Opened lately",
     look: "Look", light: "Light", dark: "Dark", system: "As the system", zoom: "Zoom", fit: "Fit the width",
     locked: "This PDF needs a password", hint: "Whoever made the file has set it. Colophon doesn't keep it.",
@@ -106,24 +114,25 @@ window.openReader = async function (path) {
     const icon = el("span", "menuIcon"); icon.innerHTML = icons[name]; return icon;
   }
   const appearance = el("fieldset", "readerLook"), options = el("div", "");
-  appearance.append(el("legend", "", labels.look), options);
+  appearance.append(labelEl("legend", "", labels.look), options);
   const system = matchMedia("(prefers-color-scheme: dark)");
   let look = store.get("reader.look", "system");
   const applyLook = () => body.classList.toggle("readerDark", look === "dark" || (look === "system" && system.matches));
   for (const key of ["light", "dark", "system"]) {
-    const option = el("label", "", labels[key]), radio = el("input", "");
+    const option = labelEl("label", "", labels[key]), radio = el("input", "");
     radio.type = "radio"; radio.name = "look"; radio.checked = key === look;
     radio.onchange = () => { look = key; store.set("reader.look", look); applyLook(); };
     option.append(radio); options.append(option);
   }
   system.addEventListener("change", applyLook); applyLook();
-  const language = el("select", ""), languageRow = el("label", "readerLanguage", labels.language);
+  const language = el("select", ""), languageRow = labelEl("label", "readerLanguage", labels.language);
   languageRow.prepend(menuIcon("globe")); languageRow.append(language);
-  language.setAttribute("aria-label", labels.language);
-  language.add(new Option(labels.system, "system")); language.add(new Option(labels.english, "en"));
-  language.value = store.get("reader.language", "system");
-  const locale = () => language.value === "system" ? navigator.language.split("-")[0] : language.value;
-  language.onchange = () => store.set("reader.language", language.value);
+  bind(language, labels.language, "aria-label");
+  language.add(new Option(labels.system, "system"));
+  bind(language.options[0].firstChild, labels.system);
+  for (const [code, name] of Object.entries(languageState.languages)) language.add(new Option(name, code));
+  language.value = languageState.choice;
+  language.onchange = () => languageState.change(language.value);
   if (!path) {
     document.title = "Colophon";
     const box = el("div", "pdfBox"), bar = el("div", "pdfBar"), end = el("div", "readerActions");
@@ -133,14 +142,14 @@ window.openReader = async function (path) {
     const panel = el("section", "readerEmpty"), drop = el("div", "readerDrop noticeActions");
     const icon = el("div", "");
     icon.innerHTML = '<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 3h9l5 5v17H7z M16 3v6h5"/></svg>';
-    const open = el("button", "primary", labels.pick); open.onclick = () => send("add");
-    const title = el("h2", "", labels.drop); title.setAttribute("role", "status");
+    const open = labelEl("button", "primary", labels.pick); open.onclick = () => send("add");
+    const title = labelEl("h2", "", labels.drop); title.setAttribute("role", "status");
     drop.append(icon, title, open);
     const recent = el("div", "readerRecent");
     showRecent = files => {
       recent.replaceChildren();
       if (!files.length) return;
-      recent.append(el("h3", "", labels.recent));
+      recent.append(labelEl("h3", "", labels.recent));
       files.forEach((file, index) => {
         const row = el("button", "");
         row.innerHTML = '<svg width="12" height="14" viewBox="0 0 12 14" stroke="currentColor" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="M3 1h6v11L6 10l-3 2z"/></svg>';
@@ -164,7 +173,7 @@ window.openReader = async function (path) {
     const value = store.get("reader." + k, defaults[k]);
     return k === "pdfTextSize" ? Math.max(10, Math.min(36, Math.round(value) || 14)) : value;
   };
-  const notes = readerNotes(setting, report, text => status.textContent = text);
+  const notes = readerNotes(setting, report, text => status.textContent = t(text), t);
   const put = (k, value) => { store.set("reader." + k, value); notes.change(k, value); };
   const url = await api.rawUrl(path);
   const download = blob => {
@@ -182,25 +191,25 @@ window.openReader = async function (path) {
   const notice = el("section", "readerNotice");
   const field = el("input", "");
   field.type = "password"; field.spellcheck = false; field.autocomplete = "off";
-  field.placeholder = labels.password; field.setAttribute("aria-label", labels.password);
+  bind(field, labels.password, "placeholder"); bind(field, labels.password, "aria-label");
   function message(title, detail, glyph) {
     box.classList.add("waiting");
-    for (const node of bar.querySelectorAll("button:not([title='Reader settings'])")) node.inert = true;
+    for (const node of bar.querySelectorAll("button:not([data-control=more])")) node.inert = true;
     bodyArea.append(notice);
     const icon = el("div", "");
     icon.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round">' + glyph + '</svg>';
     const copy = el("div", "");
     copy.setAttribute("role", "status");
-    copy.append(el("h2", "", title), el("div", "", detail));
+    copy.append(labelEl("h2", "", title), labelEl("div", "", detail));
     notice.replaceChildren(icon, copy);
   }
   function password(resume, wrong) {
     message(labels.locked, labels.hint, '<rect x="6" y="12" width="16" height="12" rx="3"/><path d="M9 12V8a5 5 0 0110 0v4"/>');
-    const row = el("div", "noticeActions"), submit = el("button", "primary", labels.open);
+    const row = el("div", "noticeActions"), submit = labelEl("button", "primary", labels.open);
     row.append(field, submit); notice.append(row);
     field.setAttribute("aria-invalid", String(wrong));
     if (wrong) {
-      const error = el("div", "wrong", labels.wrong); error.setAttribute("role", "status"); notice.append(error);
+      const error = labelEl("div", "wrong", labels.wrong); error.setAttribute("role", "status"); notice.append(error);
     }
     submit.onclick = () => {
       if (submit.disabled) return;
@@ -210,11 +219,11 @@ window.openReader = async function (path) {
     field.focus(); field.select();
   }
   function failure(reason) {
-    message(labels.broken, labels[reason] + " " + labels.unchanged, '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
-    const row = el("div", "noticeActions"), retry = el("button", "", labels.retry);
+    message(labels.broken, () => t(labels[reason]) + " " + t(labels.unchanged), '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
+    const row = el("div", "noticeActions"), retry = labelEl("button", "", labels.retry);
     retry.onclick = () => location.reload(); row.append(retry);
     if (native) {
-      const reveal = el("button", "", labels.reveal);
+      const reveal = labelEl("button", "", labels.reveal);
       reveal.onclick = () => send("reveal"); row.append(reveal);
     }
     notice.classList.add("broken"); notice.append(row);
@@ -241,7 +250,7 @@ window.openReader = async function (path) {
     if (thumb && thumb.offsetWidth) thumb.scrollIntoView({block:"nearest"});
   }
   const shortPage = matchMedia("(width < 760px)");
-  const viewer = AppPdf.open({ locale, shortPage, pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer || !!printing, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  const viewer = AppPdf.open({ t, shortPage, pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer || !!printing, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => new Uint8Array(await viewerBytes())
   });
@@ -263,7 +272,7 @@ window.openReader = async function (path) {
   const quick = el("div", "readerQuick");
   redo.after(quick);
   const arrow = button("Tool options", "down", () => { params.hidden = !params.hidden; });
-  arrow.hidden = true; tools.after(arrow);
+  arrow.dataset.control = "options"; arrow.hidden = true; tools.after(arrow);
   document.addEventListener("pointerdown", e => {
     if (!params.contains(e.target) && !quick.contains(e.target) && !arrow.contains(e.target)) params.hidden = true;
   });
@@ -277,9 +286,11 @@ window.openReader = async function (path) {
   const menu = el("div", "readerLayout");
   menu.hidden = true; box.append(menu);
   function choice(label, key, options) {
-    const select = el("select", ""), line = el("label", "", label);
-    select.setAttribute("aria-label", label);
-    for (const [value, name] of options) select.add(new Option(name, value));
+    const select = el("select", ""), line = labelEl("label", "", label);
+    bind(select, label, "aria-label");
+    for (const [value, name] of options) {
+      const option = new Option(name, value); bind(option.firstChild, name); select.add(option);
+    }
     select.value = store.get("reader." + key, options[0][0]);
     select.onchange = () => { put(key, select.value); arrange(); };
     line.append(select); menu.append(line); return select;
@@ -291,12 +302,12 @@ window.openReader = async function (path) {
     viewer.layout({ flow: flow.value, columns: spread.value === "1" ? 1 : 2,
       cover: spread.value === "cover", fit: fit.value, rotate, restore });
   }
-  const layout = el("button", "", "Page layout");
+  const layout = labelEl("button", "", "Page layout");
   layout.onclick = () => { preferences.hidden = true; menu.hidden = !menu.hidden; };
   const rotate = el("button", "", "Rotate clockwise");
   rotate.onclick = e => { preferences.hidden = true; arrange(e.shiftKey ? -90 : 90); };
   layout.prepend(menuIcon("two"));
-  rotate.setAttribute("aria-label", rotate.textContent); rotate.textContent = labels.rotate;
+  bind(rotate, "Rotate clockwise", "aria-label"); bind(rotate.firstChild, labels.rotate);
   rotate.prepend(menuIcon("rotate"));
   preferences.append(layout, rotate);
   document.addEventListener("pointerdown", e => {
@@ -313,26 +324,24 @@ window.openReader = async function (path) {
   function print() {
     if (printing || transfer || !viewer.pages.length || !notes.finish()) return;
     printing = true;
-    readerPrint({ el, viewer, store, download, current: reading + 1, locale: locale(),
+    readerPrint({ el, viewer, store, download, current: reading + 1, t,
       close() { printing = false; viewer.resumeAutosave(); } });
   }
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   const saveMenu = el("div", "readerLayout readerSave");
   const saveArrow = button("Save menu", "down", () => { saveMenu.hidden = !saveMenu.hidden; });
-  const words = () => ({
-    en:["Save","Save As…"], ru:["Сохранить","Сохранить как…"], kk:["Сақтау","Басқаша сақтау…"]
-  }[locale()] || ["Save","Save As…"]);
+  saveArrow.dataset.control = "save-menu";
   function saveRow(label, chord, action) {
     const row = el("button", "");
-    row.setAttribute("aria-label", label);
+    bind(row, label, "aria-label");
     const icon = el("span", "");
     if (action === "save") icon.innerHTML = icons.save;
-    row.append(icon, el("span", "", label), el("kbd", "", chord));
+    row.append(icon, labelEl("span", "", label), el("kbd", "", chord));
     row.dataset.action = action;
     saveMenu.append(row); return row;
   }
-  const saveCurrent = saveRow(words()[0], "Ctrl+S", "save");
-  const saveCopy = saveRow(native ? words()[1] : "Save a copy", "Ctrl+Shift+S", "save-as");
+  const saveCurrent = saveRow("Save", "Ctrl+S", "save");
+  const saveCopy = saveRow(native ? "Save As…" : "Save a copy", "Ctrl+Shift+S", "save-as");
   function saveAs() {
     saveMenu.hidden = true;
     if (transfer || !notes.finish()) return;
@@ -370,33 +379,30 @@ window.openReader = async function (path) {
   saveCurrent.onclick = () => { saveMenu.hidden = true; viewer.save(); };
   saveCopy.onclick = saveAs;
   language.onchange = () => {
-    store.set("reader.language", language.value);
-    viewer.refreshPage();
-    for (const [i, row] of [saveCurrent, saveCopy].entries()) {
-      if (i && !native) continue;
-      row.children[1].textContent = words()[i]; row.setAttribute("aria-label", words()[i]);
-    }
+    languageState.change(language.value);
+    viewer.refreshLanguage();
+    controls(viewer.tool);
   };
   saveMenu.hidden = true; box.append(saveMenu);
   document.addEventListener("pointerdown", e => {
     if (!saveMenu.contains(e.target) && !saveArrow.contains(e.target)) saveMenu.hidden = true;
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") saveMenu.hidden = true; });
-  const expand = el("button", "", "Full screen");
+  const expand = labelEl("button", "", "Full screen");
   expand.onclick = () => { preferences.hidden = true; full(); };
-  expand.setAttribute("aria-label", expand.textContent);
+  bind(expand, "Full screen", "aria-label");
   expand.prepend(menuIcon("full")); expand.append(el("kbd", "", "F11"));
   preferences.append(expand);
   if (native) preferences.append(detach);
   end.append(button("Find", "search", () => viewer.find()), button("Print", "print", print), save, saveArrow);
   box.append(status);
-  const auto = el("label", "readerAuto", labels.auto), autosave = el("input", "");
+  const auto = labelEl("label", "readerAuto", labels.auto), autosave = el("input", "");
   autosave.type = "checkbox"; autosave.checked = setting("autosaveDelayMs") > 0;
   autosave.onchange = () => put("autosaveDelayMs", autosave.checked ? 1500 : 0);
   auto.append(autosave); preferences.append(auto);
   if (native) preferences.append(check);
   preferences.append(appearance, languageRow);
-  const menuZoom = el("div", "menuZoom", labels.zoom), fitWidth = el("button", "", labels.fit);
+  const menuZoom = labelEl("div", "menuZoom", labels.zoom), fitWidth = labelEl("button", "", labels.fit);
   const zoomButtons = [...zoom.querySelectorAll("button:not(.pageNo)")];
   fitWidth.onclick = () => menuZoom.querySelector(".zoom").click();
   menuZoom.prepend(menuIcon("search"));
@@ -448,7 +454,7 @@ window.openReader = async function (path) {
     if (tool === "select") return;
     const kind = tool === "text" ? "Text" : tool === "pen" ? "Pen" : tool === "highlight" ? "Highlighter" : "Eraser";
     const prefix = "pdf" + (tool === "highlight" ? "Highlight" : kind);
-    const head = el("div", "readerHeading", kind);
+    const head = labelEl("div", "readerHeading", kind);
     head.append(button("Close options", "close", () => params.hidden = true)); params.append(head);
     const tint = () => {
       tintTools();
@@ -469,7 +475,7 @@ window.openReader = async function (path) {
       let after = quick.firstChild;
       for (const colour of colours) {
         const dot = el("button", "dot");
-        dot.title = colour; dot.setAttribute("aria-label", kind + " " + colour);
+        dot.title = colour; dot.setAttribute("aria-label", t(kind) + " " + colour);
         const chip = el("i", ""); chip.style.background = colour; dot.append(chip);
         dot.onclick = () => {
           if (setting(prefix + "Colors") === colour) { params.hidden = !params.hidden; return; }
@@ -482,7 +488,7 @@ window.openReader = async function (path) {
     if (tool === "pen") {
       quick.append(el("span", "readerSep"));
       for (const width of [1.4, 2.6, 4.4]) {
-        const b = el("button", "wid"); b.title = "Pen " + width + " pt"; b.value = width;
+        const b = el("button", "wid"); b.title = t("Pen") + " " + width + " pt"; b.value = width;
         b.innerHTML = '<svg width="20" height="12" viewBox="0 0 20 12"><path d="M2 8c4-7 6 5 9 0s4-5 7-2" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round"/></svg>';
         b.onclick = () => { put("pdfPenWidth", width); controls(tool); };
         quick.append(b);
@@ -490,7 +496,8 @@ window.openReader = async function (path) {
     }
     tint();
     function add(label, key, type, min, max) {
-      const input = el("input", ""); input.type = type; input.title = kind + " " + label;
+      const input = el("input", ""); input.type = type; input.title = locale() === "en" ? kind + " " + label :
+        t(kind) + " — " + t(label[0].toUpperCase() + label.slice(1));
       input.setAttribute("aria-label", input.title);
       if (type === "range") { if (key === "pdfPenWidth") input.step = .1; input.min = min; input.max = max; }
       input.value = setting(key); const val = el("span", "readerValue");
@@ -502,7 +509,7 @@ window.openReader = async function (path) {
         }
         tint();
       };
-      const row = el("label", "", label[0].toUpperCase() + label.slice(1));
+      const row = el("label", "", t(label[0].toUpperCase() + label.slice(1)));
       row.append(input); params.append(row);
       if (type !== "color") { update(); row.append(val); }
       else {
@@ -515,19 +522,19 @@ window.openReader = async function (path) {
     }
     if (tool !== "eraser") { add("colour", prefix + "Colors", "color"); add("opacity", prefix + "Opacity", "range", 1, 100); }
     if (tool === "text") {
-      const fonts = el("select", ""); fonts.setAttribute("aria-label", "Font family");
+      const fonts = el("select", ""); fonts.setAttribute("aria-label", t("Font family"));
       for (const family of new Set([setting("pdfTextFont"), "Arial", "Georgia", "Times New Roman", "Verdana",
         "Courier New", "Segoe UI", "Noto Sans", "DejaVu Sans"])) fonts.add(new Option(family, family));
       fonts.onchange = () => put("pdfTextFont", fonts.value);
       const size = el("select", "noteSize");
       for (let n = 10; n <= 36; n++) size.add(new Option(n,n));
       size.value = setting("pdfTextSize");
-      size.setAttribute("aria-label", "Font size");
+      size.setAttribute("aria-label", t("Font size"));
       size.onchange = () => { size.value = Math.max(10, Math.min(36, Number(size.value))); put("pdfTextSize", +size.value); compactSize.value = size.value; };
-      const fontRow = el("label", "", "Font");
+      const fontRow = labelEl("label", "", "Font");
       fontRow.append(fonts); quick.append(size);
       const other = el("input", "");
-      other.type = "text"; other.maxLength = 128; other.placeholder = "Other installed font";
+      other.type = "text"; other.maxLength = 128; other.placeholder = t("Other installed font");
       other.setAttribute("aria-label", other.placeholder);
       other.onchange = () => {
         const name = other.value.trim().replace(/["\\]/g, "");
@@ -539,7 +546,7 @@ window.openReader = async function (path) {
       };
       params.append(fontRow, other);
       const compactSize = size.cloneNode(true); compactSize.value = size.value;
-      compactSize.setAttribute("aria-label", "Compact font size");
+      compactSize.setAttribute("aria-label", t("Compact font size"));
       compactSize.onchange = () => { size.value = compactSize.value; size.onchange(); compactSize.value = size.value; };
       params.append(compactSize); return;
     }
@@ -568,7 +575,8 @@ window.openReader = async function (path) {
   tools.insertBefore(toolButtons[4], toolButtons[3]);
   [...tools.children].forEach((b, n) => {
     b.innerHTML = icons[["cursor","highlighter","pen","text","eraser"][n]];
-    if (n) b.setAttribute("aria-description", "Right-click for tool options");
+    b.dataset.control = ["cursor","highlight","pen","text","eraser"][n];
+    if (n) bind(b, "Right-click for tool options", "aria-description");
     b.oncontextmenu = e => {
       e.preventDefault(); if (b.disabled || !n) return;
       if (!b.classList.contains("on")) b.click();
@@ -578,6 +586,13 @@ window.openReader = async function (path) {
   undo.innerHTML = icons.undo; undo.title = "Undo the last mark";
   zoom.querySelector('[title="Smaller"]').innerHTML = icons.minus;
   zoom.querySelector('[title="Larger"]').innerHTML = icons.plus;
+  zoom.querySelector('[title="Smaller"]').dataset.control = "minus";
+  zoom.querySelector('[title="Larger"]').dataset.control = "plus";
+  for (const node of box.querySelectorAll(".seg button, .zooms [title], .pdfFind [title], .pdfFind input")) {
+    for (const attr of ["title","aria-label","placeholder"])
+      if (node.hasAttribute(attr)) bind(node, node.getAttribute(attr), attr);
+  }
+  bind(undo, undo.title, "title"); bind(undo, "Undo the last mark", "aria-label");
   placeZoom();
   tools.addEventListener("click", () => controls(viewer.tool));
   controls("select");
@@ -594,7 +609,7 @@ window.openReader = async function (path) {
   arrange(0, true);
   const heading = el("div", "readerHeading");
   const outlineTree = el("div", ""), previews = el("div", "");
-  const bookmarks = el("button", "", "Bookmarks"), thumbs = el("button", "", "Pages");
+  const bookmarks = labelEl("button", "", "Bookmarks"), thumbs = labelEl("button", "", "Pages");
   function panel(showPages) {
     outlineTree.hidden = showPages; previews.hidden = !showPages;
     bookmarks.setAttribute("aria-pressed", String(!showPages));

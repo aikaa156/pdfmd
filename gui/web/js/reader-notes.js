@@ -1,5 +1,5 @@
 // An editor lives in its PDF page. All positions kept outside the DOM are PDF points.
-window.readerNotes = function (setting, report, message) {
+window.readerNotes = function (setting, report, message, t) {
   const unit = 96 / 72;
   let draft = null;
   const measure = document.createElement("canvas").getContext("2d");
@@ -59,7 +59,7 @@ window.readerNotes = function (setting, report, message) {
   function edit(p, at, old, done) {
     const frame = document.createElement("div"), input = document.createElement("textarea");
     frame.className = "textEditor";
-    input.setAttribute("aria-label", "Annotation text");
+    input.setAttribute("aria-label", t("Annotation text"));
     input.maxLength = 4000; input.rows = 1; input.spellcheck = false;
     input.value = old?.text || "";
     const [left, bottom, right, top] = p.view.viewBox;
@@ -141,7 +141,7 @@ window.readerNotes = function (setting, report, message) {
     p.box.append(frame); watch.observe(p.box); place(); input.focus();
   }
   document.addEventListener("pointerdown", e => {
-    if (draft && !e.target.closest(".textEditor,.readerParams,.readerQuick,[title='Tool options']") && !draft.finish()) {
+    if (draft && !e.target.closest(".textEditor,.readerParams,.readerQuick,[data-control=options]") && !draft.finish()) {
       e.preventDefault(); e.stopPropagation();
     }
   }, true);
