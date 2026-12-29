@@ -862,20 +862,35 @@ another format exports instead of saving the source, so that export is noticed. 
 popup with the common formats first, an engine popup under PDF, the pdfmd command shown) stays proposed, not chosen.
 
 ### History panel
-Partly built (2026-12-30): step 1 (read-only core and API) and `.backups/` automatic version keeping are built —
+Partly built (2026-12-30): step 1 (read-only core and API), `.backups/` automatic version keeping, version names and
+failed studio builds in `.hst` are built —
 `pdfmd --history FILE --json`, `GET /api/history` (paged with `limit`/`before`, `serve-history-page`, in-memory
-metadata and `change` cache, deduplication of unchanged plain copies, causal ordering when clocks jump back or share a
-second), `GET /api/history/text`, safe git access (`history-git-timeout`, `--no-pager`, no prompts, macOS Command Line
-Tools check, never started outside a repository or in a stranger's `.mdz`), plus automatic `.backups/` copies on the
-studio server before saves (`history-minutes`, default 15; 0 = none by time; negative = at every save; first save
-keeps one too), before builds for the document and its parts (`history-before-build`, default on; one copy when
-`backup:` is also on), explicit `POST /api/history`, shared exclusive snapshot writing (never overwriting a version),
-non-blocking failure reporting (`keeps.failed`), a limit for the automatic copies alone (`history-keep` 50, told once when
-`history-warn-percent` 20 is left; they have a name of their own, `NAME.DATE-TIME.auto.bak`, so a copy of the person's is never
-cleared, and git leaves them out by a `.gitignore` in the backup folder), and
+metadata and `change` cache, deduplication of unchanged plain copies except named or built ones, causal ordering when
+clocks jump back or share a second), `GET /api/history/text`, safe git access (`history-git-timeout`, `--no-pager`, no
+prompts, macOS Command Line Tools check, never started outside a repository or in a stranger's `.mdz`), automatic
+`.backups/` copies on the studio server before saves (`history-minutes`, default 15; 0 = none by time; negative = at
+every save; first save keeps one too), before builds for the document and its parts (`history-before-build`, default
+on; one copy when `backup:` is also on), explicit `POST /api/history`, shared exclusive snapshot writing (never
+overwriting a version), non-blocking failure reporting (`keeps.failed`), a limit for the automatic copies alone
+(`history-keep` 50, told once when `history-warn-percent` 20 is left; they have a name of their own,
+`NAME.DATE-TIME.auto.bak`, so a copy of the person's is never cleared, and git leaves them out by a `.gitignore` in the
+backup folder), version naming (`PUT /api/history/name` for any copy, commit or build, `id: "now"` keeping disk first,
+empty name clearing it, one-line trimmed names in any script with control characters refused, stored as `# pdfmd-name`
+lines in `.hst` preserved by older pdfmd versions, preserving unrelated hand-written lines verbatim, following a link only
+to a `.hst` of the project or of the document's folder, seeding from `NAME.unpacked/NAME.hst` while leaving the unpacked file untouched, locked across all
+concurrent writers with `history-lock-seconds` — default 5, 0 = do not wait, negative = forever, user setup only — without
+holding `studio.lock` while waiting, exempting named versions from `history-keep` and `backup.keep` counting and pruning;
+stale names ignored; renaming or moving a document alone leaves old copies and `.hst` names behind while moving the whole
+project folder keeps relative copy IDs working including in shared backup folders), failed studio builds recorded in `.hst`
+(`# pdfmd-failed` lines scoped per document and filename with when, duration, first error sentence, engine, line and built
+version; unique IDs even for duplicate hand-written lines; stopped builds excluded; CLI `pdfmd FILE` unchanged;
+`history-keep-failed` default 20, 0 = none, negative = all, user setup only, with named failed builds kept, not counted, and
+keeping stable IDs), non-blocking `.hst` fault handling (read-only, held lock timeout, folder, damaged UTF-8 never
+overwritten by studio or terminal writers, a link that must not be followed, disk full). Known and left: with a shared backup folder the
+names of an unpacked document's own `.hst` go out of sight once the shared one begins, and compiles moved into the notes come
+back from `NAME.unpacked/NAME.hst` with the next stamped build. Also built:
 exclusions for the PDF reader window, protected `.mdz`, paths outside the project and unsaved text folders. Still open:
-the History view and restore in the page, names, failed builds, the `pdfmd/history` branch, permanent deletion, and
-`.tar.xz` PDF archives.
+the History view and restore in the page, the `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
 The branch opens Colophon 0.7 (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
 The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
 branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.

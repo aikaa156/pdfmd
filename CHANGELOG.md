@@ -1,5 +1,84 @@
 # Changelog — pdfmd.py
 
+## v3.36.94 — 2026-12-30
+
+Pre-edit state: commit `a959cf13`.
+
+**History version names and failed studio builds in `.hst`.**
+
+- Added `PUT /api/history/name {"path": NAME, "id": ID, "name": TEXT}`
+  (`lib/pdfmd_serve/history.py`, `lib/pdfmd_serve/core.py`): names any version (copy,
+  commit or build), clears the name when `name` is empty, and for `id: "now"` keeps the
+  file on disk first as `POST /api/history` does before naming it, returning
+  `{"path", "version"}` with the exact item schema of `GET /api/history`. Names are
+  single-line, trimmed, in any script, with control characters refused (`400 name`); no
+  extra maximum-length limit is added because request bodies are already bounded by
+  `serve-max-request-mb`.
+- Stored version names (`# pdfmd-name ...`) and failed studio builds
+  (`# pdfmd-failed ...`) in the document's `.hst` (`lib/pdfmd_history/hst.py`), scoped per
+  document and filename (`doc=` via `automatic_tag` and `file=`) so shared backup folders
+  and same-stem files such as `a.md` and `a.tex` stay separate, written with the
+  document's permissions (keeping `0600` private files private), preserving every
+  unrelated hand-written line, BOM, line ending, extra field, comment and control byte
+  verbatim, and seeding a new `.backups/NAME.hst` from `NAME.unpacked/NAME.hst` without
+  modifying the unpacked file. Verified against `v3.36.62`'s `hst.py` (`ff747fd7`) that
+  older pdfmd versions read `.hst` without fault and preserve every name and failed-build
+  line verbatim when rewriting it.
+- Serialized every `.hst` read-modify-write — `set_version_name()`, `record_failed_build()`,
+  `add_entry()`, `record.write_history()`, `record.finish_history(False)`,
+  `--history-to-file`, `--history-to-notes` and `--merge-history -o` — under `hst.locked()`
+  (both Unix `fcntl.flock` and Windows `msvcrt.locking(LK_NBLCK)` never proceed without the
+  lock), with user-only setting `options.history-lock-seconds` (default 5; 0 = do not wait;
+  negative = wait as long as it takes; registered in `lib/pdfmd_setup/inventory.py` and
+  `registry.py`). `PUT /api/history/name` releases `studio.lock` before waiting on
+  `hst.locked()` so a held `.hst` lock never blocks `PUT /api/file` saves; when the wait
+  expires or a `.hst` is damaged, nothing is written over it and saves or builds go on with
+  `keeps.failed` (`locked`/`damaged`) or a `history-write`/`history-restore` warning.
+- A `.hst` that is a link is followed only when its target is a `.hst` too and lies in the
+  project (without one: in the folder of the link or of the document), and then keeps its own
+  permissions; any other link is refused with a warning and nothing is written. The same
+  holds for `NAME.unpacked/NAME.hst`, which is not read from outside. A new line is never
+  glued to a last line that has no line end. A version that is being named is not cleared by
+  a save that comes in between. When pdfmd's cache takes no lock file, the temporary folder
+  does. A copy such as `a.md.bak` beside `a.md` hides none of the versions of `a.md`.
+- Kept relative backup-folder paths in `copy_id()` (`lib/pdfmd_history/keep.py`) so named
+  copies in shared backup folders survive moving the whole project folder; exempted named
+  versions from `history-keep`, `backup.keep` (`lib/pdfmd_history/backups.py`) and
+  `history-keep-failed` counting and pruning (skipping pruning if `.hst` cannot be read); kept
+  named same-text copies visible in `GET /api/history` and `pdfmd --history --json`
+  (`lib/pdfmd_history/listing.py`); preserved `title` on unchanged `POST /api/history`
+  answers; prevented named failed builds from changing id when an older unnamed one is
+  trimmed; gave every version (including duplicate hand-written failed lines) a unique id so
+  pagination always terminates; excluded `.hst` and sibling-document snapshots (such as
+  `data.csv.md` beside `data.csv`) from snapshot scans; and enforced ASCII bounded-length
+  parsing for numbers and dates in `.hst`, copy names, query limits and `--history`
+  references.
+- Recorded failed studio builds (`POST /api/build` over HTTP in `lib/pdfmd_serve/jobs.py` and
+  one-shot `pdfmd --api POST /api/build` in `lib/pdfmd_serve/commands.py`) in `.hst` with when,
+  duration in seconds, the first error sentence, engine, error line when known, filename and
+  the copy kept before that build; builds stopped by the user are not recorded and terminal
+  `pdfmd FILE` is unchanged. Added user-only setting `options.history-keep-failed` (default
+  20; 0 = none recorded, negative = all stay) in `lib/pdfmd_setup/inventory.py` and
+  `registry.py`.
+- Blocked naming and failed-build recording in reader windows, protected `.mdz` archives,
+  unsaved text folders and outside-project paths with the same codes as `POST /api/history`;
+  turned read-only, held-lock timeout, folder, damaged non-UTF-8, escaping-symlink, disk-full
+  and invalid-setting `.hst` faults into structured `keeps.failed` reports without tracebacks
+  or stopping saves or builds.
+- Updated `docs/reference.md`, `docs/design/colophon.md`, `TODO.md` and
+  `docs/generated/settings.md`. `pdfmd.py` stays at 799 lines (only `PDFMD_VERSION` bumped);
+  startup module count unchanged (195).
+- Tests: added `tests/test_serve_history_names.py` (40 tests, including concurrent terminal
+  and server writers, moved shared-backup projects, mixed `a.md`/`a.tex`/`a.b.md`/`data.csv.md`
+  projects and all reviewer edge cases, also run without Pandoc) and extended
+  `tests/test_serve_history_keep.py`; ran `test_serve_history`, `test_serve_history_keep`,
+  `test_serve_history_names`, `test_history`, `test_partial_history`, `test_backup_keep`,
+  `test_setup`, `test_docs_consistency`, `test_wrap_changelog`, `test_encoding_guard`,
+  `test_gen_reference`, `test_old_python_syntax` and `test_diagnostic_ids` (plus the history
+  modules with `PATH=/usr/bin:/bin`). `test_serve_jobs`, `test_serve`, `test_mdz_write` and
+  `test_packaging` pass too. A reviewer read it twice. Not run on Windows, where the lock is
+  another one: tried there only through a stand-in.
+
 ## v3.36.93a — 2026-12-30 — Colophon 0.6.62
 
 Pre-edit state: commit `a6950f68`.

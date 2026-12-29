@@ -1,12 +1,16 @@
-"""History routes and automatic `.backups/` version keeping of `pdfmd --serve` and `pdfmd --api`.
+"""History routes, version naming, failed-build recording and automatic `.backups/` version keeping of
+`pdfmd --serve` and `pdfmd --api`.
 
-Handles `GET /api/history`, `POST /api/history` and `GET /api/history/text`, plus pre-save (`history-minutes`) and
-pre-build (`history-before-build`) snapshot keeping for the studio server."""
+Handles `GET /api/history`, `POST /api/history`, `PUT /api/history/name` and `GET /api/history/text`, plus
+pre-save (`history-minutes`), pre-build (`history-before-build`) snapshot keeping and studio failed-build
+recording (`history-keep-failed`)."""
 
 from __future__ import annotations
 
 import functools
+import math
 import re
+import secrets
 import time
 from pathlib import Path
 
@@ -16,13 +20,16 @@ from .core import ApiError, filesystem_error, is_binary, kind_of
 # 0 returns none; a negative number returns all in one page.
 HISTORY_PAGE = 50
 
-_POSITIVE_INT_RE = re.compile(r"^[1-9]\d*$")
+_POSITIVE_INT_RE = re.compile(r"^[1-9][0-9]{0,9}$")
 
 _FAILURE_STATUS = {
     "permission": 403,
     "outside": 403,
     "no_space": 507,
     "not_a_folder": 409,
+    "not_a_file": 409,
+    "damaged": 422,
+    "locked": 503,
     "backup_setting": 400,
     "filesystem": 500,
 }
@@ -63,7 +70,7 @@ def _cache(studio):
 
 
 def _blocked(studio) -> bool:
-    """Places where the studio server never keeps version copies."""
+    """Places where the studio server never keeps versions, names or failed builds."""
     if studio.reader_file is not None:
         return True
     if studio.unsaved is not None:
@@ -81,6 +88,28 @@ def effective_settings(studio) -> tuple[int | float, bool]:
     minutes = cfg_minutes if studio.history_minutes is ... else studio.history_minutes
     before_build = cfg_before_build if studio.history_before_build is ... else studio.history_before_build
     return minutes, bool(before_build)
+
+
+def _effective_keep_failed(studio) -> int:
+    from pdfmd_history.keep import history_keep_failed
+
+    if studio.history_keep_failed is ...:
+        return history_keep_failed()
+    return int(studio.history_keep_failed)
+
+
+def _hst_location(studio, path: Path, metadata: list[Path]) -> tuple[Path, str]:
+    """Return `(hst_path, doc_tag)` for `path`, checking backup-dir containment against `studio.root`."""
+    from pdfmd_history import backups
+    from pdfmd_history.keep import _OutsideProject, _resolve_options, backup_dir_allowed
+
+    options = _resolve_options(path, metadata)
+    allowed, backup_dir = backup_dir_allowed(path, options, studio.root)
+    if not allowed:
+        raise _OutsideProject()
+    hst_path = backup_dir / f"{path.stem}.hst"
+    doc_tag = backups.automatic_tag(path, backup_dir).lstrip(".")
+    return hst_path, doc_tag
 
 
 def _studio_keeps(studio, path: Path, name: str, base_keeps: dict) -> dict:
@@ -141,65 +170,188 @@ def keep_before_save(studio, path: Path, name: str, old_bytes: bytes) -> dict:
         project_root=studio.root,
         last_monotonic=studio.history_last_mono.get(name),
     )
-    if result.failure is not None:
-        studio.history_failures[name] = result.failure
-        return {"failed": result.failure, "warning": None}
-    if result.checked:
-        studio.history_failures.pop(name, None)
     if result.kept:
         studio.history_last_mono[name] = time.monotonic()
+    if result.failure is not None:
+        studio.history_failures[name] = result.failure
+        return {"failed": result.failure, "warning": result.warning}
+    if result.checked:
+        studio.history_failures.pop(name, None)
     return {"failed": studio.history_failures.get(name), "warning": result.warning}
 
 
-@_never_stops
-def keep_before_build(studio, source: Path) -> dict:
-    """Keep pre-build copies of `source` and its parts when `history-before-build` is on; never raises. Answers `keeps` for the build."""
+def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
+    """Keep pre-build copies of `source` and its parts when `history-before-build` is on; never raises.
+
+    Returns `(keeps, built_version_id)` where `built_version_id` is the copy id of `source` kept or matched
+    before this build (or None if none was kept).
+    """
+    from pdfmd_base import UsageError
+
     keeps: dict = {"failed": None, "warning": None}
+    built_version: str | None = None
     if _blocked(studio):
-        return keeps
-    _, before_build = effective_settings(studio)
-    if not before_build:
-        return keeps
-    from pdfmd_history.keep import keep_version
+        return keeps, None
+    try:
+        _, before_build = effective_settings(studio)
+        if not before_build:
+            return keeps, None
+        from pdfmd_history.keep import copy_id, keep_version
 
-    if kind_of(source.name) == "markdown":
-        _, raw_files = studio.pdf_of(source)
-    else:
-        raw_files = [source]
-    targets: list[tuple[Path, str]] = []
-    seen: set[str] = set()
-    for candidate in (source, *raw_files):
-        name = studio._project_name(candidate)
-        if name is None or name in seen:
-            continue
-        seen.add(name)
-        targets.append((studio.root / name, name))
-
-    for file_path, file_name in targets:
-        try:
-            raw = file_path.read_bytes()
-        except OSError:
-            continue
-        if is_binary(raw):
-            continue
-        result = keep_version(
-            file_path,
-            _metadata_for(file_path, raw),
-            data=raw,
-            mode="build",
-            before_build=True,
-            project_root=studio.root,
-        )
-        if result.failure is not None:
-            studio.history_failures[file_name] = result.failure
-            keeps["failed"] = keeps["failed"] or result.failure
+        if kind_of(source.name) == "markdown":
+            _, raw_files = studio.pdf_of(source)
         else:
-            if result.checked:
-                studio.history_failures.pop(file_name, None)
+            raw_files = [source]
+        targets: list[tuple[Path, str]] = []
+        seen: set[str] = set()
+        source_name = studio._project_name(source)
+        for candidate in (source, *raw_files):
+            name = studio._project_name(candidate)
+            if name is None or name in seen:
+                continue
+            seen.add(name)
+            targets.append((studio.root / name, name))
+
+        for file_path, file_name in targets:
+            try:
+                raw = file_path.read_bytes()
+            except OSError:
+                continue
+            if is_binary(raw):
+                continue
+            result = keep_version(
+                file_path,
+                _metadata_for(file_path, raw),
+                data=raw,
+                mode="build",
+                before_build=True,
+                project_root=studio.root,
+            )
             if result.kept:
                 studio.history_last_mono[file_name] = time.monotonic()
-            keeps["warning"] = keeps["warning"] or result.warning
-    return keeps
+            if file_name == source_name and result.path is not None:
+                built_version = copy_id(result.path, file_path)
+            if result.failure is not None:
+                studio.history_failures[file_name] = result.failure
+                keeps["failed"] = keeps["failed"] or result.failure
+            else:
+                if result.checked:
+                    studio.history_failures.pop(file_name, None)
+                keeps["warning"] = keeps["warning"] or result.warning
+        return keeps, built_version
+    except (Exception, UsageError) as error:
+        from pdfmd_history.keep import classify_failure
+
+        failure = classify_failure(error)
+        keeps["failed"] = keeps["failed"] or failure
+        return keeps, built_version
+
+
+def keep_before_build(studio, source: Path) -> dict:
+    """Keep pre-build copies of `source` and its parts when `history-before-build` is on; never raises. Answers `keeps` for the build."""
+    return prepare_build(studio, source)[0]
+
+
+def _extract_engine(answer: dict, requested: str) -> str | None:
+    result = answer.get("result")
+    if isinstance(result, dict):
+        eng = result.get("engine")
+        if isinstance(eng, dict):
+            for key in ("used", "chosen", "requested"):
+                value = eng.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+        elif isinstance(eng, str) and eng.strip():
+            return eng.strip()
+    return requested.strip() or None
+
+
+def _extract_seconds(answer: dict, elapsed: float) -> float:
+    result = answer.get("result")
+    if isinstance(result, dict):
+        timings = result.get("timings")
+        if isinstance(timings, dict):
+            total = timings.get("total_s")
+            if isinstance(total, (int, float)) and not isinstance(total, bool) and math.isfinite(total) and total >= 0:
+                return round(float(total), 1)
+    return round(max(0.0, float(elapsed)), 1)
+
+
+def _extract_error(answer: dict) -> str:
+    from pdfmd_history.hst import sanitize_error_sentence
+
+    err = answer.get("error")
+    if isinstance(err, dict):
+        for key in ("summary", "message"):
+            value = err.get(key)
+            if isinstance(value, str) and value.strip():
+                return sanitize_error_sentence(value)
+    return "The build failed."
+
+
+def _extract_line(answer: dict, doc_name: str) -> int | None:
+    place = answer.get("place")
+    if isinstance(place, dict):
+        line = place.get("line")
+        if isinstance(line, int) and not isinstance(line, bool) and line > 0:
+            if place.get("file") in (None, doc_name):
+                return line
+    return None
+
+
+def record_failed_build(
+    studio,
+    source: Path,
+    answer: dict,
+    *,
+    elapsed: float,
+    engine: str = "",
+    version_id: str | None = None,
+    keeps: dict | None = None,
+) -> dict:
+    """Record a failed studio build in `source`'s `.hst`; never raises and never records a stopped build."""
+    from pdfmd_base import UsageError
+    from pdfmd_history import hst
+    from pdfmd_history.keep import _now, classify_failure
+
+    current_keeps = dict(keeps) if keeps is not None else {"failed": None, "warning": None}
+    if _blocked(studio) or answer.get("ok") or answer.get("stopped"):
+        return current_keeps
+    name = studio._project_name(source)
+    if name is None:
+        return current_keeps
+    source_path = studio.root / name
+    try:
+        limit = _effective_keep_failed(studio)
+        if limit == 0:
+            return current_keeps
+        hst_path, doc_tag = _hst_location(studio, source_path, _metadata_for(source_path))
+        item = hst.FailedBuild(
+            when=_now().strftime("%Y-%m-%d %H:%M:%S"),
+            error=_extract_error(answer),
+            bid=secrets.token_hex(4),
+            seconds=_extract_seconds(answer, elapsed),
+            engine=_extract_engine(answer, engine),
+            version=version_id,
+            line=_extract_line(answer, name),
+            doc_tag=doc_tag,
+            file=source_path.name,
+        )
+        hst.record_failed_build(
+            hst_path,
+            item,
+            source_path.name,
+            keep=limit,
+            document=source_path,
+            project_root=studio.root,
+        )
+        if current_keeps.get("failed") is None:
+            studio.history_failures.pop(name, None)
+    except (Exception, UsageError) as error:
+        failure = classify_failure(error, for_hst=True)
+        studio.history_failures[name] = failure
+        current_keeps["failed"] = current_keeps.get("failed") or failure
+    return current_keeps
 
 
 def list_versions(studio, query: dict, body: dict) -> tuple[int, dict]:
@@ -236,7 +388,9 @@ def list_versions(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`POST /api/history {"path": NAME}`: keeps the file as it is on disk now and returns the version."""
-    from pdfmd_history.keep import keep_version
+    from pdfmd_base import UsageError
+    from pdfmd_history import hst
+    from pdfmd_history.keep import copy_id, keep_version
     from pdfmd_history.listing import describe_copy
 
     if body.keys() - {"path"}:
@@ -253,9 +407,10 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
             raise filesystem_error(error) from error
         if is_binary(raw):
             raise ApiError(415, "binary", f"{name} is not a text file")
+        metadata = _metadata_for(path, raw)
         result = keep_version(
             path,
-            _metadata_for(path, raw),
+            metadata,
             data=raw,
             mode="explicit",
             project_root=studio.root,
@@ -267,8 +422,127 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
         studio.history_failures.pop(name, None)
         if result.kept:
             studio.history_last_mono[name] = time.monotonic()
-        version = describe_copy(path, result.path, result.previous, cache=_cache(studio))
+        title = None
+        try:
+            hst_path, doc_tag = _hst_location(studio, path, metadata)
+            seed = hst.unpacked_history_file(path, hst_path, project_root=studio.root)
+            read_path = seed if seed is not None else hst_path
+            read_tag = doc_tag if seed is None else ""
+            names, _ = hst.read_names_checked(read_path, doc_tag=read_tag, project_root=studio.root)
+            title = names.get(copy_id(result.path, path))
+        except (Exception, UsageError):
+            pass
+        version = describe_copy(path, result.path, result.previous, cache=_cache(studio), title=title)
         return 200, {"path": name, "kept": result.kept, "version": version, "keeps": {"failed": None, "warning": result.warning}}
+
+
+def name_version(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`PUT /api/history/name {"path": NAME, "id": ID, "name": TEXT}`: gives a version a name or clears it.
+
+    `id: "now"` keeps the file as it is on disk first (the way of `POST /api/history`) and names that version.
+    Returns `{"path": NAME, "version": ...}` where `version` has the exact schema of `GET /api/history`.
+    """
+    from pdfmd_base import UsageError
+    from pdfmd_history import hst
+    from pdfmd_history.keep import being_named, classify_failure, copy_id, keep_version
+    from pdfmd_history.listing import VersionNotFound, _collect_candidates, describe_version
+
+    if body.keys() - {"path", "id", "name"}:
+        raise ApiError(400, "body", "`PUT /api/history/name` takes `path`, `id` and `name`")
+    path, name = studio.resolve(body.get("path"))
+    if not path.is_file():
+        raise ApiError(404, "no_file", f"{name} is not a file of this project")
+    if studio.unsaved is not None:
+        raise ApiError(403, "unsaved", "An unsaved text keeps no versions until it is saved to a folder of its own.")
+    ident = body.get("id")
+    if not isinstance(ident, str) or not ident:
+        raise ApiError(400, "id", "a version `id` is needed")
+    try:
+        title = hst.validate_name(body.get("name"))
+    except ValueError as error:
+        raise ApiError(400, "name", str(error)) from None
+
+    with studio.lock:
+        try:
+            raw = path.read_bytes() if ident == "now" else None
+        except OSError as error:
+            raise filesystem_error(error) from error
+        if raw is not None and is_binary(raw):
+            raise ApiError(415, "binary", f"{name} is not a text file")
+        metadata = _metadata_for(path, raw)
+
+        # Verify `.hst` target before keeping a new snapshot for `id: "now"` so broken `.hst` never leaves an orphan copy.
+        try:
+            hst_path, doc_tag = _hst_location(studio, path, metadata)
+            hst.check_hst_target(hst_path, project_root=studio.root, write=True)
+            seed = hst.unpacked_history_file(path, hst_path, project_root=studio.root)
+            hst.read_raw_strict(hst_path, project_root=studio.root, seed=seed)
+        except (Exception, UsageError) as error:
+            failure = classify_failure(error, for_hst=True)
+            studio.history_failures[name] = failure
+            status = _FAILURE_STATUS.get(failure["code"], 500)
+            raise ApiError(status, failure["code"], failure["message"], keeps={"failed": failure}) from None
+
+        if ident == "now":
+            result = keep_version(
+                path,
+                metadata,
+                data=raw,
+                mode="explicit",
+                project_root=studio.root,
+            )
+            if result.failure is not None:
+                studio.history_failures[name] = result.failure
+                status = _FAILURE_STATUS.get(result.failure["code"], 500)
+                raise ApiError(status, result.failure["code"], result.failure["message"], keeps={"failed": result.failure})
+            if result.kept:
+                studio.history_last_mono[name] = time.monotonic()
+            target_id = copy_id(result.path, path)
+        else:
+            candidates, _ = _collect_candidates(
+                path,
+                metadata,
+                include_git=_include_git(studio),
+                project_root=studio.root,
+            )
+            if not any(item.ident == ident for item in candidates):
+                raise ApiError(404, "no_version", "No version matches that id.")
+            target_id = ident
+        held = being_named(path, target_id)
+        held.__enter__()
+
+    # Do not hold `studio.lock` while waiting for the `.hst` lock so saves of project files are never blocked.
+    try:
+        hst.set_version_name(
+            hst_path,
+            target_id,
+            title,
+            path.name,
+            doc_tag=doc_tag,
+            document=path,
+            project_root=studio.root,
+        )
+    except (Exception, UsageError) as error:
+        failure = classify_failure(error, for_hst=True)
+        studio.history_failures[name] = failure
+        status = _FAILURE_STATUS.get(failure["code"], 500)
+        raise ApiError(status, failure["code"], failure["message"], keeps={"failed": failure}) from None
+    finally:
+        held.__exit__(None, None, None)
+
+    studio.history_failures.pop(name, None)
+    try:
+        version = describe_version(
+            path,
+            metadata,
+            target_id,
+            include_git=_include_git(studio),
+            project_root=studio.root,
+            cache=_cache(studio),
+        )
+    except VersionNotFound:
+        raise ApiError(404, "no_version", "No version matches that id.") from None
+    return 200, {"path": name, "version": version}
 
 
 def version_text(studio, query: dict, body: dict) -> tuple[int, dict]:

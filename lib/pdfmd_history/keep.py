@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hashlib
 import math
 import os
 import sys
@@ -23,17 +24,19 @@ from pathlib import Path
 
 from pdfmd_base import UsageError, bound, core
 
-from . import backups, record
+from . import backups, hst, record
 
 # Defaults of the user-only settings `options.history-minutes` and `options.history-before-build`.
 # `history-minutes`: 15 by default; 0 = none by time; negative = at every save.
 # `history-before-build`: on by default.
 # `history-keep`: the newest 50 automatic copies of a text stay; 0 = none are made, negative = all stay.
 # `history-warn-percent`: say so once when 20 % of them are left; 0 or negative = never.
+# `history-keep-failed`: the newest 20 failed studio builds stay in `.hst`; 0 = none recorded, negative = all stay.
 HISTORY_MINUTES = 15
 HISTORY_BEFORE_BUILD = True
 HISTORY_KEEP = 50
 HISTORY_WARN_PERCENT = 20
+HISTORY_KEEP_FAILED = 20
 
 
 class _OutsideProject(Exception):
@@ -93,18 +96,79 @@ def history_limits() -> tuple[int, float]:
     return int(numbers[0]), min(numbers[1], 100)
 
 
+def history_keep_failed() -> int:
+    """Read `history-keep-failed` from the person's own config only (default 20; 0 = none, negative = all)."""
+    if bound() is None:
+        return HISTORY_KEEP_FAILED
+    number = core.option_flag_number(core.config_options().get("history-keep-failed"))
+    if number is None or not math.isfinite(number):
+        return HISTORY_KEEP_FAILED
+    return int(number)
+
+
+def copy_id(path: Path, document: Path, prefix: str = "") -> str:
+    """Stable identifier for a backup copy without exposing absolute paths."""
+    try:
+        resolved = path.resolve()
+        home = document.parent.resolve()
+    except OSError:
+        resolved = path
+        home = document.parent
+    try:
+        rel = resolved.relative_to(home).as_posix()
+        return f"copy:{prefix}{rel}"
+    except ValueError:
+        try:
+            way = os.path.relpath(str(resolved.parent), str(home)).replace(os.sep, "/")
+        except ValueError:  # different drive on Windows
+            way = str(resolved.parent).replace(os.sep, "/")
+        folder_hash = hashlib.sha256(way.encode("utf-8", "surrogatepass")).hexdigest()[:12]
+        return f"copy:{prefix}@{folder_hash}/{path.name}"
+
+
 def _warns_from(limit: int, percent: float) -> int | None:
     """The number of automatic copies at which the person is told, or None."""
     return max(1, math.ceil(limit * (100 - percent) / 100)) if limit > 0 and percent > 0 else None
 
 
-def automatic_state(document: Path, backup_dir: Path) -> dict:
-    """How many automatic copies of `document` lie in `backup_dir`, how many stay, and whether few are left."""
+# The versions whose name is on its way into a `.hst`, as (document, id): the wait for that file's lock is outside the studio's, and a save in between must not clear them.
+_BEING_NAMED: set[tuple[str, str]] = set()
+
+
+@contextlib.contextmanager
+def being_named(document: Path, ident: str):
+    """Held from the look for the version (under the studio's lock) until its name is written."""
+    item = (str(document.resolve()), ident)
+    _BEING_NAMED.add(item)
+    try:
+        yield
+    finally:
+        _BEING_NAMED.discard(item)
+
+
+def _effective_hst_for_read(document: Path, backup_dir: Path, project_root: Path | None) -> tuple[Path, str]:
+    hst_path = backup_dir / f"{document.stem}.hst"
+    if not os.path.lexists(hst_path):
+        seed = hst.unpacked_history_file(document, hst_path, project_root=project_root)
+        if seed is not None:
+            hst_path = seed
+    return hst_path, backups.automatic_tag(document, hst_path.parent).lstrip(".")
+
+
+def automatic_state(document: Path, backup_dir: Path, *, project_root: Path | None = None) -> dict:
+    """How many unnamed automatic copies of `document` lie in `backup_dir`, how many stay, and whether few are left."""
     limit, percent = history_limits()
     own = backups.automatic_name_regex(document, backup_dir)
+    hst_path, doc_tag = _effective_hst_for_read(document, backup_dir, project_root)
+    named, _ = hst.read_names_checked(hst_path, doc_tag=doc_tag, project_root=project_root)
     try:
         with os.scandir(backup_dir) as entries:
-            count = sum(1 for entry in entries if own.match(entry.name) and entry.is_file(follow_symlinks=False))
+            count = sum(
+                1 for entry in entries
+                if own.match(entry.name)
+                and entry.is_file(follow_symlinks=False)
+                and copy_id(Path(entry.path), document) not in named
+            )
     except OSError:
         count = 0
     first = _warns_from(limit, percent)
@@ -152,22 +216,32 @@ def backup_dir_allowed(document: Path, options: dict, project_root: Path | None)
     return True, backup_dir
 
 
-def classify_failure(error: BaseException) -> dict[str, str]:
-    """Turn a snapshot failure into `{code, message}` suitable for `keeps.failed`."""
-    if isinstance(error, _OutsideProject):
-        return {"code": "outside", "message": "Could not keep a version: the backup folder points outside the project."}
+def classify_failure(error: BaseException, *, for_hst: bool = False) -> dict[str, str]:
+    """Turn a snapshot or `.hst` failure into `{code, message}` suitable for `keeps.failed`."""
+    lead = "Could not update the history file" if for_hst else "Could not keep a version"
+    if isinstance(error, (_OutsideProject, hst.HstOutsideProject)):
+        detail = "the history path points outside the project." if for_hst else "the backup folder points outside the project."
+        return {"code": "outside", "message": f"{lead}: {detail}"}
+    if isinstance(error, hst.HstDamaged):
+        return {"code": "damaged", "message": f"{lead}: the history file is damaged and cannot be read as UTF-8."}
+    if isinstance(error, hst.HstLockTimeout):
+        waited = f" (waited {error.seconds:g} s)" if error.seconds is not None else ""
+        return {"code": "locked", "message": f"{lead}: another program is writing the history file{waited}."}
     if isinstance(error, UsageError):
-        return {"code": "backup_setting", "message": f"Could not keep a version: {error}"}
+        return {"code": "backup_setting", "message": f"{lead}: {error}"}
+    if isinstance(error, IsADirectoryError):
+        return {"code": "not_a_file", "message": f"{lead}: the history path is a folder, not a file."}
     if isinstance(error, (NotADirectoryError, FileExistsError)):
-        return {"code": "not_a_folder", "message": "Could not keep a version: the backup path is a file, not a folder."}
+        return {"code": "not_a_folder", "message": f"{lead}: the backup path is a file, not a folder."}
     if isinstance(error, PermissionError) or (isinstance(error, OSError) and error.errno == errno.EROFS):
-        return {"code": "permission", "message": "Could not keep a version: you may not write in the backup folder."}
+        detail = "you may not write it." if for_hst else "you may not write in the backup folder."
+        return {"code": "permission", "message": f"{lead}: {detail}"}
     if isinstance(error, OSError) and error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)):
-        return {"code": "no_space", "message": "Could not keep a version: the disk is full."}
+        return {"code": "no_space", "message": f"{lead}: the disk is full."}
     if isinstance(error, OSError):
         detail = error.strerror or str(error)
-        return {"code": "filesystem", "message": f"Could not keep a version: {detail}"}
-    return {"code": "filesystem", "message": f"Could not keep a version: {error}"}
+        return {"code": "filesystem", "message": f"{lead}: {detail}"}
+    return {"code": "filesystem", "message": f"{lead}: {error}"}
 
 
 def _scan_dir_snapshots(folder: Path, document: Path, resolved_root: Path | None) -> tuple[list, list, list, bool]:
@@ -184,9 +258,11 @@ def _scan_dir_snapshots(folder: Path, document: Path, resolved_root: Path | None
     with os.scandir(folder) as entries:
         for entry in entries:
             name = entry.name
+            if name.endswith(hst.HST_SUFFIX):
+                continue
             own = bool(automatic_name.match(name))
             dated = own or any(pattern.match(name) for pattern in plain)
-            if not dated and (not name.startswith(prefix) or name.endswith(backups.AUTOMATIC_TAIL)):
+            if not dated and (not name.startswith(prefix) or name.endswith(backups.AUTOMATIC_TAIL) or backups._belongs_to_sibling(name, document)):
                 continue
             try:
                 if not entry.is_file():
@@ -296,6 +372,18 @@ def keep_version(
         newest_key, newest = sure[-1] if sure else (None, None)
         older = sure[-2][1] if len(sure) > 1 else None
 
+        # Read named version ids from `.hst` for automatic modes so named automatic copies are never counted or pruned.
+        # If `.hst` exists and is unreadable, damaged, a folder or leaves the project, skip pruning and report it without stopping the save.
+        waiting = {ident for owner, ident in list(_BEING_NAMED) if owner == str(document.resolve())}        # read before the names: what leaves here later stands there
+        named_ids: dict[str, str] = {}
+        hst_failure: dict[str, str] | None = None
+        if mode in ("save", "build"):
+            hst_path, doc_tag = _effective_hst_for_read(document, backup_dir, resolved_root)
+            named_ids, hst_error = hst.read_names_checked(hst_path, doc_tag=doc_tag, project_root=resolved_root)
+            if hst_error is not None:
+                list_complete = False
+                hst_failure = classify_failure(hst_error, for_hst=True)
+
         now = _now()
         if mode == "save" and newest is not None and eff_minutes > 0:
             now_ts = now.timestamp()
@@ -307,13 +395,13 @@ def keep_version(
             else:            # the newest says it is from the future (a clock that was wrong): nothing is known, so one is kept
                 elapsed = math.inf
             if elapsed < float(eff_minutes) * 60.0:
-                return KeepResult(kept=False, path=newest, previous=older, checked=False)
+                return KeepResult(kept=False, path=newest, previous=older, failure=hst_failure, checked=hst_failure is not None)
 
         raw = document.read_bytes() if data is None else data
         if newest is not None and _bytes_match(newest, raw):
-            return KeepResult(kept=False, path=newest, previous=older, checked=True)
+            return KeepResult(kept=False, path=newest, previous=older, failure=hst_failure, checked=True)
         if others and (newest_key is None or others[-1][0] > newest_key) and _bytes_match(others[-1][1], raw):
-            return KeepResult(kept=False, path=others[-1][1], previous=newest, checked=True)
+            return KeepResult(kept=False, path=others[-1][1], previous=newest, failure=hst_failure, checked=True)
 
         backup_dir.mkdir(parents=True, exist_ok=True)
         if resolved_root is not None and not _is_inside(backup_dir, resolved_root):
@@ -335,11 +423,12 @@ def keep_version(
         target = record.write_snapshot(backup_dir, backups.automatic_format(document, backup_dir), document, raw, now=stamp_now,
                                        like_copy2=False)
 
-        # The oldest automatic copies go, never the one just made, and none when the list was not read whole.
+        # The oldest unnamed automatic copies go, never a named one, never the one just made, and none when the list was not read whole.
         warning = None
         if limit > 0 and list_complete:
-            count = len(automatic) + 1
-            for _, old in automatic[:max(0, count - limit)]:
+            unnamed_automatic = [item for item in automatic if copy_id(item[1], document) not in named_ids and copy_id(item[1], document) not in waiting]
+            count = len(unnamed_automatic) + 1
+            for _, old in unnamed_automatic[:max(0, count - limit)]:
                 with contextlib.suppress(OSError):
                     old.unlink()
             first = _warns_from(limit, percent)
@@ -348,6 +437,6 @@ def keep_version(
                            "message": f"{count} of {limit} automatic versions of {document.name} are kept. After {limit} the oldest goes when "
                                       "a new one comes; to keep more, raise `history-keep` (pdfmd --setup)."}
 
-        return KeepResult(kept=True, path=target, previous=newest, checked=True, warning=warning)
+        return KeepResult(kept=True, path=target, previous=newest, failure=hst_failure, checked=True, warning=warning)
     except (Exception, UsageError) as error:        # UsageError ends a command (SystemExit); a copy that fails never costs the save or the build
         return KeepResult(kept=False, failure=classify_failure(error), checked=True)

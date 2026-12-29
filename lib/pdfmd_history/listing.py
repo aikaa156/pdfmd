@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pdfmd_base import UsageError
 
-from . import backups, git, hst, record
+from . import backups, git, hst, keep as history_keep, record
 from .change import normalize_text, summarize_change
 
 _PDF_IN_NOTE_RE = re.compile(r"`([^`/\\\r\n]+\.pdf)`", re.IGNORECASE)
@@ -170,12 +170,7 @@ def _notes_entries(text: str) -> list[hst.Entry]:
 
 def _copy_id(path: Path, document: Path, prefix: str = "") -> str:
     """Stable identifier for a backup copy without exposing absolute paths."""
-    try:
-        rel = path.resolve().relative_to(document.parent.resolve()).as_posix()
-        return f"copy:{prefix}{rel}"
-    except (OSError, ValueError):
-        folder_hash = hashlib.sha256(str(path.parent.resolve()).encode("utf-8", "surrogatepass")).hexdigest()[:12]
-        return f"copy:{prefix}@{folder_hash}/{path.name}"
+    return history_keep.copy_id(path, document, prefix)
 
 
 def _build_id(entry: hst.Entry, prefix: str = "") -> str:
@@ -184,7 +179,35 @@ def _build_id(entry: hst.Entry, prefix: str = "") -> str:
     return f"build:{prefix}{entry.when.replace(' ', 'T')}:{digest}"
 
 
+def _failed_build_id(item: hst.FailedBuild, prefix: str = "") -> str:
+    return hst.failed_build_id(item, prefix)
+
+
+def _failed_build_info(item: hst.FailedBuild, stamp: float, version_id: str | None) -> dict[str, object]:
+    return {
+        "ok": False,
+        "engine": item.engine,
+        "pdf": None,
+        "when": _format_when(stamp),
+        "seconds": item.seconds,
+        "error": item.error,
+        "version": version_id,
+        "line": item.line,
+    }
+
+
+def _unprefixed_id(ident: str, prefix: str) -> str:
+    if not prefix:
+        return ident
+    head, sep, rest = ident.partition(":")
+    if sep and rest.startswith(prefix):
+        return f"{head}:{rest[len(prefix):]}"
+    return ident
+
+
 def _parse_hst_timestamp(when: str) -> float | None:
+    if not hst.WHEN_RE.fullmatch(when):
+        return None
     try:
         return datetime.strptime(when, "%Y-%m-%d %H:%M:%S").timestamp()
     except (ValueError, OSError, OverflowError):
@@ -198,7 +221,7 @@ def _merge_streams(
 ) -> list[_Candidate]:
     """Merge newest-first streams while never inverting causal order within any stream."""
     stamped: list[tuple[tuple[float, int, int], _Candidate]] = []
-    for priority, stream in ((2, copies), (1, builds), (0, commits)):
+    for priority, stream in ((2, builds), (1, copies), (0, commits)):
         eff = float("-inf")
         for seq, item in enumerate(reversed(stream)):
             eff = item.when if item.when > eff else eff
@@ -222,12 +245,15 @@ def _collect_candidates(
     except UsageError:        # a wrong setting: the names pdfmd knows by itself are listed
         template = backups.backup_template(record.DEFAULT_BACKUP_OPTIONS["format"])
 
-    # 1. Read .hst entries (and BUILD NOTES from current document if readable UTF-8).
+    # 1. Read .hst entries, names and failed builds (and BUILD NOTES from current document if readable UTF-8).
     hst_path = _history_path(document, metadata_files, options)
+    doc_tag = backups.automatic_tag(document, hst_path.parent).lstrip(".")
     if project_root is None or _is_inside(hst_path, project_root):
-        recorded, _ = hst.read_file(hst_path)
+        recorded, other_lines = hst.read_file(hst_path)
     else:
-        recorded = []
+        recorded, other_lines = [], []
+    names = hst.parse_names(other_lines, doc_tag=doc_tag)
+    failed_builds = hst.parse_failed_builds(other_lines, doc_tag=doc_tag, doc_name=document.name)
     try:
         doc_bytes = document.read_bytes()
         in_notes = _notes_entries(doc_bytes.decode("utf-8-sig"))
@@ -286,7 +312,10 @@ def _collect_candidates(
         for path in copy_paths
     ]
 
-    # 3. Attach nearby .hst build entries to their backup copy; leave the rest as standalone build entries.
+    # 3. Attach .hst builds to their backup copies; leave unmatched or later secondary builds as standalone build entries.
+    #    Successful builds match by proximity; for failed builds targeting a copy, attach the earliest one so newer
+    #    retries on the same copy remain strictly newest-first above it.
+    copies_by_raw_id = {_unprefixed_id(copy.ident, id_prefix): copy for copy in copies}
     builds: list[_Candidate] = []
     for entry in ordered_entries:
         stamp = _parse_hst_timestamp(entry.when)
@@ -315,6 +344,37 @@ def _collect_candidates(
             )
         )
 
+    standalone_failed: list[_Candidate] = []
+    failed_raw_ids = hst.assign_failed_ids(failed_builds)
+    failed_full_ids = hst.assign_failed_ids(failed_builds, id_prefix)
+    for fb, raw_fb_id, full_fb_id in reversed(list(zip(failed_builds, failed_raw_ids, failed_full_ids))):
+        stamp = _parse_hst_timestamp(fb.when)
+        if stamp is None:
+            continue
+        target_copy = copies_by_raw_id.get(fb.version) if fb.version else None
+        version_ref = target_copy.ident if target_copy is not None else None
+        info = _failed_build_info(fb, stamp, version_ref)
+        # Never absorb a failed build that carries a name under its own id: its id must stay stable even if an earlier one is trimmed.
+        if target_copy is not None and target_copy.build is None and raw_fb_id not in names:
+            target_copy.build = info
+            continue
+        standalone_failed.append(
+            _Candidate(
+                ident=full_fb_id,
+                when=stamp,
+                source="build",
+                build=info,
+                document=document,
+            )
+        )
+    standalone_failed.reverse()
+    if standalone_failed:
+        # Keep builds newest-first without reversing same-second order within either list.
+        combined = [(item.when, 0, -i, item) for i, item in enumerate(builds)]
+        combined += [(item.when, 1, -i, item) for i, item in enumerate(standalone_failed)]
+        combined.sort(key=lambda triple: (triple[0], triple[1], triple[2]), reverse=True)
+        builds = [item for _, _, _, item in combined]
+
     # 4. Discover git commits (only when enabled, not held, and inside a repository).
     commits: list[_Candidate] = []
     is_git = False
@@ -333,7 +393,13 @@ def _collect_candidates(
                     )
                 )
 
-    from . import keep as history_keep
+    # 5. Apply custom version names from `.hst` (overrides commit subjects; names whose version is gone are ignored).
+    if names:
+        for stream in (copies, builds, commits):
+            for cand in stream:
+                custom = names.get(_unprefixed_id(cand.ident, id_prefix))
+                if custom:
+                    cand.title = custom
 
     minutes, before_build = history_keep.history_settings()
     keeps = {
@@ -342,10 +408,22 @@ def _collect_candidates(
         "git": is_git,
         "minutes": minutes,
         "beforeBuild": before_build,
-        "automatic": history_keep.automatic_state(document, backups.backup_directory(document, options)),
+        "automatic": history_keep.automatic_state(document, backups.backup_directory(document, options), project_root=project_root),
         "failed": None,
     }
-    return _merge_streams(copies, builds, commits), keeps
+    merged = _merge_streams(copies, builds, commits)
+    # Guarantee every version in the list has an id of its own (even from hand-edited files).
+    used_ids: set[str] = set()
+    for cand in merged:
+        if cand.ident not in used_ids:
+            used_ids.add(cand.ident)
+            continue
+        suffix = 2
+        while f"{cand.ident}-{suffix}" in used_ids:
+            suffix += 1
+        cand.ident = f"{cand.ident}-{suffix}"
+        used_ids.add(cand.ident)
+    return merged, keeps
 
 
 def _read_normalized(candidate: _Candidate, contents: git.Contents) -> str | None:
@@ -507,7 +585,7 @@ def _page(candidates: list[_Candidate], limit: int | None, before: str | None, c
         older_meta = meta_at(older_index) if older_index is not None else None
 
         same_text = (older_meta is not None and meta.content_hash == older_meta.content_hash)
-        if same_text and candidate.source == "copy" and effective_build is None:
+        if same_text and candidate.source == "copy" and effective_build is None and candidate.title is None:
             index += 1
             continue
 
@@ -630,12 +708,82 @@ def read_version_text(
     raise VersionTextUnavailable("This version has no readable text.")
 
 
+def describe_version(
+    document: Path,
+    metadata_files: list[Path],
+    version_id: str,
+    *,
+    include_git: bool = True,
+    project_root: Path | None = None,
+    cache: HistoryCache | None = None,
+) -> dict:
+    """Serialize one version by `version_id` with the exact item schema of `list_history`."""
+    candidates, _ = _collect_candidates(
+        document,
+        metadata_files,
+        include_git=include_git,
+        project_root=project_root,
+    )
+    index = next((idx for idx, item in enumerate(candidates) if item.ident == version_id), None)
+    if index is None:
+        raise VersionNotFound(version_id)
+    cache = cache if cache is not None else HistoryCache()
+    window: dict[str, str] = {}
+    with git.Contents() as contents:
+        candidate = candidates[index]
+        meta = _load_meta(candidate, cache, window, contents)
+        effective_build = candidate.build if candidate.build is not None else meta.note_build
+        if not meta.readable:
+            return {
+                "id": candidate.ident,
+                "when": _format_when(candidate.when),
+                "source": candidate.source,
+                "title": candidate.title,
+                "text": False,
+                "build": effective_build,
+                "change": None,
+            }
+        older_index = None
+        older_meta = None
+        for probe in range(index + 1, len(candidates)):
+            probe_meta = _load_meta(candidates[probe], cache, window, contents)
+            if probe_meta.readable:
+                older_index = probe
+                older_meta = probe_meta
+                break
+        if older_index is None or older_meta is None:
+            change: dict[str, str | None] = {"what": "first", "heading": None}
+        elif meta.content_hash == older_meta.content_hash:
+            change = {"what": "same", "heading": None}
+        else:
+            older = candidates[older_index]
+            change_key = (candidate.ident, meta.content_hash or "", older.ident, older_meta.content_hash)
+            cached_change = cache.get_change(change_key)
+            if cached_change is not None:
+                change = cached_change
+            else:
+                curr_text = window.get(candidate.ident) or _read_normalized(candidate, contents)
+                prev_text = window.get(older.ident) or _read_normalized(older, contents)
+                change = {"what": "same", "heading": None} if curr_text is None else summarize_change(prev_text, curr_text)
+                cache.put_change(change_key, change)
+        return {
+            "id": candidate.ident,
+            "when": _format_when(candidate.when),
+            "source": candidate.source,
+            "title": candidate.title,
+            "text": True,
+            "build": effective_build,
+            "change": change,
+        }
+
+
 def describe_copy(
     document: Path,
     target: Path,
     previous: Path | None = None,
     *,
     cache: HistoryCache | None = None,
+    title: str | None = None,
 ) -> dict:
     """Serialize one backup copy `target` with the exact item schema of `list_history` without running git."""
     cache = cache if cache is not None else HistoryCache()
@@ -643,6 +791,7 @@ def describe_copy(
         ident=_copy_id(target, document),
         when=float(_backup_sort_key(target, document)[0]),
         source="copy",
+        title=title,
         path=target,
         document=document,
     )
@@ -654,7 +803,7 @@ def describe_copy(
                 "id": candidate.ident,
                 "when": _format_when(candidate.when),
                 "source": "copy",
-                "title": None,
+                "title": candidate.title,
                 "text": False,
                 "build": meta.note_build,
                 "change": None,
@@ -691,7 +840,7 @@ def describe_copy(
             "id": candidate.ident,
             "when": _format_when(candidate.when),
             "source": "copy",
-            "title": None,
+            "title": candidate.title,
             "text": True,
             "build": meta.note_build,
             "change": change,
@@ -727,7 +876,6 @@ def cli_history_report(
     else:
         # Parts document: collect per-file versions (each with its own change and dedupe), then merge newest-first.
         merged_items: list[tuple[float, int, dict]] = []
-        from . import keep as history_keep
 
         minutes, before_build = history_keep.history_settings()
         keeps = {

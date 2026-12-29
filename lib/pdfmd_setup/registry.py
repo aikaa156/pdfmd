@@ -129,7 +129,7 @@ UNSET = {
     "options.office.reference-doc": "one beside the document, else Pandoc's",
     "options.keep-source": "off",
     "options.stamp.packages": "none", "options.stamp.include-output": "off", "options.stamp.pdf-metadata": "on", "options.stamp.partial": "off (a partial build leaves no entry)",
-    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-before-build": "on", "options.history-keep": "50", "options.history-warn-percent": "20",
+    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-before-build": "on", "options.history-keep": "50", "options.history-keep-failed": "20", "options.history-lock-seconds": "5", "options.history-warn-percent": "20",
     "options.bundle-packages": "off", "options.cache.plots": "off", "options.cache.max-mb": "1000 (1 GB)",
     "options.csv.enabled": "on", "options.csv.rows": "10", "options.csv.cols": "7", "options.table-keep": "the filter's own (10)", "options.table-ascii": "repair", "options.cell-align": "on", "options.table-tag-brackets": "angle, amp", "options.table-align": "the column's own", "options.table-valign": "top (the baseline of the row)", "options.table-height-mode": "grow (the declared height is a minimum)", "options.md-macro": "on", "options.linebreak": "every spelling, inside table cells only", "options.table-captions": "note", "options.table-caption-label": "strip", "options.table-caption-need-label": "on", "options.table-caption-colon-words": "0 (off)", "options.table-caption-words": "the document language's word, and Table", "options.pager": "on",
     "options.table-height-shrink": "off", "options.table-height-shrink-min": "50% of the original size",
@@ -746,7 +746,7 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.backup.format", "Backup file names",
              "typed, compact, dashed, stem, suffix, short, or a template with {name} {stem} {ext} and strftime codes.",
              "Backups"),
-        text("options.backup.keep", "Backups kept per document", "The newest n; 0 keeps none; a negative number requests every one (the default). The lowest global count wins. Project values only tighten by default.", "Backups",
+        text("options.backup.keep", "Backups kept per document", "The newest n; 0 keeps none; a negative number requests every one (the default). Named versions stay whatever the limit is and are not counted. The lowest global count wins. Project values only tighten by default.", "Backups",
              "config", "number"),
         text("options.backup.pdfs", "Built PDFs kept per document",
              "Copied into the backup folder after each PDF build (a rebuilt source cannot give an old PDF back). The newest n; "
@@ -764,8 +764,18 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
                "Backups"),
         text("options.history-keep", "Automatic versions kept per document",
              "How many of the copies that `pdfmd --serve` makes by itself stay (NAME.DATE-TIME.auto.bak in `.backups/`). Default 50: "
-             "with a new one the oldest goes. 0: none are made. A negative number (-1): all stay. Copies you made, and those of "
-             "`backup:`, are never touched by it. Read from this setup only.", "Backups", "config", "number"),
+             "with a new one the oldest goes. 0: none are made. A negative number (-1): all stay. Copies you made, named copies, "
+             "and those of `backup:` are never touched or counted by it. Read from this setup only.", "Backups", "config", "number"),
+        text("options.history-keep-failed", "Failed studio builds kept per document",
+             "How many failed builds of `pdfmd --serve` stay recorded in `.hst`. Default 20: older unnamed ones drop off as new "
+             "ones fail; named failed builds stay and are not counted. 0: none are recorded. A negative number (-1): all stay. "
+             "A build you stopped is not recorded; `pdfmd FILE` in a terminal is unchanged. Read from this setup only.",
+             "Backups", "config", "number"),
+        text("options.history-lock-seconds", "Seconds to wait for a locked history file",
+             "How long a writer waits when another process holds the lock on a `.hst` file. Default 5. 0: do not wait. "
+             "A negative number (-1): wait as long as it takes. When the time runs out nothing is written and the save or "
+             "build goes on. Read from this setup only.",
+             "Backups", "config", "number"),
         text("options.history-warn-percent", "Say so when few automatic versions are left (percent)",
              "Say once that the oldest versions will soon go, when this share of `history-keep` is left. Default 20 (at 40 of 50). "
              "0 or a negative number: never. Read from this setup only.", "Backups", "config", "number"),

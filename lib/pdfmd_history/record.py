@@ -16,7 +16,7 @@ from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
 
-HISTORY_TIME_RE = re.compile(r"^(?P<text>.*?)\s+--\s+(?P<when>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*$")
+HISTORY_TIME_RE = re.compile(r"^(?P<text>.*?)\s+--\s+(?P<when>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\s*$")
 
 
 def history_module():
@@ -81,29 +81,46 @@ def record_history(md_path: Path, metadata_files: list[Path], line: str, output:
     if pending is not None:
         # Output provenance may embed this history before the final --strict result is known.
         # Keep it available there, but restore the previous bytes if the build ultimately fails.
-        try:
-            before = path.read_bytes() if path.exists() else None
-        except OSError as error:
-            emit("warning", "history-read", f"WARN  {core.display_path(md_path)}: cannot read {core.display_path(path)} ({error.strerror or error})", file=sys.stderr)
-            return True
-        if write_history(path, entry, md_path, metadata_files, verbose):
-            pending.append((path, entry, md_path, core.BUILD.get("history-reader", {}), before, path.read_bytes()))
+        snapshot: list[tuple[bytes | None, bytes]] = []
+        if write_history(path, entry, md_path, metadata_files, verbose, _capture=snapshot):
+            before, after = snapshot[0]
+            pending.append((path, entry, md_path, core.BUILD.get("history-reader", {}), before, after))
         return True
     write_history(path, entry, md_path, metadata_files, verbose)
     return True
 
 
-def write_history(path, entry, md_path, metadata_files, verbose) -> bool:
+def write_history(path, entry, md_path, metadata_files, verbose, *, _capture: list | None = None) -> bool:
     history = history_module()
+    hst_mod = history.hst
     try:
-        entries, other = history.read_file(path)
-        if entry.meta_dict().get("reader"):
-            # Prepend to break same-second ties; merging also refreshes a duplicate stamp's baseline.
-            history.write_file(path, [entry, *entries], md_path.name, other)
-        else:
-            history.add_entry(path, entry, md_path.name)
-    except OSError as error:
-        emit("warning", "history-write", f"WARN  {core.display_path(md_path)}: cannot write {core.display_path(path)} ({error.strerror or error})",
+        hst_mod.check_hst_target(path, document=md_path, write=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with hst_mod.locked(path):
+            hst_mod.check_hst_target(path, document=md_path, write=True)
+            target = hst_mod.resolve_write_target(path, document=md_path)
+            before = target.read_bytes() if target.exists() else None
+            seed = hst_mod.unpacked_history_file(md_path, path)
+            existed, has_bom, lines = hst_mod.read_raw_strict(path, document=md_path, seed=seed)
+            if not existed:
+                lines = [(hst_mod._header_line(md_path.name), "\n")]
+            eol = hst_mod._default_eol(lines)
+            updated, changed = hst_mod.insert_entry_lines(
+                lines,
+                entry,
+                default_eol=eol,
+                refresh_reader=bool(entry.meta_dict().get("reader")),
+            )
+            if changed:
+                after = hst_mod._join_raw_lines(has_bom, updated).encode("utf-8")
+                hst_mod.write_bytes_atomic(path, after, document=md_path)
+            else:
+                after = before if before is not None else b""
+            if _capture is not None:
+                _capture.append((before, after))
+    except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+        reason = getattr(error, "strerror", None) or str(error)
+        emit("warning", "history-write", f"WARN  {core.display_path(md_path)}: cannot write {core.display_path(path)} ({reason}); history not recorded",
              file=sys.stderr, source=md_path, degraded="step-failed:stamp")
         return False
     backup_notice(path.parent, core.resolve_backup_options(md_path, list(metadata_files), None))
@@ -160,19 +177,24 @@ def finish_history(success: bool) -> None:
     pending = core.BUILD.pop("history-pending", [])
     core.BUILD.pop("history-reader", None)
     if not success:
+        history = history_module()
+        hst_mod = history.hst if history is not None else None
         for path, _, md_path, _, before, after in reversed(pending):
             try:
-                # Do not overwrite a history another build or the author has changed meanwhile.
-                if path.read_bytes() != after:
+                if hst_mod is None:
                     continue
-                if before is None:
-                    path.unlink()
-                else:
-                    partial = path.with_name(path.name + ".part")
-                    partial.write_bytes(before)
-                    partial.replace(path)
-            except OSError as error:
-                emit("warning", "history-restore", f"WARN  {core.display_path(md_path)}: cannot restore {core.display_path(path)} ({error.strerror or error})", file=sys.stderr)
+                with hst_mod.locked(path):
+                    target = hst_mod.resolve_write_target(path, document=md_path)
+                    # Do not overwrite a history another build or the author has changed meanwhile.
+                    if not target.exists() or target.read_bytes() != after:
+                        continue
+                    if before is None:
+                        target.unlink()
+                    else:
+                        hst_mod.write_bytes_atomic(path, before, document=md_path)
+            except (OSError, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-restore", f"WARN  {core.display_path(md_path)}: cannot restore {core.display_path(path)} ({reason})", file=sys.stderr)
 
 
 DEFAULT_BACKUP_OPTIONS = {
@@ -321,8 +343,8 @@ def write_snapshot(backup_dir: Path, template: str, md_path: Path, data: bytes, 
             _take_over(md_path, made, like_copy2)
 
 
-_FULL_STAMP_RE = re.compile(r"(?<!\d)(\d{8})-?(\d{6})(?:-(\d+))?(?!\d)")
-_SHORT_STAMP_RE = re.compile(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:-(\d+))?(?!\d)")
+_FULL_STAMP_RE = re.compile(r"(?<![0-9])([0-9]{8})-?([0-9]{6})(?:-([0-9]{1,10}))?(?![0-9])")
+_SHORT_STAMP_RE = re.compile(r"(?<![0-9])([0-9]{2})-([0-9]{2})_([0-9]{2})-([0-9]{2})-([0-9]{2})(?:-([0-9]{1,10}))?(?![0-9])")
 
 
 def backup_sort_key_from_parts(name: str, mtime: float, document: Path | None = None) -> tuple:
@@ -335,7 +357,7 @@ def backup_sort_key_from_parts(name: str, mtime: float, document: Path | None = 
             d, t = full.group(1), full.group(2)
             counter = int(full.group(3)) if full.group(3) else 1
             return (datetime(int(d[:4]), int(d[4:6]), int(d[6:8]), int(t[:2]), int(t[2:4]), int(t[4:6])).timestamp(), counter, mtime)
-        except ValueError:
+        except (ValueError, OSError, OverflowError):
             pass
     short = _SHORT_STAMP_RE.search(name)
     if short:
@@ -343,7 +365,7 @@ def backup_sort_key_from_parts(name: str, mtime: float, document: Path | None = 
             year = datetime.fromtimestamp(mtime).year
             counter = int(short.group(6)) if short.group(6) else 1
             return (datetime(year, *map(int, short.groups()[:5])).timestamp(), counter, mtime)
-        except ValueError:
+        except (ValueError, OSError, OverflowError):
             pass
     return (mtime, 0, mtime)
 

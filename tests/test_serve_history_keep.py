@@ -956,11 +956,17 @@ class SettingsAndCliJson(KeepFixture):
 
         self.assertEqual(inventory.OPTIONS["history-minutes"], "options.history-minutes")
         self.assertEqual(inventory.OPTIONS["history-before-build"], "options.history-before-build")
+        self.assertEqual(inventory.OPTIONS["history-keep-failed"], "options.history-keep-failed")
+        self.assertEqual(inventory.OPTIONS["history-lock-seconds"], "options.history-lock-seconds")
         self.assertNotIn("options.history-minutes", registry.FOLDER_OPTIONS)
         self.assertNotIn("options.history-before-build", registry.FOLDER_OPTIONS)
+        self.assertNotIn("options.history-keep-failed", registry.FOLDER_OPTIONS)
+        self.assertNotIn("options.history-lock-seconds", registry.FOLDER_OPTIONS)
         rows = {row.key: row for row in pdfmd_setup.settings_for(pdfmd.NO_AUTO_KINDS)}
         self.assertIn("options.history-minutes", rows)
         self.assertIn("options.history-before-build", rows)
+        self.assertIn("options.history-keep-failed", rows)
+        self.assertIn("options.history-lock-seconds", rows)
 
 
 if __name__ == "__main__":

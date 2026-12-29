@@ -14,6 +14,7 @@ import secrets
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -23,7 +24,15 @@ STOP_GRACE_SECONDS = 2
 
 
 class Job:
-    def __init__(self, command: list[str], cwd: Path, locate: Callable[[object], str | None], *, keeps: dict | None = None):
+    def __init__(
+        self,
+        command: list[str],
+        cwd: Path,
+        locate: Callable[[object], str | None],
+        *,
+        keeps: dict | None = None,
+        on_end: Callable[[dict, float], dict | None] | None = None,
+    ):
         """`locate(path)` is the project's name of a file, or None for one outside it."""
         self.id = secrets.token_hex(8)
         self.lines: list[str] = []
@@ -32,6 +41,8 @@ class Job:
         self.changed = threading.Condition()
         self.locate = locate
         self.keeps = keeps
+        self.on_end = on_end
+        self.started = time.monotonic()
         flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         self.process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                         encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1"}, **flags)
@@ -52,14 +63,24 @@ class Job:
             printed = output.read()
         self.reader.join()
         self.process.wait()
+        elapsed = time.monotonic() - self.started
         try:
             answer = self._answer(printed)
         except Exception:           # whatever the record looks like, the build has ended: a job that never does would refuse every later one
             answer = self._failed("build-failed", "The build did not return a receipt.")
-        self._end(answer)
+        self._end(answer, elapsed=elapsed)
 
-    def _end(self, answer: dict) -> None:
+    def _end(self, answer: dict, *, elapsed: float | None = None) -> None:
         """The first answer stays."""
+        with self.changed:
+            already_done = self.answer is not None or self.stopped
+        if not already_done and self.on_end is not None and not answer.get("ok") and not answer.get("stopped"):
+            try:
+                updated_keeps = self.on_end(answer, time.monotonic() - self.started if elapsed is None else elapsed)
+            except Exception:
+                updated_keeps = None
+            if updated_keeps is not None:
+                self.keeps = updated_keeps
         with self.changed:
             if self.answer is None:
                 final = self._stopped() if self.stopped else answer

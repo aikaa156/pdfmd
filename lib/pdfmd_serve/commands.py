@@ -303,8 +303,14 @@ def _build_answer(project, raw, profile):
 
     try:
         source, engine, export = project.build_request(parse_body(raw or b""))
-        keeps = serve_history.keep_before_build(project, source)
-        return {**build(source, engine, profile, **export), "keeps": keeps}
+        keeps, built_version = serve_history.prepare_build(project, source)
+        started = time.monotonic()
+        answer = build(source, engine, profile, **export)
+        if not answer.get("ok"):
+            keeps = serve_history.record_failed_build(
+                project, source, answer, elapsed=time.monotonic() - started, engine=engine, version_id=built_version, keeps=keeps,
+            )
+        return {**answer, "keeps": keeps}
     except ApiError as error:
         return failure(error.code, error.message)
     except (OSError, RuntimeError, ValueError) as error:

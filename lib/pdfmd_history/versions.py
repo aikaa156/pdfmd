@@ -29,7 +29,7 @@ class Version:
 
 def timestamp_id(name: str) -> str:
     """The digits that identify a backup in its file name: 20261009112201 (the 14 of a date and time)."""
-    full = re.search(r"(?<!\d)(\d{8})-?(\d{6})(?!\d)", name)
+    full = re.search(r"(?<![0-9])([0-9]{8})-?([0-9]{6})(?![0-9])", name)
     return (full.group(1) + full.group(2)) if full else name
 
 
@@ -67,12 +67,13 @@ def resolve(reference: str, versions: list[Version], differs=lambda version: Tru
         if word.casefold() == "latest":
             return restorable[0] if restorable else None
         return next((version for version in restorable if differs(version)), None)
-    if re.fullmatch(r"\d{1,4}", word) and 1 <= int(word) <= len(versions):
+    if re.fullmatch(r"[0-9]{1,4}", word) and 1 <= int(word) <= len(versions):
         return versions[int(word) - 1]
     found = [version for version in restorable if version.path is not None and word == version.path.name]
     if not found:
         digits = re.sub(r"[-_: ]", "", word)
-        found = [version for version in restorable if version.kind == "backup" and len(digits) >= 6 and digits.isdigit()
+        found = [version for version in restorable if version.kind == "backup" and 6 <= len(digits) <= 20
+                 and digits.isascii() and digits.isdigit()
                  and timestamp_id(version.label).startswith(digits)]
     if not found and re.fullmatch(r"[0-9a-fA-F]{4,40}", word):
         found = [version for version in restorable if version.kind == "git" and version.commit.startswith(word.lower())]

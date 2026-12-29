@@ -364,7 +364,8 @@ class Core:
                  max_files: int | None = None, max_file_bytes: int | None = None, max_picture_bytes: int | None = None, picture_seconds: float | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
-                 history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...):
+                 history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
+                 history_keep_failed: object = ...):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -409,6 +410,7 @@ class Core:
         self.history_page = history_page        # default page size for GET /api/history (None: all)
         self.history_minutes = history_minutes  # default period (minutes) for pre-save versions (... reads user config)
         self.history_before_build = history_before_build  # pre-build versions (... reads user config)
+        self.history_keep_failed = history_keep_failed    # failed builds kept in .hst (... reads user config)
         self.history_cache = None               # in-memory history metadata/change cache (history.py)
         self.history_failures: dict[str, dict[str, str]] = {}  # last copy failure per project file (keeps.failed)
         self.history_last_mono: dict[str, float] = {}          # monotonic timestamp of last version kept per file
@@ -858,8 +860,16 @@ class Core:
         from .jobs import Job
 
         def begin():
-            keeps = serve_history.keep_before_build(self, source)
-            return Job(self.build_command(source, engine, **export), self.root, self._name_of, keeps=keeps)
+            keeps, built_version = serve_history.prepare_build(self, source)
+            return Job(
+                self.build_command(source, engine, **export),
+                self.root,
+                self._name_of,
+                keeps=keeps,
+                on_end=lambda answer, elapsed: serve_history.record_failed_build(
+                    self, source, answer, elapsed=elapsed, engine=engine, version_id=built_version, keeps=keeps,
+                ),
+            )
 
         status, answer = self.start_job(begin)
         return status, {**answer, "keeps": self.job.keeps}
@@ -1287,6 +1297,7 @@ EXCERPT_ROUTES = {
 HISTORY_ROUTES = {
     ("GET", "/api/history"): "list_versions",
     ("POST", "/api/history"): "keep_now",
+    ("PUT", "/api/history/name"): "name_version",
     ("GET", "/api/history/text"): "version_text",
 }
 
