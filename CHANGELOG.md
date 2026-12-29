@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.78b — 2026-12-29
+
+Pre-edit state: commit `70fd20e3`.
+
+Tests only: `test_mermaid_fits_the_page_in_every_version` counted `includegraphics` in the
+whole LaTeX file; the template of Pandoc 3.1.3 names the command in its preamble too, so
+the job `linux-pandoc (Pandoc 3.1.3)` found three pictures instead of two (its complaint
+about a font, repaired in 3.36.73, had hidden this). It counts the pictures of the body
+now. Tried here with Pandoc 3.1.3 and the current one, `tests/test_output_extension.py`
+with 3.1.3 too.
+
 ## v3.36.78a — 2026-12-29
 
 Pre-edit state: commit `bc6ae92a`.

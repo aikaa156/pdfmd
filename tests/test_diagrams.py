@@ -208,7 +208,8 @@ class Diagrams(unittest.TestCase):
                 warned = [line for line in (done.stdout + done.stderr).splitlines() if "WARN" in line and "WARN  font: " not in line]     # LaTeX on a computer without STIX
                 self.assertEqual(warned, [])
                 self.assertNotIn("pdfFit", done.stdout + done.stderr)
-                self.assertEqual((self.directory / f"{name}.tex").read_text(encoding="utf-8").count("includegraphics"), 2)
+                body = (self.directory / f"{name}.tex").read_text(encoding="utf-8").split("\\begin{document}")[1]       # Pandoc 3.1.3 names the command in its preamble too
+                self.assertEqual(body.count("\\includegraphics"), 2)
                 self.assertEqual(["--pdfFit" in call for call in self.ran()], fits)       # the second diagram does not ask again
                 shutil.rmtree(self.cache, ignore_errors=True)
 
