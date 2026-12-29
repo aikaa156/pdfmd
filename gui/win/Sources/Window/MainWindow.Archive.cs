@@ -19,6 +19,7 @@ public partial class MainWindow
 
     internal string? Archive => _archive;
     internal bool IsGone => _closed;
+    internal bool IsStarting => _starting;
 
     /// <summary>What the window has said by itself under <c>--smoke</c>.</summary>
     internal List<string> InformedForSmoke { get; } = new();
@@ -96,10 +97,10 @@ public partial class MainWindow
                 if (answer == MessageBoxResult.Cancel) return false;
                 if (answer == MessageBoxResult.Yes)
                 {
+                    var first = ArchiveName;                      // before the save: the page tells the new name while it is awaited
                     var saved = await SaveArchiveAsync();
                     if (saved is null) return true;               // Close Anyway: what has reached pdfmd waits for the next start
                     if (saved == false) return false;             // the page says why
-                    var first = ArchiveName;
                     if (_serve is { HasExited: false } serve) FollowArchive(ServerCall.Text(await ServerCall.TellAsync(serve.Info, HttpMethod.Get, "/api/mdz", null, SaveLimit), "file"));
                     if (ArchiveName != first) beside = $"Another program had changed “{first}”, so your text was saved beside it, as “{ArchiveName}”.";
                 }

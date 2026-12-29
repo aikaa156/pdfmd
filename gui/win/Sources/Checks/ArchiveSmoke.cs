@@ -197,11 +197,13 @@ internal static class ArchiveSmoke
         g.Show();
         await g.StartAsync();
         var slow = g.OpenArchiveAsync(file);
+        await Smoke.WaitUntil(() => g.IsStarting, Short);          // before that the window still asks whether it may leave, and takes no second wish
+        var early = g.IsStarting && g.Archive is null;
         await g.OpenFolderAsync(plain, "other.md");
         await slow;
         await Smoke.WaitUntil(() => g.CurrentFile == "other.md", Long);
         await Task.Delay(1000);
-        checks.Check("the folder that was chosen last is the one that is open", g.Archive is null && g.Folder == plain && g.Title.StartsWith("other.md", StringComparison.Ordinal), g.Title + ", " + g.Archive);
+        checks.Check("the folder that was chosen last is the one that is open", early && g.Archive is null && g.Folder == plain && g.Title.StartsWith("other.md", StringComparison.Ordinal), g.Title + ", " + g.Archive + (early ? "" : ", the first was open too soon"));
         g.Close();
         checks.Check("the .mdz that it overtook stays remembered", await Gone(g) && OpenArchives.All().SequenceEqual(new[] { file }), string.Join(", ", OpenArchives.All()));
 
