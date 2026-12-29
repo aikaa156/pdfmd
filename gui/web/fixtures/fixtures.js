@@ -4818,7 +4818,24 @@ window.FIXTURES = {
      "pdf": "PDF",
      "txt": "Plain text",
      "html": "Web page"
-    }
+    },
+    "star": "Star",
+    "unstar": "Unstar",
+    "search": "Find among {count} formats",
+    "empty": "No matching formats",
+    "groups": [
+     "Print",
+     "Office",
+     "Slides",
+     "Web",
+     "Books",
+     "Plain text",
+     "Wikis and forums",
+     "Typesetting",
+     "Notes and manuals",
+     "Publishing and data",
+     "Pictures"
+    ]
    },
    "first": {
     "title": "Finish setting up {{app}}",

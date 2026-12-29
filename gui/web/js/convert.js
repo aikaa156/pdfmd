@@ -55,7 +55,7 @@
         await image.decode();
         box.replaceChildren(image);
       } else {
-        const text = ctx.text(path) ?? (await ctx.api.readFile(path)).text;
+        const text = ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
         box.replaceChildren(el("pre", "", text));
       }
     } catch { box.replaceChildren(el("span", "dim", ctx.words.noPreview)); }
@@ -69,7 +69,7 @@
     const stars = api.store.get("convertStars", ["pdf", "docx", "md", "txt", "html"]);
     const counts = api.store.get("convertCounts", {});
     const link = path => button("cvName", name(path), () => ctx.open(path));
-    let source, formats, running = false, selected;
+    let observer, source, formats, running = false, selected;
     function card(path, renamed) {
       const paper = el("div", "cvPaper");
       const page = el("div", "cvPage", paper, link(path), el("small", "", renamed ? w.taken : ""));
@@ -88,7 +88,7 @@
         api.store.set("convertCounts", counts);
         selected = f.id;
         pages.replaceChildren(card(source), card(result.path, result.renamed));
-        status.replaceChildren("✓ ", link(result.path), " " + w.saved);
+        status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
         draw();
       } catch (e) { status.replaceChildren(e.message); }
       finally { running = false; bar.inert = false; }
@@ -112,6 +112,113 @@
         strip.append(group);
       });
       bar.replaceChildren(strip);
+      if (formats.length === 1) {
+        if (!strip.childElementCount) strip.append(button("cvFormat", title(formats[0]), () => run(formats[0])));
+        return;
+      }
+      const more = button("cvMore cvFormat", w.more, () => pick(more));
+      more.prepend(el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))));
+      const next = button("cvNext", "›", () => {
+        if (strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1) strip.scrollLeft = 0;
+        else strip.scrollLeft += strip.clientWidth;
+      });
+      next.setAttribute("aria-label", w.next);
+      bar.append(next, more);
+      strip.onwheel = e => {
+        if (!e.deltaX && e.deltaY && strip.scrollWidth > strip.clientWidth) {
+          e.preventDefault(); strip.scrollLeft += e.deltaY;
+        }
+      };
+      bar.onkeydown = e => {
+        const buttons = [...bar.querySelectorAll(".cvFormat")], i = buttons.indexOf(e.target);
+        if (i < 0 || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+        e.preventDefault();
+        buttons[i + (e.key === "ArrowRight" ? 1 : -1)]?.focus();
+      };
+      const resize = () => {
+        next.hidden = strip.scrollWidth <= strip.clientWidth;
+        next.textContent = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1 ? "‹" : "›";
+      };
+      strip.onscroll = resize;
+      observer?.disconnect();
+      observer = new ResizeObserver(resize);
+      observer.observe(strip);
+    }
+
+    function pick(anchor) {
+      const input = el("input", "cvSearch"), groups = el("div", "cvGroups"), list = el("div", "cvList");
+      const d = el("dialog", "cvPicker", input, groups, list);
+      input.type = "search";
+      input.placeholder = w.search.replace("{count}", formats.length);
+      input.setAttribute("aria-label", input.placeholder);
+      d.setAttribute("aria-label", w.more);
+      let current = stars.length ? -1 : 0;
+      function group(f) {
+        if (["pdf", "pdf-cropped", "ps"].includes(f.id)) return 0;
+        if (f.id === "docx" || f.menu[1] === "Documents") return 1;
+        if (f.menu[1] === "Slides") return 2;
+        if (f.id === "html" || f.menu[1] === "Web") return 3;
+        if (f.menu[1] === "E-books") return 4;
+        if (f.id === "md" || f.menu[1] === "Plain text and Markdown") return 5;
+        if (/wiki|jira|bbcode|muse/.test(f.id)) return 6;
+        if (["latex", "typst", "context", "texinfo", "ms"].includes(f.id)) return 7;
+        if (f.menu[1] === "Markup") return 8;
+        if (f.menu[1] === "Pictures" || f.menu[0] === "Cropped") return 10;
+        return 9;
+      }
+      const members = i => formats.filter(f => i === -1 ? stars.includes(f.id) : group(f) === i);
+      function categories() {
+        groups.replaceChildren();
+        [w.starred, ...w.groups].forEach((label, index) => {
+          const i = index - 1, count = members(i).length;
+          if (!count && i !== -1) return;
+          const b = button("", el("span", "", label), () => {
+            current = i; input.value = ""; showList(); list.scrollTop = 0;
+          });
+          b.dataset.group = i;
+          b.append(el("span", "dim", String(count)));
+          groups.append(b);
+        });
+      }
+      function showList() {
+        const q = input.value.trim().toLowerCase();
+        for (const b of groups.children) b.classList.toggle("chosen", !q && +b.dataset.group === current);
+        const matches = q ? formats.filter(f => [title(f), f.id, "." + f.extension].some(s => s.toLowerCase().includes(q))) : members(current);
+        list.replaceChildren();
+        if (!matches.length) list.append(el("p", "dim", w.empty));
+        for (const f of matches) {
+          const go = button("cvGo", title(f), () => { d.close(); run(f); });
+          go.append(el("span", "dim", " ." + f.extension));
+          const on = stars.includes(f.id);
+          const star = button("cvStar", on ? "★" : "☆", () => {
+            if (on) stars.splice(stars.indexOf(f.id), 1); else stars.push(f.id);
+            api.store.set("convertStars", stars);
+            categories(); showList(); draw();
+            ([...list.querySelectorAll(".cvStar")].find(b => b.dataset.id === f.id) || input).focus();
+          });
+          star.dataset.id = f.id;
+          star.setAttribute("aria-label", (on ? w.unstar : w.star) + " " + title(f));
+          star.setAttribute("aria-pressed", on);
+          list.append(el("div", "cvChoice", go, star));
+        }
+      }
+      input.oninput = showList;
+      input.onkeydown = e => {
+        if (e.key === "Escape") { e.preventDefault(); d.close(); }
+        if (e.key === "Enter") { e.preventDefault(); list.querySelector(".cvGo")?.click(); }
+        if (e.key === "ArrowDown") list.querySelector(".cvGo")?.focus();
+      };
+      d.onclick = e => {
+        const rect = d.getBoundingClientRect();
+        if (!e.detail || e.target !== d) return;
+        if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) d.close();
+      };
+      d.onclose = () => { d.remove(); if (!running) bar.querySelector(".cvMore")?.focus(); };
+      categories(); showList(); tab.append(d); d.showModal();
+      const rect = anchor.getBoundingClientRect();
+      d.style.left = Math.max(4, Math.min(innerWidth - d.offsetWidth - 4, rect.right - d.offsetWidth)) + "px";
+      d.style.bottom = innerHeight - rect.top + 16 + "px";
+      input.focus();
     }
     function show(path) {
       source = path; selected = null;
