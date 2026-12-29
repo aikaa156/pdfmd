@@ -634,7 +634,7 @@ class UnreadableSettings(ShareBase):
                 emitted = [c.args for c in emit_mock.call_args_list if c.args[1] == "mdz-share-settings-unreadable"]
                 self.assertEqual(len(emitted), 1, emit_mock.call_args_list)
                 self.assertEqual(emitted[0][0], "warning")
-                self.assertIn(rel, emitted[0][2])
+                self.assertIn(str(Path(rel)), emitted[0][2])
 
     def test_named_metadata_file_that_cannot_be_read_is_left_out(self):
         from pdfmd_mdz import share

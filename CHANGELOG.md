@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.72c — 2026-12-29
+
+Pre-edit state: commit `adcb1ca8`.
+
+Tests only: `test_broken_settings_files_are_left_out_with_warning`
+(tests/test_mdz_share.py) looked for `.pdfmd/config.yaml` in a warning that names the file
+with backslashes on Windows; it looks for the path as the system writes it now.
+
 ## v3.36.72b — 2026-12-29
 
 Pre-edit state: commit `63509042`.
