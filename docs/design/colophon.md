@@ -887,6 +887,8 @@ The offer to use git stands under the list, also for somebody who left it out in
   binaries stay out.
 - Built PDFs do not go in with the texts: they are kept only from builds, the newest N, older ones packed together as `.tar.xz` (gzip saves hardly anything, measured below).
 - The viewer is like the one in Google Docs: the versions by time at the side, the text with its changes marked, Restore This Version, names for the ones that matter.
+- A commit that Colophon made by itself is never amended, squashed or deleted for the number of them (agreed 2026-12-30: git keeps versions in
+  very little space); `history-keep` counts the plain copies alone. Only the person takes a version or a file out.
 - The versions live in a branch of the user's own repository (agreed; a separate store was refused as a nuisance), named `pdfmd/history` (agreed): beside the user's `main` and GitHub's `origin/main`. Git
   allows no branch of that name where one called `pdfmd` exists; another name is then taken and said. It takes every commit that
   pdfmd and Colophon make by themselves: every N minutes, before a build, before `-o` replaces a file, before anything that cannot be undone. The user commits to
