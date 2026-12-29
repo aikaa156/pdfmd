@@ -1004,7 +1004,9 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). A settings file in the
   project (`.pdfmd/config.yaml`, `.pdfmd/metadata.yaml`, `metadata.yaml`, `metadata.yml`, or a named metadata file) that cannot be
-  read (invalid YAML, not UTF-8, not a mapping, or unreadable) is left out of the shared copy with `mdz-share-settings-unreadable`
+  read (invalid YAML, duplicate keys, not UTF-8, not a mapping, or unreadable) is left out of the shared copy with `mdz-share-settings-unreadable`
+  unless explicitly requested with `--share-with`; metadata files that Pandoc reads (unknown tags such as `!expr`, multiple YAML documents) stay in,
+  and the isolated build check names any file left out of both builds.
   instead of stopping it; an unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file is also skipped. After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count

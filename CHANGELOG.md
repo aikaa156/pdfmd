@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.63 — 2026-12-29
+
+Pre-edit state: commit `ff747fd7`.
+
+**Shared `.mdz` checks now keep metadata YAML that Pandoc accepts, honour
+`--share-with`, and name files left out of both builds.** Previously,
+`_settings_read_error()` in `lib/pdfmd_mdz/share.py` validated metadata files with
+`safe_load_settings()`, dropping files with unknown tags (such as `title: !expr X`) or a
+second YAML document even though Pandoc reads them, while keeping files with duplicate
+keys that Pandoc refuses. `plan_share()` also ignored `--share-with` for unreadable
+settings files, and `verify_shared_build()` reported `isolated build matches` without
+naming files skipped in both builds (and could reuse a stale fresh PDF beside the source).
+Added `_pandoc_yaml_error()` using event-stream parsing (`_yaml_events` from
+`pdfmd_base.markdown`) for metadata files (keeping `safe_load_settings()` for
+`.pdfmd/config.yaml`), applied `file_overrides` before `unreadable_settings`, disabled
+the fresh-PDF shortcut when `skip_baseline` is non-empty, and appended
+`; left out of both builds: ...` to the match line.
+
+Tests: added `test_pandoc_readable_tags_and_multi_doc_stay_included`,
+`test_duplicate_keys_in_metadata_are_left_out_as_unreadable` and
+`test_share_with_includes_unreadable_metadata_file` in `tests/test_mdz_share.py`, plus
+`test_fresh_pdf_beside_does_not_hide_skipped_unreadable_settings_file` and the new
+assertion in `test_broken_metadata_yaml_is_skipped_in_baseline_layout_too` in
+`tests/test_mdz_share_check.py`. Not verified on Windows or Linux.
+
 ## v3.36.62 — 2026-12-29
 
 Pre-edit state: commit `de1c78eb`.

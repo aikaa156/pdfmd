@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 import pdfmd_attach
 from pdfmd_base import UsageError, core, emit_json_report
-from pdfmd_base.markdown import METADATA_FENCE_RE
+from pdfmd_base.markdown import EMPTY_FLOW_KEY_RE, EMPTY_KEY_RE, PANDOC_READS, SURROGATES_RE, _yaml_events
 from pdfmd_log import emit
 from pdfmd_yaml_support import safe_load_settings
 
@@ -304,8 +304,89 @@ def _is_project_settings_file(rel: str, full_abs: Path, metadata_abs: set[Path])
     return False, False
 
 
+_AFTER_DOC_END_RE = re.compile(r"(?m)^\.\.\.[ \t]*\r?\n(?=[ \t]*[^-#.\s])")
+
+
+def _pandoc_yaml_error(text: str) -> str | None:
+    """Return a short reason if Pandoc would refuse metadata YAML ``text``, else None.
+
+    Allows unknown tags (such as ``!expr``), multiple YAML documents, and duplicate anchors;
+    rejects syntax errors, deep recursion, mapping/list keys, undefined aliases, duplicate keys
+    (except ``<<``), and a first document whose root is neither a mapping nor null.
+    """
+    if core.yaml is None:
+        return None
+    yaml = core.yaml
+    plain = SURROGATES_RE.sub(r"\1x", text.translate(PANDOC_READS))
+    named = EMPTY_KEY_RE.sub(r'\1"":', plain)
+    flow_named = EMPTY_FLOW_KEY_RE.sub(r"\1~ : ", named)
+    candidates: list[str] = []
+    for base in (text, plain, named, flow_named):
+        for variant in (base, _AFTER_DOC_END_RE.sub("...\n---\n", base)):
+            if variant not in candidates:
+                candidates.append(variant)
+    first_error: str | None = None
+    for candidate in candidates:
+        doc_count = 0
+        need_doc_root = False
+        anchors: set[str | None] = set()
+        first_keys: dict[tuple[int, str], int] = {}
+        problem: str | None = None
+        try:
+            for event, is_key, mapping in _yaml_events(yaml, candidate):
+                if isinstance(event, yaml.DocumentStartEvent):
+                    doc_count += 1
+                    need_doc_root = doc_count == 1
+                    anchors.clear()
+                    continue
+                is_node = isinstance(event, yaml.NodeEvent)
+                if need_doc_root and is_node:
+                    need_doc_root = False
+                    is_null = (
+                        isinstance(event, yaml.ScalarEvent)
+                        and event.style is None
+                        and event.value in ("", "~", "null", "Null", "NULL")
+                    )
+                    if not isinstance(event, yaml.MappingStartEvent) and not is_null:
+                        problem = "expected a mapping of settings"
+                        break
+                if is_key and isinstance(event, yaml.CollectionStartEvent):
+                    kind = "mapping" if isinstance(event, yaml.MappingStartEvent) else "list"
+                    mark = getattr(event, "start_mark", None)
+                    where = f" (line {mark.line + 1})" if mark is not None else ""
+                    problem = f"found a {kind} in the place of a key{where}"
+                    break
+                if isinstance(event, yaml.AliasEvent) and event.anchor not in anchors:
+                    mark = getattr(event, "start_mark", None)
+                    where = f" (line {mark.line + 1})" if mark is not None else ""
+                    problem = f"undefined alias {event.anchor!r}{where}"
+                    break
+                if is_node:
+                    anchors.add(getattr(event, "anchor", None))
+                if is_key and isinstance(event, yaml.ScalarEvent) and event.value != "<<":
+                    line = event.start_mark.line + 1
+                    if (mapping, event.value) in first_keys:
+                        problem = f"duplicate key {event.value!r} (line {line}, first in line {first_keys[mapping, event.value]})"
+                        break
+                    first_keys[mapping, event.value] = line
+        except yaml.YAMLError as error:
+            problem = said(error)
+        except RecursionError:
+            problem = "it refers to itself, or is nested too deeply"
+        if problem is None:
+            return None
+        if first_error is None:
+            first_error = problem
+    return first_error
+
+
 def _settings_read_error(path: Path, *, is_config: bool) -> str | None:
-    """Return a short reason if settings file ``path`` cannot be read as a YAML mapping, else None."""
+    """Return a short reason if settings file ``path`` cannot be read, else None.
+
+    ``.pdfmd/config.yaml`` is read by pdfmd (strict YAML mapping); metadata files are read by
+    Pandoc, so tags such as ``!expr`` and multiple YAML documents stay allowed while syntax
+    errors, non-mapping first documents, undefined aliases, and duplicate keys are rejected.
+    """
     try:
         raw = path.read_bytes()
     except OSError as error:
@@ -316,13 +397,10 @@ def _settings_read_error(path: Path, *, is_config: bool) -> str | None:
         return "it is not UTF-8 text"
     if core.yaml is None:
         return None
-    if is_config:
-        body = text
-    else:
-        found = METADATA_FENCE_RE.match(text)
-        body = found.group("yaml") if found else text
+    if not is_config:
+        return _pandoc_yaml_error(text)
     try:
-        data = safe_load_settings(core.yaml, body)
+        data = safe_load_settings(core.yaml, text)
     except core.yaml.YAMLError as error:
         return said(error)
     except RecursionError:
@@ -978,10 +1056,10 @@ def plan_share(
         # Determine inclusion
         if rel == main_rel:
             included = True
-        elif rel in unreadable_settings:
-            included = False
         elif rel in file_overrides:
             included = file_overrides[rel] == "in"
+        elif rel in unreadable_settings:
+            included = False
         elif newest_pdf_rel is not None and rel == newest_pdf_rel:
             included = newest_pdf_mode == "in"
             if included:
@@ -1182,11 +1260,18 @@ def plan_share(
     for stem in selected_packages:
         total_bytes += sum(_file_size(d["path"]) for d in pkg_deps.get(stem, ()))
 
+    left_out_unreadable = [
+        (rel, reason)
+        for rel, reason in unreadable_settings.items()
+        if rel in excluded_project_rels and file_overrides.get(rel) != "in"
+    ]
+    left_out_unreadable_rels = {rel for rel, _ in left_out_unreadable}
+
     # Identify any used/opened file that is currently excluded
     excluded_used: list[str] = []
     warnings: list[str] = []
     for rel, full, _size in project_files:
-        if rel not in excluded_project_rels or rel in unreadable_settings:
+        if rel not in excluded_project_rels or rel in left_out_unreadable_rels:
             continue
         full_abs = Path(os.path.abspath(full))
         if parts_mode == "joined" and full_abs in part_abs:
@@ -1202,7 +1287,7 @@ def plan_share(
         name = next(dep["name"] for dep in pkg_deps[stem] if dep["kind"] in ("package", "class"))
         excluded_used.append(name)
         warnings.append(f"{name} is used by the build but excluded; the isolated check may fail on it")
-    for rel, reason in unreadable_settings.items():
+    for rel, reason in left_out_unreadable:
         warnings.append(_unreadable_warning(rel, reason))
 
     code = sorted(rel for rel in included_project_rels
@@ -1255,7 +1340,7 @@ def plan_share(
         archive_root=archive_root,
         root_prefix=root_prefix,
         kept_raw=kept,
-        unreadable_settings=list(unreadable_settings.items()),
+        unreadable_settings=left_out_unreadable,
         code=code,
     )
 
@@ -1636,13 +1721,22 @@ def verify_shared_build(
 
         # Only a build says what it ran, and the PDF of an opened archive was made where it came from.
         skip_abs = {Path(os.path.abspath(path)) for path in skip_baseline}
+        skipped_names: list[str] = []
+        for path in skip_baseline:
+            p = Path(os.path.abspath(path))
+            try:
+                rel = p.relative_to(source.parent).as_posix()
+            except ValueError:
+                rel = p.name
+            if rel not in skipped_names:
+                skipped_names.append(rel)
         settings = [path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2])
                     if path is not None and path.is_file() and Path(os.path.abspath(path)) not in skip_abs]
         files = [path for path in (source, *(parts or ()), *taken, *tex_taken, *settings) if Path(os.path.abspath(path)) not in skip_abs]
         # For the document a trusted folder counts for the settings that lie in it. The copy has one answer for all of its files, so each has to have that trust.
         roots = trusted_roots(source)
         tools = granted(TOOL_PATHS) or bool(roots) and all(trusted_source(path, roots) for path in (source, *settings, *(parts or ()), *taken) if not _is_picture_rel(path.name, None))
-        fresh = not items and not held and _baseline_is_fresh(beside, files)
+        fresh = not items and not held and not skip_baseline and _baseline_is_fresh(beside, files)
         if fresh:
             try:
                 shutil.copyfile(beside, baseline_pdf)
@@ -1687,7 +1781,8 @@ def verify_shared_build(
 
         both = list(dict.fromkeys(words for key, words in lost.items() if key in had))
         shared_lost = f"; both builds lost: {'; '.join(both)}" if both else ""
-        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{shared_lost}{apart}"
+        left_out_both = f"; left out of both builds: {', '.join(skipped_names)}" if skipped_names else ""
+        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{shared_lost}{left_out_both}{apart}"
         emit("result", None, f"CHECK {core.display_path(archive_path)}: {msg}")
         return VerifyResult(ok=True, message=msg, pages=share_pages)
 

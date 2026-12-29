@@ -712,6 +712,75 @@ class UnreadableSettings(ShareBase):
         self.assertNotIn("metadata.yaml", files)
         self.assertIn("report.md", files)
 
+    def test_pandoc_readable_tags_and_multi_doc_stay_included(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        cases = (
+            ("unknown-tag", "title: !expr X\n"),
+            ("second-doc", "title: A\n---\ntitle: B\n"),
+            ("fenced-two-docs", "---\ntitle: A\n---\ntitle: B\n"),
+            ("anchor-alias", "a: &x 1\nb: *x\n"),
+            ("dup-anchor", "a: &x 1\nb: &x 2\nc: *x\n"),
+            ("empty-key", ": value\n"),
+            ("fenced-trailing", "---\ntitle: A\n...\nsome notes\n"),
+        )
+        for name, content in cases:
+            with self.subTest(name=name):
+                proj = self.work / f"pandoc-ok-{name}"
+                doc = self.write(proj / "report.md", "# Report\n\nBody.\n")
+                self.write(proj / "metadata.yaml", content)
+                plan = share.plan_share(doc)
+                self.assertIn("metadata.yaml", plan.included_project_rels)
+                self.assertNotIn("metadata.yaml", plan.excluded_project_rels)
+                self.assertEqual(plan.unreadable_settings, [])
+                self.assertEqual(plan.warnings, [])
+                out = self.work / f"pandoc-ok-{name}.mdz"
+                share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+                _, files = self.read_archive(out)
+                self.assertIn("metadata.yaml", files)
+
+    def test_duplicate_keys_in_metadata_are_left_out_as_unreadable(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        for name, content in (
+            ("top-level", "title: A\ntitle: B\n"),
+            ("nested", "a:\n  k: 1\n  k: 2\n"),
+            ("second-doc-dup", "title: A\n---\nx: 1\nx: 2\n"),
+            ("second-doc-syntax", "title: A\n---\n[unclosed\n"),
+            ("tab-indent", "a:\n\tb: 1\n"),
+            ("undef-alias", "b: *nope\n"),
+        ):
+            with self.subTest(name=name):
+                proj = self.work / f"pandoc-bad-{name}"
+                doc = self.write(proj / "report.md", "# Report\n\nBody.\n")
+                self.write(proj / "metadata.yaml", content)
+                plan = share.plan_share(doc)
+                self.assertIn("metadata.yaml", plan.excluded_project_rels)
+                self.assertNotIn("metadata.yaml", plan.included_project_rels)
+                self.assertTrue(any(rel == "metadata.yaml" for rel, _ in plan.unreadable_settings))
+                self.assertTrue(any("metadata.yaml" in w for w in plan.warnings), plan.warnings)
+
+    def test_share_with_includes_unreadable_metadata_file(self):
+        from pdfmd_mdz import share
+
+        self.set_env_isolated()
+        proj = self.work / "force-include"
+        doc = self.write(proj / "report.md", "# Report\n\nBody.\n")
+        self.write(proj / "metadata.yaml", "title: [unclosed\n")
+        plan = share.plan_share(doc, share_with=["metadata.yaml"])
+        self.assertIn("metadata.yaml", plan.included_project_rels)
+        self.assertNotIn("metadata.yaml", plan.excluded_project_rels)
+        self.assertEqual(plan.unreadable_settings, [])
+        self.assertEqual(plan.warnings, [])
+        out = self.work / "force-include.mdz"
+        with mock.patch.object(share, "emit") as emit_mock:
+            share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+        _, files = self.read_archive(out)
+        self.assertIn("metadata.yaml", files)
+        self.assertNotIn("mdz-share-settings-unreadable", [c.args[1] for c in emit_mock.call_args_list])
+
 
 if __name__ == "__main__":
     unittest.main()

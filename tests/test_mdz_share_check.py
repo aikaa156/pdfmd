@@ -244,6 +244,17 @@ class Faked(Checks):
         result = self.check(source)
         self.assertTrue(result.ok, result.message)
         self.assertNotIn("metadata.yaml", self.own()[0]["beside"])
+        self.assertIn("left out of both builds: metadata.yaml", result.message)
+
+    def test_fresh_pdf_beside_does_not_hide_skipped_unreadable_settings_file(self):
+        source = self.write("report.md", "text")
+        pdf = self.write("report.pdf", "text")
+        self.newer(pdf, 10)
+        self.write("metadata.yaml", "title: [unclosed\n")
+        result = self.check(source)
+        self.assertTrue(result.ok, result.message)
+        self.assertEqual(len(self.own()), 1)
+        self.assertIn("left out of both builds: metadata.yaml", result.message)
 
     def test_both_builds_lost_names_fallback_and_unsupported_latex_once(self):
         source = self.write("report.md", "text")
