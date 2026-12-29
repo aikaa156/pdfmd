@@ -1998,14 +1998,15 @@ class NarrowedAttachErrorHandlers(unittest.TestCase):
         self.assertIn("format 99", err.getvalue())
         self.assertEqual(future.read_bytes(), future_bytes)
 
-        # Real bad input: cyclic YAML anchor in metadata hits RecursionError and warns cleanly.
+        # Real bad input: cyclic YAML anchor in metadata now succeeds (comparable_front_matter guards cycles).
         cyc_meta = self.write_bytes(self.project / "cyc.yaml", b"a: &a [*a]\n")
         cyc_out = self.write_bytes(self.project / "cyc.md", b"Body.\n")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
+        out_s, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_s), contextlib.redirect_stderr(err):
             pdfmd_attach.keep_source_after_success(doc, cyc_out, [], [cyc_meta], [], None, "packed", False)
-        self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
-        self.assertEqual(cyc_out.read_bytes(), b"Body.\n")
+        self.assertIn("KEPT", out_s.getvalue())
+        self.assertNotIn("WARN  keep-source:", err.getvalue())
+        self.assertIn(b"<!-- pdfmd-source", cyc_out.read_bytes())
 
         # Real bad input: broken YAML, non-UTF-8 auxiliary file, and cut-off ZIP in bundle all succeed cleanly.
         bundle_dir = self.root / "bundle-proj"

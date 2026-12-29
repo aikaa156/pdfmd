@@ -1,5 +1,5 @@
 # Design: the documentation programme and the road to 4.0 (draft 1, public-safe body)
-True as of pdfmd 3.36.79 (2026-12-29, broad error handlers: `lib/pdfmd_mdz/` and `lib/pdfmd_attach/` are done).
+True as of pdfmd 3.36.80 (2026-12-29, broad error handlers: `lib/pdfmd_mdz/`, `lib/pdfmd_attach/` and `lib/pdfmd_restore/` are done).
 True as of pdfmd 3.36.5 (2026-12-28, three-phase documentation plan, slim README, generated install catalogue).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.34.638 (2026-12-08, rendered index freshness).
@@ -324,7 +324,8 @@ Partly built, agreed on 2026-12-29 as a cleanup before 4.0. Started with 82 `exc
 (3.36.46); 58 remain outside vendored `lib/pdfmd_inkmd/` (12 in `lib/pdfmd_mdz/writer.py` narrowed in 3.36.77; 10 in
 `lib/pdfmd_mdz/share.py` narrowed in 3.36.78, 1 kept with a comment for third-party `pypdf` fallback to `pdftotext`; 1
 in `lib/pdfmd_attach/__init__.py` narrowed in 3.36.79, 3 kept with comments for third-party `pypdf` and the post-build
-PDF guard),
+PDF guard; 2 in `lib/pdfmd_restore/__init__.py` audited in 3.36.80 and kept with comments for third-party `pypdf`,
+alongside converting its 8 plain `yaml.safe_load()` readers to `safe_load_settings()`),
 which can hide a bug of pdfmd's own as if a file were missing. Each is read by itself: it catches the errors that the
 code inside can really meet, or it stays with a comment that says why (a stranger's library, a last guard round a whole
 run). The generated lib/pdfmd_inkmd/ is not edited. No behaviour changes for a failure that was handled on purpose.

@@ -326,5 +326,315 @@ class Format(unittest.TestCase):
         self.assertFalse((outside / "doc.md").exists())
 
 
+class RestoreErrorHandlers(unittest.TestCase):
+    """Regression coverage for lib/pdfmd_restore/ (item 7b): broad pypdf guards,
+    safe_load_settings() YAML readers, cyclic anchors, hostile manifests and write safety."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name).resolve()
+
+    def _base_manifest(self, merged: str) -> dict:
+        return {
+            "format": 2,
+            "pdfmd": pdfmd.PDFMD_VERSION,
+            "kind": "source",
+            "mode": "document",
+            "name": "doc.md",
+            "source": pdfmd.ATTACH_SOURCE,
+            "sha256": pdfmd.sha256_text(merged),
+            "comments_stripped": [],
+            "no_auto": None,
+            "chunks": [{"path": "doc.md", "head": "", "lead": 0, "lines": 1,
+                        "sha256": pdfmd.sha256_text("Hello.\n"), "front_matter": True}],
+            "layout": [],
+            "data_files": [],
+            "images": [],
+        }
+
+    def test_all_eight_yaml_readers_use_safe_load_settings(self):
+        import pdfmd_restore
+
+        bad_payloads = (
+            "x: !!timestamp foo\n",
+            'x: !!timestamp ""\n',
+            "x: !!bool foo\n",
+            'x: !!int ""\n',
+            "x: !!int foo\n",
+            "x: !!float foo\n",
+            "x: " + "[" * 1200 + "]" * 1200 + "\n",
+        )
+        for ybody in bad_payloads:
+            with self.subTest(ybody=ybody[:32]):
+                src = f"---\npdfmd-assembled: true\n{ybody}---\n\nHello.\n"
+                manifest = {
+                    **self._base_manifest(src),
+                    "front_matter_text": f"---\n{ybody}---\n",
+                    "layout": [{"kind": "metadata", "path": "metadata.yaml"}],
+                    "metadata_texts": {"metadata.yaml": ybody},
+                }
+                self.assertIsInstance(pdfmd_restore.restore_front_matter(src, manifest), str)
+                self.assertIsInstance(
+                    pdfmd_restore.original_metadata_text(manifest, {"kind": "metadata", "path": "metadata.yaml"}, ybody, unedited=True),
+                    str,
+                )
+                self.assertIsInstance(
+                    pdfmd_restore.original_metadata_text(manifest, {"kind": "metadata", "path": "metadata.yaml"}, ybody, unedited=False),
+                    str,
+                )
+                self.assertFalse(pdfmd_restore.text_holds_parts(ybody))
+                self.assertIsInstance(pdfmd_restore.assembled_origin(src), dict)
+
+        # Impossible date and >4300-digit int stay text rather than raising ValueError.
+        for special in ("date: 2026-13-45\n", "big: " + "9" * 5000 + "\n"):
+            with self.subTest(special=special[:24]):
+                src = f"---\n{special}---\n\nHello.\n"
+                manifest = {**self._base_manifest(src), "front_matter_text": f"---\n{special}---\n"}
+                restored = pdfmd_restore.restore_front_matter(src, manifest)
+                self.assertIn(special.strip(), restored)
+
+        # Global metadata entry fallback in layout_from_source (line 805) handles wrong tags cleanly.
+        bad_global = "x: !!timestamp foo\n"
+        src_g = (
+            "---\npdfmd-assembled: true\ntitle: T\n"
+            "pdfmd-options:\n  embedded: [metadata]\n  origin:\n    document: [title]\n"
+            "    files:\n      metadata.yaml: [x]\n---\n\nBody.\n"
+        )
+        m_g = {
+            **self._base_manifest(src_g),
+            "layout": [{"kind": "metadata", "path": "../pdfmd/metadata.yaml", "global": True}],
+        }
+        # Patch unpack_assembled to emit a global metadata.yaml with wrong YAML tag.
+        def fake_unpack(assembled, unpacked, **_kwargs):
+            unpacked.mkdir(parents=True, exist_ok=True)
+            (unpacked / "metadata.yaml").write_bytes(bad_global.encode("utf-8"))
+            return 0
+
+        with mock.patch.object(pdfmd, "unpack_assembled", side_effect=fake_unpack), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            files = pdfmd_restore.layout_from_source(src_g, m_g, Path("doc.md"))
+        self.assertIn("doc.md", files)
+
+    def test_comparable_front_matter_and_holds_front_matter_guard_cyclic_anchors(self):
+        import pdfmd_restore
+        from pdfmd_yaml_support import safe_load_settings, yaml
+
+        cyc_list: list = []
+        cyc_list.append(cyc_list)
+        cyc_list2: list = []
+        cyc_list2.append(cyc_list2)
+        cyc_dict: dict = {}
+        cyc_dict["self"] = cyc_dict
+        cyc_dict2: dict = {}
+        cyc_dict2["self"] = cyc_dict2
+
+        self.assertEqual(
+            pdfmd_restore.comparable_front_matter({"a": cyc_list}),
+            pdfmd_restore.comparable_front_matter({"a": cyc_list2}),
+        )
+        self.assertEqual(
+            pdfmd_restore.comparable_front_matter({"a": cyc_dict}),
+            pdfmd_restore.comparable_front_matter({"a": cyc_dict2}),
+        )
+        self.assertNotEqual(
+            pdfmd_restore.comparable_front_matter({"a": cyc_list}),
+            pdfmd_restore.comparable_front_matter({"a": [None]}),
+        )
+        self.assertTrue(pdfmd_restore.holds_front_matter({"a": cyc_list}, {"a": cyc_list2}))
+        self.assertTrue(pdfmd_restore.holds_front_matter({"header-includes": cyc_list}, {"header-includes": cyc_list2}))
+
+        # Shared non-cyclic YAML alias still compares equal to the expanded form.
+        aliased = safe_load_settings(yaml, "x: &a [1, 2]\ny: *a\n")
+        expanded = safe_load_settings(yaml, "x: [1, 2]\ny: [1, 2]\n")
+        self.assertEqual(pdfmd_restore.comparable_front_matter(aliased), pdfmd_restore.comparable_front_matter(expanded))
+
+        # restore_front_matter and original_metadata_text survive cyclic anchors without RecursionError.
+        for cyc_yaml in ("a: &a [*a]\n", "a: &a\n  b: *a\n", "header-includes: &h [*h]\n"):
+            with self.subTest(cyc_yaml=cyc_yaml.strip()):
+                src = f"---\npdfmd-assembled: true\n{cyc_yaml}---\n\nBody.\n"
+                manifest = {
+                    **self._base_manifest(src),
+                    "front_matter_text": f"---\n{cyc_yaml}---\n",
+                    "metadata_texts": {"m.yaml": cyc_yaml},
+                }
+                self.assertIsInstance(pdfmd_restore.restore_front_matter(src, manifest), str)
+                self.assertIsInstance(
+                    pdfmd_restore.original_metadata_text(manifest, {"kind": "metadata", "path": "m.yaml"}, cyc_yaml, unedited=False),
+                    str,
+                )
+
+    def test_hostile_manifest_keys_paths_and_non_utf8_source_refused_without_traceback(self):
+        import pdfmd_restore
+
+        merged = "---\npdfmd-assembled: true\ntitle: T\n---\n\nHello.\n"
+        dummy = self.root / "dummy.pdf"
+        dummy.write_bytes(b"%PDF-1.4\n")
+
+        # Non-UTF-8 attached source is refused cleanly with restore-manifest-invalid.
+        err = io.StringIO()
+        atts = {
+            pdfmd.ATTACH_MANIFEST: json.dumps(self._base_manifest(merged)).encode("utf-8"),
+            pdfmd.ATTACH_SOURCE: b"\xff\xfe\x00not-utf8",
+        }
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = pdfmd_restore.restore_attachments(dummy, atts, self.root / "out-nonutf8", False)
+        self.assertEqual(rc, 1)
+        self.assertIn("not valid UTF-8", err.getvalue())
+        self.assertFalse((self.root / "out-nonutf8").exists())
+
+        # Hostile pdfmd-options.origin types in attached source do not raise TypeError/AttributeError.
+        for bad_origin in (
+            "files: 123\n",
+            "files: [a.yaml]\n",
+            "files:\n  a.yaml: [title]\nglobal: [a.yaml]\n",
+            "files:\n  g.yaml: 123\nglobal: g.yaml\n",
+        ):
+            with self.subTest(bad_origin=bad_origin.splitlines()[0]):
+                src = "---\npdfmd-assembled: true\npdfmd-options:\n  origin:\n" + "".join(
+                    f"    {line}\n" for line in bad_origin.splitlines()
+                ) + "---\n\nBody.\n"
+                m = self._base_manifest(src)
+                atts = {pdfmd.ATTACH_MANIFEST: json.dumps(m).encode("utf-8"), pdfmd.ATTACH_SOURCE: src.encode("utf-8")}
+                out = self.root / f"origin-{abs(hash(bad_origin))}"
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    rc = pdfmd_restore.restore_attachments(dummy, atts, out, False)
+                self.assertEqual(rc, 0)
+                self.assertTrue((out / "doc.md").is_file())
+
+        # Wrong types across manifest keys, huge numbers, absolute paths and '..' never raise uncaught tracebacks.
+        hostile_manifests = [
+            b"{",
+            b"[1, 2, 3]",
+            b"[" * 1200 + b"]" * 1200,
+            json.dumps({**self._base_manifest(merged), "format": "2"}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "chunks": "bad"}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "chunks": [{"path": "a.md", "lead": 10**100, "lines": 1}, {"path": "b.md", "lead": 0, "lines": 1}]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "extras": [{"path": "/etc/passwd", "sha256": "0" * 64, "size": 1}]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "extras": [{"path": "../escape.txt", "sha256": "0" * 64, "size": 1}]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "extras": [{"path": "C:/evil.txt", "sha256": "0" * 64, "size": 1}]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "chain": [".."]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "chain": ["/etc"]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "kits": [{"name": "k", "carried": 5}]}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "layers": {"options": "bad"}}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "requirements": {"tex": [{"kind": 1, "name": "x"}]}}).encode("utf-8"),
+            json.dumps({**self._base_manifest(merged), "resource_data": ["not-a-dict"]}).encode("utf-8"),
+        ]
+        for idx, raw_m in enumerate(hostile_manifests):
+            with self.subTest(idx=idx):
+                out = self.root / f"hostile-{idx}"
+                atts = {pdfmd.ATTACH_MANIFEST: raw_m, pdfmd.ATTACH_SOURCE: merged.encode("utf-8")}
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        rc = pdfmd_restore.restore_attachments(dummy, atts, out, False)
+                        self.assertIn(rc, (0, 1))
+                    except SystemExit:
+                        pass
+
+    def test_restore_from_markdown_handles_non_utf8_unreadable_and_damaged_trailers(self):
+        import os
+        import pdfmd_restore
+
+        bad_utf8 = self.root / "bad.md"
+        bad_utf8.write_bytes(b"# Hi\n\xff\xfe\n")
+        with self.assertRaisesRegex(SystemExit, "not a UTF-8 text file"):
+            pdfmd_restore.restore_from_markdown(bad_utf8, self.root / "out-utf8")
+
+        cut_zip = self.root / "cut.md"
+        cut_zip.write_bytes(b"PK\x03\x04truncated")
+        with self.assertRaisesRegex(SystemExit, "keeps no pdfmd source"):
+            pdfmd_restore.restore_from_markdown(cut_zip, self.root / "out-zip")
+
+        future = self.root / "future.md"
+        future.write_bytes(b"# Hi\n\n<!-- pdfmd-source 99\nencoding: packed\n\nAAAA\n-->\n")
+        with self.assertRaisesRegex(SystemExit, "format 99"):
+            pdfmd_restore.restore_from_markdown(future, self.root / "out-future")
+
+        locked = self.root / "locked.md"
+        locked.write_bytes(b"# Hi\n")
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o644)
+        if not os.access(locked, os.R_OK):
+            with self.assertRaisesRegex(SystemExit, "cannot read file"):
+                pdfmd_restore.restore_from_markdown(locked, self.root / "out-locked")
+
+    def test_existing_files_are_not_lost_or_half_written_on_clash_or_enospc(self):
+        import errno
+        import pdfmd_restore
+
+        merged = "---\npdfmd-assembled: true\ntitle: T\n---\n\nHello.\n"
+        dummy = self.root / "dummy.pdf"
+        dummy.write_bytes(b"%PDF-1.4\n")
+        atts = {
+            pdfmd.ATTACH_MANIFEST: json.dumps(self._base_manifest(merged)).encode("utf-8"),
+            pdfmd.ATTACH_SOURCE: merged.encode("utf-8"),
+        }
+
+        # Existing file in target folder stops restore before any write.
+        out = self.root / "existing"
+        out.mkdir()
+        keep_bytes = b"pre-existing content\n"
+        (out / "doc.md").write_bytes(keep_bytes)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "nothing was written"):
+                pdfmd_restore.restore_attachments(dummy, atts, out, False)
+        self.assertEqual((out / "doc.md").read_bytes(), keep_bytes)
+
+        # Full disk on write leaves no half-written file or .part file behind.
+        out_disk = self.root / "diskfull"
+        with mock.patch.object(pdfmd, "write_text_lf", side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(OSError):
+                pdfmd_restore.restore_attachments(dummy, atts, out_disk, False)
+        self.assertFalse((out_disk / "doc.md").exists())
+        self.assertEqual(list(out_disk.glob("*.part")), [])
+
+    @unittest.skipIf(pypdf is None, "needs pypdf")
+    def test_kept_broad_pypdf_handlers_and_check_source_hostile_manifests(self):
+        import pdfmd_restore
+        from pypdf.generic import ByteStringObject, TextStringObject
+
+        damaged = self.root / "damaged.pdf"
+        damaged.write_bytes(b"%PDF-1.4\ntruncated garbage")
+
+        # H1 & H2 (kept broad): damaged PDF and arbitrary pypdf errors never raise tracebacks.
+        out_s = io.StringIO()
+        with contextlib.redirect_stdout(out_s):
+            self.assertFalse(pdfmd_restore.check_source_command([damaged]))
+        self.assertIn("not readable as a PDF", out_s.getvalue())
+
+        with self.assertRaisesRegex(SystemExit, "not readable as a PDF"):
+            pdfmd_restore.restore_from_pdf(damaged, self.root / "out-damaged")
+
+        for exc in (KeyError("/CFM"), AttributeError("no get_data"), TypeError("NumberObject"),
+                    NotImplementedError("V=99"), ValueError("bad xref")):
+            with self.subTest(exc=type(exc).__name__), \
+                    mock.patch.object(pdfmd, "read_pdf_attachments", side_effect=exc):
+                out_s = io.StringIO()
+                with contextlib.redirect_stdout(out_s):
+                    self.assertFalse(pdfmd_restore.check_source_command([damaged]))
+                self.assertIn("not readable as a PDF", out_s.getvalue())
+                with self.assertRaisesRegex(SystemExit, "not readable as a PDF"):
+                    pdfmd_restore.restore_from_pdf(damaged, self.root / "out-err")
+
+        # Hostile manifest JSON in check_source_command (list, int, null, deep JSON, unhashable source).
+        for raw in (b"[1, 2]", b"42", b"null", b"[" * 1200 + b"]" * 1200,
+                    json.dumps({"source": [1, 2]}).encode("utf-8"),
+                    json.dumps({"source": {"a": 1}}).encode("utf-8")):
+            with self.subTest(raw=raw[:20]):
+                atts = {pdfmd.ATTACH_MANIFEST: raw, pdfmd.ATTACH_SOURCE: b"Hello\n"}
+                with mock.patch.object(pdfmd, "read_pdf_attachments", return_value=atts), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertTrue(pdfmd_restore.check_source_command([damaged]))
+
+        # Mixed ByteStringObject and TextStringObject keys from pypdf do not crash sorted().
+        mixed = {ByteStringObject(b"bin.dat"): b"x", TextStringObject("other.txt"): b"y"}
+        with mock.patch.object(pdfmd, "read_pdf_attachments", return_value=mixed), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(pdfmd_restore.check_source_command([damaged]))
+            with self.assertRaisesRegex(SystemExit, "carries no pdfmd source"):
+                pdfmd_restore.restore_from_pdf(damaged, self.root / "out-mixed")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,40 @@
 # Changelog — pdfmd.py
 
+## v3.36.80 — 2026-12-29
+
+Pre-edit state: commit `55d200fc`.
+
+**Audited the 2 `except Exception` handlers in `lib/pdfmd_restore/__init__.py`, switched
+all 8 plain `yaml.safe_load()` readers to `safe_load_settings()`, guarded
+`comparable_front_matter()` against cyclic YAML anchors, and hardened restore against
+hostile manifests and unreadable inputs.**
+
+- Kept both `except Exception` handlers in `check_source_command()` and
+  `restore_from_pdf()` with explicit comments: a 1,677-input damaged-file probe confirmed
+  that third-party `pypdf` (`read_pdf_attachments()`) raises `PyPdfError`, `KeyError`,
+  `AttributeError`, `TypeError`, `NotImplementedError`, `ValueError` and `OSError` across
+  damaged or encrypted PDFs.
+- Switched all 8 plain `yaml.safe_load()` calls in `restore_front_matter()`,
+  `original_metadata_text()`, `text_holds_parts()`, `assembled_origin()` and
+  `layout_from_source()` to `safe_load_settings()`, so wrong YAML tags (`!!timestamp foo`,
+  `!!bool foo`, `!!int ""`) no longer raise `AttributeError`/`KeyError`/`IndexError` and
+  impossible dates and huge integers stay text.
+- Guarded `comparable_front_matter()` with an active-ancestor table so cyclic YAML
+  anchors (`a: &a [*a]`, `a: &a {b: *a}`) no longer trigger `RecursionError` while
+  preserving shared non-cyclic aliases, and caught `RecursionError` in
+  `original_metadata_text()` and `restore_front_matter()`.
+- Hardened `check_source_command()`, `restore_from_pdf()`, `restore_attachments_in_place()`,
+  `restore_from_markdown()` and `layout_from_source()` against non-dict/deep manifest
+  JSON, unhashable `manifest["source"]`, mixed `ByteStringObject`/`TextStringObject`
+  attachment keys, non-UTF-8 attached sources, non-UTF-8 or unreadable Markdown inputs,
+  and wrong-typed `pdfmd-options.origin` entries. Existing files in a restore folder
+  remain protected by the pre-flight clash check, `fresh_destination()` and atomic writes.
+- Updated `docs/design/docs-and-4.0.md` (58 `except Exception` remain outside vendored
+  `lib/pdfmd_inkmd/`, including 6 audited and kept with comments).
+- Tests: added `RestoreErrorHandlers` in `tests/test_attach_format.py` (20 errors before,
+  6 ok after) and compared old and new across 1,677 damaged and hostile inputs (110
+  uncaught tracebacks resolved, zero new tracebacks). Not verified: Windows and Linux.
+
 ## v3.36.79 — 2026-12-29
 
 Pre-edit state: commit `7d4e5e44`.

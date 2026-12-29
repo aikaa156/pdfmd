@@ -23,8 +23,9 @@ from pathlib import Path, PurePosixPath
 from tempfile import mkdtemp
 
 try:
-    from pdfmd_yaml_support import yaml
+    from pdfmd_yaml_support import safe_load_settings, yaml
 except ImportError:
+    safe_load_settings = None
     yaml = None
 
 from pdfmd_pdfimages import extract_pdf_images, rewrite_image_paths, rewrite_tex_image_paths
@@ -167,7 +168,7 @@ def check_source_command(paths: list[Path], recursive: bool = False) -> bool:
         name = core.display_path(pdf)
         try:
             attachments = core.read_pdf_attachments(pdf)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, ValueError, zlib.error, OSError...) on damaged or encrypted PDFs
             emit("error", "restore-pdf-read", f"{'ERROR':<9} {name}  not readable as a PDF ({str(error)[:60]})")
             missing.append(name)
             continue
@@ -175,9 +176,12 @@ def check_source_command(paths: list[Path], recursive: bool = False) -> bool:
         if core.ATTACH_MANIFEST in attachments:
             try:
                 manifest = json.loads(attachments[core.ATTACH_MANIFEST].decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 manifest = {}
-            text = attachments.get(manifest.get("source") or core.ATTACH_SOURCE)
+            if not isinstance(manifest, dict):
+                manifest = {}
+            source_key = manifest.get("source")
+            text = attachments.get(source_key if isinstance(source_key, str) and source_key else core.ATTACH_SOURCE)
             facts = [str(manifest.get("name") or "source")]
             if text is not None:
                 facts.append(f"{text.decode('utf-8', errors='replace').count(chr(10))} lines")
@@ -191,7 +195,8 @@ def check_source_command(paths: list[Path], recursive: bool = False) -> bool:
             print(f"{'SOURCE':<9} {name}  " + ", ".join(facts))
             carrying += 1
             continue
-        odf = next((item for item in sorted(attachments) if item.startswith("Original.") and item[9:] in core.HYBRID_MIME), None)
+        odf = next((item for item in sorted(item for item in attachments if isinstance(item, str))
+                    if item.startswith("Original.") and item[9:] in core.HYBRID_MIME), None)
         if odf is not None:
             print(f"{'HYBRID':<9} {name}  carries {odf} (LibreOffice opens this PDF as it)")
             carrying += 1
@@ -233,9 +238,9 @@ def restore_from_pdf(pdf_path: Path, out_dir: Path | None, list_only: bool = Fal
                                                check_sizes=check_attachment_sizes)
     except RestoreSizeError:
         return restore_size_refusal(pdf_path, limit)
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, ValueError, zlib.error, OSError...) on damaged or encrypted PDFs
         raise SystemExit(f"{core.display_path(pdf_path)}: not readable as a PDF ({error})")
-    odf_name = next((name for name in sorted(attachments)
+    odf_name = next((name for name in sorted(item for item in attachments if isinstance(item, str))
                      if name.startswith("Original.") and name[9:] in core.HYBRID_MIME), None)
     if core.ATTACH_MANIFEST not in attachments:
         if odf_name is not None:
@@ -253,7 +258,7 @@ def restore_from_pdf(pdf_path: Path, out_dir: Path | None, list_only: bool = Fal
             core.atomic_write_bytes(destination, attachments[odf_name])
             print(f"RESTORED  {destination.name}  (the OpenDocument file the PDF carries)")
             return 0
-        names = ", ".join(sorted(attachments)) or "no attachments at all"
+        names = ", ".join(sorted(str(name) for name in attachments)) or "no attachments at all"
         raise SystemExit(f"{core.display_path(pdf_path)} carries no pdfmd source ({names}); "
                          "build it with --attach-source or pdfmd-options.attach-source")
     return restore_attachments(pdf_path, attachments, out_dir, list_only, odf_name, single)
@@ -370,7 +375,13 @@ def restore_attachments_in_place(pdf_path: Path, attachments: dict[str, bytes], 
              file=sys.stderr)
         return 1
     is_pdf = pdf_path.suffix.lower() == ".pdf"
-    merged = attachments.get(manifest.get("source", core.ATTACH_SOURCE), b"").decode("utf-8")
+    try:
+        merged = attachments.get(manifest.get("source", core.ATTACH_SOURCE), b"").decode("utf-8")
+    except UnicodeDecodeError as error:
+        emit("error", "restore-manifest-invalid",
+             f"ERROR  {core.display_path(pdf_path)}: attached source is not valid UTF-8 ({error}); restore refused",
+             file=sys.stderr, source=pdf_path)
+        return 1
     limit = core.bundle_limit_bytes(pdf_path, [])
     try:
         blocks = restore_embedded_blocks(merged, limit)
@@ -486,7 +497,7 @@ def restore_attachments_in_place(pdf_path: Path, attachments: dict[str, bytes], 
     if renamed:
         files = {name: restored_image_paths(name, content, renamed) for name, content in files.items()}
     layers = (manifest.get("layers") or {}).get("options")
-    if redirect_excerpts == "folder" and not single:
+    if redirect_excerpts == "folder" and not single and yaml is not None:
         root_config = f"{core.FOLDER_DIR}/config.yaml"
         config = str(main_name.parent / root_config)
         if config == root_config:
@@ -551,9 +562,10 @@ def restore_from_markdown(path: Path, out_dir: Path | None, list_only: bool = Fa
         raise SystemExit("--restore of a Markdown file needs the pdfmd_flat package (install pdfmd-cli)")
     if not path.is_file():
         raise SystemExit(f"{path}: no such file")
-    limit = core.bundle_limit_bytes(path, [])
-    raw = path.read_bytes()
+    limit = 0.0
     try:
+        limit = core.bundle_limit_bytes(path, [])
+        raw = path.read_bytes()
         text = raw.decode("utf-8-sig")
         body, trailer = keep.split(text)
         if trailer is None:
@@ -566,6 +578,8 @@ def restore_from_markdown(path: Path, out_dir: Path | None, list_only: bool = Fa
         raise SystemExit(f"{core.display_path(path)}: {error}")
     except UnicodeDecodeError:
         raise SystemExit(f"{core.display_path(path)} is not a UTF-8 text file")
+    except OSError as error:
+        raise SystemExit(f"{core.display_path(path)}: cannot read file ({error})")
     if core.ATTACH_MANIFEST not in attachments:
         raise SystemExit(f"{core.display_path(path)}: the kept source has no manifest")
     if trailer.body_hash and keep.digest(body) != trailer.body_hash:
@@ -583,7 +597,7 @@ def restore_front_matter(text: str, manifest: dict, parts_held: bool = False) ->
     if not front or yaml is None:
         return text
     try:
-        data = yaml.safe_load(front.group("yaml"))
+        data = safe_load_settings(yaml, front.group("yaml"))
     except yaml.YAMLError:
         return text
     if not isinstance(data, dict):
@@ -607,23 +621,35 @@ def restore_front_matter(text: str, manifest: dict, parts_held: bool = False) ->
     original = manifest.get("front_matter_text")
     if original:
         try:
-            written = yaml.safe_load(re.sub(r"^---[ \t]*\n|(?:---|\.\.\.)[ \t]*\n?$", "", original.lstrip()))
+            written = safe_load_settings(yaml, re.sub(r"^---[ \t]*\n|(?:---|\.\.\.)[ \t]*\n?$", "", original.lstrip()))
             if comparable_front_matter(written) == comparable_front_matter(data):
                 return original.rstrip("\n") + "\n" + text[front.end():]
-        except yaml.YAMLError:
+        except (yaml.YAMLError, RecursionError):
             pass
     dumped = yaml.dump(data, Dumper=core._EmbedDumper, sort_keys=False, allow_unicode=True,
                        default_flow_style=False, width=10**6)
     return f"---\n{dumped}---\n" + text[front.end():]
 
 
+_CYCLE = object()
+
+
 def comparable_front_matter(data):
     """A front matter as embedding leaves it: the `header-includes` joined to one text, no blank space where a text ends."""
-    def plain(value):
-        if isinstance(value, dict):
-            return {key: plain(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [plain(item) for item in value]
+    active: dict[int, int] = {}
+
+    def plain(value, depth: int = 0):
+        if isinstance(value, (dict, list)):
+            ident = id(value)
+            if ident in active:
+                return (_CYCLE, depth - active[ident])
+            active[ident] = depth
+            try:
+                if isinstance(value, dict):
+                    return {key: plain(item, depth + 1) for key, item in value.items()}
+                return [plain(item, depth + 1) for item in value]
+            finally:
+                del active[ident]
         return "\n".join(line.rstrip() for line in value.rstrip().split("\n")) if isinstance(value, str) else value
 
     if isinstance(data, dict) and "header-includes" in data:
@@ -657,23 +683,24 @@ def original_metadata_text(manifest: dict, entry: dict, rebuilt: str, unedited: 
         return rebuilt
     if unedited:
         try:
-            orig_data = yaml.safe_load(original)
-            rebuilt_data = yaml.safe_load(rebuilt)
-        except yaml.YAMLError:
+            orig_data = safe_load_settings(yaml, original)
+            rebuilt_data = safe_load_settings(yaml, rebuilt)
+            if isinstance(orig_data, dict) and isinstance(rebuilt_data, dict):
+                for key in ("bibliography", "csl"):
+                    if key in rebuilt_data and orig_data.get(key) != rebuilt_data.get(key):
+                        return rebuilt
+                rebuilt_opts = rebuilt_data.get("pdfmd-options")
+                orig_opts = orig_data.get("pdfmd-options")
+                if isinstance(rebuilt_opts, dict) and "csl" in rebuilt_opts:
+                    if not isinstance(orig_opts, dict) or orig_opts.get("csl") != rebuilt_opts.get("csl"):
+                        return rebuilt
+        except (yaml.YAMLError, RecursionError):
             return original
-        if isinstance(orig_data, dict) and isinstance(rebuilt_data, dict):
-            for key in ("bibliography", "csl"):
-                if key in rebuilt_data and orig_data.get(key) != rebuilt_data.get(key):
-                    return rebuilt
-            rebuilt_opts = rebuilt_data.get("pdfmd-options")
-            orig_opts = orig_data.get("pdfmd-options")
-            if isinstance(rebuilt_opts, dict) and "csl" in rebuilt_opts:
-                if not isinstance(orig_opts, dict) or orig_opts.get("csl") != rebuilt_opts.get("csl"):
-                    return rebuilt
         return original
     try:
-        return original if without_parts(yaml.safe_load(original)) == without_parts(yaml.safe_load(rebuilt)) else rebuilt
-    except yaml.YAMLError:
+        return (original if without_parts(safe_load_settings(yaml, original))
+                == without_parts(safe_load_settings(yaml, rebuilt)) else rebuilt)
+    except (yaml.YAMLError, RecursionError):
         return rebuilt
 
 
@@ -689,7 +716,7 @@ def text_holds_parts(text: str) -> bool:
     if yaml is None:
         return False
     try:
-        data = yaml.safe_load(text)
+        data = safe_load_settings(yaml, text)
     except yaml.YAMLError:
         return False
     return isinstance(data, dict) and isinstance(data.get("pdfmd-options"), dict) and "parts" in data["pdfmd-options"]
@@ -713,7 +740,7 @@ def assembled_origin(text: str) -> dict:
     if not front or yaml is None:
         return {}
     try:
-        data = yaml.safe_load(front.group("yaml"))
+        data = safe_load_settings(yaml, front.group("yaml"))
     except yaml.YAMLError:
         return {}
     options = data.get("pdfmd-options") if isinstance(data, dict) else None
@@ -779,13 +806,17 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
         found.pop("metadata.yaml", None)       # no metadata file existed: the keys stay in the document
     # The metadata pieces --unpack names after the files' labels, in the order the build listed the files,
     # which is the layout's order too (v3.28.13: a label made unique as `folder-name.yaml` matches as well)
-    labels = list(origin.get("files") or {})
+    origin_files = origin.get("files")
+    origin_files = origin_files if isinstance(origin_files, dict) else {}
+    labels = [str(label) for label in origin_files]
     by_label = dict(zip(labels, metadata_entries)) if len(labels) == len(metadata_entries) else {}
     if unedited is None:
         unedited = core.sha256_text(merged) == manifest.get("sha256")
     extras: dict[str, str] = {}
     strays: list[tuple[str, str, dict | None]] = []
-    global_keys = (origin.get("files") or {}).get(origin.get("global")) or []
+    global_label = origin.get("global")
+    raw_global = origin_files.get(global_label) if isinstance(global_label, str) else None
+    global_keys = list(raw_global) if isinstance(raw_global, list) else []
     unpacked_dir = str(main_name.with_name(f"{main_name.stem}.unpacked"))
     for name, content in found.items():
         is_yaml = name.lower().endswith((".yaml", ".yml"))
@@ -802,7 +833,7 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
             match["used"] = True
             if not global_keys and yaml is not None:
                 try:
-                    loaded = yaml.safe_load(content)
+                    loaded = safe_load_settings(yaml, content)
                 except yaml.YAMLError:
                     loaded = None
                 global_keys = list(loaded) if isinstance(loaded, dict) else []
