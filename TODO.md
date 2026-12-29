@@ -112,6 +112,7 @@ is low priority.
 - [ ] The README, the guides, `--help` and messages say "document", not "report", for what parts belong to, with examples of other kinds [docs-and-4.0.md: "Report" where any document is meant]
 - [ ] At `4.0.0rc1`, build the lean site (~12–15 topic guides + generated reference + executable doc tests); `docs/site/QUEUE.md` is paused until then [docs-and-4.0.md: Writing the knowledge base in `docs/site/`]
 - [ ] **decide** The site checker, before any old document moves onto the site: it waits for the author's go [docs-and-4.0.md: The site checker, and moving the old documents onto the site]
+- [ ] Narrow the 82 `except Exception` handlers, each read by itself [docs-and-4.0.md: Broad error handlers]
 - [ ] A troubleshooting section in the recipes [docs-and-4.0.md: Troubleshooting in the recipes]
 - [ ] A small `pdfmd --doc` and an optional documentation pack (`pdfmd --install docs:NAME`); `CHANGELOG.md` becomes a devlog outside the wheel and a lean user-facing changelog replaces it around 4.0 [docs-and-4.0.md: A small `--doc` and a documentation pack; Changelog split: devlog and user changelog]
 - [ ] Complete event-log transcripts and layered summaries for standalone PDF export, split and check [agents.md: Transcripts for check, split and PDF export]
@@ -129,6 +130,7 @@ is low priority.
 - [ ] Keep a copy of a PDF with somebody's marks (Skim's notes too) before a build replaces it; a setting switches it off [routes.md: An output over a file of the project]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
+- [ ] A Typst error names the document's own line, not that of Pandoc's temporary file [routes.md: Typst errors that name the source line]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw`; say that Typst leaves it out, and fail there under `--strict` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon, agreed on 2026-11-16, in this order

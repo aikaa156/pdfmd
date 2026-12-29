@@ -317,6 +317,11 @@ topics small enough for a small model; then tests with the author's local models
 requirement is in agents.md. If features are audited one by one (not line by line): a sentence of specification, an
 example and an edge-case matrix per feature, each finding checked by a stronger model.
 
+### Broad error handlers
+Not built, agreed on 2026-12-29 as a cleanup before 4.0. In `lib/`, 82 places catch `except Exception` (3.36.46; 12 in lib/pdfmd_mdz/writer.py, 11 in share.py), which can hide a bug of
+pdfmd's own as if a file were missing. Each is read by itself: it catches the errors that the code inside can really meet, or it stays with a comment that says why (a stranger's library,
+a last guard round a whole run). The generated lib/pdfmd_inkmd/ is not edited. No behaviour changes for a failure that was handled on purpose.
+
 ### Tests before 4.0
 Not built (a checkpoint). The full suite (`scripts/test_parallel.py -j N`, never with `PDFMD_NO_SOFFICE=1`) and the CI
 matrix green; the web studio tried on three browser engines (WebKit, Chromium, Gecko; colophon.md).

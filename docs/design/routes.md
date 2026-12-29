@@ -436,6 +436,12 @@ that is not UTF-8 with one that says so (lib/pdfmd_view/piped.py, 3.35.115). To 
 
 Touches lib/pdfmd_routing, README, reference and security.md.
 
+### Typst errors that name the source line
+Not built, agreed on 2026-12-29. A Typst error names the temporary file that Pandoc wrote (`toPdfViaTempFile42545-0.typ:161:1`, for a mistake on line 8 of the document; run on 3.36.46). The
+message is to name the document (or the part) and its line when pdfmd can tell it: the text of the failing line, which Typst prints, is looked for in the sources, and only a place that is
+found exactly once is named. Anything else keeps Typst's own words, without a guess. `TYPST_SOURCE_ERROR` in lib/pdfmd_chain/ already recognises such an error, and
+lib/pdfmd_result/summary.py does the like for LaTeX. The full record keeps the original message.
+
 ### Known faults of the cache, folders and names
 Not built: repairs. Seen on 25 December 2026 while other faults were repaired; run unless said.
 - Repaired in 3.36.36: a Markdown picture that only a preamble's `\graphicspath` finds was replaced by its description without the cache, because Pandoc looks first
