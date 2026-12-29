@@ -309,6 +309,7 @@ def polish_pdf(pdf_path: Path, sources: list[Path], verbose: bool = False) -> No
                             NameObject("/Rect"): ArrayObject([FloatObject(clip_x), FloatObject(max(y0, y1) - 12),
                                                               FloatObject(clip_x + 12), FloatObject(max(y0, y1))]),
                             NameObject("/FS"): filespec, NameObject("/Name"): NameObject("/Paperclip"),
+                            NameObject("/NM"): TextStringObject(f"pdfmd-attach-link:{name}"),
                             NameObject("/Contents"): TextStringObject(name), NameObject("/F"): NumberObject(4)})))
                     if len(kept) != len(page.get("/Annots") or []) or kept:
                         page[NameObject("/Annots")] = kept

@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.68 — 2026-12-29
+
+Pre-edit state: commit `48c5b68b`.
+
+**pdfmd's own `--attach-links` `/FileAttachment` annotations no longer count as user
+marks.** Previously, with `build-log: off`, rebuilding a PDF that carried `--attach-links`
+paperclips treated pdfmd's own `/FileAttachment` annotations as user marks and kept a
+backup copy on every build. `polish_pdf()` in `lib/pdfmd_polish/__init__.py` now tags its
+`/FileAttachment` annotations with `/NM` (`pdfmd-attach-link:<name>`), and
+`_is_pdfmd_link_attachment()` in `lib/pdfmd_output/keep.py` skips both tagged annotations
+and legacy pdfmd-shaped link attachments (exact `/Name /Paperclip`, `/F 4`, no `/T` or
+`/Subj`, `linked/...` matching `/Contents`, `/FS /F` and `/FS /UF`). User-added
+`/FileAttachment` annotations still count as marks.
+
+Tests: added `test_attach_links_file_attachments_do_not_count_as_marks` to `MarkedPdf` in
+`tests/test_output_guard.py`. Not verified on Windows or Linux.
+
 ## v3.36.67 — 2026-12-29
 
 Pre-edit state: commit `cc4f2bb6`.

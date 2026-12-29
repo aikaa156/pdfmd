@@ -938,6 +938,70 @@ class MarkedPdf(Project):
         finally:
             ws.close()
 
+    def test_attach_links_file_attachments_do_not_count_as_marks(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+        from pypdf import PdfWriter
+        from pypdf.generic import ArrayObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
+
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        self.write("data.txt", "attached\n")
+        self.write("notes.md", "# One\n\nSee [data](data.txt).\n")
+        first = self.run_pdfmd(*self.native("notes.md"), "--attach-links", log="off")
+        self.assertEqual(first.returncode, 0, first.said)
+        self.assertTrue((self.folder / "notes.pdf").is_file())
+        second = self.run_pdfmd(*self.native("notes.md"), "--attach-links", log="off")
+        self.assertEqual(second.returncode, 0, second.said)
+        self.assertNotIn("output-pdf-marked", second.said)
+        self.assertNotIn("WARN", second.stderr)
+        self.assertEqual(self.kept_files(), [])
+
+        def write_attachment_pdf(name: str, extra: dict, *, fs_name: str = "linked/data.txt", contents: str = "linked/data.txt") -> Path:
+            writer = PdfWriter()
+            page = writer.add_blank_page(width=200, height=200)
+            filespec = writer._add_object(DictionaryObject({
+                NameObject("/Type"): NameObject("/Filespec"),
+                NameObject("/F"): TextStringObject(fs_name),
+                NameObject("/UF"): TextStringObject(fs_name),
+            }))
+            annot = DictionaryObject({
+                NameObject("/Type"): NameObject("/Annot"),
+                NameObject("/Subtype"): NameObject("/FileAttachment"),
+                NameObject("/Rect"): ArrayObject([FloatObject(10), FloatObject(10), FloatObject(22), FloatObject(22)]),
+                NameObject("/FS"): filespec,
+                NameObject("/Name"): NameObject("/Paperclip"),
+                NameObject("/Contents"): TextStringObject(contents),
+                NameObject("/F"): NumberObject(4),
+                **extra,
+            })
+            page[NameObject("/Annots")] = ArrayObject([writer._add_object(annot)])
+            path = self.folder / name
+            with path.open("wb") as handle:
+                writer.write(handle)
+            return path
+
+        # Legacy pdfmd --attach-links annotation (no /NM) counts as clean.
+        legacy = write_attachment_pdf("legacy.pdf", {})
+        self.assertEqual(keep.pdf_marks_status(legacy), "clean")
+
+        # User-added /FileAttachment annotations STILL count as marked.
+        for label, kwargs in (
+            ("custom contents", {"extra": {}, "contents": "My review attachment"}),
+            ("reviewer author", {"extra": {NameObject("/T"): TextStringObject("Reviewer")}}),
+            ("mismatched filespec", {"extra": {}, "fs_name": "notes.txt"}),
+            ("non-linked path", {"extra": {}, "fs_name": "other/data.txt", "contents": "other/data.txt"}),
+        ):
+            with self.subTest(case=label):
+                user_pdf = write_attachment_pdf("user.pdf", **kwargs)
+                self.assertEqual(keep.pdf_marks_status(user_pdf), "marked")
+                stderr = io.StringIO()
+                with mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                        mock.patch.object(keep, "skim_attributes", return_value={}), \
+                        contextlib.redirect_stderr(stderr):
+                    keep.guard([user_pdf], self.folder / "notes.md", "pdf")
+                self.assertIn("has marks in it", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,7 @@ from pdfmd_output import stale
 SETTINGS_NAMES = ("metadata.yaml", "metadata.yml")
 SKIM_XATTR_PREFIX = "net_sourceforge_skim-app_"
 IGNORED_PDF_ANNOT_SUBTYPES = frozenset({"Link", "Widget"})
+PDFMD_ATTACH_LINK_NM_PREFIX = "pdfmd-attach-link:"
 SNIFF = 64 * 1024                # bytes read to tell text from other data; a file-format question, not a setting
 # the keys, at any depth of a front matter, metadata or Pandoc defaults file, whose value names a file that a build reads
 NAMING_KEYS = {
@@ -311,6 +312,23 @@ def skim_attributes(path: Path) -> dict[str, bytes]:
     return found
 
 
+def _is_pdfmd_link_attachment(annot: dict) -> bool:
+    """Whether a `/FileAttachment` annotation was added by pdfmd's own `--attach-links`."""
+    if str(annot.get("/NM", "")).startswith(PDFMD_ATTACH_LINK_NM_PREFIX):
+        return True
+    # Legacy fallback for PDFs created by earlier pdfmd versions without /NM.
+    if str(annot.get("/Name", "")).lstrip("/") != "Paperclip" or annot.get("/F") != 4:
+        return False
+    if "/T" in annot or "/Subj" in annot:
+        return False
+    contents = annot.get("/Contents")
+    if not isinstance(contents, str) or not contents.startswith("linked/"):
+        return False
+    raw_fs = annot.get("/FS")
+    fs = raw_fs.get_object() if hasattr(raw_fs, "get_object") else raw_fs
+    return isinstance(fs, dict) and str(fs.get("/F", "")) == contents and str(fs.get("/UF", "")) == contents
+
+
 def pdf_marks_status(path: Path) -> str:
     """Inspect embedded annotations of ``path``: ``"clean"``, ``"marked"``, or ``"unreadable"``."""
     pypdf = getattr(core, "pypdf", None)
@@ -341,6 +359,8 @@ def pdf_marks_status(path: Path) -> str:
                 if not isinstance(annot, dict):
                     return "marked"
                 subtype = str(annot.get("/Subtype", "")).lstrip("/")
+                if subtype == "FileAttachment" and _is_pdfmd_link_attachment(annot):
+                    continue
                 if subtype not in IGNORED_PDF_ANNOT_SUBTYPES:
                     return "marked"
         return "clean" if found_pages else "unreadable"

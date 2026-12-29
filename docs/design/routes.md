@@ -602,7 +602,8 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
   identical copy is not made twice, and these copies are never pruned. `pdfmd --share` follows the same two rules.
 - Built (3.36.60, `lib/pdfmd_output/keep.py`): a PDF with somebody's own marks is kept too, with `output-pdf-marked`; `keep-marked-pdf: false` switches it off (ignored when it comes from inside an `.mdz` archive, 3.36.67).
   Skim notes (`net_sourceforge_skim-app_*` extended attributes on macOS) are checked even when the PDF's checksum matches the build record, and copied onto the backup
-  (a failure refuses the overwrite). Otherwise a PDF matching the build record skips inspection; any other PDF is checked for annotations other than `/Link` and `/Widget`
+  (a failure refuses the overwrite). Otherwise a PDF matching the build record skips inspection; any other PDF is checked for annotations other than `/Link`, `/Widget`,
+  and pdfmd's own `--attach-links` `/FileAttachment` paperclips (tagged with `/NM` `pdfmd-attach-link:...` plus legacy shape check, 3.36.68)
   (`pypdf`), and one that cannot be read (corrupt, encrypted, missing a reader dependency, with zero readable pages, or without `pypdf`) counts as marked. A PDF without marks gets no copy, and identical copies (matching bytes
   and Skim attributes) are not made twice. Kept PDFs carry `.kept` before `.pdf` (3.36.61), so `backup: {pdfs: N}` pruning never matches or removes them in any format.
   Quarto builds with `-o` pointing elsewhere (or when a sibling output of the source's stem already exists) use a scratch name (3.36.66), so a marked PDF beside the source is never overwritten or moved away.
