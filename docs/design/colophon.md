@@ -851,7 +851,7 @@ The older design:
 - One panel, two lanes: EDITS from git when the folder is a repository (log, diff, restore); BUILDS from `.hst` and the
   build record (what was built, when, with which settings). The engines are not merged.
 - A setting offers `git init` for a folder that is not a repository, with the choice to make a NEW folder as the
-  repository; never silently. Start read-only (log and diff, `.hst` and records), then restore, then `git init`.
+  repository; never silently. Not put off until after 4.0 (2026-12-29). Start read-only (log and diff, `.hst` and records), then restore, then `git init`.
 - The diff view is the most valuable part: build it properly.
 - A PDF archive lane: the newest N PDFs loose, older ones in one solid archive per document. pdfmd has
   `backup: {pdfs: N, keep: N}` (negative = all, 0 = none; `pdfs` 0 by default; retention follows the user's ceiling).
@@ -1092,7 +1092,13 @@ Read from the code; not run unless said.
 
 - A Markdown file of 8 MB (measured, 28 December 2026): opening it, its outline and its place in the project take 0.4 s at most each. Its live render ends
   after 60 s with "pandoc did not answer", since Pandoc needs 17 s for each MB; another small request waits up to 1.8 s meanwhile, while pdfmd prepares and reads
-  the text. The server that answered nothing for a long time was not seen again. Asking before such a file is rendered live would save the minute.
+  the text. The server that answered nothing for a long time was not seen again. See "Live view: long texts and pictures from elsewhere".
+
+### Live view: long texts and pictures from elsewhere
+Not built, agreed on 2026-12-29.
+- The 60 seconds that a live render may take are a constant (`RENDER_TIMEOUT`, lib/pdfmd_serve/core.py). They become a setting, any number of seconds or no limit.
+- Before a text is rendered live that will take longer than that, Colophon asks, and suggests to write it in parts. The size from which it asks is a setting too.
+- Pictures from the net or from outside the project's folder stay hidden in the live view; one button shows them for this document.
 
 ### Text between two lines of dashes that is no header
 Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc

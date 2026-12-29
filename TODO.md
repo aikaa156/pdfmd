@@ -125,10 +125,11 @@ is low priority.
 ## Faults of pdfmd seen in passing
 
 - [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
-- [ ] **decide** An output with an ending that no writer has: an error instead of a web page [routes.md: An output over a file of the project]
+- [ ] An output with an ending that neither pdfmd nor Pandoc knows: an error that names the nearest one, instead of a web page [routes.md: An output over a file of the project]
+- [ ] Keep a copy of a PDF with somebody's marks (Skim's notes too) before a build replaces it; a setting switches it off [routes.md: An output over a file of the project]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
-- [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw`; say that Typst leaves it out [routes.md: Raw LaTeX in HTML output]
+- [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw`; say that Typst leaves it out, and fail there under `--strict` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon, agreed on 2026-11-16, in this order
 
@@ -176,6 +177,9 @@ is low priority.
 - [ ] Colophon: the file icons on Windows too; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the other files pdfmd reads (`.qmd`, `.tex`, `.typ`, `.bib` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
+- [ ] Colophon: the live view's time limit as a setting, a question before a long text, a button that shows pictures from elsewhere [colophon.md: Live view: long texts and pictures from elsewhere]
+- [ ] `.mdz`: a broken settings file in a shared copy, Finder's tags after a save, "always allow in this folder", what both builds of the check lost [mdz.md: Follow-ups agreed on 2026-12-29]
+- [ ] A kit that starts a program asks once before the first time [kits.md: First-use question for installed kits that start a program]
 - [ ] Colophon: a sentence between two lines of dashes is not coloured as a header, in all three readers of the syntax table [colophon.md: Text between two lines of dashes that is no header]
 - [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]
 - [ ] Colophon: the text and the pane beside it can change sides [colophon.md: Studio window of panels]

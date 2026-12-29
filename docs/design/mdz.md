@@ -264,6 +264,13 @@ pages and the same words.
 mdzip-core-python (Apache-2.0, no dependencies, about 60 KB with links and writing) covers the container, but needs Python 3.10 where pdfmd promises 3.9, and rebuilds rather than works with a
 folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixtures.
 
+### Follow-ups agreed on 2026-12-29
+Not built.
+- A settings file that cannot be read (a typing error in it) is left out of a shared copy, with a warning that names it, instead of stopping the copy.
+- A save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download.
+- "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
+- The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
+
 ## 6. Files from somebody else
 
 ### Opening a foreign file safely

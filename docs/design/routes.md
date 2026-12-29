@@ -572,6 +572,7 @@ PowerPoint, as Pandoc drops it there; an inline `\md{...}` works.
   printed page (a list in the filter: `\newpage`, `\vspace`, `\label` ...). A piece whose text the file does not hold as Pandoc read it is named without a line.
   A route through the Word filter (`--raw`, the browsers, WeasyPrint after LaTeX failed) has its own message and gets no second one. Typst (`-t typst` and
   `-e typst`) loses raw LaTeX in the same way and is not covered.
+- Agreed on 2026-12-29: under `--strict` the warning fails an HTML build, as it does now. Not built: the same warning, and so the same failure, for Typst.
 - Then, agreed as a wish: the conversion without `--raw`, native formatting first, then an SVG drawn by LaTeX, a PNG last; the same order for every
   writer that has no LaTeX of its own. A setting chooses, in pdfmd and in Colophon.
 
@@ -585,9 +586,14 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
   with the warning `output-kept`. pdfmd knows its outputs by the build records (`written:`, the file and its contents). Where no record is left
   (`build-log: off`, more than `keep` later builds, a file copied or edited since) it cannot know, so it keeps a copy: a needless copy loses nothing. An
   identical copy is not made twice, and these copies are never pruned. `pdfmd --share` follows the same two rules.
-- Not covered: a PDF with somebody's own marks; a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
+- Agreed on 2026-12-29, not built: a PDF with somebody's own marks is kept too, with a word about it; a setting switches it off. A PDF whose contents are those the build record
+  names has no marks in it; of any other one pdfmd looks for marks (annotations that are not links or form fields), and one that it cannot read counts as marked. A PDF without marks gets no copy.
+  Skim keeps its notes beside the contents, in the extended attribute `net_sourceforge_skim-app_notes`: the checksum does not see them, and `shutil.copy2` leaves them behind on the Mac
+  (tried), so the attribute is looked for and copied by itself. An identical copy is not made twice.
+- Not covered: a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
   export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.
-- Proposed, not built: an ending that no writer has is an error instead of Pandoc's fallback to HTML, unless `-t` names the format.
+- Agreed on 2026-12-29, not built: an ending that neither pdfmd nor Pandoc knows is an error instead of Pandoc's fallback to HTML, whatever the ending is; the message names the nearest known one.
+  With `-t` any ending is taken, since the format is named.
 - Agreed, not built: the old text goes to the history branch instead ([colophon.md](colophon.md), "History panel"), and to `.backups/` without a repository.
 
 ### The built-in renderer and `pdfmd-options`
