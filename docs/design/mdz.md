@@ -333,6 +333,7 @@ it goes as there, in two steps that are kept apart:
   Every `.qmd` is listed, since a window builds any file. `--to html,docx` asks once for each format (known, a nuisance only).
 - **Code outside the archive** never runs for it, whatever was answered, unless it is the person's own: named by their settings, or in their configuration, kits folders or TeX tree
   (`pdfmd_mdz.strange()`, asked by `check_lua_filters()` and for Word profiles, 3.36.44). An archive could otherwise name a file that came beside it.
+- **`keep-marked-pdf: false` inside an `.mdz` is ignored** (3.36.67, `keep_marked_pdf_wanted()` in `lib/pdfmd_output/keep.py`): an archive cannot disable marked-PDF backup protection; only the user's own config/metadata and command-line metadata outside the archive count.
 - **A filter of the person's own in an archive that came without code** is held and called the stranger's until the question is answered (seen 29 December 2026). Not built: such an archive should
   start with an empty list of allowed code instead of "held".
 - **A packed `.git/`**: its `config` and hooks name programs that git starts by itself, for a mere `git status` too. They count as code, and pdfmd asks git nothing in a stranger's archive, also after a yes to other code

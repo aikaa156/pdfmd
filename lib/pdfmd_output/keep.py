@@ -244,11 +244,56 @@ def pdfmd_wrote(path: Path, document: Path) -> bool:
     return bool(record.output_sources([path], roots, first=build_record_folders(document)))
 
 
+def _mdz_root(document: Path) -> Path | None:
+    """The unpacked root of an `.mdz` archive holding ``document``, or ``None`` for an ordinary file."""
+    doc = Path(document).resolve()
+    for env_name in ("PDFMD_MDZ_HELD", "PDFMD_MDZ_FOREIGN"):
+        raw = os.environ.get(env_name)
+        if not raw:
+            continue
+        root = Path(raw).resolve()
+        if doc == root or root in doc.parents:
+            return root
+    for above in doc.parents:
+        if above.name == "above" and above.parent.name == "mdz" and (above / ".pdfmd" / "config.yaml").is_file():
+            return above.parent.parent
+    alias = core.DISPLAY_ALIAS.get(document) or core.DISPLAY_ALIAS.get(doc)
+    if alias is not None and any(part.casefold().endswith(".mdz") for part in Path(alias).parts):
+        return doc.parent
+    return None
+
+
 def keep_marked_pdf_wanted(document: Path, metadata_files) -> bool:
-    """Whether to keep a copy of a marked PDF before a build replaces it (`keep-marked-pdf`, default on)."""
-    value = core.first_pdfmd_option(document, list(metadata_files), "keep-marked-pdf")
-    parsed = core.option_flag(value) if value is not None else None
-    return True if parsed is None else parsed
+    """Whether to keep a copy of a marked PDF before a build replaces it (`keep-marked-pdf`, default on).
+
+    A document unpacked from an `.mdz` archive cannot turn this protection off; the user's own
+    settings (global/per-install config and global metadata) and CLI metadata files outside the
+    archive still apply.
+    """
+    root = _mdz_root(document)
+    if root is None:
+        value = core.first_pdfmd_option(document, list(metadata_files), "keep-marked-pdf")
+        parsed = core.option_flag(value) if value is not None else None
+        return True if parsed is None else parsed
+    from pdfmd_base import spelling
+    from pdfmd_config import option_layers
+
+    names = spelling.spellings("keep-marked-pdf")
+    for _where, origin, options, global_layer in option_layers(document, list(metadata_files)):
+        if not global_layer and origin is not None:
+            try:
+                resolved = Path(origin).resolve()
+            except OSError:
+                continue
+            if resolved == root or root in resolved.parents:
+                continue
+        for name in names:
+            if name in options:
+                parsed = core.option_flag(options[name])
+                if parsed is not None:
+                    return parsed
+                break
+    return True
 
 
 def skim_attributes(path: Path) -> dict[str, bytes]:

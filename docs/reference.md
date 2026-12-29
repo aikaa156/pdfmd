@@ -5374,7 +5374,7 @@ are not pruned (kept PDFs carry `.kept` before `.pdf`, so `backup: {pdfs: N}` pr
 attributes on macOS, checked even when the PDF bytes match the build record and copied onto the backup), or a PDF that cannot be read
 to check for marks (including encrypted PDFs or when `pypdf` is unavailable) is copied to the backup folder first with the warning
 `output-pdf-marked`. A PDF without marks gets no copy. Set `keep-marked-pdf: false` (under `pdfmd-options:`, in `.pdfmd/config.yaml`,
-or in `--setup`) to replace marked PDFs without keeping a copy. `--share` follows the same rules.
+or in `--setup`) to replace marked PDFs without keeping a copy; inside an `.mdz` archive this setting is ignored (only your own settings or command-line metadata outside the archive count). `--share` follows the same rules.
 
 ### Check a document before you build it
 

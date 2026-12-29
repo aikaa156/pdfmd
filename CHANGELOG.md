@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.67 — 2026-12-29
+
+Pre-edit state: commit `cc4f2bb6`.
+
+**An `.mdz` archive can no longer switch off `keep-marked-pdf`.** Previously,
+`keep_marked_pdf_wanted()` in `lib/pdfmd_output/keep.py` read the ordinary option cascade,
+so `keep-marked-pdf: false` in an archive's front matter, `metadata.yaml` or
+`.pdfmd/config.yaml` disabled marked-PDF backups for PDFs replaced by building that
+archive. Added `_mdz_root()` to detect documents unpacked from an `.mdz` (including
+Colophon workspaces and `PDFMD_MDZ_HELD`/`PDFMD_MDZ_FOREIGN` runs) and skipped any
+non-global option layer located inside the archive root while still honouring global and
+per-install config, global metadata, and CLI metadata files outside the archive.
+
+Tests: added `test_mdz_archive_cannot_turn_off_keep_marked_pdf` to `MarkedPdf` in
+`tests/test_output_guard.py`. Not verified on Windows or Linux.
+
 ## v3.36.66 — 2026-12-29
 
 Pre-edit state: commit `e400f571`.

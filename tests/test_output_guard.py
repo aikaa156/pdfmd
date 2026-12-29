@@ -873,6 +873,71 @@ class MarkedPdf(Project):
         self.assertEqual(sibling_pdf.read_bytes(), marked)
         self.assertEqual(self.kept_bytes("out/.backups"), [marked])
 
+    def test_mdz_archive_cannot_turn_off_keep_marked_pdf(self):
+        import zipfile
+        import pdfmd  # noqa: F401
+        from pdfmd_mdz import workspace
+        from pdfmd_output import keep
+
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        marked = _make_pdf_bytes("Highlight")
+        manifest = json.dumps({"spec": {"version": "1.2.2"}, "mode": "document", "entryPoint": "report.md"})
+
+        def make_mdz(name: str, files: dict[str, str]) -> Path:
+            arc = self.folder / name
+            with zipfile.ZipFile(arc, "w") as zf:
+                zf.writestr("manifest.json", manifest)
+                for rel, text in files.items():
+                    zf.writestr(rel, text.encode("utf-8"))
+            return arc
+
+        cases = (
+            ("frontmatter", {"report.md": "---\npdfmd-options:\n  keep-marked-pdf: false\n---\n\n" + DOCUMENT}),
+            ("metadata", {"report.md": DOCUMENT, "metadata.yaml": "pdfmd-options:\n  keep-marked-pdf: false\n"}),
+            ("folder-config", {"report.md": DOCUMENT, ".pdfmd/config.yaml": "options:\n  keep-marked-pdf: false\n"}),
+        )
+        for label, files in cases:
+            with self.subTest(case=label):
+                if (self.folder / ".backups").exists():
+                    shutil.rmtree(self.folder / ".backups")
+                arc = make_mdz(f"{label}.mdz", files)
+                (self.folder / f"{label}.pdf").write_bytes(marked)
+                done = self.run_pdfmd(*self.native(arc.name), log="off")
+                self.assertEqual(done.returncode, 0, done.said)
+                self.assertIn("has marks in it", done.stderr)
+                self.assertEqual(self.kept_bytes(), [marked])
+
+        # User's own config IS honoured for an .mdz archive.
+        shutil.rmtree(self.folder / ".backups")
+        user_cfg = self.write("user-config.yaml", "options:\n  keep-marked-pdf: false\n")
+        arc = make_mdz("user-off.mdz", {"report.md": DOCUMENT})
+        (self.folder / "user-off.pdf").write_bytes(marked)
+        env = {**os.environ, "PDFMD_CONFIG": str(user_cfg), "PDFMD_BUILD_LOG": "off", "PDFMD_NO_PROMPT": "1"}
+        done_user = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), *self.native(arc.name)],
+                                   cwd=self.folder, env=env, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(done_user.returncode, 0, done_user.stdout + done_user.stderr)
+        self.assertNotIn("has marks in it", done_user.stderr)
+        self.assertEqual(self.kept_files(), [])
+
+        # CLI -y metadata file outside the archive IS honoured.
+        override = self.write("override.yaml", "pdfmd-options:\n  keep-marked-pdf: false\n")
+        arc_cli = make_mdz("cli-off.mdz", {"report.md": DOCUMENT})
+        (self.folder / "cli-off.pdf").write_bytes(marked)
+        done_cli = self.run_pdfmd(*self.native(arc_cli.name), "-y", override.name, log="off")
+        self.assertEqual(done_cli.returncode, 0, done_cli.said)
+        self.assertNotIn("has marks in it", done_cli.stderr)
+        self.assertEqual(self.kept_files(), [])
+
+        # Also honoured/blocked when opened as a workspace (Colophon editing folder).
+        arc_ws = make_mdz("ws-off.mdz", {"report.md": "---\npdfmd-options:\n  keep-marked-pdf: false\n---\n\n" + DOCUMENT})
+        ws_root = self.folder / "ws"
+        ws = workspace.open_archive(arc_ws, ws_root)
+        try:
+            self.assertTrue(keep.keep_marked_pdf_wanted(ws.folder / "report.md", []))
+        finally:
+            ws.close()
+
 
 if __name__ == "__main__":
     unittest.main()
