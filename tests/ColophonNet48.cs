@@ -41,7 +41,7 @@ class Probe
         if (args[0] == "arguments")
         {
             string[] words = { "Қазақша & русский текст.md", "", "a\"b", "back\\\"slash", "C:\\two words\\", "--dash", "%PATH%" };
-            var command = new PdfmdCommand(Me, new[] { "echo" }, "test", null, null);
+            var command = new PdfmdCommand(Me, new[] { "echo" }, "test");
             using (var child = Process.Start(PdfmdLocator.StartInfo(command, Directory.GetCurrentDirectory(), words)))
             {
                 foreach (var word in words)

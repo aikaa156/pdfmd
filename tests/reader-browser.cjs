@@ -272,6 +272,32 @@ assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select'
 await page.getByTitle('Pen',{exact:true}).click();
 await page.getByTitle('Pen',{exact:true}).click();
 assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select');
+if(!layout){
+  // The Windows host's own script: what it tells the window about the colours beside its buttons, and the window with nothing open.
+  const source=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8').split('NativeScriptTemplate = """')[1].split('""";')[0];
+  const script=source.replace('@@CHORD@@','{}').replace('@@LABEL@@','""').replace('@@ROOM@@','{right:138,height:40}').replace('@@KEEP@@','false').replace(/@@[A-Z]+@@/g,'null');
+  const native=await browser.newPage({viewport:{width:1000,height:700},colorScheme:'dark'});
+  await native.addInitScript({content:'window.said=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>said.push(m),addEventListener(){}};'+script});
+  const frame=()=>native.evaluate(()=>said.filter(m=>m.type==='frame').at(-1));
+  await native.goto(u.href);await native.locator('.pdfPage canvas').first().waitFor();
+  assert.ok(await native.evaluate(()=>said.some(m=>m.type==='command'&&m.command==='opened')));
+  assert.deepEqual(await frame(),{type:'frame',framed:true,look:{dark:true,back:'#1d1d1e',text:'#e8e8ea'}});
+  await native.getByTitle('Reader settings').click();
+  await native.getByRole('radio',{name:'Light',exact:true}).check();
+  await native.waitForFunction(()=>said.filter(m=>m.type==='frame').at(-1).look.back==='#e9e9ec');
+  assert.equal((await frame()).look.dark,false);
+  await native.keyboard.press('Escape');await native.keyboard.press('Control+w');
+  assert.equal(await native.evaluate(()=>said.at(-1).command),'lastTab');
+  const none=new URL(u);none.searchParams.delete('open');
+  await native.goto(none.href);await native.getByText('Drop a PDF here').waitFor();
+  assert.equal(await native.locator('.seg,.readerTab,.readerRecent button').count(),0);
+  await native.evaluate(()=>window.readerTabs({tabs:[],active:-1,preferTabs:true,recent:[{name:'<b>1.pdf',folder:'Files'},{name:'2.pdf',folder:'Files'}]}));
+  assert.ok((await native.locator('.readerRecent').innerText()).includes('<b>1.pdf'));
+  if(out)await native.screenshot({path:path.join(out,'empty.png')});
+  await native.locator('.readerRecent button').nth(1).click();
+  assert.deepEqual(await native.evaluate(()=>{const m=said.at(-1);return [m.command,m.index]}),['recent',1]);
+  await native.close();
+}
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }

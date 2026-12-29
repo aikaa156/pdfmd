@@ -1163,8 +1163,16 @@ Not built, agreed on 2026-12-29. No colour of the window stands in a rule or a s
   dismisses it for good; a strip about text that could be lost has no ×.
 
 ### PDF reader: states, look and menu
-Not built: a field for a password (`pdfview.js` ends the loading today), a sentence for a file that is broken, empty or no PDF at all, a window with nothing open, the dark look, the page being read marked in the page list, the
-zoom inside the menu of a narrow window. After the colour picker: one box of options for the toolbar and for the pens at the side.
+Partly built (Colophon 0.6.54, a contributor's work; `js/reader.js`, `css/reader.css`, `MainWindow.Reader.cs`).
+- **Password:** pdf.js asks through a callback that the reader hands to the shared viewer (`password`); a wrong one stays in the field, selected. It is in that field and in pdf.js only, and the field is emptied once the PDF
+  is open. A PDF that asked for one is for reading only. The studio's own PDF view has no field and says so as before.
+- **A PDF that does not open:** the reasons (empty, a web page, end missing, damaged) are looked for only after pdf.js has failed, so a file that it can mend still opens. "Show in Folder" is there in a native window.
+- **Nothing open:** closing the last tab on Windows asks about unsaved marks as closing the window does, ends that file's server and starts one for a file that does not exist, in an empty folder of its own: the page has no way to
+  the PDF before. The files opened lately (`ReaderRecentFiles`, 3) are kept for the session only; the page sends their place in the list, never a path.
+- **Look:** light, dark or the system's (`reader.look`). The colours stand on `body`, and the shell's script reads them there for the corner with the window's buttons.
+- Below 1000 pixels the zoom is in the menu, below 760 the number of pages is written with a slash. The page being read is marked in the page list.
+- Open: a drop from Explorer, "Show in Folder" and the window's buttons in both looks have not been tried by hand on Windows; the Mac has none of this; the new words are English only, "Language" changes the few that are translated.
+  After the colour picker: one box of options for the toolbar and for the pens at the side.
 
 ### Text between two lines of dashes that is no header
 Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc

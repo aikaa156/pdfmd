@@ -187,7 +187,7 @@ is low priority.
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
 - [ ] Colophon: one search for the text and the live view [colophon.md: Search in the live view]
 - [ ] Colophon: every colour a variable, and one strip that folds, for page and reader [colophon.md: Colours as variables, and one strip]
-- [ ] Colophon's PDF reader: password, broken and empty states, dark look, menu (contributors), then the box of options [colophon.md: PDF reader: states, look and menu]
+- [ ] Colophon's PDF reader: try its new states on Windows by hand, bring them to the Mac, then the box of options [colophon.md: PDF reader: states, look and menu]
 - [ ] A kit that starts a program asks once before the first time [kits.md: First-use question for installed kits that start a program]
 - [ ] Colophon: a sentence between two lines of dashes is not coloured as a header, in all three readers of the syntax table [colophon.md: Text between two lines of dashes that is no header]
 - [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]

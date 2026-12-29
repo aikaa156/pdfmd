@@ -218,11 +218,12 @@ public partial class MainWindow
   document.addEventListener('DOMContentLoaded', function () {
     var root = document.documentElement, body = document.body, last = '';
     var say = function () {
-      var css = getComputedStyle(root), of = function (name) { return css.getPropertyValue('--' + name).trim(); };
+      var reader = body.classList.contains('reader');      // the PDF reader keeps its colours and its look on the body
+      var css = getComputedStyle(reader ? body : root), of = function (name) { return css.getPropertyValue('--' + name).trim(); };
       var message = {
         type: 'frame', framed: body.classList.contains('framed'),
-        look: { dark: root.dataset.look === 'dark', back: body.classList.contains('reader') ? '#e9e9ec' : of(body.dataset.layout === 'focus' ? 'ed-bg' : 'bg2'),
-              text: body.classList.contains('reader') ? '#1d1d1f' : of('fg') }
+        look: { dark: reader ? body.classList.contains('readerDark') : root.dataset.look === 'dark', back: of(!reader && body.dataset.layout === 'focus' ? 'ed-bg' : 'bg2'),
+              text: of('fg') }
       };
       var now = JSON.stringify(message);
       if (now !== last) window.chrome.webview.postMessage(message);

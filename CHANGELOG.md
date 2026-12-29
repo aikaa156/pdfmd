@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.87b — 2026-12-29 — Colophon 0.6.54
+
+Pre-edit state: commit `a19eafbd`.
+
+**The PDF reader asks for a password, says why a PDF does not open, and has a dark look.** A
+contributor's work (pull request 41), merged as it was; the last two points are ours.
+
+- A rejected password stays selected for correction. A protected PDF opens for reading only.
+  The password stays in its field and in pdf.js.
+- For a PDF that pdf.js cannot open the reader tells an empty file, a web page, a missing end
+  and other damage apart, and offers "Try Again" and, on Windows, "Show in Folder".
+- Closing the last tab on Windows leaves an empty window that takes a dropped PDF and lists
+  up to three files opened in this session (`ReaderRecentFiles`, 0 hides them). Unsaved marks
+  are asked about first, and the server of the PDF before ends.
+- Look: light, dark or the system's, which is the default. In a narrow window the zoom is in
+  the menu. The search bar floats over the pages, and the page list marks the current page.
+- The corner with the window's buttons kept its light colours in the dark look. The shell now
+  reads the reader's own colours.
+- `tests/ColophonNet48.cs` still called a constructor that went with the old installer
+  (3.36.83a), so the check on Windows was red; it compiles again.
+- Tests: `node tests/reader-browser.cjs` covers the new states, and now also what the Windows
+  shell's script reports (fails before the repair) and the empty window. Not verified: a drop
+  from Explorer, "Show in Folder" and the buttons' colours by hand on Windows, the Mac.
+
 ## v3.36.87a — 2026-12-29 — Colophon 0.6.53
 
 Pre-edit state: commit `39afdc80`.

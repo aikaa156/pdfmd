@@ -22,11 +22,13 @@ the reader profile and temporary files. Saved edits still go to the chosen docum
 
 Use Open PDF or pass a PDF path to `colophon-win.exe`. Reader settings controls whether
 the next document joins the active group. Ctrl+O opens a file, Ctrl+Tab switches tabs
-and Ctrl+W closes one. Move tab to a new window keeps the live document with its edits.
+and Ctrl+W closes one. Closing the last tab leaves an empty window that takes a dropped PDF and
+lists what was opened lately in this session. Move tab to a new window keeps the live document with its edits.
 Select a drawing tool to show its colours. Click the selected colour or right-click the
 tool to adjust colour and opacity. On a narrow bar use the arrow beside the tools.
 Press the same tool again or Escape to return to Select. The menu at the right has
-the page layout, rotation, full screen, tab preference and detach command.
+the page layout, rotation, full screen, tab preference, detach command, language and look
+(light, dark or the system's), and the zoom in a narrow window.
 
 Ctrl+S saves the current PDF. Ctrl+Shift+S writes a separate file and continues editing
 that file in the same tab. Choose a different filename from every open PDF. Save As
@@ -106,7 +108,7 @@ and gives the first page of each server exactly that copy, so what was changed o
 Settings are read from `%LOCALAPPDATA%\Colophon\settings.json` (defaults in brackets): `ServerStartTimeoutSeconds` [20],
 `SaveTimeoutSeconds` [15], `ReopenTries` [5] and `ReopenDelaySeconds` [2; how often, and how far apart, pdfmd is asked again at the start about an `.mdz` that an old server still holds], `PageAnswerSeconds` [5; how long a window that closes, or opens another folder, waits
 for the page to say whether something is unsaved; after that it asks whether to go on without an answer], `ServerErrorCharacters` [20000; how much of the server's stderr
-is kept], `KeepPageSettings` [true; false leaves the page with its defaults at every start], `PageSettingsMaxCharacters`
+is kept], `ReaderRecentFiles` [3; the PDFs that an empty reader window lists, 0 hides them], `DownloadLookMilliseconds` [1000; how often the window asks how far a download is that goes on after the first window], `KeepPageSettings` [true; false leaves the page with its defaults at every start], `PageSettingsMaxCharacters`
 [200000; the most that is kept, a change past it is not kept], `PageSettingsSaveDelayMilliseconds` [500; the wait after the
 last change before the file is written, and it is always written when the window closes], and `OpenFolderKey` ["Ctrl+O"; Ctrl or Alt, optional Shift, then a letter, a digit or F1 to F24; one that cannot be
 read falls back to Ctrl+O]. The keys the page itself uses (Ctrl+S, Ctrl+Enter, Ctrl+R, and so on) are written in `gui/web/commands.json` and
