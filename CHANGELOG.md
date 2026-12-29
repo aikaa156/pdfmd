@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.59 — 2026-12-29
+
+Pre-edit state: commit `0bd25dbe`.
+
+**The check of a shared `.mdz` now names what both builds lost.** Previously, when both
+the baseline build and the isolated build suffered the same degradation or warning (for
+example, LaTeX failed and fell back to Typst in both, and Typst dropped the same command
+in both, or both missed the same picture), `verify_shared_build()` reported only
+`isolated build matches: N page(s)`. In `lib/pdfmd_mdz/share.py`, `_losses()` now also
+captures `*-unsupported` warnings (such as `office-latex-unsupported`) and
+`raw-latex-left-out`, `verify_shared_build()` deduplicates both `missing` and shared
+losses, and appends `; both builds lost: ...` to the match message when both builds
+recorded the same losses. Clean builds keep the unchanged message.
+
+Tests: added `test_both_builds_lost_names_fallback_and_unsupported_latex_once`,
+`test_unsupported_or_left_out_latex_in_copy_only_fails_and_triggers_fresh_rebuild` and
+`test_both_builds_name_latex_fallback_and_dropped_command`, and extended
+`test_a_picture_that_the_document_misses_too` in `tests/test_mdz_share_check.py`. Not
+verified on Windows.
+
 ## v3.36.58 — 2026-12-29
 
 Pre-edit state: commit `4f099217`.

@@ -79,7 +79,8 @@ BACKUP_SUFFIXES = (".bak",)
 IMAGE_SUFFIXES = frozenset(p.casefold() for p in PICTURES) | frozenset({".avif", ".heic"})
 PDF_BUILD_CHECK_TIMEOUT = 600
 SEARCH_PATHS = ("TEXINPUTS", "BIBINPUTS", "BSTINPUTS")      # where TeX looks for a person's own files; also with a program's name (TEXINPUTS_xelatex)
-NOT_FOUND = ("-missing", "-unreadable", "-unresolved")      # ids of warnings about something that a build looked for
+NOT_FOUND = ("-missing", "-unreadable", "-unresolved", "-unsupported")  # ids of warnings about something lost or not found
+LOST_IDS = frozenset({"raw-latex-left-out"})                       # exact warning ids that report dropped content
 LOCAL_PATH_RE = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[/\\][^\s:;,'\"]+")      # from the root of the disk
 RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
 ROW_VALUES = {"pictures": ("all", "used", "none"), "parts": ("as-is", "joined")}       # those that are more than in and out
@@ -1462,7 +1463,7 @@ def _losses(record: dict, names: tuple[str, ...]) -> dict[tuple[str, str], str]:
     for kind in ("degraded", "warnings"):
         for item in record.get(kind) or ():
             ident, message = str(item.get("id")), str(item.get("message"))
-            if ident == "code-not-run" or kind == "warnings" and not ident.endswith(NOT_FOUND):
+            if ident == "code-not-run" or kind == "warnings" and not (ident.endswith(NOT_FOUND) or ident in LOST_IDS):
                 continue
             words = LOCAL_PATH_RE.sub(lambda path: re.split(r"[/\\]", path.group())[-1], message)
             for name in names:
@@ -1664,7 +1665,7 @@ def verify_shared_build(
         unseen = [item.path for item in items if item.sha256 not in ran]
         apart = f"; code that is not known to have run for the document was not part of the check: {', '.join(unseen)}" if unseen else ""
         folders = list(dict.fromkeys(Path(os.path.abspath(path)).parent for path in (source, *(parts or ()))))
-        if missing := [words for key, words in lost.items() if key not in had or tops and _lies_there(had[key], folders, laid_out, tops[-1])]:
+        if missing := list(dict.fromkeys(words for key, words in lost.items() if key not in had or tops and _lies_there(had[key], folders, laid_out, tops[-1]))):
             return failed(f"the copy lacks what the document has: {'; '.join(missing)}")
 
         base_info = _extract_pdf_info(baseline_pdf)
@@ -1684,7 +1685,9 @@ def verify_shared_build(
             msg = f"extracted text differs between original and shared isolated build{apart}"
             return failed(msg, share_pages)
 
-        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{apart}"
+        both = list(dict.fromkeys(words for key, words in lost.items() if key in had))
+        shared_lost = f"; both builds lost: {'; '.join(both)}" if both else ""
+        msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{shared_lost}{apart}"
         emit("result", None, f"CHECK {core.display_path(archive_path)}: {msg}")
         return VerifyResult(ok=True, message=msg, pages=share_pages)
 

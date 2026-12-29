@@ -282,7 +282,7 @@ Partly built.
 - Built (3.36.57): a settings file that cannot be read (a typing error in it, invalid UTF-8, not a mapping, or unreadable) is left out of a shared copy, with `mdz-share-settings-unreadable`, instead of stopping the copy (`plan_share()` in `lib/pdfmd_mdz/share.py`, and `_collect_above()` in `lib/pdfmd_mdz/writer.py`).
 - Built (3.36.58): a save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download (`pdfmd_base.xattr.copy_xattrs()`, called by `write_mdz()` and `save_back()`).
 - "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
-- The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
+- Built (3.36.59): the check of a shared copy compares two builds. Where both lost the same (degraded entries such as an engine fallback, missing files, `*-unsupported` warnings, or `raw-latex-left-out`), the check line names what both lost (`_losses()` and `verify_shared_build()` in `lib/pdfmd_mdz/share.py`).
 
 ### A trusted archive in the Mac's own window
 Not built, agreed on 2026-12-29 as something for later; the design below is a proposal. An archive from somebody else stays in the studio's window, whose page has the line, the questions and the protected state.

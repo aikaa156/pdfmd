@@ -245,6 +245,63 @@ class Faked(Checks):
         self.assertTrue(result.ok, result.message)
         self.assertNotIn("metadata.yaml", self.own()[0]["beside"])
 
+    def test_both_builds_lost_names_fallback_and_unsupported_latex_once(self):
+        source = self.write("report.md", "text")
+        shared_loss = {
+            "degraded": [
+                {"id": "engine-fallback", "message": "typst used after lualatex (undefined control sequence)."},
+                {"id": "math-not-converted", "message": "WARN  report.md: LaTeX the Typst output could not express: \\foo"},
+            ],
+            "warnings": [
+                {"id": "office-latex-unsupported", "message": "WARN  report.md: LaTeX the Typst output could not express: \\foo"},
+                {"id": "raw-latex-left-out", "message": "WARN  report.md: 1 raw LaTeX piece left out of typst"},
+            ],
+            "error": None,
+        }
+        self.record = shared_loss
+        result = self.check(source)
+        self.assertTrue(result.ok, result.message)
+        self.assertIn("isolated build matches: 1 page; both builds lost:", result.message)
+        self.assertIn("typst used after lualatex", result.message)
+        self.assertIn("LaTeX the Typst output could not express: \\foo", result.message)
+        self.assertEqual(result.message.count("LaTeX the Typst output could not express: \\foo"), 1, result.message)
+        self.assertIn("1 raw LaTeX piece left out of typst", result.message)
+
+        # Clean builds keep the exact message without "both builds lost".
+        self.record = {"degraded": [], "warnings": [], "error": None}
+        clean = self.check(source)
+        self.assertTrue(clean.ok, clean.message)
+        self.assertEqual(clean.message, "isolated build matches: 1 page")
+
+    def test_unsupported_or_left_out_latex_in_copy_only_fails_and_triggers_fresh_rebuild(self):
+        source = self.write("report.md", "text")
+        pdf = self.write("report.pdf", "text")
+        self.newer(pdf, 10)
+        for warning_id, text in (
+            ("office-latex-unsupported", "WARN  report.md: LaTeX the Typst output could not express: \\bar"),
+            ("raw-latex-left-out", "WARN  report.md: 1 raw LaTeX piece left out of typst"),
+        ):
+            with self.subTest(warning_id=warning_id):
+                self.builds.clear()
+                calls = {"n": 0}
+                real_record = json.dumps({"degraded": [], "warnings": [], "error": None})
+                bad_record = json.dumps({"degraded": [], "warnings": [{"id": warning_id, "message": text}], "error": None})
+
+                def run_once(cmd, **more):
+                    s = Path(cmd[2])
+                    out = Path(cmd[cmd.index("-o") + 1])
+                    calls["n"] += 1
+                    out.write_text("text", encoding="utf-8")
+                    self.builds.append({"shared": s.suffix == ".mdz", "cmd": cmd, "env": more["env"]})
+                    return subprocess.CompletedProcess(cmd, 0, bad_record if s.suffix == ".mdz" else real_record, "")
+
+                with mock.patch("subprocess.run", side_effect=run_once):
+                    result = self.check(source)
+                self.assertFalse(result.ok, result.message)
+                self.assertIn("the copy lacks what the document has:", result.message)
+                self.assertIn(text.replace("WARN  ", ""), result.message)
+                self.assertEqual(len(self.own()), 1, "fresh PDF must trigger baseline rebuild when copy has losses")
+
     def test_a_trusted_folder_allows_the_tools_of_its_own_settings_only(self):
         source = self.write("report.md", "text")
         self.write("filters/a.lua", "-- x")
@@ -791,6 +848,20 @@ class RealCode(Checks):
     def test_a_picture_that_the_document_misses_too(self):
         result = self.share(self.write("report.md", self.text() + "\n![](images/gone.png)\n"))
         self.assertTrue(result.ok, result.message)
+        self.assertIn("both builds lost:", result.message)
+        self.assertIn("gone.png", result.message)
+
+    @unittest.skipUnless(shutil.which("pandoc") and shutil.which("typst") and LATEX and READS_PDF, "needs Pandoc, LaTeX, Typst and a PDF reader")
+    def test_both_builds_name_latex_fallback_and_dropped_command(self):
+        doc = self.write(
+            "report.md",
+            f"---\npdf-engine: [{LATEX}, typst]\n---\n\nText.\n\n\\undefinedcmd{{x}}\n",
+        )
+        result = self.share(doc)
+        self.assertTrue(result.ok, result.message)
+        self.assertIn("both builds lost:", result.message)
+        self.assertIn("typst used after", result.message.lower())
+        self.assertIn("LaTeX the Typst output could not express", result.message)
 
     @unittest.skipUnless(shutil.which("latexmk") and shutil.which("xelatex"), "needs latexmk")
     def test_the_settings_of_latexmk_count_where_latexmk_built_it(self):
