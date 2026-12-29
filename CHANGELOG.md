@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.52 — 2026-12-29
+
+Pre-edit state: commit `37a66f21`.
+
+**Mermaid diagrams are drawn in a PDF with mermaid-cli 12 again.** pdfmd passed `--pdfFit`
+to `mmdc` for a PDF. Version 12 of mermaid-cli fits the page to the diagram by itself and
+refuses the option, so every Mermaid diagram of a LaTeX build stayed as code, with the
+warning "unknown option '--pdfFit'". Older versions still need it: without it a small
+diagram stands on a whole A4 page. `lib/pdfmd_lua/diagram.lua` now asks with the option
+first and, when the tool refuses it, once more without it; the rest of the document's
+diagrams go without it at once. A diagram with a mistake in it is still tried once only.
+HTML, Typst and Word were not affected (SVG and PNG).
+
+Tests: `tests/test_diagrams.py`, with stand-ins for an old and a new `mmdc` (the new one
+failed before) and one for a diagram with a mistake. Tried with the real mermaid-cli 12.2.0
+through LuaLaTeX. Not tried: Windows, where the tool's message is not known to the filter
+when there is no shell, so that any failed Mermaid diagram of a PDF is tried twice there.
+
 ## v3.36.51 — 2026-12-29
 
 Pre-edit state: commit `16fae6af`.

@@ -116,6 +116,9 @@ end
 -- kept in a file where there is a shell to ask for that, and shown only when the diagram could not be drawn.
 local POSIX = package.config:sub(1, 1) == "/"
 local last_error = ""
+-- mermaid-cli 12 fits a PDF's page to the diagram by itself and refuses `--pdfFit`; older ones put it on a whole A4 page without
+-- that option. So it is asked for first, and left out for the rest of the document once the tool refused it.
+local mmdc_fits_itself = false
 
 local function run_in(folder, command, args, input, in_place)
   if timed_out[command] then return false end
@@ -229,10 +232,18 @@ local function draw(tool, source, attributes, format)
       local args = {"-i", "in.mmd", "-o", "out." .. format, "-b", "transparent", "--quiet"}
       if attributes.theme and MERMAID_THEMES[attributes.theme] then args[#args + 1] = "-t" args[#args + 1] = attributes.theme end
       if format == "png" then args[#args + 1] = "-s" args[#args + 1] = "3" end
-      if format == "pdf" then args[#args + 1] = "--pdfFit" end
       local config = os.getenv("PDFMD_MMDC_CONFIG")
       if config and config ~= "" then args[#args + 1] = "-p" args[#args + 1] = config end
-      if run_in(folder, "mmdc", args) and file_exists(folder .. "/out." .. format) then
+      local fit = format == "pdf" and not mmdc_fits_itself
+      if fit then args[#args + 1] = "--pdfFit" end
+      local drawn = run_in(folder, "mmdc", args)
+      -- without a shell the tool's message is not known here (last_error), so there any failure is tried once more
+      if fit and not drawn and not timed_out["mmdc"] and (not POSIX or last_error:find("pdfFit", 1, true)) then
+        args[#args] = nil
+        drawn = run_in(folder, "mmdc", args)
+        mmdc_fits_itself = drawn
+      end
+      if drawn and file_exists(folder .. "/out." .. format) then
         made = write_file(target, read_file(folder .. "/out." .. format))
       end
     end

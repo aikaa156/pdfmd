@@ -80,6 +80,10 @@ case "$out" in
   *.pdf) printf '%s' '@PDF@' > "$out" ;;
 esac
 """
+MERMAID_12 = MERMAID.replace("while [", """case "$*" in
+  *--pdfFit*) echo "error: unknown option '--pdfFit'" >&2; exit 1 ;;
+esac
+while [""")
 RSVG = """#!/bin/sh
 echo "rsvg-convert $*" >> "$STUB_LOG"
 while [ $# -gt 0 ]; do
@@ -104,8 +108,8 @@ echo "resvg $*" >> "$STUB_LOG"
 for last; do :; done
 printf '@PNG@' > "$last"
 """
-GRAPHVIZ, D2, MERMAID, RSVG, TYPST, RESVG = (script.replace("@SVG@", SVG).replace("@PNG@", PNG).replace("@PDF@", PDF_LINE)
-                                          for script in (GRAPHVIZ, D2, MERMAID, RSVG, TYPST, RESVG))
+GRAPHVIZ, D2, MERMAID, MERMAID_12, RSVG, TYPST, RESVG = (script.replace("@SVG@", SVG).replace("@PNG@", PNG).replace("@PDF@", PDF_LINE)
+                                          for script in (GRAPHVIZ, D2, MERMAID, MERMAID_12, RSVG, TYPST, RESVG))
 
 
 # A stand-in whose PDF is a real one (the SVG through rsvg-convert), for a build that LaTeX or Typst really typesets.
@@ -190,6 +194,29 @@ class Diagrams(unittest.TestCase):
         self.assertNotIn("<pre", html)
         self.assertEqual(self.ran(), ["dot -Tsvg"])
         self.assertNotIn("WARN", done.stdout + done.stderr)
+
+    def test_mermaid_fits_the_page_in_every_version(self):
+        """Version 12 of mermaid-cli fits the page by itself and refuses `--pdfFit`; before, a small diagram without it stood on a whole A4 page."""
+        two = "```mermaid\ngraph LR; A --> B\n```\n\n```mermaid\ngraph LR; C --> D\n```\n"
+        for name, script, fits in (("old", MERMAID, [True, True]), ("new", MERMAID_12, [True, False, False])):
+            with self.subTest(name):
+                self.install(mmdc=script)
+                self.log.write_text("", encoding="utf-8")
+                self.write(two, f"{name}.md")
+                done = self.run_pdfmd(f"{name}.md", "-t", "latex", "-o", f"{name}.tex", "--no-cache")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertNotIn("WARN", done.stdout + done.stderr)
+                self.assertNotIn("pdfFit", done.stdout + done.stderr)
+                self.assertEqual((self.directory / f"{name}.tex").read_text(encoding="utf-8").count("includegraphics"), 2)
+                self.assertEqual(["--pdfFit" in call for call in self.ran()], fits)       # the second diagram does not ask again
+                shutil.rmtree(self.cache, ignore_errors=True)
+
+    def test_a_mermaid_diagram_with_a_mistake_is_tried_once(self):
+        self.install(mmdc=FAILING)
+        self.write("```mermaid\ngraph LR; A --> \n```\n")
+        done = self.run_pdfmd("doc.md", "-t", "latex", "-o", "doc.tex")
+        self.assertIn("syntax error in line 1", done.stdout + done.stderr)
+        self.assertEqual(len(self.ran()), 1)
 
     def test_a_tool_that_never_answers_is_stopped_and_not_tried_again(self):
         self.install(dot=HANGING)
