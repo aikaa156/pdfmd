@@ -130,7 +130,7 @@ is low priority.
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] A Typst error names the document's own line, not that of Pandoc's temporary file [routes.md: Typst errors that name the source line]
-- [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw`; say that Typst leaves it out, and fail there under `--strict` [routes.md: Raw LaTeX in HTML output]
+- [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon, agreed on 2026-11-16, in this order
 

@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.50 (2026-12-29, raw LaTeX left out in Typst).
 True as of pdfmd 3.36.49 (2026-12-29, unknown output endings).
 True as of pdfmd 3.36.13 (2026-12-28, restored kit preamble ordering and citation style placement).
 True as of pdfmd 3.35.191 (2026-12-25, absolute paths of pictures and SVG files, with the build cache).
@@ -577,9 +578,11 @@ PowerPoint, as Pandoc drops it there; an inline `\md{...}` works.
 - Built (3.36.35, lib/pdfmd_lua/raw_left.lua, lib/pdfmd_filters/raw_left.py): one warning, `raw-latex-left-out`, with the number of pieces and the file and line of
   the first. The filter runs after every other one, so it counts what is left. Not counted: formulas, comments, definitions, and commands that only arrange a
   printed page (a list in the filter: `\newpage`, `\vspace`, `\label` ...). A piece whose text the file does not hold as Pandoc read it is named without a line.
-  A route through the Word filter (`--raw`, the browsers, WeasyPrint after LaTeX failed) has its own message and gets no second one. Typst (`-t typst` and
-  `-e typst`) loses raw LaTeX in the same way and is not covered.
-- Agreed on 2026-12-29: under `--strict` the warning fails an HTML build, as it does now. Not built: the same warning, and so the same failure, for Typst.
+  A route through the Word filter (`--raw`, the browsers, WeasyPrint after LaTeX failed) has its own message and gets no second one.
+- Agreed on 2026-12-29: under `--strict` the warning fails an HTML build, as it does now. Built (3.36.50): `-t typst` and `-e typst` (when `office.lua` does not
+  run: `--no-auto officelatex`, `office: {latex: off}`, inline `{=latex}` attributes, front-matter raw LaTeX) emit `raw-latex-left-out` and fail under `--strict`.
+  Where `office.lua` runs (e.g. `-e typst` on raw LaTeX commands/fences, `--raw`, or fallback after LaTeX fails), what pdfmd converts for Typst (tables, `\md{}`,
+  pictures, `\ce{}`) is kept without warning and what cannot be expressed is reported once by `office.lua` (`office-latex-unsupported`), not a second time.
 - Then, agreed as a wish: the conversion without `--raw`, native formatting first, then an SVG drawn by LaTeX, a PNG last; the same order for every
   writer that has no LaTeX of its own. A setting chooses, in pdfmd and in Colophon.
 

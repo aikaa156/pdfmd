@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.50 — 2026-12-29
+
+Pre-edit state: commit `486634b9`.
+
+**Typst now says when it leaves raw LaTeX out.** `-t typst` and `-e typst` dropped raw
+LaTeX that is not maths without warning. Removed `"typst"` from `KEEPS_OR_NAMES_IT` in
+`lib/pdfmd_filters/raw_left.py` and enabled `typst` (including `typst-*` writer strings
+such as `typst-citations`) in `lib/pdfmd_lua/raw_left.lua`, so `raw-latex-left-out` names
+the count, first file/line and `typst` as the writer, and fails under `--strict` (unless
+muted with `--mute raw-latex-left-out`). Updated the explanation in
+`lib/pdfmd_result/explain.py` accordingly.
+
+When `office.lua` runs for `-e typst` (raw LaTeX commands/fences, `--raw`, or fallback
+after LaTeX fails), pdfmd skips `raw_left.lua`: converted tables, `\md{}`, pictures and
+`\ce{}` produce no warning, and anything left over is reported once by `office.lua` as
+`office-latex-unsupported`, never a second time. When `office.lua` does not run
+(`--no-auto officelatex`, `office: {latex: off}`, inline `{=latex}`, front-matter raw
+LaTeX, or fallback with `officelatex` off), `raw-latex-left-out` warns once.
+
+Tests: extended `tests/test_raw_left.py` with unit checks (no Pandoc needed), `-t typst`
+warning/silence/report (`route` and `patch`)/`--strict`/`--mute`/`--json` checks,
+`-e typst` dropped vs converted raw LaTeX (including `tikz` when LuaLaTeX and `pdftocairo`
+are available), and LaTeX-to-Typst fallback checks using a POSIX stand-in `lualatex`
+script. Not verified on Windows.
+
 ## v3.36.49 — 2026-12-29
 
 Pre-edit state: commit `ccb73044`.

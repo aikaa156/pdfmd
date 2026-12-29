@@ -1,12 +1,12 @@
--- pdfmd: the raw LaTeX that an HTML, slide or EPUB output leaves out (docs/design/routes.md, "Raw LaTeX in HTML output").
+-- pdfmd: the raw LaTeX that an HTML, Typst, slide or EPUB output leaves out (docs/design/routes.md, "Raw LaTeX in HTML output").
 --
 -- Pandoc drops raw TeX for these writers without a word. This filter runs after every other one, so what one of them converted is
 -- gone by now, and changes nothing: it writes one warning with the number of pieces and the line of the first. Formulas (Pandoc
 -- keeps a raw `align` for them), comments, definitions and commands that only arrange a printed page are not counted.
 -- `pdfmd-raw-left` in the writer variables is a JSON list of {path, name}: the files of the document, where the line is looked up.
 
-local HTML = {epub = true, epub2 = true, epub3 = true, chunkedhtml = true, revealjs = true, slidy = true, slideous = true, s5 = true,
-              dzslides = true, pptx = true}
+local DROPS = {epub = true, epub2 = true, epub3 = true, chunkedhtml = true, revealjs = true, slidy = true, slideous = true, s5 = true,
+               dzslides = true, pptx = true, typst = true}
 local QUIET = {}
 for name in ([[newcommand renewcommand providecommand DeclareMathOperator DeclareRobustCommand newenvironment renewenvironment
   newtheorem theoremstyle def gdef edef xdef let setlength addtolength newlength setcounter addtocounter stepcounter newcounter
@@ -102,7 +102,7 @@ local function find_line(path, wanted, top)
 end
 
 return {{Pandoc = function(doc)
-  if not (HTML[FORMAT] or FORMAT:match("^html")) then return nil end
+  if not (DROPS[FORMAT] or FORMAT:match("^html") or FORMAT:match("^typst")) then return nil end
   local count, first, first_in_meta = 0, nil, false
   local in_meta = true
   local function note(element)
@@ -137,8 +137,9 @@ return {{Pandoc = function(doc)
   end
   local sample = first:gsub("%s+", " ")
   if utf8.len(sample) and utf8.len(sample) > 40 then sample = sample:sub(1, utf8.offset(sample, 41) - 1) .. "..." end
+  local target_name = DROPS[FORMAT] and FORMAT or (FORMAT:match("^typst") and "typst" or "html")
   io.stderr:write(os.getenv("PDFMD_LUA_IDS") and "[pdfmd-lua:raw_left.lua:raw-latex-left-out] " or "", string.format(
     "WARN  %s: %d piece%s of raw LaTeX %s left out, %s has no place for %s: %s (--raw converts or draws what it can)\n",
     where, count, count == 1 and "" or "s", count == 1 and "is" or "are",
-    HTML[FORMAT] and FORMAT or "html", count == 1 and "it" or "them", sample))
+    target_name, count == 1 and "it" or "them", sample))
 end}}

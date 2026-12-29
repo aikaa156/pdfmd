@@ -1,4 +1,4 @@
-"""The warning about raw LaTeX that an HTML, slide or EPUB output leaves out (pdfmd_lua/raw_left.lua). Reads `core.LATEX_ENGINES`,
+"""The warning about raw LaTeX that an HTML, Typst, slide or EPUB output leaves out (pdfmd_lua/raw_left.lua). Reads `core.LATEX_ENGINES`,
 `core.display_path`, `core.read_text_best_effort` and `core.pdfmd_lua_missing`."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from pdfmd_base import core
 
 # A command, an environment or a raw attribute: without one Pandoc finds no raw LaTeX. A quick look that saves the filter's time.
 MAY_BE_RAW_RE = re.compile(r"\\[A-Za-z]|\{=(?:la)?tex\}")
-KEEPS_OR_NAMES_IT = frozenset({"latex", "beamer", "context", "typst", "docx", "odt", "opendocument", "json", "native", "gfm", "plain", "txt"})
+KEEPS_OR_NAMES_IT = frozenset({"latex", "beamer", "context", "docx", "odt", "opendocument", "json", "native", "gfm", "plain", "txt"})
 
 
 def arguments(files, writer: str) -> list[str]:
