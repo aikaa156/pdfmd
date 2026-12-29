@@ -136,6 +136,7 @@
     v.hidden = !path; editor.hidden = !!path;
     if (!path) return;
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
+    if (kind === "convert") { v.append(S.files[path].panel); return; }
     if (kind === "foreign") { await showForeign(path, v); return; }
     if (kind === "binary") { showBinary(path, v); return; }
     const url = await api.rawUrl(path);
@@ -191,11 +192,11 @@
       try { const text = asText((await api.readFile(path)).text); S.files[path] = opened({ text, saved: text, sel: Math.min(S.left[path] || 0, text.length), original: text }); }
       catch (e) { if (e.status !== 415 || !api.readAs) throw e; kind = e.code === "binary" ? "binary" : "foreign"; likely = e.answer?.likely; }
     }
-    if (["image", "pdf", "foreign", "binary"].includes(kind)) {
+    if (["image", "pdf", "foreign", "binary", "convert"].includes(kind)) {
       if (S.cur && S.files[S.cur] && !S.files[S.cur].view) { S.files[S.cur].text = S.editor.getText(); S.files[S.cur].sel = S.editor.selection().from; }
       S.files[path] = S.files[path] || { view: kind, text: "", saved: "", sel: 0, original: "", ...(kind === "foreign" ? { encoding: likely || "iso-8859-1" } : {}) };
       if (!S.tabs.includes(path)) S.tabs.push(path);
-      S.cur = path; S.find?.shown(); showCounts(); await showViewer(path, kind); renderTabs(); renderSide(); refreshAll(); listAnew(path);
+      S.cur = path; S.find?.shown(); showCounts(); await showViewer(path, kind); renderTabs(); renderSide(); refreshAll(); if (kind !== "convert") listAnew(path);
       return;
     }
     await showViewer(null);          // after the read: a file that is refused leaves the window as it was
@@ -300,7 +301,7 @@
     box.style.setProperty("--least", `calc(${least} * .85ch + 22px)`);          // .85: most letters are narrower than the figure that `ch` measures
     for (const p of S.tabs) {
       const f = S.files[p], on = p === S.cur;
-      const tab = el("div", { className: "tab" + (on ? " on" : "") + (least > 0 && p.length > least ? " long" : ""), title: f.lost ? p + LOST[f.lost] : waits(p) ? "You and another program changed the same lines of " + p : p }, el("span", { className: "name" }, p), waits(p) ? el("span", { className: "dot waits" }, "!") : (f.view ? unsavedMarks(p) : isDirty(f)) ? el("span", { className: "dot" }, "●") : "", el("span", { className: "x", title: "Close" }, icon("close")));
+      const tab = el("div", { className: "tab" + (on ? " on" : "") + (least > 0 && p.length > least ? " long" : ""), title: f.view === "convert" ? titleOf("file.convert") : f.lost ? p + LOST[f.lost] : waits(p) ? "You and another program changed the same lines of " + p : p }, el("span", { className: "name" }, f.view === "convert" ? titleOf("file.convert") : p), waits(p) ? el("span", { className: "dot waits" }, "!") : (f.view ? unsavedMarks(p) : isDirty(f)) ? el("span", { className: "dot" }, "●") : "", el("span", { className: "x", title: "Close" }, icon("close")));
       tab.dataset.path = p; tab.addEventListener("click", e => { if (e.target.closest(".x")) closeTab(p); else if (!on) openFile(p); });
       box.append(tab);
     }
@@ -353,7 +354,7 @@
   function keepTabs() {
     if (S.tabsKept === undefined) return;                              // not before the last ones are back
     const now = JSON.stringify([S.tabs, S.cur]); if (now === S.tabsKept) return;
-    S.tabsKept = now; api.keepTabs(S.tabs, S.cur).catch(() => {});       // an older server has no place for them
+    S.tabsKept = now; api.keepTabs(S.tabs.filter(p => p !== convertTab), S.cur === convertTab ? S.tabs.find(p => p !== convertTab) || null : S.cur).catch(() => {});       // an older server has no place for them
   }
   async function openLast() {
     const last = flag("reopenTabs") ? await api.lastTabs().catch(() => null) : null;
@@ -1055,9 +1056,33 @@
   }
   // At the end of a document's row: the pin of the main document, and one for another file under the pointer (its place is always kept free).
   // The menu of a file's row, by the right button. The browser's own menu (Back, Reload, Print) has nothing to say about a list of files.
+  // Project names are relative. A tool tab can never shadow a project file.
+  const convertTab = "/Convert";
+  async function convert(path = S.cur) {
+    if (S.mdz?.refuse()) return;
+    const words = (await api.words()).convert;
+    const panel = S.files[convertTab]?.panel || AppConvert.panel({
+      api, words, formats: S.exports, limit: () => num("convertMost"),
+      text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
+      open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
+      async build(request) {
+        if (S.building) throw Error(words.busy);
+        S.exporting = true; busy(true);
+        try {
+          const left = await unsaved(); if (left) throw Error(left);
+          const result = await api.build(request, logLine);
+          if (result.ok) { S.project = await api.project().catch(() => S.project); renderSide(); }
+          return result;
+        } finally { busy(false); buildHint(); }
+      }
+    });
+    S.files[convertTab] = { view: "convert", panel, text: "", saved: "", original: "", sel: 0 };
+    await openFile(convertTab);
+    panel.choose(path, S.project.tree);
+  }
   function rowMenu(e, n) {
     e.preventDefault(); e.stopPropagation();
-    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) }].filter(Boolean), e.clientX, e.clientY);
+    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) }].filter(Boolean), e.clientX, e.clientY);
   }
   function pinButton(r, path) {
     const main = path === S.project.main, on = main && !!S.project.mainPinned, b = el("button", { className: "pin" + (on ? " on" : ""), title: on ? "The main document of this folder, pinned. Click to take the pin away." : (main ? "The main document: " + (S.project.mainWhy || "") + ". Click to pin it." : "Pin as the main document"), onclick: e => { e.stopPropagation(); pinMain(path); } }, icon("pin"));
@@ -1245,12 +1270,13 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { const f = file(); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { const f = file(); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
   // Everything the page does, by its name in commands.json.
   const COMMANDS = {
+    "file.convert": () => convert().catch(e => toast(e.message)),
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button

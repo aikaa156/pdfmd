@@ -3489,6 +3489,7 @@ window.FIXTURES = {
      "file.saveAs",
      "file.revert",
      "-",
+     "file.convert",
      "file.export",
      "file.pack",
      "file.share",
@@ -3728,6 +3729,12 @@ window.FIXTURES = {
     "title": "Revert to Saved",
     "in": [
      "text"
+    ]
+   },
+   "file.convert": {
+    "title": "Convert",
+    "in": [
+     "studio"
     ]
    },
    "file.export": {
@@ -4792,6 +4799,27 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "convert": {
+    "one": "1 file",
+    "pick": "Choose a project file",
+    "saved": "saved beside it.",
+    "taken": "The original name was taken.",
+    "busy": "Wait until the build has ended.",
+    "running": "Converting…",
+    "failed": "The file could not be converted.",
+    "starred": "Starred",
+    "used": "Used most",
+    "more": "More",
+    "next": "Scroll through formats",
+    "noPreview": "No preview available",
+    "titles": {
+     "md": "Markdown",
+     "docx": "Word",
+     "pdf": "PDF",
+     "txt": "Plain text",
+     "html": "Web page"
+    }
+   },
    "first": {
     "title": "Finish setting up {{app}}",
     "lead": "Inside {{app}}, pdfmd turns your text into PDFs and other files. These free programs let it do more. The ticked ones are enough.",
