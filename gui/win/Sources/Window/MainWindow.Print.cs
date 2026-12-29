@@ -53,7 +53,7 @@ public partial class MainWindow
         using var bytes = new MemoryStream();
         while (!_closed && DateTime.UtcNow - start < SheetTimeout)
         {
-            var reply = await EvalAsync($"window.readerDevices?.read('{id}') ?? null", SheetTimeout);
+            var reply = await EvalAsync($"window.readerDevices ? window.readerDevices.read('{id}') : false", SheetTimeout);
             if (reply == "null") { await Task.Delay(40); continue; }
             if (reply == null || reply == "false") throw new OperationCanceledException();
             var part = JsonSerializer.Deserialize<string>(reply);

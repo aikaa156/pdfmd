@@ -156,7 +156,13 @@ window.readerWords = {
     "All on one side": "Всё на одной стороне",
     "Test sheet": "Пробный лист",
     "Turn it like a book page. Choose the matching picture. If both numbers are on one side, try again.": "Переверните лист как страницу книги и выберите подходящую картинку. Если оба числа на одной стороне, повторите проверку.",
-    "Printing failed. Check the printer.": "Не удалось напечатать. Проверьте принтер."
+    "Printing failed. Check the printer.": "Не удалось напечатать. Проверьте принтер.",
+    "More copies": "Добавить копию",
+    "Fewer copies": "Уменьшить число копий",
+    "First, print a test sheet to check how to turn the stack.": "Сначала напечатаем пробный лист, чтобы проверить, как переворачивать стопку.",
+    "We will show you how to put the stack back.": "Покажем, как переложить стопку для печати на обороте.",
+    "Choose fewer pages or copies.": "Выберите меньше страниц или копий.",
+    "Repeat test sheet": "Повторить проверку"
   },
   "kk": {
     "Opening": "Ашылуда",
@@ -314,7 +320,13 @@ window.readerWords = {
     "All on one side": "Барлығы бір бетте",
     "Test sheet": "Сынақ парағы",
     "Turn it like a book page. Choose the matching picture. If both numbers are on one side, try again.": "Парақты кітап бетіндей аударып, сәйкес суретті таңдаңыз. Екі сан да бір жақта болса, қайталаңыз.",
-    "Printing failed. Check the printer.": "Басып шығару мүмкін болмады. Принтерді тексеріңіз."
+    "Printing failed. Check the printer.": "Басып шығару мүмкін болмады. Принтерді тексеріңіз.",
+    "More copies": "Көшірме қосу",
+    "Fewer copies": "Көшірме санын азайту",
+    "First, print a test sheet to check how to turn the stack.": "Буманы қалай аудару керегін тексеру үшін алдымен сынақ парағын басып шығарамыз.",
+    "We will show you how to put the stack back.": "Буманы қалай қайта салу керегін көрсетеміз.",
+    "Choose fewer pages or copies.": "Беттер немесе көшірмелер санын азайтыңыз.",
+    "Repeat test sheet": "Сынақты қайталау"
   }
 };
 

@@ -1,3 +1,22 @@
+// Plan a whole copy at a time, including a blank back before the next copy.
+// The driver feeds portrait paper with long-edge duplex. A landscape spread
+// therefore needs an extra half-turn on the back, including in manual mode.
+window.readerSides = function (n, copies, duplex, manual, landscape) {
+  const fronts = [], backs = [];
+  const length = n + (duplex ? n % 2 : 0);
+  if (length * copies > 10000) throw new RangeError();
+  const rotate = Boolean(manual?.rotate) !== landscape;
+  for (let copy=0; copy<copies; copy++) {
+    for (let page=1; page<=length; page++) {
+      const back = duplex && !(page%2);
+      const queue = manual && back ? backs : fronts;
+      queue.push(page > n ? {blank:true} : {page, rotate:back && rotate});
+    }
+  }
+  if (manual?.feed === "drawer") backs.reverse();
+  return {fronts,backs};
+};
+
 // Draw only the requested side. The native shell owns the spooler and never receives a file path.
 window.readerPrinter = function ({panel, settings, preview, el, button, t, store, paper, label,
   marks, toggle, footer, output, total, message, exit, update, current, sheetCount}) {
@@ -7,10 +26,20 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
   const copies = el("input", ""), copiesLabel = el("label", "", t("Copies"));
   Object.assign(copies, {type:"number", min:"1", max:"99", value:"1"});
   copiesLabel.append(copies);
+  const stepper = el("div", "copyStepper");
+  const change = amount => { copies.stepUp(amount); refresh(); };
+  const less = button("−", () => change(-1)), more = button("+", () => change(1));
+  less.setAttribute("aria-label",t("Fewer copies")); more.setAttribute("aria-label",t("More copies"));
+  stepper.append(copiesLabel,less,more);
   const options = el("div", "printerOptions");
-  label.before(printer, hint, options); options.append(copiesLabel, label);
+  label.before(printer, hint, options); options.append(stepper, label);
   const both = el("input", ""), duplex = el("label", "sheetToggle", t("Both sides"));
   both.type = "checkbox"; duplex.append(both); toggle.before(duplex);
+  const cancel = footer.querySelector("button");
+  const guide = el("div", "duplexHint"); footer.before(guide);
+  const reset = button(t("Repeat test sheet"), () => trial(store.get(calibration(),null)?.feed || "rear"));
+  reset.hidden = true;
+  guide.after(reset);
   const start = button(t("Print"), begin);
   footer.append(start);
   const prompt = el("section", "printPrompt"), picture = el("div", "printPicture");
@@ -21,6 +50,12 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
   const ready = () => !job && !!selected() && !output.disabled && copies.checkValidity() && !!copies.value;
   function refresh() {
     start.disabled = !ready();
+    less.disabled = copies.disabled || +copies.value <= 1;
+    more.disabled = copies.disabled || +copies.value >= 99;
+    guide.hidden = !selected() || !both.checked || selected().duplex;
+    reset.hidden = guide.hidden || !store.get(calibration(),null);
+    guide.textContent = t(store.get(calibration(),null) ? "We will show you how to put the stack back." :
+      "First, print a test sheet to check how to turn the stack.");
     const count = current().pdf?.numPages;
     if (count) total.textContent = sheetCount(Math.ceil(count / (both.checked ? 2 : 1)) * (+copies.value || 1));
   }
@@ -32,6 +67,7 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
     const before = paper.value;
     paper.replaceChildren(...sizes.map(name => new Option(name,name)));
     if (sizes.includes(before)) paper.value = before;
+    printer.disabled = !device; cancel.hidden = !!device;
     start.hidden = !device; copies.disabled = !device; both.disabled = !device || booklet;
     output.classList.toggle("sheetSave", !device); start.className = "sheetSave";
     hint.hidden = !!device;
@@ -85,12 +121,13 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
     show("stack", "Put the stack back", [sheetCount(test ? 1 : plan.backs.length), t("Wait for the printer to finish."),
       t(instructions),t("Keep the sheets in order.")].join(" "), [proceed], [diagram,flip]);
     // Enter at the end of the previous step must not feed the next side.
-    flip.focus();
+    flip.hidden = !test;
+    if (test) flip.focus(); else prompt.querySelector("button").focus();
   }
   function trial(feed) { submit([{test:1}], false, () => stack(true,feed)); }
   function compare(feed) {
     chosen = null;
-    const again = button(t("Again"), () => trial(feed));
+    const again = button(t("Again"), () => trial(chosen === "single" ? (feed === "drawer" ? "rear" : "drawer") : feed));
     const done = button(t("Done"), () => {
       if (!chosen) return;
       store.set(calibration(), {feed, rotate:chosen === "opposite"});
@@ -103,7 +140,6 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
         chosen = value;
         for (const b of cards) b.setAttribute("aria-pressed", String(b === card));
         done.disabled = value === "single";
-        if (value === "single") feed = feed === "drawer" ? "rear" : "drawer";
       });
       card.prepend(el("strong","",sample)); return card;
     });
@@ -117,19 +153,12 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
     store.set("reader.printer",device.name);
     const config = store.get(calibration(),null);
     if (manual && !config) { trial("rear"); return; }
-    const fronts = [], backs = [];
-    for (let copy=0; copy<Number(copies.value); copy++) {
-      for (let page=1; page<=n; page++) {
-        if (manual && !(page%2)) backs.push({page, rotate:config.rotate});
-        else fronts.push({page});
-      }
-      if (both.checked && n%2) (manual ? backs : fronts).push({blank:true});
-    }
-    if (manual) {
-      if (config.feed === "drawer") backs.reverse();
-      plan = {backs};
-      submit(fronts,false,()=>stack(false,config.feed));
-    } else submit(fronts,both.checked,exit);
+    try {
+      plan = window.readerSides(n, Number(copies.value), both.checked, manual ? config : null,
+        preview.classList.contains("wide"));
+    } catch { message.textContent = t("Choose fewer pages or copies."); return; }
+    if (manual) submit(plan.fronts,false,()=>stack(false,config.feed));
+    else submit(plan.fronts,both.checked,exit);
   }
   async function prepare(id,index) {
     const active = job;
@@ -169,7 +198,7 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
   }
   window.readerDevices = { list, prepare, read, complete };
   panel.addEventListener("close", () => { delete window.readerDevices; job = null; });
-  start.hidden = true; copies.disabled = true; both.disabled = true;
+  start.hidden = true; copies.disabled = less.disabled = more.disabled = true; both.disabled = true;
   post("printers");
   const refreshList = () => { if (!phase && !job) post("printers"); };
   window.addEventListener("focus",refreshList);

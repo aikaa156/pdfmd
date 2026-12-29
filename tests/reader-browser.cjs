@@ -387,6 +387,10 @@ if(!layout){
   assert.ok(await printing.getByText('No printer found').count());
   assert.ok(await printing.getByLabel('Copies',{exact:true}).isDisabled());
   await devices([{name:'Mock rear',paper:['A4','Letter'],duplex:false},{name:'Mock duplex',paper:['Letter'],duplex:true}]);
+  assert.ok(await printing.locator("footer").evaluate(f=>f.offsetHeight<=36),"The print actions fit on one line");
+  await printing.getByRole('button',{name:'More copies'}).click();
+  assert.equal(await printing.getByLabel('Copies',{exact:true}).inputValue(),'2');
+  await printing.getByRole('button',{name:'Fewer copies'}).click();
   const sendJob=async()=>{
     await printing.getByRole('button',{name:'Print',exact:true}).click();
     return native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
@@ -429,6 +433,18 @@ if(!layout){
   await printing.getByRole('button',{name:'Cancel'}).click();
   await printing.waitFor({state:'detached'});
   assert.equal(await native.evaluate(()=>said.filter(m=>m.command==='printSheets').length),4,'Cancel must not start backs');
+  await native.keyboard.press('Control+p');
+  await printing.locator('canvas').first().waitFor();
+  await devices([{name:'Mock rear',paper:['A4'],duplex:false}]);
+  await printing.getByRole('button',{name:'Booklet'}).click();
+  await printing.locator('canvas').first().waitFor();
+  const calibrated=await sendJob();
+  await complete(calibrated);
+  await printing.getByRole('button',{name:'Continue'}).click();
+  const back=await native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
+  await complete(back);
+  await printing.waitFor({state:'detached'});
+  assert.equal(await native.evaluate(()=>said.filter(m=>m.command==='printSheets').length),6);
   await native.keyboard.press('Escape');await native.keyboard.press('Control+w');
   assert.equal(await native.evaluate(()=>said.at(-1).command),'lastTab');
   const none=new URL(u);none.searchParams.delete('open');
