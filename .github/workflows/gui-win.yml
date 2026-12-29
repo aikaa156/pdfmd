@@ -2,6 +2,8 @@
 # pdfmd run (--selftest), checks the package script (a real Framework publish, and the script's own tests) and runs
 # the Python tests that cover gui/win/publish.ps1. Started by hand, and on a pull request that changes gui/win/; not part of a
 # release (publish.yml), as nothing of gui/win/ ships in the wheel.
+# The second job builds the installer and tries it: installs, runs the installed Colophon's own checks against the pdfmd inside, updates and removes it. The
+# installer it made can be downloaded from the run for some days; it is a trial, not a release.
 # Left out: --smoke (it runs a real page through `pdfmd --serve` and builds a PDF, which needs pdfmd installed and a PDF engine on
 # the runner), the checks that need a person at the screen (the close prompt, light and dark, how the window looks) and, as in
 # gui.yml, anything that installs a tool by itself.
@@ -15,6 +17,7 @@ on:
       - "gui/web/index.html"   # the one Colophon version is read from here
       - "tests/test_colophon_version.py"
       - "tests/test_colophon_win_publish.py"
+      - "tests/test_colophon_installer.py"
       - "tests/test_colophon_net48.py"
       - "tests/ColophonNet48.cs"
       - ".github/workflows/gui-win.yml"
@@ -62,3 +65,44 @@ jobs:
           $env:COLOPHON_TEST_PUBLISH = "$env:RUNNER_TEMP/colophon-publish"
           python -m unittest discover -s tests -p "test_colophon_net48.py" -v
           if ($LASTEXITCODE -ne 0) { throw "the Framework process tests failed" }
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p "test_colophon_installer.py" -v
+          if ($LASTEXITCODE -ne 0) { throw "the installer's tests failed" }
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File gui/win/installer/build.ps1 -Work "$env:RUNNER_TEMP/installer" -Iscc $iscc
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed (exit status $LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColophonSetup
+          path: ${{ runner.temp }}/installer/out/*.exe
+          retention-days: 14
+
+      - name: Install it, try the installed Colophon, update and remove it
+        shell: pwsh
+        run: gui/win/installer/try.ps1 -Setup (Get-Item "$env:RUNNER_TEMP/installer/out/*.exe").FullName -Logs "$env:RUNNER_TEMP/tried"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-logs
+          path: ${{ runner.temp }}/tried
+          retention-days: 14

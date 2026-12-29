@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.89a — 2026-12-29 — Colophon 0.6.57
+
+Pre-edit state: commit `8e675357`.
+
+**The new installer for Colophon on Windows** (`gui/win/installer/`), not published. It only
+copies: Colophon, and pdfmd with a Python of its own. Pandoc, Typst and the other programs are
+offered by Colophon's first window.
+
+- For the person who runs it, without an administrator, with one page: the file types for which
+  Colophon joins the Open With list. It takes no type over; `.mdz` opens by a double click only
+  where no other program has it. An update shows one sentence, keeps the ticks and takes old
+  modules away; a type that is not ticked any more is taken back.
+- Colophon has to be closed first: Setup sees that it is open and waits, so the question about
+  unsaved text is Colophon's own and nothing is ended by force.
+- The file types have their icons, made from the Mac's drawings by the new
+  `scripts/build_win_file_icons.py`.
+- WebView2 is fetched by Microsoft's bootstrapper where a PC lacks it. The build takes Python and
+  pypdf only with the checksums in `parts.json`, and the bootstrapper only with Microsoft's
+  signature.
+- Tests: `tests/test_colophon_installer.py`. `gui-win.yml` has a second job that builds the
+  installer, installs it, runs the installed Colophon's own checks (`try.ps1`), updates and
+  removes it. Not verified: all of that has yet to run on Windows.
+
 ## v3.36.89 — 2026-12-29 — Colophon 0.6.56
 
 Pre-edit state: commit `7c611b21`.

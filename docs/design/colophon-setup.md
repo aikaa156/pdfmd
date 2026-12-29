@@ -1,13 +1,13 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.89 and Colophon 0.6.56 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, the downloads as jobs, and the first window on Windows built; the installer and the Mac's first window remain open).
+True as of pdfmd 3.36.89 and Colophon 0.6.57 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, the downloads as jobs, the first window on Windows and the installer built; their trial on Windows and the Mac's first window remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
-- There is no published installer for Colophon. An earlier one for Windows carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
+- There is no published installer for Colophon yet: the one for Windows is built and waits for its trial. An earlier one carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
-- What stands in the way: the first window's native shell wiring and the installer are not built yet (`--install pandoc` as a checked download, mandatory SHA-256 checksums, `programs.json` with git, and job-backed `/api/programs*` downloads are built as of 3.36.88).
+- What stands in the way: none of it has run on Windows as a whole, and the Mac has neither the window nor an app that holds pdfmd and Python.
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
@@ -62,11 +62,15 @@ text (3.36.89; [colophon.md: What the first use showed]). It comes once, when Co
 - As long as the live view needs Pandoc, the window does not say otherwise.
 
 ### The Windows installer
-Not built. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person who runs it, without an administrator.
-- The packed Python is closed to every other one on the PC (its `._pth` file names all its folders); archives are taken only with the SHA-256 written down for them; pdfmd is packed from a commit, not from the working tree.
-- Open With for the file types that are ticked, never the default program; only `.mdz`, `.kit` and `.hst` may become Colophon's own. The cheaper form is Inno's own list of tasks.
-- WebView2 comes by Microsoft's small bootstrapper when it is missing.
-- An update asks nothing again. Whether Colophon asks about unsaved texts when the installer closes it is tried first.
+Built (Colophon 0.6.57, `gui/win/installer/`; README.md there says what it does), not yet run on Windows. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person
+who runs it, without an administrator.
+- The packed Python is closed to every other one on the PC (its `._pth` file names all its folders); archives are taken only with the SHA-256 written down for them, Microsoft's WebView2 bootstrapper, whose bytes
+  change at the same address, only with Microsoft's valid signature; pdfmd is packed from a commit, not from the working tree.
+- Open With for the file types that are ticked, never the default program. Only `.mdz` opens by a double click, and only where no other program has the type. The list is Inno's own list of tasks, always open: the drawn
+  groups that fold would be a page of script. A type that is not ticked any more is taken back.
+- An open Colophon has to be closed first: Setup waits for that and closes nothing. So the question about unsaved text is Colophon's own.
+- An update asks nothing again; it shows one sentence.
+- Open: the choice what goes with Colophon when it is removed (the fetched programs, the settings; both stay for now), Russian words, and the guide past SmartScreen beside the download.
 
 ### The programs under More
 Not built, after the release: TinyTeX (somebody has to run `tlmgr install` for a missing package; pdfmd names the command), LibreOffice and Calibre by their own installers, the Python packages (pip run from its

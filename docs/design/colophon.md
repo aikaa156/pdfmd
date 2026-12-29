@@ -1061,7 +1061,7 @@ The design of `.mdz`, a whole project in one file, is in [mdz.md](mdz.md): what 
 order of the work and the questions that are open. The Mac app opens, saves and closes one (Colophon 0.6.19, its endings repaired in 0.6.20 to 0.6.22, `gui/mac/Sources/Web/Archive.swift`); the Windows shell does not yet.
 
 ### File icons and CotEditor compatibility
-Partly built; on Windows the program has its icon (0.6.40), and the icons of the file types come together with the installer (agreed on 2026-12-29). (Colophon 0.5.108, `.bak` in 0.5.110, `.qmd` in 0.5.111, six more in 0.5.112, `template` in 0.5.113): a mark of its own for each type of file, on the Mac. Twenty-eight drawings, final (the author, 26 December 2026); `gui/mac/Resources/filetypes/` holds them (`.icns`, and
+Partly built; on Windows the program has its icon (0.6.40), and the installer brings the icons of the file types (0.6.57). (Colophon 0.5.108, `.bak` in 0.5.110, `.qmd` in 0.5.111, six more in 0.5.112, `template` in 0.5.113): a mark of its own for each type of file, on the Mac. Twenty-eight drawings, final (the author, 26 December 2026); `gui/mac/Resources/filetypes/` holds them (`.icns`, and
 the SVGs they come from, one for 64 pixels and up and one below), `scripts/build_file_icons.py` makes the SVGs.
 - The rule: the sheet behind says what the file is for, the mark on the page what one sees in it. Blue: one writes it (md, tex, typ, qmd, whose lower half is the code that runs, and txt). Teal: data and pictures (bib, csv, tsv, json, svg). Rose: settings and
   styles (yaml, csl, lua, sty, cls, css, and `template` for `.latex`, `.typst` and `.html5`, the templates of Pandoc). Red: the result (pdf, html). None for js, which pdfmd has no use for, nor for png or jpg, where Finder shows the picture itself. Teal and rose: holds everything (mdz, hst). The pile itself: pdfmd's own (kit, and `.kitz` with a mark for template, engine, code, theme,
@@ -1076,7 +1076,8 @@ the SVGs they come from, one for 64 pixels and up and one below), `scripts/build
   several parts, as `.docx` is, and not a zip archive, or programs that unpack archives would offer themselves for it.
 - Not claimed: `.kitz`, until Colophon opens it. Finder gives all files of a type one icon, so a mark for each kind of `.kitz`, and
   for a backup of each type, needs a thumbnail extension that reads its `kind` or the ending before `.bak`.
-- Not built: the same icons on Windows (`.ico` files and the installer's file types).
+- On Windows (0.6.57) `scripts/build_win_file_icons.py` makes `gui/win/Resources/filetypes/*.ico` from the same drawings, and the installer names them (`DefaultIcon`). Explorer shows one only where a
+  person made Colophon the program of the type. A backup has none there.
 - The file list has outline marks of its own, on the Mac and in the page (Colophon 0.5.114), since the coloured sheets stand out too much there. The setting `fileIcons` has four looks: `colour` (default, each mark
   in the soft colour of its group), `plain` (in the list's grey), `page` (small, on a sheet) and `simple` (the few icons it had before). `gui/web/fileicons.json` holds the drawings, the endings and the colours
   for both; `color.fileText`, `color.fileData`, `color.fileStyle` and `color.fileResult` replace the colours (Settings, Colours). A file is known by its last ending, not by the server's `kind`; folders, raster

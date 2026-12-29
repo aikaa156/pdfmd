@@ -132,7 +132,7 @@ is low priority.
 ## Colophon for Windows, before the next release, in this order
 
 - [ ] Colophon's first window [colophon-setup.md: The first window]
-- [ ] The new Windows installer, which only copies [colophon-setup.md: The Windows installer]
+- [ ] The Windows installer: try it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
 - [ ] **later**, after the release: TinyTeX, LibreOffice and the rest under More; removal, then the Mac; the live view without Pandoc [colophon-setup.md: The programs under More; Removal and the Mac; The live view without Pandoc]
 
 ## Colophon, agreed on 2026-11-16, in this order
@@ -178,7 +178,7 @@ is low priority.
 - [ ] Inventory Colophon commands and endpoints, then close the backward-compatible JSON API parity gaps and add documentation and option search [agents.md: JSON API parity for Colophon]
 - [ ] Colophon: opt-in in-app Claude panel using the user's credentials; consider an MCP route [agents.md: In-app Claude panel]
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
-- [ ] Colophon: the file icons on Windows too, together with the installer; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
+- [ ] Colophon: settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]

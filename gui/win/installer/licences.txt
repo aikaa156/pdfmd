@@ -1,0 +1,12 @@
+What this folder is
+
+Colophon and pdfmd are free software, under the MIT licence or the Apache licence 2.0, as you choose. They come with other people's
+programs, each under its own licence. The full texts are in the folders beside this file. All of them are unchanged copies.
+
+Python {python}   Python Software Foundation licence.
+pypdf {pypdf}      BSD licence.
+.NET             MIT licence, and the notices beside it.
+WebView2         Microsoft's licence for the part that shows the page. The browser engine itself belongs to Windows.
+
+Pandoc, Typst and the other programs that Colophon offers are not part of it. They are downloaded from their own makers when you
+choose them, each under its own licence.

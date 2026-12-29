@@ -4,6 +4,9 @@ namespace ColophonWin;
 
 public partial class App : Application
 {
+    /// <summary>The name by which the installer sees that Colophon is open (AppMutex in installer/colophon.iss). It goes with the program.</summary>
+    private static Mutex? _isOpen;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -78,6 +81,7 @@ public partial class App : Application
             return;
         }
 
+        _isOpen = new Mutex(false, "ColophonIsOpen");
         var target = CommandLineTarget.Parse(e.Args);
         if (target.Error is not null)
         {

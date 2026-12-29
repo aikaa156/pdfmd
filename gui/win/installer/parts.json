@@ -1,0 +1,17 @@
+{
+  "about": "What the installer carries besides Colophon and pdfmd. build.ps1 takes no archive whose SHA-256 differs from the one written here. Microsoft changes its WebView2 bootstrapper without a new address, so that one has to carry Microsoft's valid signature instead.",
+  "python": {
+    "version": "3.14.11",
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+    "sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+  },
+  "pypdf": {
+    "version": "7.4.2",
+    "url": "https://pypi.org/project/pypdf/7.4.2/",
+    "sha256": "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7"
+  },
+  "webview2": {
+    "url": "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+    "signer": "O=Microsoft Corporation"
+  }
+}
