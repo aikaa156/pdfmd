@@ -85,7 +85,8 @@ class FirstWindow(unittest.TestCase):
   folder.free = 180e6; const m = make(); await m.look(); assert.equal(row(m, "pandoc").box, null); assert.equal(row(m, "pandoc").says, "It needs 251 MB, and C: has 180 MB free. Change the folder below, or make some room and press Look Again.");
   assert.equal(m.view().main, "lookAgain"); assert.equal(m.view().folder.free, "180 MB free"); await m.download(); assert.deepEqual(sent, []);
   folder.free = 270e6; await m.look(); assert.equal(m.view().says, "Together they need 296 MB, and C: has 270 MB free."); assert.equal(m.view().main, "lookAgain", "each fits, both do not");
-  await m.folder("D:\\p"); assert.equal(m.view().main, "download"); folder.writable = false; await m.look(); assert.equal(m.view().says, "Colophon may not write there."); assert.equal(m.view().main, "lookAgain");
+  await m.folder("D:\\p"); assert.equal(m.view().main, "download");
+  here = {pandoc: {state: "own", version: "3.15"}}; await m.folder("E:\\p"); assert.equal(row(m, "pandoc").box, null, "what stands in the new folder is not fetched again"); here = {}; folder.writable = false; await m.look(); assert.equal(m.view().says, "Colophon may not write there."); assert.equal(m.view().main, "lookAgain");
 });''')
 
     def test_the_downloads_say_how_far_they_are_and_each_can_be_stopped(self):
@@ -98,7 +99,7 @@ class FirstWindow(unittest.TestCase):
 
     def test_a_program_that_failed_says_why_and_the_others_go_on(self):
         self.run_js(r'''run(async () => {
-  const says = {damaged: /damaged or changed/, broken: /does not start/, "broke-off": /after 12 of 22 MB/, "no-checksum": /could not be checked/, "no-room": /needs 45 MB/, occupied: /Another folder/, "never heard of": /could not be reached/};
+  const says = {damaged: /damaged or changed/, broken: /does not start/, "broke-off": /after 12 of 22 MB/, "no-checksum": /could not be checked/, "no-room": /needs 45 MB/, occupied: /Something else/, "never heard of": /could not be reached/};
   for (const [reason, text] of Object.entries(says)) {
     queue = [Q("pandoc", "done", 46, 46), Q("typst", "failed", 12, 22, {reason})]; const m = make(); await m.look(); assert.match(row(m, "typst").says, text); assert.equal(row(m, "typst").end, "again"); assert.equal(m.view().lead, words.first.leadPart);
     sent = []; steps = [[Q("pandoc", "done", 46, 46), Q("typst", "done", 22, 22)]]; await m.again("typst"); assert.deepEqual(sent, [["get", ["typst"]]]); assert.equal(row(m, "typst").end, "tick");

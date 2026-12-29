@@ -1001,7 +1001,7 @@ class PandocInstallAndChecks(unittest.TestCase):
             for body in bad_answers:
                 with self.subTest(pandoc_pin=body):
                     seen: list[str] = []
-                    def fake_fetch(url, dest, sha):
+                    def fake_fetch(url, dest, sha, **_kw):
                         seen.append(url)
                         raise pdfmd.ProgramInstallError("offline", "stop after pin selected")
                     with mock.patch.object(pdfmd, "open_url", return_value=_FakeResponse(json.dumps(body).encode("utf-8"))), \

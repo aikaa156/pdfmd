@@ -84,7 +84,10 @@
     }
     async function folder(path) {
       const to = path || await o.pick("folder"); if (!to) return;
-      try { list = { ...list, folder: await o.api.programsFolder(to) }; error = ""; } catch (e) { error = e.message; }
+      try {
+        list = { ...list, folder: await o.api.programsFolder(to) }; error = ""; draw();
+        found = (await o.api.programsFound()).found;                  // what is in that folder already needs no download
+      } catch (e) { error = e.message; }
       draw();
     }
 

@@ -454,3 +454,22 @@ class Destinations(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(config.folder_options_safe(
                 str(self.root / "config.yaml"), {"install-tree-max-mb": 9999, "install-tree-max-files": 999999}), {})
+
+    def test_install_download_settings_are_machine_only(self):
+        import pdfmd_install
+
+        self.assertEqual(pdfmd_install.install_part_days(), 7)
+        self.assertEqual(pdfmd_install.install_chunk_bytes(), 64 * 1024)
+        self.assertEqual(pdfmd_install.install_read_timeout(), 120)
+        self.user.write_text(
+            "options:\n  install-part-days: 14\n  install-chunk-kib: 128\n  install-read-timeout: 45\n",
+            encoding="utf-8",
+        )
+        pdfmd.load_config.cache_clear()
+        self.assertEqual(pdfmd_install.install_part_days(), 14)
+        self.assertEqual(pdfmd_install.install_chunk_bytes(), 128 * 1024)
+        self.assertEqual(pdfmd_install.install_read_timeout(), 45)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(config.folder_options_safe(
+                str(self.root / "config.yaml"),
+                {"install-part-days": 1, "install-chunk-kib": 8, "install-read-timeout": 5}), {})

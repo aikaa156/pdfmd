@@ -131,7 +131,6 @@ is low priority.
 
 ## Colophon for Windows, before the next release, in this order
 
-- [ ] Programs fetched by the server as jobs, with progress and Stop [colophon-setup.md: Downloads as jobs]
 - [ ] Colophon's first window [colophon-setup.md: The first window]
 - [ ] The new Windows installer, which only copies [colophon-setup.md: The Windows installer]
 - [ ] **later**, after the release: TinyTeX, LibreOffice and the rest under More; removal, then the Mac; the live view without Pandoc [colophon-setup.md: The programs under More; Removal and the Mac; The live view without Pandoc]

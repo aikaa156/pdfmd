@@ -723,7 +723,15 @@ enforces `install-tree-max-mb` (default 512 MB) and `install-tree-max-files`
 made itself: a `git` folder of yours in `tools-dir` stays as it is and nothing is
 downloaded. Unpacked executables are checked
 with `--version` under `install-probe-timeout` (default 60 s, `0` for no limit,
-machine setup only) before replacing an existing copy. The shared catalogue of
+machine setup only) before replacing an existing copy. Checked downloads for
+Pandoc, Git (Windows MinGit), Typst and Tectonic share `fetch_program()` and
+cache unfinished parts under `<cache>/downloads/<SHA>.part` with HTTP `Range` /
+`If-Range` resumption, per-file locking and stale-part expiry (`install-part-days`
+default 7, `install-chunk-kib` default 64, `install-read-timeout` default 120;
+all machine setup only). A stop at any point keeps what has arrived for the next
+try. Beside a program of one file stands a mark with its checksum
+(`.pandoc.pdfmd-program`): Colophon's downloads never replace a program that you
+put into the tools folder yourself. The shared catalogue of
 programs and pinned releases lives in `lib/pdfmd_install/programs.json`. On
 macOS, `pdfmd` checks `xcode-select -p` before calling `/usr/bin/git` or
 `xcrun` so probes never trigger Apple's Command Line Tools popup, and
@@ -6761,8 +6769,15 @@ pdfmd --api POST /api/file '{"path": "notes.md", "text": ""}'      # a new file;
 pdfmd --api GET '/api/document?path=parts/20-methods.md'   # {document}: the one this part belongs to, null for any other file
 pdfmd --api GET '/api/outline?path=report.md'     # the headings
 pdfmd --api POST /api/render '{"path": "report.md", "text": "# Hi"}'   # Pandoc's HTML with source positions
+pdfmd --api GET /api/programs                      # program catalogue, tools folder, drives, and active download queue (no subprocesses)
+pdfmd --api GET /api/programs/found                # probes installed programs concurrently: state, version, path, from
+pdfmd --api PUT /api/programs/place '{"id": "typst", "path": "/path/to/typst"}'   # verifies and stores a `-path` setting (or null to clear; 409 if none)
+pdfmd --api PUT /api/programs/folder '{"path": "/path/to/tools"}'   # verifies writability outside the project and sets `tools-dir`
 pdfmd --api GET '/api/source?key=glass'                # the excerpt source PDF, as bytes on stdout
 # GET /api/raw?path=photos/a.png                       # a picture or PDF as bytes over --serve only
+# POST /api/programs {"get": ["pandoc", "typst"]}      # downloads in the background, over --serve only (202; 409 needs/occupied, 507 no-room); here `pdfmd --install NAME` does it
+# GET /api/programs/queue                              # those downloads: state, done, total, reason, need, free, version
+# DELETE /api/programs?id=typst                        # stops one, waiting or running; what has arrived stays in the cache
 ```
 
 Over HTTP (`--serve`) a build is a job: `POST /api/build` with the same body answers 202 and `{"job": ID}` at once, `GET /api/job/ID/events` streams

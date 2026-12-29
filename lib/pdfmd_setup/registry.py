@@ -121,7 +121,7 @@ UNSET = {
     "options.no-auto": "nothing switched off", "options.auto.explicit-only": "none", "options.auto.on": "none",
     "options.dialect-detect": "basic", "options.flavour": "auto: obsidian in a vault, pdfmd elsewhere", "options.embed-px-to-pt": "0.75 (1 CSS pixel)", "options.embed-fit": "text-width", "options.embed-search": "vault", "options.single-newline": "the flavour's: a line break in obsidian (or as the vault says), a space elsewhere", "options.unclosed-comment": "hide in an Obsidian vault (the rest of the note, as Obsidian does), keep elsewhere",
     "options.page-numbers": "keep the writer's page numbering",
-    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed", "options.install-max-mb": "512 MB", "options.install-tree-max-mb": "512 MB", "options.install-tree-max-files": "10000", "options.install-probe-timeout": "60 s",
+    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed", "options.install-max-mb": "512 MB", "options.install-tree-max-mb": "512 MB", "options.install-tree-max-files": "10000", "options.install-probe-timeout": "60 s", "options.install-part-days": "7 days", "options.install-chunk-kib": "64 KiB", "options.install-read-timeout": "120 s",
     "options.chatter": "normal", "options.mute": "none", "options.log": "none", "options.summary": "off",
     "options.check-ignore": "none",
     "options.html.standalone": "off (a page fragment)", "options.html.css": "none",
@@ -159,6 +159,7 @@ MACHINE = frozenset({*(f"options.{key}" for key in INSTALL_DIRS),
                      "options.mdz-max-files", "options.mdz-max-file-mb", "options.mdz-max-total-mb", "options.mdz-max-ratio",
                      "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb", "options.install-max-mb",
                      "options.install-tree-max-mb", "options.install-tree-max-files", "options.install-probe-timeout",
+                     "options.install-part-days", "options.install-chunk-kib", "options.install-read-timeout",
                      "options.git-path", "options.tectonic-path"})
 
 # What `pdfmd --setup DIR` offers (v3.29.29), by the key of the row: the `options:` a document's build reads through its folder
@@ -1211,6 +1212,18 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
              "How long to wait when checking a freshly unpacked executable before replacing the installed copy "
              "(antivirus scans of large binaries can take longer than the ordinary 10 s probe timeout). Default 60. "
              "0: no limit. Read from this machine's setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.install-part-days", "Days unfinished program download parts stay in cache",
+             "How many days `<cache>/downloads/<SHA>.part` files are kept for resuming broken program downloads "
+             "before being cleaned up. Default 7. 0: remove finished/old parts immediately. Read from this machine's setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.install-chunk-kib", "Program download read piece size (KiB)",
+             "How many KiB `pdfmd --install` and Colophon read per chunk while downloading and verifying program archives. "
+             "Default 64. Read from this machine's setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.install-read-timeout", "Seconds a stalled program download waits before giving up",
+             "Per-read socket idle timeout in seconds while downloading a program archive. Default 120. "
+             "Read from this machine's setup only.",
              "Checks and limits", "config", "number"),
         text("options.check-ignore", "Codes `pdfmd --check` leaves out", "Comma-separated, e.g. heading-skip, link-anchor.",
              "Checks and limits", "config", "list"),

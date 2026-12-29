@@ -1,5 +1,54 @@
 # Changelog — pdfmd.py
 
+## v3.36.88 — 2026-12-29 — Colophon 0.6.55
+
+Pre-edit state: commit `5e35212d`.
+
+**Added resumable, cancellable program downloads (`fetch_program()`) shared by `--install`
+and the new `/api/programs*` server routes for Colophon.**
+
+- Added silent `fetch_program()` in `lib/pdfmd_install/__init__.py` with resumable HTTP
+  `Range`/`If-Range` downloads cached under `<cache>/downloads/<SHA>.part`, per-SHA thread
+  and OS file locking, full-file SHA-256 verification (deleting the part on mismatch, keeping
+  it on stop or break-off) and prompt cancellation across idle socket reads, archive
+  extraction and the first `--version` start. Refactored `install_pandoc()`,
+  `install_typst()`, `install_tectonic()` and Windows `install_git()` to wrap
+  `fetch_program()` while keeping CLI messages, diagnostic IDs and exit codes unchanged.
+- Added machine-only settings `install-part-days` (default 7), `install-chunk-kib`
+  (default 64) and `install-read-timeout` (default 120) in `lib/pdfmd_config/limits.py`,
+  `lib/pdfmd_setup/inventory.py` and `lib/pdfmd_setup/registry.py`.
+- Added `lib/pdfmd_serve/programs.py` and wired seven routes in `lib/pdfmd_serve/core.py`:
+  `GET /api/programs`, `GET /api/programs/found` (concurrent probes, macOS `/usr/bin/git`
+  stub safe), `POST /api/programs` (pre-flight `needs` 409, `occupied` 409, combined
+  cache+target `no-room` 507), `GET /api/programs/queue`, `DELETE /api/programs?id=X`,
+  `PUT /api/programs/place` (isolated empty-folder probe without a shell, identity and
+  minimum checks, comment- and order-preserving `config.yaml` update, 409 `no-path-setting`
+  for unpinned tools, `path: null` to clear) and `PUT /api/programs/folder` (absolute only,
+  not a file, outside the project, write-and-delete probe, updating `tools-dir` without
+  moving existing tools). Restricted PDF readers receive 403 `reader`; protected `.mdz`
+  archives are allowed; nothing prints to server stdout.
+- One background worker runs queued downloads sequentially in `programs.json` order,
+  refreshes tool lookup after each success without restart, continues past a single failure
+  and stops cleanly on `Core.close()` leaving `.part` intact.
+- Repaired after a review, before anything was released: a pause of half a second in the
+  network ended a download that can be stopped; Stop waited for a server that had not
+  answered, and threw the archive away when it came at unpacking or the first start; a new
+  folder or path took comments out of `config.yaml`, or hid the other options when
+  `"options"` was written in quotes (it is now changed where the YAML parser says, and not
+  at all when something else would change); a person's own Pandoc, Typst or Tectonic in a
+  folder they chose was replaced; a program added in the moment when the last one ended
+  waited for ever, and so did one after a fault of our own; old parts of other programs were
+  removed from the cache folder; a folder inside the project was taken in other letter case;
+  a second server failed on git's folder and now waits; `pdfmd --api POST /api/programs`
+  answers `needs_server`; a launcher that hangs is ended with what it started.
+- The first window looks again what is there when its folder changes, and its sentence for
+  `occupied` fits a file as well.
+- Tests: `tests/test_serve_programs.py`, with real connections to a local server that breaks
+  off, stalls, pauses and answers late. Tried by hand on a Mac, over a slow line: the first
+  window with the real server fetched Typst to the end, and Pandoc went on after a Stop and
+  after a restart of the server. Not verified: the end of that Pandoc download, Windows and
+  Linux.
+
 ## v3.36.87b — 2026-12-29 — Colophon 0.6.54
 
 Pre-edit state: commit `a19eafbd`.

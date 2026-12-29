@@ -4832,7 +4832,7 @@ window.FIXTURES = {
     "brokeOff": "The connection broke off after {{done}} of {{mb}} MB.",
     "noStart": "It does not start on this computer, so it was deleted.",
     "noChecksum": "It could not be checked, so it was not downloaded. Try later.",
-    "occupied": "Another folder has its place there. Change the folder below.",
+    "occupied": "Something else has its place there. Change the folder below.",
     "blocked": "{{system}} blocked it.",
     "blockedTypst": "{{system}} blocked it. PDFs are made with Edge instead.",
     "why": "Why?",

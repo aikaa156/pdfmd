@@ -1,5 +1,5 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.87 and Colophon 0.6.48 (2026-12-29: checked Pandoc download, mandatory checksums and `programs.json` with git built; jobs, first window and installer remain open).
+True as of pdfmd 3.36.88 and Colophon 0.6.54 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, and job-backed `/api/programs*` server routes built; first window wiring and installer remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
@@ -7,7 +7,7 @@ Words, sizes and drawings are the maintainer's; what counts for the code is here
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
-- What stands in the way: job-backed downloads, the first window and the installer are not built yet (`--install pandoc` as a checked download, mandatory SHA-256 checksums, and `programs.json` with git are built as of 3.36.87).
+- What stands in the way: the first window's native shell wiring and the installer are not built yet (`--install pandoc` as a checked download, mandatory SHA-256 checksums, `programs.json` with git, and job-backed `/api/programs*` downloads are built as of 3.36.88).
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
@@ -34,14 +34,24 @@ Built (3.36.87, `lib/pdfmd_install/programs.json` and `lib/pdfmd_install/program
 - The sizes on the disk are known for ZIP archives only. Left to verify: real Windows and Linux runs.
 
 ### Downloads as jobs
-Not built. The server fetches programs as jobs, one after another: bytes so far, Stop for each, a reason when one fails (the others go on). Closing the window stops nothing. Only programs of the list can be
-asked for, by their id, never an address from the page. The free space is looked at first.
+Built (3.36.88, `lib/pdfmd_install/__init__.py` `fetch_program()` and `lib/pdfmd_serve/programs.py`, wired in `lib/pdfmd_serve/core.py`).
+- **One download path:** `fetch_program(program_id, *, progress, stop, folder=None, ...)` runs silently (no stdout, no `emit()`, no prompts) with resumable HTTP `Range`/`If-Range` caching under `<cache>/downloads/<SHA>.part`, per-SHA locking, stale-part cleanup (`install-part-days`, default 7), `install-chunk-kib` (default 64) and `install-read-timeout` (default 120; all machine setup only). `--install pandoc|git|typst|core:tex` wrap `fetch_program()` so CLI and server share one download, probe, pin-fallback and keep-newer path.
+- **Endpoints:** `GET /api/programs` (instant, no subprocesses; `size` for this machine, `fetchable` true only for pinned `pandoc`/`typst`/`tectonic` and Windows `git`), `GET /api/programs/found` (concurrent probes, macOS `/usr/bin/git` stub safe), `POST /api/programs` (`{"get": [...]}` -> 202 with queue; pre-flight checks `needs` 409, `occupied` 409, combined cache+target disk `no-room` 507), `GET /api/programs/queue`, `DELETE /api/programs?id=X` (returns updated `{"queue": [...]}`; stops within about a second, also before the server has answered, and keeps what has arrived in the cache, the whole archive when it stops at unpacking or the first start), `PUT /api/programs/place` (probes in an empty temp folder without a shell, verifies identity and minimum, writes `-path` preserving comments and order only on `yours`, 409 `no-path-setting` if the program has none, `path: null` clears), and `PUT /api/programs/folder` (absolute only, no file, outside project, write+delete probe, updates `tools-dir` preserving comments and order without moving existing tools).
+- Restricted PDF readers get 403 `reader` on all 7 routes; protected `.mdz` archives are allowed. One background worker runs queued programs sequentially in `programs.json` order (Pandoc first), refreshes tool search after each success without restart, continues past a single failure, and stops cleanly on `Core.close()` leaving `.part` intact.
+- **Waiting for the network** happens in a thread of its own; the job only takes the pieces and looks whether Stop was pressed. A short time limit on the socket is no way to do that: Python reads nothing more from a socket after its
+  first timeout, so every pause of half a second ended a download.
+- **`config.yaml`** is changed at the places that the YAML parser names, never by looking at the lines; afterwards everything else in it has to mean what it meant before, or nothing is written (409 `config`).
+- **Somebody's own program:** in pdfmd's own folder a download replaces what is there; in a folder that a person has chosen only what pdfmd put there (`.pandoc.pdfmd-program` holds the checksum), else 409 `occupied`. `--install` on the
+  command line replaces as before. After a change of the folder the window looks again what is in it.
+- Two servers at once (Colophon on Windows has two): the second waits for the first, for the archive and for git's folder.
+- `POST` over `--api` answers `needs_server`: that process would end with its download.
+- Left to verify: real runs on Windows and Linux.
 
 ### The first window
-Partly built. The window itself is in the page (`gui/web/js/setup.js`, its words in `gui/web/words/en.json`, shown by `index.html?setup=1`; tests/test_web_setup.py). Open: the server's answers it relies
-on (`/api/programs`, with "Downloads as jobs"), the Mac, and its rows under File > Kits…. On Windows the shell opens it at the first start without a file, picks files for it and says in its bar how far
-a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; compiled, not yet run on Windows: `--selftest`, `--smoke-setup`). "Start Writing" leads to the page that opens a folder or a
-PDF: a new text without a folder (`pdfmd --serve-new`) is not built on Windows. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
+Partly built. The window itself is in the page (`gui/web/js/setup.js`, its words in `gui/web/words/en.json`, shown by `index.html?setup=1`; tests/test_web_setup.py), and the server's answers it relies
+on are there (`/api/programs*`, 3.36.88). Open: the Mac, and its rows under File > Kits…. On Windows the shell opens it at the first start without a file, picks files for it and says in its bar how far
+a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; `--selftest` passes on Windows, `--smoke-setup` has not been run there). "Start Writing" leads to the page that opens a
+folder or a PDF: a new text without a folder (`pdfmd --serve-new`) is not built on Windows. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
 - One column: Pandoc (ticked), git (not ticked), for PDFs Typst (ticked) and Tectonic (not ticked). TinyTeX, LibreOffice and the lines under More follow when they can be fetched: **a row stands there only when
   Colophon can fetch that program.**
 - Without Pandoc the rows that need it lose their box and say so. Programs that are there already show a tick and their version; one that is too old is offered again.

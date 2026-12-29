@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import zipfile
 import zlib
@@ -63,11 +64,19 @@ INSTALL_SPECS = {
 }
 
 
-PROGRAM_INSTALL_REASONS = ("damaged", "broken", "no-room", "blocked", "offline", "no-checksum", "occupied")
+PROGRAM_INSTALL_REASONS = ("damaged", "broken", "no-room", "blocked", "offline", "no-checksum", "occupied", "stopped")
 INSTALL_MAX_MB = 512                     # default unpacked executable cap (`options.install-max-mb`; 0 = no limit)
 INSTALL_TREE_MAX_MB = 512                # default unpacked multi-file folder cap (`options.install-tree-max-mb`; 0 = no limit)
 INSTALL_TREE_MAX_FILES = 10000           # default unpacked multi-file count cap (`options.install-tree-max-files`; 0 = no limit)
 INSTALL_PROBE_TIMEOUT = 60               # default first-start probe timeout in seconds (`options.install-probe-timeout`; 0 = no limit)
+INSTALL_PART_DAYS = 7                    # default days unfinished download parts stay in cache (`options.install-part-days`; 0 = remove)
+INSTALL_CHUNK_KIB = 64                   # default download chunk size in KiB (`options.install-chunk-kib`)
+INSTALL_READ_TIMEOUT = 120               # default socket read timeout in seconds (`options.install-read-timeout`)
+_STOP_POLL_SECONDS = 0.2                 # how often a wait for the network looks whether Stop was pressed (internal responsiveness)
+_CONTENT_RANGE_RE = re.compile(r"^bytes\s+(\d+)-(\d+)/(\d+|\*)$", re.I)
+_PART_NAME_RE = re.compile(r"[0-9a-f]{64}(\.[0-9a-f]+)?\.part")      # with a middle part: one that Stop is just moving back (`_keep_part`)
+_PART_LOCKS_GUARD = threading.Lock()
+_PART_LOCKS: dict[str, threading.Lock] = {}
 SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 _BLOCKED_WINERRORS = frozenset({5, 225, 1260, 4551})
 _IN_USE_WINERRORS = frozenset({5, 32, 33})
@@ -82,13 +91,17 @@ DOWNLOAD_PROGRESS_INTERVAL = 0.5         # rewrite terminal download progress at
 class ProgramInstallError(OSError):
     """Structured failure of a checked program install, with a machine-readable ``reason``."""
 
-    def __init__(self, reason: str, message: str, *, cause: BaseException | None = None, rate_limited: bool = False):
+    def __init__(self, reason: str, message: str, *, cause: BaseException | None = None,
+                 rate_limited: bool = False, broke_off: bool = False, received: int = 0, total: int | None = None):
         if reason not in PROGRAM_INSTALL_REASONS:
             raise ValueError(f"unknown install failure reason: {reason!r}")
         self.reason = reason
         self.detail = message
         self.cause = cause
         self.rate_limited = rate_limited
+        self.broke_off = broke_off
+        self.received = received
+        self.total = total
         super().__init__(message)
 
 
@@ -117,10 +130,10 @@ TREE_MARK = ".pdfmd-program"             # stands in a program folder that pdfmd
 
 
 @contextlib.contextmanager
-def program_folder(target: Path):
-    """Holds ``target``, a folder with a whole program (git), for one install: a second pdfmd is refused meanwhile. A folder that pdfmd did
-    not make is refused too. What an earlier run left is put in order: an old copy without a new one goes back to its place first, and
-    only then are the leftovers removed."""
+def program_folder(target: Path, stop=None):
+    """Holds ``target``, a folder with a whole program (git), for one install: a second pdfmd is refused meanwhile, or
+    waits when it has a ``stop`` (the server's downloads). A folder that pdfmd did not make is refused too. What an earlier run
+    left is put in order: an old copy without a new one goes back to its place first, and only then are the leftovers removed."""
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         # The file stays where it is: whoever waits has to hold the same one.
@@ -128,18 +141,23 @@ def program_folder(target: Path):
     except OSError as error:
         raise _os_install_error(error, f"could not write in {target.parent}") from None
     with lock:
-        try:
-            if os.name == "nt":
-                import msvcrt
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
 
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
 
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise ProgramInstallError("occupied", f"another pdfmd is installing into {target} right now") from None
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if stop is None:
+                    raise ProgramInstallError("occupied", f"another pdfmd is installing into {target} right now") from None
+                _check_stop(stop)
+                time.sleep(0.1)
         old = f".{target.name}.pdfmd-old-"
         left = [entry for entry in target.parent.iterdir() if entry.name.startswith((old, f".{target.name}.pdfmd-tmp-"))]
         if not os.path.lexists(target):
@@ -196,6 +214,422 @@ def install_probe_timeout() -> int | None:
     return None if seconds == 0 else seconds
 
 
+def install_part_days() -> int:
+    """Days unfinished download parts stay in `<cache>/downloads/` (`options.install-part-days`, default 7; 0 = clean all)."""
+    return _install_nonneg_int("install-part-days", INSTALL_PART_DAYS)
+
+
+def install_chunk_bytes() -> int:
+    """Download read chunk size in bytes (`options.install-chunk-kib`, default 64 KiB, minimum 1 KiB)."""
+    kib = _install_nonneg_int("install-chunk-kib", INSTALL_CHUNK_KIB)
+    return max(kib, 1) * 1024
+
+
+def install_read_timeout() -> int:
+    """Socket read timeout in seconds for program downloads (`options.install-read-timeout`, default 120, minimum 1)."""
+    seconds = _install_nonneg_int("install-read-timeout", INSTALL_READ_TIMEOUT)
+    return max(seconds, 1)
+
+
+def _stop_requested(stop) -> bool:
+    if stop is None:
+        return False
+    is_set = getattr(stop, "is_set", None)
+    return bool(is_set()) if callable(is_set) else bool(stop())
+
+
+def _check_stop(stop, *, received: int = 0, total: int | None = None) -> None:
+    if _stop_requested(stop):
+        raise ProgramInstallError("stopped", "download stopped", received=received, total=total)
+
+
+def _close_quiet(response) -> None:
+    close = getattr(response, "close", None)
+    if callable(close):
+        with contextlib.suppress(OSError):
+            close()
+
+
+def _unless_stopped(call, stop):
+    """``call()``, which waits for the network, but Stop answers at once: the call then ends by itself in its own thread, and what
+    it brings is closed. (A short time limit on the socket is no way: Python reads nothing more from it after the first one.)"""
+    if stop is None:
+        return call()
+    import queue
+
+    answer: queue.Queue = queue.Queue()
+    guard, given_up = threading.Lock(), False
+
+    def work() -> None:
+        try:
+            result, error = call(), None
+        except BaseException as raised:  # noqa: BLE001 - handed to the caller below
+            result, error = None, raised
+        with guard:
+            if not given_up:
+                answer.put((result, error))
+                return
+        _close_quiet(result)
+
+    threading.Thread(target=work, name="pdfmd-download-open", daemon=True).start()
+    while True:
+        try:
+            result, error = answer.get(timeout=_STOP_POLL_SECONDS)
+        except queue.Empty:
+            if _stop_requested(stop):
+                with guard:
+                    given_up = True
+                if not answer.empty():
+                    _close_quiet(answer.get()[0])
+                raise ProgramInstallError("stopped", "download stopped") from None
+            continue
+        if error is not None:
+            raise error
+        return result
+
+
+def _chunks(response, size: int, stop):
+    """The pieces of ``response``, which is closed at the end. With ``stop`` another thread reads, so a server that sends nothing
+    cannot hold up Stop, and a pause shorter than ``install-read-timeout`` does no harm."""
+    if stop is None:
+        try:
+            while chunk := response.read(size):
+                yield chunk
+        finally:
+            _close_quiet(response)
+        return
+    import queue
+
+    pieces: queue.Queue = queue.Queue(maxsize=4)
+    over = threading.Event()
+
+    def hand(piece) -> bool:
+        while not over.is_set():
+            try:
+                pieces.put(piece, timeout=_STOP_POLL_SECONDS)
+                return True
+            except queue.Full:
+                pass
+        return False
+
+    def work() -> None:
+        try:
+            while True:
+                chunk = response.read(size)
+                if not hand((chunk, None)) or not chunk:
+                    return
+        except Exception as error:  # noqa: BLE001 - raised again where the pieces are taken
+            hand((b"", error))
+        finally:
+            _close_quiet(response)
+
+    threading.Thread(target=work, name="pdfmd-download-read", daemon=True).start()
+    try:
+        while True:
+            try:
+                chunk, error = pieces.get(timeout=_STOP_POLL_SECONDS)
+            except queue.Empty:
+                _check_stop(stop)
+                continue
+            if error is not None:
+                raise error
+            if not chunk:
+                return
+            yield chunk
+    finally:
+        over.set()
+
+
+def _downloads_cache_dir() -> Path:
+    return core.cache_root() / "downloads"
+
+
+def cleanup_download_parts() -> None:
+    """Remove unfinished download parts older than `install-part-days` (default 7 days), skipping locked ones."""
+    folder = _downloads_cache_dir()
+    if not folder.is_dir():
+        return
+    cutoff = time.time() - install_part_days() * 86400
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        if not _PART_NAME_RE.fullmatch(entry.name):       # nothing but what pdfmd put there
+            continue
+        try:
+            if entry.stat().st_mtime > cutoff:
+                continue
+        except OSError:
+            continue
+        stem = entry.stem
+        lock_file = folder / f"{stem}.lock"
+        locked = False
+        try:
+            with lock_file.open("a+b") as handle:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    locked = True
+                if not locked:
+                    _unlink_quiet(entry)
+                    _unlink_quiet(folder / f"{stem}.meta")
+        except OSError:
+            continue
+
+
+@contextlib.contextmanager
+def _download_part_lock(folder: Path, sha: str, stop=None):
+    """Serialize two threads or processes fetching the same SHA-256 into `<cache>/downloads/<SHA>.part`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with _PART_LOCKS_GUARD:
+        tlock = _PART_LOCKS.setdefault(sha, threading.Lock())
+    while not tlock.acquire(timeout=0.1):
+        _check_stop(stop)
+    try:
+        lock_path = folder / f"{sha}.lock"
+        try:
+            handle = lock_path.open("a+b")
+        except OSError as error:
+            raise _os_install_error(error, f"could not write in {folder}") from None
+        with handle:
+            while True:
+                _check_stop(stop)
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            yield
+    finally:
+        tlock.release()
+
+
+def _keep_part(archive: Path, sha256: str) -> None:
+    """Puts a whole, checked download back into the cache, for a Stop after it: the next try then needs no network for it."""
+    folder = _downloads_cache_dir()
+    part = folder / f"{sha256.lower()}.part"
+    moving = folder / f"{sha256.lower()}.{os.urandom(4).hex()}.part"
+    try:
+        if not part.exists():
+            shutil.move(str(archive), str(moving))
+            os.replace(moving, part)
+    except OSError:
+        _unlink_quiet(moving)
+
+
+def _program_mark(target: Path) -> Path:
+    return target.with_name(f".{target.name}{TREE_MARK}")
+
+
+def put_there_by_pdfmd(target: Path) -> bool:
+    """Whether ``target``, a program of one file, is the one that pdfmd put there: its mark holds the checksum of the file."""
+    try:
+        return _program_mark(target).read_text(encoding="utf-8").strip() == _sha256_file(target)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _sha256_file(path: Path, *, stop=None) -> str:
+    digest = hashlib.sha256()
+    chunk_size = install_chunk_bytes()
+    with path.open("rb") as handle:
+        while True:
+            _check_stop(stop)
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_part_etag(meta: Path) -> str | None:
+    try:
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        etag = data.get("etag") if isinstance(data, dict) else None
+        return etag if isinstance(etag, str) and etag.strip() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_part_etag(meta: Path, etag: str | None) -> None:
+    if not etag or not isinstance(etag, str) or not etag.strip():
+        return
+    try:
+        meta.write_text(json.dumps({"etag": etag.strip()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _download_resumable(url: str, destination: Path, sha256: str, *,
+                        progress=None, stop=None, terminal: bool = False) -> None:
+    """Download ``url`` into `<cache>/downloads/<SHA>.part` with HTTP Range/If-Range resume, then verify full SHA-256
+    and move/copy to ``destination``. Leaves the part on interruption/stop; deletes it on checksum mismatch."""
+    import socket
+    import urllib.error
+    import urllib.request
+    from http.client import HTTPException, IncompleteRead
+
+    sha = sha256.lower()
+    cleanup_download_parts()
+    folder = _downloads_cache_dir()
+    chunk_size = install_chunk_bytes()
+    read_timeout = install_read_timeout()
+    with _download_part_lock(folder, sha, stop=stop):
+        part = folder / f"{sha}.part"
+        meta = folder / f"{sha}.meta"
+        already_complete = False
+        if part.is_file() and part.stat().st_size > 0:
+            if _sha256_file(part, stop=stop) == sha:
+                already_complete = True
+                if progress is not None:
+                    size = part.stat().st_size
+                    progress(size, size)
+        progress_ctx = _terminal_progress() if (terminal and progress is None) else contextlib.nullcontext(progress)
+        with progress_ctx as reporter:
+            for attempt in () if already_complete else range(2):
+                _check_stop(stop)
+                existing = part.stat().st_size if part.is_file() else 0
+                headers = {"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
+                if existing > 0:
+                    headers["Range"] = f"bytes={existing}-"
+                    if etag := _read_part_etag(meta):
+                        headers["If-Range"] = etag
+                request = urllib.request.Request(url, headers=headers)
+                received = 0
+                total: int | None = None
+                try:
+                    try:
+                        response = _unless_stopped(lambda: core.open_url(request, read_timeout), stop)
+                    except urllib.error.HTTPError as error:
+                        code = getattr(error, "code", None)
+                        error.close()
+                        if code == 416 and existing > 0 and attempt == 0:
+                            if _sha256_file(part, stop=stop) == sha:
+                                break
+                            _unlink_quiet(part)
+                            _unlink_quiet(meta)
+                            continue
+                        raise ProgramInstallError("offline", f"download failed for {url}: HTTP {code}", cause=error) from None
+                    body = _chunks(response, chunk_size, stop)
+                    status = getattr(response, "status", None) or getattr(response, "code", 200)
+                    resp_headers = getattr(response, "headers", None)
+                    get_hdr = (lambda name: resp_headers.get(name)) if resp_headers is not None else (lambda _n: None)
+                    raw_len = get_hdr("Content-Length")
+                    try:
+                        content_len = int(raw_len) if raw_len is not None and int(raw_len) >= 0 else None
+                    except (TypeError, ValueError):
+                        content_len = None
+                    if status == 206 and existing > 0:
+                        cr = str(get_hdr("Content-Range") or "").strip()
+                        match = _CONTENT_RANGE_RE.fullmatch(cr)
+                        if match and int(match.group(1)) == existing and int(match.group(2)) >= existing:
+                            cr_total = match.group(3)
+                            total = int(cr_total) if cr_total != "*" else (existing + content_len if content_len is not None else None)
+                            mode = "ab"
+                            received = existing
+                            _write_part_etag(meta, get_hdr("ETag"))
+                        elif attempt == 0:
+                            _close_quiet(response)
+                            _unlink_quiet(part)
+                            _unlink_quiet(meta)
+                            continue
+                        else:
+                            _close_quiet(response)
+                            raise ProgramInstallError("offline", f"server returned invalid Content-Range for {url}")
+                    elif status == 200:
+                        mode = "wb"
+                        total = content_len
+                        _unlink_quiet(meta)
+                        _write_part_etag(meta, get_hdr("ETag"))
+                    else:
+                        _close_quiet(response)
+                        raise ProgramInstallError("offline", f"download failed for {url}: HTTP {status}")
+                    if reporter is not None and received:
+                        reporter(received, total)
+                    with (part.open("ab") if mode == "ab" else part.open("wb")) as handle, contextlib.closing(body):
+                        try:
+                            for chunk in body:
+                                try:
+                                    handle.write(chunk)
+                                except OSError as error:
+                                    raise _os_install_error(error, f"could not write {part}") from None
+                                received += len(chunk)
+                                if reporter is not None:
+                                    reporter(received, total)
+                                _check_stop(stop, received=received, total=total)
+                        except IncompleteRead as error:
+                            partial = error.partial or b""
+                            try:
+                                handle.write(partial)
+                            except OSError as werr:
+                                raise _os_install_error(werr, f"could not write {part}") from None
+                            received += len(partial)
+                            raise ProgramInstallError(
+                                "offline",
+                                f"download broke off after {_progress_span(received, total)}",
+                                cause=error, broke_off=True, received=received, total=total,
+                            ) from None
+                        except (TimeoutError, socket.timeout) as error:
+                            raise ProgramInstallError(
+                                "offline",
+                                f"download stalled after {_progress_span(received, total)} (timed out)",
+                                cause=error, broke_off=bool(received), received=received, total=total,
+                            ) from None
+                except ProgramInstallError:
+                    raise
+                except (urllib.error.URLError, HTTPException, TimeoutError, socket.timeout, ConnectionError) as error:
+                    if received:
+                        raise ProgramInstallError(
+                            "offline",
+                            f"download broke off after {_progress_span(received, total)} ({error})",
+                            cause=error, broke_off=True, received=received, total=total,
+                        ) from None
+                    raise ProgramInstallError("offline", f"download failed for {url}: {error}", cause=error) from None
+                except OSError as error:
+                    raise _os_install_error(error, f"could not download {url}") from None
+                if total is not None and received < total:
+                    raise ProgramInstallError(
+                        "offline",
+                        f"download broke off after {_progress_span(received, total)}",
+                        broke_off=True, received=received, total=total,
+                    )
+                break
+        # Verify SHA-256 of the entire assembled file from byte 0.
+        if not already_complete:
+            actual = _sha256_file(part, stop=stop)
+            if actual != sha:
+                _unlink_quiet(part)
+                _unlink_quiet(meta)
+                raise ProgramInstallError("damaged", f"SHA-256 mismatch for {url}: expected {sha256}, got {actual}")
+        try:
+            try:
+                os.replace(part, destination)
+            except OSError:
+                shutil.copyfile(part, destination)
+                _unlink_quiet(part)
+        except OSError as error:
+            _unlink_quiet(destination)
+            raise _os_install_error(error, f"could not stage {destination}") from None
+        _unlink_quiet(meta)
+
+
 def _os_install_error(error: BaseException, context: str, *, executing: bool = False) -> ProgramInstallError:
     if isinstance(error, ProgramInstallError):
         return error
@@ -230,6 +664,8 @@ def format_install_error(program: str, error: ProgramInstallError, hint: str) ->
                 f"Install it yourself or choose a copy you already have: {hint}")
     if error.reason == "occupied":
         return f"{program} was not installed: {error.detail}."
+    if error.reason == "stopped":
+        return f"Stopped installing {program}."
     return (f"The downloaded {program} archive or program is broken ({error.detail}). "
             f"Nothing was replaced; try again later, or install it yourself: {hint}")
 
@@ -453,53 +889,56 @@ def _terminal_progress():
             sys.stdout.flush()
 
 
-def download_archive(url: str, destination: Path, sha256: str | None = None, *, progress=None) -> None:
+def download_archive(url: str, destination: Path, sha256: str | None = None, *,
+                     progress=None, stop=None, terminal: bool = True) -> None:
     """Download ``url`` to ``destination``; used directly for non-program archives (kits) and by ``download_file()``."""
     import socket
     import urllib.error
     import urllib.request
     from http.client import HTTPException, IncompleteRead
 
+    chunk_size = install_chunk_bytes()
+    read_timeout = install_read_timeout()
     request = urllib.request.Request(url, headers={"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"})
     digest = hashlib.sha256()
     received = 0
     total: int | None = None
     try:
-        with _terminal_progress() as tty_progress:
-            reporter = progress if progress is not None else tty_progress
-            with core.open_url(request, 120) as response, destination.open("wb") as handle:
+        progress_ctx = _terminal_progress() if (terminal and progress is None) else contextlib.nullcontext(progress)
+        with progress_ctx as reporter:
+            _check_stop(stop)
+            response = _unless_stopped(lambda: core.open_url(request, read_timeout), stop)
+            with contextlib.closing(_chunks(response, chunk_size, stop)) as body, destination.open("wb") as handle:
                 headers = getattr(response, "headers", None)
                 raw_total = headers.get("Content-Length") if headers is not None else None
                 try:
                     total = int(raw_total) if raw_total is not None and int(raw_total) >= 0 else None
                 except (TypeError, ValueError):
                     total = None
-                while True:
-                    try:
-                        chunk = response.read(64 * 1024)
-                    except IncompleteRead as error:
-                        received += len(error.partial or b"")
-                        raise ProgramInstallError(
-                            "offline",
-                            f"download broke off after {_progress_span(received, total)}",
-                            cause=error,
-                        ) from None
-                    except (TimeoutError, socket.timeout) as error:
-                        raise ProgramInstallError(
-                            "offline",
-                            f"download stalled after {_progress_span(received, total)} (timed out)",
-                            cause=error,
-                        ) from None
-                    if not chunk:
-                        break
-                    digest.update(chunk)
-                    try:
-                        handle.write(chunk)
-                    except OSError as error:
-                        raise _os_install_error(error, f"could not write {destination}") from None
-                    received += len(chunk)
-                    if reporter is not None:
-                        reporter(received, total)
+                try:
+                    for chunk in body:
+                        digest.update(chunk)
+                        try:
+                            handle.write(chunk)
+                        except OSError as error:
+                            raise _os_install_error(error, f"could not write {destination}") from None
+                        received += len(chunk)
+                        if reporter is not None:
+                            reporter(received, total)
+                        _check_stop(stop, received=received, total=total)
+                except IncompleteRead as error:
+                    received += len(error.partial or b"")
+                    raise ProgramInstallError(
+                        "offline",
+                        f"download broke off after {_progress_span(received, total)}",
+                        cause=error, broke_off=True, received=received, total=total,
+                    ) from None
+                except (TimeoutError, socket.timeout) as error:
+                    raise ProgramInstallError(
+                        "offline",
+                        f"download stalled after {_progress_span(received, total)} (timed out)",
+                        cause=error, broke_off=bool(received), received=received, total=total,
+                    ) from None
     except ProgramInstallError:
         _unlink_quiet(destination)
         raise
@@ -509,7 +948,7 @@ def download_archive(url: str, destination: Path, sha256: str | None = None, *, 
             raise ProgramInstallError(
                 "offline",
                 f"download broke off after {_progress_span(received, total)} ({error})",
-                cause=error,
+                cause=error, broke_off=True, received=received, total=total,
             ) from None
         raise ProgramInstallError("offline", f"download failed for {url}: {error}", cause=error) from None
     except OSError as error:
@@ -520,18 +959,27 @@ def download_archive(url: str, destination: Path, sha256: str | None = None, *, 
         raise
     if total is not None and received < total:
         _unlink_quiet(destination)
-        raise ProgramInstallError("offline", f"download broke off after {_progress_span(received, total)}")
+        raise ProgramInstallError(
+            "offline",
+            f"download broke off after {_progress_span(received, total)}",
+            broke_off=True, received=received, total=total,
+        )
     if sha256 and digest.hexdigest() != sha256.lower():
         _unlink_quiet(destination)
         raise ProgramInstallError("damaged", f"SHA-256 mismatch for {url}: expected {sha256}, got {digest.hexdigest()}")
 
 
-def download_file(url: str, destination: Path, sha256: str | None, *, progress=None) -> None:
+def download_file(url: str, destination: Path, sha256: str | None, *,
+                  progress=None, stop=None, resume: bool = False, terminal: bool = True) -> None:
     """Download ``url`` to ``destination``, requiring a valid 64-hex SHA-256 before contacting the network.
-    Optional ``progress(bytes_so_far, total_or_none)`` is called per chunk; any exception it raises stops cleanly."""
+    Optional ``progress(bytes_so_far, total_or_none)`` is called per chunk; ``stop`` cancels cleanly;
+    ``resume=True`` caches unfinished parts under `<cache>/downloads/<SHA>.part`."""
     if not isinstance(sha256, str) or not SHA256_RE.fullmatch(sha256):
         raise ProgramInstallError("no-checksum", f"no valid SHA-256 checksum was provided for {url}")
-    download_archive(url, destination, sha256, progress=progress)
+    if resume:
+        _download_resumable(url, destination, sha256, progress=progress, stop=stop, terminal=terminal)
+        return
+    download_archive(url, destination, sha256, progress=progress, stop=stop, terminal=terminal)
 
 
 def _replace_executable(staged: Path, target: Path) -> Path:
@@ -554,29 +1002,69 @@ def _replace_executable(staged: Path, target: Path) -> Path:
     return target
 
 
-def probe_executable(path: Path) -> str:
+def probe_executable(path: Path, *, stop=None) -> str:
     """Run ``path --version`` once to verify it starts; return the first output line or raise ProgramInstallError."""
     timeout = install_probe_timeout()
-    try:
-        ran = subprocess.run([str(path), "--version"], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace", timeout=timeout)
-    except subprocess.TimeoutExpired as error:
-        waited = f" after {timeout} s" if timeout is not None else ""
-        raise ProgramInstallError("broken", f"{path.name} did not answer --version{waited}", cause=error) from None
-    except OSError as error:
-        raise _os_install_error(error, f"could not start {path.name}", executing=True) from None
-    if ran.returncode != 0:
-        detail = (ran.stderr or ran.stdout or "").strip()
-        raise ProgramInstallError("broken", f"{path.name} exited with status {ran.returncode}"
+    if stop is None:
+        try:
+            ran = subprocess.run([str(path), "--version"], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            waited = f" after {timeout} s" if timeout is not None else ""
+            raise ProgramInstallError("broken", f"{path.name} did not answer --version{waited}", cause=error) from None
+        except OSError as error:
+            raise _os_install_error(error, f"could not start {path.name}", executing=True) from None
+        stdout, stderr, code = ran.stdout, ran.stderr, ran.returncode
+    else:
+        from pdfmd_base.process import end_process_tree
+
+        _check_stop(stop)
+        flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        try:
+            proc = subprocess.Popen([str(path), "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **flags)
+        except OSError as error:
+            raise _os_install_error(error, f"could not start {path.name}", executing=True) from None
+        started = time.monotonic()
+        stdout, stderr = "", ""
+        try:
+            while True:
+                if _stop_requested(stop):
+                    end_process_tree(proc)
+                    raise ProgramInstallError("stopped", "download stopped")
+                try:
+                    stdout, stderr = proc.communicate(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    if timeout is not None and (time.monotonic() - started) >= timeout:
+                        end_process_tree(proc)
+                        raise ProgramInstallError("broken", f"{path.name} did not answer --version after {timeout} s") from None
+        except BaseException:
+            if proc.poll() is None:
+                end_process_tree(proc)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=1)
+            raise
+        finally:
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    with contextlib.suppress(OSError):
+                        stream.close()
+        code = proc.returncode
+    if code != 0:
+        detail = (stderr or stdout or "").strip()
+        raise ProgramInstallError("broken", f"{path.name} exited with status {code}"
                                   + (f": {detail}" if detail else ""))
-    lines = [line.strip() for line in (ran.stdout or "").splitlines() if line.strip()]
+    lines = [line.strip() for line in (stdout or "").splitlines() if line.strip()]
     return lines[0] if lines else path.stem
 
 
-def _copy_bounded(src, dst, limit: int, label: str, *, expected_size: int | None = None) -> int:
+def _copy_bounded(src, dst, limit: int, label: str, *, expected_size: int | None = None, stop=None) -> int:
     written = 0
+    chunk_size = install_chunk_bytes()
     while True:
-        chunk = src.read(64 * 1024)
+        _check_stop(stop)
+        chunk = src.read(chunk_size)
         if not chunk:
             break
         written += len(chunk)
@@ -595,7 +1083,7 @@ def _copy_bounded(src, dst, limit: int, label: str, *, expected_size: int | None
 
 
 def extract_executable(archive: Path, wanted: str, destination: Path, inside: str = "", *,
-                       max_bytes: int | None = None, stage_only: bool = False) -> Path:
+                       max_bytes: int | None = None, stage_only: bool = False, stop=None) -> Path:
     """Extract only the single regular executable ``wanted`` from a .zip / .tar.* into ``destination``; with ``inside``
     (`bin`), only inside a folder of that name. Refuses links, damaged/truncated archives and oversized bombs.
     When ``stage_only`` is true, returns the staged executable beside ``target`` so the caller can probe it first."""
@@ -641,7 +1129,7 @@ def extract_executable(archive: Path, wanted: str, destination: Path, inside: st
                                 f"{archive.name}: {info.filename} exceeds the unpacked size limit ({limit // 1048576 or 1} MB, install-max-mb)",
                             )
                         with bundle.open(info) as member_stream:
-                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {info.filename}")
+                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {info.filename}", stop=stop)
                 except ProgramInstallError:
                     raise
                 except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, RuntimeError) as error:
@@ -680,7 +1168,7 @@ def extract_executable(archive: Path, wanted: str, destination: Path, inside: st
                         if member_stream is None:
                             raise ProgramInstallError("broken", f"{wanted} could not be read from {archive.name}")
                         with member_stream:
-                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {found.name}", expected_size=found.size)
+                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {found.name}", expected_size=found.size, stop=stop)
                 except ProgramInstallError:
                     raise
                 except tar_errors as error:
@@ -775,7 +1263,7 @@ def _replace_tree(staged: Path, target: Path) -> Path:
 
 
 def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
-                 max_files: int | None = None, stage_only: bool = False) -> Path:
+                 max_files: int | None = None, stage_only: bool = False, stop=None) -> Path:
     """Safely unpack a multi-file program archive (.zip / .tar.*) into a staged folder beside ``target`` (inside ``program_folder(target)``).
     Checks total size, file count, links and every member name BEFORE creating the staging folder or writing any file."""
     limit_bytes = install_tree_max_bytes() if max_bytes is None else max_bytes
@@ -867,6 +1355,7 @@ def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
             try:
                 with zipfile.ZipFile(archive) as bundle:
                     for info, rel, is_dir in zip_plan:
+                        _check_stop(stop)
                         if rel is None:
                             continue
                         dest = staged.joinpath(*rel.parts)
@@ -879,7 +1368,7 @@ def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         remaining = (limit_bytes - written_total) if limit_bytes else 0
                         with bundle.open(info) as member_stream, dest.open("wb") as out:
-                            written_total += _copy_bounded(member_stream, out, remaining, f"{archive.name}: {info.filename}")
+                            written_total += _copy_bounded(member_stream, out, remaining, f"{archive.name}: {info.filename}", stop=stop)
                         if os.name != "nt" and ((info.external_attr >> 16) & 0o111):
                             dest.chmod(0o755)
             except ProgramInstallError:
@@ -890,6 +1379,7 @@ def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
             try:
                 with tarfile.open(archive, mode="r:*") as bundle:
                     for member, rel, is_dir in tar_plan:
+                        _check_stop(stop)
                         if rel is None:
                             continue
                         dest = staged.joinpath(*rel.parts)
@@ -906,7 +1396,7 @@ def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
                         remaining = (limit_bytes - written_total) if limit_bytes else 0
                         with member_stream, dest.open("wb") as out:
                             written_total += _copy_bounded(member_stream, out, remaining,
-                                                           f"{archive.name}: {member.name}", expected_size=member.size)
+                                                           f"{archive.name}: {member.name}", expected_size=member.size, stop=stop)
                         if os.name != "nt" and (member.mode & 0o111):
                             dest.chmod(0o755)
             except ProgramInstallError:
@@ -1048,28 +1538,304 @@ def _install_github_program(
     return True
 
 
+def _program_spec(program_id: str, folder: Path | None = None) -> dict:
+    """Resolve installation parameters for one of the checked, resumable downloaded programs."""
+    system = platform.system().lower()
+    if program_id == "pandoc":
+        return {
+            "program": "Pandoc",
+            "repository": PANDOC_REPOSITORY,
+            "pattern": core.pandoc_asset_pattern(),
+            "exact": False,
+            "executable": "pandoc.exe" if system == "windows" else "pandoc",
+            "folder": Path(folder) if folder is not None else destination("pandoc"),
+            "pin_key": "pandoc",
+            "is_tree": False,
+            "inside": "",
+        }
+    if program_id == "typst":
+        name = core.typst_asset_name()
+        return {
+            "program": "Typst",
+            "repository": TYPST_REPOSITORY,
+            "pattern": name,
+            "exact": True,
+            "executable": "typst.exe" if (name or "").endswith(".zip") else "typst",
+            "folder": Path(folder) if folder is not None else destination("typst"),
+            "pin_key": "typst",
+            "is_tree": False,
+            "inside": "",
+        }
+    if program_id == "tectonic":
+        return {
+            "program": "Tectonic",
+            "repository": TECTONIC_REPOSITORY,
+            "pattern": tectonic_asset_pattern(),
+            "exact": False,
+            "executable": "tectonic.exe" if system == "windows" else "tectonic",
+            "folder": Path(folder) if folder is not None else core.tools_directory(),
+            "pin_key": "tectonic",
+            "is_tree": False,
+            "inside": "",
+        }
+    if program_id == "git":
+        base = Path(folder) if folder is not None else core.tools_directory()
+        return {
+            "program": "Git",
+            "repository": GIT_REPOSITORY,
+            "pattern": git_asset_pattern(),
+            "exact": False,
+            "executable": "cmd/git.exe",
+            "folder": base / "git",
+            "pin_key": "git",
+            "is_tree": True,
+            "inside": "",
+        }
+    raise ProgramInstallError("broken", f"pdfmd cannot fetch {program_id!r} as a checked download")
+
+
+def fetch_program(
+    program_id: str,
+    *,
+    progress=None,
+    stop=None,
+    folder: Path | None = None,
+    fetch=None,
+    release: dict | None = None,
+    on_event=None,
+    may_replace=None,
+    terminal: bool = False,
+) -> dict:
+    """Silent, resumable, cancellable checked download for `pandoc`, `typst`, `tectonic` and Windows `git`.
+
+    Never prints or calls `emit()`. ``may_replace(path)`` is asked before a program of one file is put over ``path``. Raises `ProgramInstallError` on failure or cancellation (`reason="stopped"`).
+    Returns `{"version": str, "version_line": str, "path": str, "kept": bool}`.
+    """
+    _check_stop(stop)
+    spec = _program_spec(program_id, folder=folder)
+    program = spec["program"]
+    pattern = spec["pattern"]
+    if pattern is None:
+        raise ProgramInstallError(
+            "broken",
+            f"no {program} release is listed for {platform.system()} {platform.machine()}",
+        )
+    target_folder: Path = spec["folder"]
+    is_tree: bool = spec["is_tree"]
+    lock_ctx = program_folder(target_folder, stop=stop) if is_tree else contextlib.nullcontext()
+    with lock_ctx:
+        _check_stop(stop)
+        checksum_source = "GitHub"
+        fallback_detail: str | None = None
+        saved_error: ProgramInstallError | None = None
+        try:
+            asset = _unless_stopped(
+                lambda: core.checked_asset(spec["repository"], pattern, exact=spec["exact"], release=release), stop)
+        except ProgramInstallError as error:
+            if error.reason in ("no-checksum", "offline"):
+                fallback_detail = error.detail
+                asset = None
+                saved_error = error
+            else:
+                raise
+        else:
+            if asset is None:
+                fallback_detail = f"latest release does not list a file for {platform.system()} {platform.machine()} yet"
+        _check_stop(stop)
+        if asset is None:
+            from . import programs
+
+            pinned = programs.pinned_asset(spec["pin_key"]) if spec["pin_key"] else None
+            if pinned is None:
+                if saved_error is not None:
+                    raise saved_error
+                raise ProgramInstallError(
+                    "broken",
+                    f"no {program} release is listed for {platform.system()} {platform.machine()}",
+                )
+            pin_version, name, url, sha256 = pinned
+            existing = target_folder / spec["executable"]
+            if existing.is_file():
+                try:
+                    existing_line = core.probe_executable(existing) if stop is None else core.probe_executable(existing, stop=stop)
+                except ProgramInstallError as probe_err:
+                    if probe_err.reason == "stopped":
+                        raise
+                    existing_line = ""
+                norm_line = existing_line.replace(".windows.", ".") if program_id == "git" else existing_line
+                installed_ver = _version_numbers(norm_line)
+                pinned_ver = _version_numbers(pin_version)
+                if installed_ver is not None and pinned_ver is not None and _version_at_least(installed_ver, pinned_ver):
+                    core.use_managed_tools()
+                    ver_str = ".".join(str(x) for x in installed_ver)
+                    if on_event is not None:
+                        on_event("kept", {
+                            "version": ver_str,
+                            "version_line": existing_line,
+                            "pin_version": pin_version,
+                            "detail": fallback_detail,
+                            "folder": target_folder,
+                        })
+                    return {"version": ver_str, "version_line": existing_line, "path": str(existing), "kept": True}
+            if on_event is not None:
+                on_event("pinned", {"pin_version": pin_version, "detail": fallback_detail})
+            checksum_source = f"pinned release {pin_version}"
+        else:
+            name, url, sha256 = asset
+        if on_event is not None:
+            on_event("source", {"name": name, "url": url, "sha256": sha256, "checksum_source": checksum_source})
+        _check_stop(stop)
+        if on_event is not None:
+            on_event("stage", {"stage": "fetching"})
+        staged: Path | None = None
+        try:
+            with _temp_archive(_archive_suffix(name)) as archive:
+                if fetch is not None:
+                    fetch(url, archive, sha256)
+                else:
+                    core.download_file(url, archive, sha256, progress=progress, resume=True, stop=stop, terminal=terminal)
+                try:
+                    _check_stop(stop)
+                    if on_event is not None:
+                        on_event("verified", {"sha256": sha256, "checksum_source": checksum_source})
+                        on_event("stage", {"stage": "unpacking"})
+                    if is_tree:
+                        staged = extract_tree(archive, target_folder, stage_only=True, stop=stop)
+                    else:
+                        staged = extract_executable(archive, spec["executable"], target_folder,
+                                                    inside=spec["inside"], stage_only=True, stop=stop)
+                    _check_stop(stop)
+                    if on_event is not None:
+                        on_event("stage", {"stage": "starting"})
+                    staged_exe = staged / spec["executable"] if is_tree else staged
+                    if not staged_exe.is_file():
+                        raise ProgramInstallError("broken", f"{name} does not contain {spec['executable']}")
+                    version_line = core.probe_executable(staged_exe) if stop is None else core.probe_executable(staged_exe, stop=stop)
+                    _check_stop(stop)
+                except ProgramInstallError as error:
+                    if error.reason == "stopped" and fetch is None:
+                        _keep_part(archive, sha256)
+                    raise
+            installed_path = target_folder / spec["executable"]
+            if is_tree:
+                _replace_tree(staged, target_folder)
+            else:
+                if may_replace is not None and not may_replace(installed_path):
+                    raise ProgramInstallError("occupied", f"{installed_path} is there already and pdfmd did not put it there")
+                checksum = _sha256_file(staged)
+                _replace_executable(staged, installed_path)
+                with contextlib.suppress(OSError):
+                    _program_mark(installed_path).write_text(checksum + "\n", encoding="utf-8")
+        except ProgramInstallError:
+            (_rmtree_quiet if is_tree else _unlink_quiet)(staged)
+            raise
+        except (OSError, tarfile.TarError, zipfile.BadZipFile, ImportError) as error:
+            (_rmtree_quiet if is_tree else _unlink_quiet)(staged)
+            raise _os_install_error(error, str(error)) from None
+        except BaseException:
+            (_rmtree_quiet if is_tree else _unlink_quiet)(staged)
+            raise
+    core.use_managed_tools()
+    norm = version_line.replace(".windows.", ".") if program_id == "git" else version_line
+    ver_nums = _version_numbers(norm)
+    version_str = ".".join(str(x) for x in ver_nums) if ver_nums else version_line
+    return {"version": version_str, "version_line": version_line, "path": str(installed_path), "kept": False}
+
+
+def _install_fetched_program(
+    program_id: str,
+    program: str,
+    repository: str,
+    hint: str,
+    *,
+    label: str = "",
+    size: str = "",
+    on_verified=None,
+    installed_note: str = "",
+    fetch=None,
+    release: dict | None = None,
+    progress=None,
+) -> bool:
+    """Terminal wrapper around `fetch_program()` preserving `--install`'s messages, diagnostic ids and exit codes."""
+    spec = _program_spec(program_id)
+    if spec["pattern"] is None:
+        tail = f"{hint}" if program_id == "git" else f"see https://github.com/{repository}/releases"
+        what = "MinGit" if program_id == "git" else program
+        print(f"No {what} release is listed for {platform.system()} {platform.machine()}; {tail}", file=sys.stderr)
+        return False
+    started = False
+
+    def handle_event(event: str, info: dict) -> None:
+        nonlocal started
+        if event == "kept":
+            emit("note", "install-pinned-release",
+                 f"NOTE  {program}: keeping {info['version_line']} in {info['folder']} "
+                 f"(pinned release is {info['pin_version']}; {info['detail']})")
+        elif event == "pinned":
+            emit("note", "install-pinned-release",
+                 f"NOTE  {program}: using pinned release {info['pin_version']} ({info['detail']})", file=sys.stderr)
+        elif event == "source":
+            started = True
+            if size:
+                print(f"INSTALL  {label or program.lower()} ({size}): {info['url']}")
+        elif event == "verified":
+            sha = info["sha256"]
+            if on_verified is not None:
+                on_verified(sha, info["checksum_source"])
+            else:
+                print(f"SHA-256 verified ({sha[:12]}..., as listed by {info['checksum_source']} for this release)")
+
+    try:
+        result = fetch_program(
+            program_id,
+            progress=progress,
+            fetch=fetch,
+            release=release,
+            on_event=handle_event,
+            terminal=True,
+        )
+    except ProgramInstallError as error:
+        if not started and error.reason == "broken" and "release is listed for" in error.detail:
+            tail = f"{hint}" if program_id == "git" else f"see https://github.com/{repository}/releases"
+            what = "MinGit" if program_id == "git" else program
+            print(f"No {what} release is listed for {platform.system()} {platform.machine()}; {tail}", file=sys.stderr)
+            return False
+        _report_install_error(program, error, hint, missing_checksum=(not started and error.reason != "occupied"))
+        return False
+    if result["kept"]:
+        return True
+    folder = spec["folder"]
+    version_line = result["version_line"]
+    if spec["is_tree"]:
+        print(f"Installed {version_line} in {folder} (used when no other git is on PATH; "
+              f"delete {folder} to remove it).")
+    else:
+        base_name = Path(spec["executable"]).stem
+        shown_version = version_line if version_line.casefold().startswith(program.casefold()) else f"{program} {version_line}"
+        tail = f" {installed_note}" if installed_note else ""
+        print(f"Installed {shown_version} in {folder} (used when no other {base_name} is on PATH; "
+              f"delete the file to remove it).{tail}")
+    return True
+
+
 def install_pandoc(fetch=None, release: dict | None = None, *, progress=None) -> bool:
     """Download Pandoc's release binary from jgm/pandoc into destination('pandoc'), verified by SHA-256."""
-    pattern = core.pandoc_asset_pattern()
-    executable = "pandoc.exe" if platform.system().lower() == "windows" else "pandoc"
-    return _install_github_program(
-        "Pandoc", PANDOC_REPOSITORY, pattern, executable, destination("pandoc"), pandoc_install_hint(),
-        size=core.INSTALL_SIZES["pandoc"], pin_key="pandoc",
-        on_verified=lambda s: emit("note", "install-pandoc-checksum",
-                                   f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
+    return _install_fetched_program(
+        "pandoc", "Pandoc", PANDOC_REPOSITORY, pandoc_install_hint(),
+        size=core.INSTALL_SIZES["pandoc"],
+        on_verified=lambda s, _src: emit("note", "install-pandoc-checksum",
+                                         f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
         fetch=fetch, release=release, progress=progress,
     )
 
 
 def install_typst(*, progress=None) -> bool:
     """Download Typst's release binary for this machine into destination('typst'), verified by SHA-256."""
-    name = core.typst_asset_name()
-    executable = "typst.exe" if (name or "").endswith(".zip") else "typst"
-    return _install_github_program(
-        "Typst", TYPST_REPOSITORY, name, executable, destination("typst"), core.system_install_hint(),
-        exact=True, size=core.INSTALL_SIZES["typst"], pin_key="typst",
-        on_verified=lambda s: emit("note", "install-typst-checksum",
-                                   f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
+    return _install_fetched_program(
+        "typst", "Typst", TYPST_REPOSITORY, core.system_install_hint(),
+        size=core.INSTALL_SIZES["typst"],
+        on_verified=lambda s, _src: emit("note", "install-typst-checksum",
+                                         f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
         progress=progress,
     )
 
@@ -1113,100 +1879,13 @@ def install_git(assume_yes: bool = False, *, interactive: bool | None = None,
         print(f"Install Git with your system package manager: {git_install_hint()}", file=sys.stderr)
         return False
 
-    pattern = git_asset_pattern()
-    hint = git_install_hint()
-    if pattern is None:
-        print(f"No MinGit release is listed for {platform.system()} {platform.machine()}; {hint}", file=sys.stderr)
-        return False
-    target = core.tools_directory() / "git"
-    try:
-        with program_folder(target):
-            return _install_mingit(target, pattern, hint, fetch, release, progress)
-    except ProgramInstallError as error:
-        _report_install_error("Git", error, hint)
-        return False
-
-
-def _install_mingit(target: Path, pattern: str, hint: str, fetch, release: dict | None, progress) -> bool:
-    checksum_source = "GitHub"
-    fallback_detail: str | None = None
-    try:
-        asset = core.checked_asset(GIT_REPOSITORY, pattern, release=release)
-    except ProgramInstallError as error:
-        if error.reason in ("no-checksum", "offline"):
-            fallback_detail = error.detail
-            asset = None
-        else:
-            _report_install_error("Git", error, hint, missing_checksum=True)
-            return False
-        saved_error: ProgramInstallError | None = error
-    else:
-        saved_error = None
-        if asset is None:
-            fallback_detail = f"latest release does not list a file for {platform.system()} {platform.machine()} yet"
-    if asset is None:
-        from . import programs
-
-        pinned = programs.pinned_asset("git")
-        if pinned is None:
-            if saved_error is not None:
-                _report_install_error("Git", saved_error, hint, missing_checksum=True)
-            else:
-                print(f"No MinGit release is listed for {platform.system()} {platform.machine()}; {hint}", file=sys.stderr)
-            return False
-        pin_version, name, url, sha256 = pinned
-        existing_exe = target / "cmd" / "git.exe"
-        if existing_exe.is_file():
-            try:
-                existing_line = core.probe_executable(existing_exe)
-            except ProgramInstallError:
-                existing_line = ""
-            installed_ver = _version_numbers(existing_line.replace(".windows.", "."))      # 2.56.1.windows.2 is the release 2.56.1.2
-            pinned_ver = _version_numbers(pin_version)
-            if installed_ver is not None and pinned_ver is not None and _version_at_least(installed_ver, pinned_ver):
-                core.use_managed_tools()
-                emit("note", "install-pinned-release",
-                     f"NOTE  Git: keeping {existing_line} in {target} "
-                     f"(pinned release is {pin_version}; {fallback_detail})")
-                return True
-        emit("note", "install-pinned-release",
-             f"NOTE  Git: using pinned release {pin_version} ({fallback_detail})", file=sys.stderr)
-        checksum_source = f"pinned release {pin_version}"
-    else:
-        name, url, sha256 = asset
-    print(f"INSTALL  git ({core.INSTALL_SIZES['git']}): {url}")
-    staged: Path | None = None
-    try:
-        with _temp_archive(_archive_suffix(name)) as archive:
-            if fetch is not None:
-                fetch(url, archive, sha256)
-            elif progress is not None:
-                core.download_file(url, archive, sha256, progress=progress)
-            else:
-                core.download_file(url, archive, sha256)
-            emit("note", "install-git-checksum",
-                 f"NOTE  SHA-256 verified ({sha256[:12]}..., as listed by {checksum_source} for this release)")
-            staged = extract_tree(archive, target, stage_only=True)
-        staged_git = staged / "cmd" / "git.exe"
-        if not staged_git.is_file():
-            raise ProgramInstallError("broken", f"{name} does not contain cmd/git.exe")
-        version_line = core.probe_executable(staged_git)
-        _replace_tree(staged, target)
-    except ProgramInstallError as error:
-        _rmtree_quiet(staged)
-        _report_install_error("Git", error, hint)
-        return False
-    except (OSError, tarfile.TarError, zipfile.BadZipFile, ImportError) as error:
-        _rmtree_quiet(staged)
-        _report_install_error("Git", _os_install_error(error, str(error)), hint)
-        return False
-    except BaseException:
-        _rmtree_quiet(staged)
-        raise
-    core.use_managed_tools()
-    print(f"Installed {version_line} in {target} (used when no other git is on PATH; "
-          f"delete {target} to remove it).")
-    return True
+    return _install_fetched_program(
+        "git", "Git", GIT_REPOSITORY, git_install_hint(),
+        size=core.INSTALL_SIZES["git"],
+        on_verified=lambda s, src: emit("note", "install-git-checksum",
+                                        f"NOTE  SHA-256 verified ({s[:12]}..., as listed by {src} for this release)"),
+        fetch=fetch, release=release, progress=progress,
+    )
 
 
 KATEX_SHA256 = "78174318fa53363e4321ac3c10b39d3598aaa73a92dc75362eb08b16f6705782"
@@ -1945,11 +2624,10 @@ def tectonic_asset_pattern(system: str | None = None, machine: str | None = None
 
 def install_tectonic(fetch=None, release: dict | None = None, *, progress=None) -> bool:
     """Download Tectonic's release binary for this machine into tools_directory(), verified by SHA-256."""
-    executable = "tectonic.exe" if platform.system().lower() == "windows" else "tectonic"
-    return _install_github_program(
-        "Tectonic", TECTONIC_REPOSITORY, tectonic_asset_pattern(), executable, core.tools_directory(),
+    return _install_fetched_program(
+        "tectonic", "Tectonic", TECTONIC_REPOSITORY,
         "brew install tectonic | https://tectonic-typesetting.github.io",
-        size="10 to 22 MB download", pin_key="tectonic",
+        size="10 to 22 MB download",
         installed_note="It fetches the TeX files a document needs from the network the first time (about 100 MB over time), then works from its cache.",
         fetch=fetch, release=release, progress=progress,
     )

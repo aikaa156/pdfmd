@@ -404,6 +404,7 @@ class Core:
         self.share_home = None                  # the folder that they lie in, and its lock
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
+        self.program_jobs = None                # background program download queue (programs.py)
 
     # ---- dispatch ---------------------------------------------------------------------------------------------------------------
 
@@ -418,7 +419,7 @@ class Core:
         try:
             if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
                 raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
-            if self.archive is not None:
+            if self.archive is not None and route not in PROGRAM_ROUTES:
                 from .archive import check
                 check(self, route)
             job = JOB_ROUTE.fullmatch(route[1])
@@ -906,18 +907,50 @@ class Core:
                 except subprocess.TimeoutExpired:
                     pass
 
+    def programs_list(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.list_programs(self, query, body)
+
+    def programs_found(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.found_programs(self, query, body)
+
+    def programs_queue(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.queue_programs(self, query, body)
+
+    def programs_start(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.start_programs(self, query, body)
+
+    def programs_stop(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.stop_program(self, query, body)
+
+    def programs_place(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.place_program(self, query, body)
+
+    def programs_folder(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import programs
+        return programs.set_folder(self, query, body)
+
     def close(self) -> None:
         """The server ends: a build that still runs ends with it, and none starts any more."""
+        program_jobs = None
         with self.lock:
             self.closed = True
             if self.job is not None:
                 self.job.stop()
+            program_jobs = self.program_jobs
             if self.share_home is not None:
                 from .share import end
                 end(self)
             if self.archive is not None:
                 from .archive import server_ends
                 server_ends(self)
+        if program_jobs is not None:
+            program_jobs.close()
 
     def document(self, query: dict, body: dict) -> tuple[int, dict]:
         """The document that a file is a part of (a file of `parts/`): what "build the whole document" means while it is open. None for a
@@ -1198,7 +1231,23 @@ ROUTES: dict = {
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,
+    ("GET", "/api/programs"): Core.programs_list,
+    ("GET", "/api/programs/found"): Core.programs_found,
+    ("GET", "/api/programs/queue"): Core.programs_queue,
+    ("POST", "/api/programs"): Core.programs_start,
+    ("DELETE", "/api/programs"): Core.programs_stop,
+    ("PUT", "/api/programs/place"): Core.programs_place,
+    ("PUT", "/api/programs/folder"): Core.programs_folder,
 }
+PROGRAM_ROUTES = frozenset({
+    ("GET", "/api/programs"),
+    ("GET", "/api/programs/found"),
+    ("GET", "/api/programs/queue"),
+    ("POST", "/api/programs"),
+    ("DELETE", "/api/programs"),
+    ("PUT", "/api/programs/place"),
+    ("PUT", "/api/programs/folder"),
+})
 HINT_NAME = re.compile(r"[a-z0-9-]{1,64}")
 JOB_ROUTE = re.compile(r"/api/job/([0-9a-f]+)")      # `/events` below it is a stream, which only the HTTP shell can answer
 JOB_METHODS = {"GET": Core.job_state, "DELETE": Core.stop_job}

@@ -1,5 +1,5 @@
 # Design: install, upgrade and distribution (draft 1, public-safe body)
-True as of pdfmd 3.36.87 (2026-12-29, `programs.json` shared program list with git, `extract_tree()`, `git-path` and `tectonic-path`, macOS CLT stub guard).
+True as of pdfmd 3.36.88 (2026-12-29, resumable `fetch_program()` shared by `--install` and `/api/programs*` server jobs, `install-part-days`, `install-chunk-kib`, `install-read-timeout`).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.35.50 (2026-12-14, PDF tool installers).
 True as of pdfmd 3.35.47 (2026-12-14, offline Eisvogel installation).

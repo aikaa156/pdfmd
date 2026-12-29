@@ -345,6 +345,11 @@ def api_command(words: list[str], *, profile=None) -> int:
         print(json.dumps({"error": "a copy for sharing is made here by `pdfmd FILE.md --share OUT.mdz`: this request waits for a server that keeps the copy",
                           "code": "needs_server", "api": API_VERSION}))
         return 1
+    if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/programs":
+        from .core import API_VERSION
+        print(json.dumps({"error": "a program is installed here by `pdfmd --install NAME`: this request waits for a server that goes on with the download",
+                          "code": "needs_server", "api": API_VERSION}))
+        return 1
     project = serve_core(Path.cwd())
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/build":
         answer = _build_answer(project, body, profile)
