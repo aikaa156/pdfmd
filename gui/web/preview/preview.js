@@ -1,6 +1,6 @@
 // THE PREVIEW AT THE SPACE BAR (Finder's Quick Look; gui/mac/Preview hands it a file). The text as it will look, and its source with the editor's colours, one at a time, with a
-// switch; a file that is not Markdown has its source only. The program around the page sets
-//   window.PREVIEW = {name, text, cut: true when the file goes on, table: syntax/syntaxes.json, themes: {NAME: a .cottheme file}, defaults: defaults.json, settings: what the person has set}
+// switch; a file that is not Markdown has its source only. An `.mdz` is shown by its first file. The program around the page sets
+//   window.PREVIEW = {name, text, problem: a sentence that stands there instead of a text, pictures: true when it answers for them (see `fill`), cut: true when the file goes on, table: syntax/syntaxes.json, themes: {NAME: a .cottheme file}, defaults: defaults.json, settings: what the person has set}
 // before the page loads. `ready` is called when the first view stands.
 (function () {
   "use strict";
@@ -38,7 +38,10 @@
     const width = number("previewWidth", 0); root.setProperty("--width", width ? width + "px" : "100vw");
   }
 
-  const table = SyntaxEngine.compile(given.table), syntax = SyntaxEngine.syntaxFor(given.table, given.name), markdown = syntax === "markdown";
+  const table = SyntaxEngine.compile(given.table), ending = (/\.([^.\/]*)$/.exec(given.name.toLowerCase()) || ["", ""])[1];
+  // the table takes an ending it does not know for Markdown; here only Markdown's other endings are, and the rest (JSON, Typst, Lua, CSL ...) is source without colours
+  const known = Object.values(given.table.syntaxes).some(s => (s.extensions || []).includes(ending)) || /^(?:|mkdn?|mdwn|mdtxt|mdtext|markdn|rmd)$/.test(ending);
+  const syntax = known ? SyntaxEngine.syntaxFor(given.table, given.name) : "", markdown = syntax === "markdown" && !given.problem;
   const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   function coloured(text, name) {
     if (!name || !table.syntaxes[name]) return esc(text);
@@ -46,19 +49,39 @@
     for (const [from, to, role] of SyntaxEngine.runs(table, name, text)) { html += esc(text.slice(at, from)) + `<span class="syn-${role}">${esc(text.slice(from, to))}</span>`; at = to; }
     return html + esc(text.slice(at));
   }
-  const more = given.cut ? '<p class="more">The file goes on; the preview stops here (Settings &gt; Preview).</p>' : "", made = {};
+  const pictures = [];
+  let filled = Promise.resolve();
+  /** The boxes of the pictures that the program can give become pictures: the page has no file and no address, only what the program answers (data:). What it does not give, or the page cannot read, stays a box. */
+  async function fill() {
+    const boxes = [...document.querySelectorAll("#preview [data-picture]")], asked = pictures.map(p => ({ to: p.to, exact: p.exact }));
+    const got = boxes.length ? await window.webkit.messageHandlers.pictures.postMessage(asked) : [];
+    await Promise.all(boxes.map(box => new Promise(done => {
+      const n = +box.dataset.picture, image = new Image(), words = document.createElement("span"); if (!got[n]) return done();
+      for (let x = (box.querySelector("br") || box.lastChild).nextSibling; x; x = x.nextSibling) words.append(x.cloneNode(true));
+      image.alt = words.textContent; image.title = box.childNodes[1].textContent.trim(); image.style.width = pictures[n].width;
+      image.onload = () => {
+        const beside = [...box.parentNode.childNodes].some(x => x !== box && (x.nodeType === 3 ? x.textContent.trim() : /^(?:SPAN|A|EM|STRONG|CODE|SUB|SUP|MARK|DEL)$/.test(x.nodeName) && !x.classList.contains("picture")));
+        box.replaceChildren(image); box.classList.add("shown");
+        if (words.firstChild && !beside && !box.closest("p, th, td, dt, h1, h2, h3, h4, h5, h6")) { words.className = "caption"; box.append(words); }      // alone in its place a picture has its words below, as in the document
+        done();
+      };
+      image.onerror = done; image.src = got[n];
+    })));
+  }
+  const more = given.cut ? '<p class="more">The file goes on; the preview stops here (Settings &gt; Space Bar).</p>' : "", made = {};
   const make = {
-    source() { return `<pre><code>${coloured(given.text, syntax)}</code></pre>${more}`; },
+    source() { if (given.problem) return `<p class="problem">${esc(given.problem)}</p>`; return `<pre><code>${coloured(given.text, syntax)}</code></pre>${more}`; },
     preview() {
       const text = given.text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n"), end = SyntaxEngine.frontMatterEnd(table, "markdown", text), front = text.slice(0, end).trim();
-      const body = PreviewMarkdown.render(text.slice(end), { breaks: setting("previewBreaks") === "1", tabWidth: number("tabWidth", 1), math: PreviewMath.mathml, code: (source, language) => coloured(source, table.languages[language]) });
+      const body = PreviewMarkdown.render(text.slice(end), { breaks: setting("previewBreaks") === "1", tabWidth: number("tabWidth", 1), pictures: given.pictures ? pictures : undefined, math: PreviewMath.mathml, code: (source, language) => coloured(source, table.languages[language]) });
       const said = front.split("\n").slice(1, -1).join("\n");
       return `<div class="page">${said.trim() && setting("previewMetadata") === "1" ? `<pre class="front" title="Metadata"><code>${coloured(said, "yaml")}</code></pre>` : ""}${body}${more}</div>`;
     },
   };
   function show(view) {
+    if (!markdown) view = "source";
     const other = view === "preview" ? "source" : "preview", from = $(other), to = $(view), part = from.hidden ? 0 : from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
-    if (!made[view]) { to.innerHTML = make[view](); made[view] = true; }
+    if (!made[view]) { to.innerHTML = make[view](); made[view] = true; if (view === "preview" && given.pictures) filled = fill().catch(() => {}); }
     from.hidden = true; to.hidden = false; to.scrollTop = part * (to.scrollHeight - to.clientHeight);      // the same place in the other view, as near as it goes
     for (const b of $("switch").children) { const on = b.dataset.view === view; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; }
   }
@@ -69,5 +92,7 @@
   $("switch").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
   $("switch").addEventListener("keydown", e => { if (["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(e.key)) { const v = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "preview" : "source"; show(v); $("switch").querySelector(`[data-view=${v}]`).focus(); e.preventDefault(); } });
   show(markdown && setting("previewFirst") !== "source" ? "preview" : "source");
-  window.PreviewPage = { show, state: () => ({ view: $("preview").hidden ? "source" : "preview", switch: !$("switch").hidden, blocks: document.querySelectorAll("#preview .page > *").length, spans: document.querySelectorAll("#source span").length, syntax }) };
+  // the pictures stand, or have taken a second: a bound for a picture that takes long, no setting (one that blocks the page is ended by the program, `previewSeconds`), since the window comes up all the same and the picture when it is there
+  const stands = () => Promise.race([filled, new Promise(done => setTimeout(done, 1000))]);
+  window.PreviewPage = { show, stands, state: () => ({ view: $("preview").hidden ? "source" : "preview", switch: !$("switch").hidden, blocks: document.querySelectorAll("#preview .page > *").length, pictures: document.querySelectorAll("#preview img").length, spans: document.querySelectorAll("#source span").length, syntax }) };
 })();

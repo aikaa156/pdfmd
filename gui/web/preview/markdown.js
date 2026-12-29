@@ -1,7 +1,9 @@
 // MARKDOWN of the preview at the space bar: Pandoc's Markdown as far as a small window needs it, without pdfmd or Pandoc, which cannot run there. What it cannot show
 // (a grid table, a picture, TeX, a block that pdfmd fills in) is named and stands as it was written. Nothing of the document reaches the page as HTML: every character is
 // escaped, and only the tags written here come out. Strings in, strings out; no page.
-//   render(text, {breaks, math(tex, display) -> html | null, code(text, language) -> html, tabWidth}) -> html
+//   render(text, {breaks, math(tex, display) -> html | null, code(text, language) -> html, tabWidth, pictures}) -> html
+// `pictures`, an empty list, is for a program that can give pictures: it gets {to: the address, exact: a file's name and no address, width: as CSS or ""} for each one, whose box
+// then has its number (data-picture).
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.PreviewMarkdown = factory();
@@ -35,7 +37,12 @@
     const trimmed = t => { let e = t.length; while (e && (t[e - 1] === " " || t[e - 1] === "\t")) e--; return t.slice(0, e); };      // not a regular expression: a million blanks would take it for ever
     const attributes = s => (/^\{[^{}\n]*\}/.exec(s) || [""])[0];
     const name = target => { try { return decodeURIComponent(target); } catch { return target; } };
-    const picture = (alt, target) => `<span class="picture"><b>Picture</b> ${esc(name(target))}${alt ? `<br>${inline(alt)}` : ""}</span>`;
+    const width = a => { const m = /(?:^\{|\s)width\s*=\s*(["']?)([0-9]{1,5}(?:\.[0-9]{1,5})?)(%|px|pt|cm|mm|in|em)?\1(?=[\s}])/.exec(a); return m ? m[2] + (m[3] || "px") : ""; };
+    function wanted(to, exact, css) {
+      if (!options.pictures) return "";
+      return ` data-picture="${options.pictures.push({ to: exact ? to : to.replace(/\\([!-\/:-@[-`{-~])/g, "$1"), exact, width: css }) - 1}"`;
+    }
+    const picture = (alt, target, exact = false, css = "") => `<span class="picture"${wanted(target, exact, css)}><b>Picture</b> ${esc(name(target))}${alt ? `<br>${inline(alt)}` : ""}</span>`;
     const link = (label, target) => `<a title="${esc(name(target))}">${label}</a>`;
 
     let within = 0;
@@ -73,10 +80,10 @@
         }
         if (c === "!" && s[i + 1] === "[") {
           const end = bracket(i + 1);
-          if (s[i + 2] === "[" && (m = /^!\[\[([^\[\]\n|]+)(?:\|([^\]\n]*))?\]\]/.exec(rest))) { push(picture("", m[1])); i += m[0].length; continue; }
+          if (s[i + 2] === "[" && (m = /^!\[\[([^\[\]\n|]+)(?:\|([^\]\n]*))?\]\]/.exec(rest))) { const size = /^\s*([0-9]{1,5})\s*$/.exec(m[2] || ""); push(picture("", m[1].trim(), true, size ? size[1] + "px" : "")); i += m[0].length; continue; }
           if (end > 0) {
             const alt = s.slice(i + 2, end - 1), t = target(s, end), ref = t ? null : reference(s, end, alt);
-            if (t || ref) { push(picture(alt, (t || ref).to)); i = (t || ref).end; i += attributes(s.slice(i)).length; continue; }
+            if (t || ref) { i = (t || ref).end; const a = attributes(s.slice(i)); i += a.length; push(picture(alt, (t || ref).to, false, width(a))); continue; }
           }
         }
         if (c === "^" && s[i + 1] === "[") { const end = bracket(i + 1); if (end > 0) { const key = "\u0000" + used.length; notes.set(key, [s.slice(i + 2, end - 1)]); push(note(key)); i = end; continue; } }
@@ -277,7 +284,7 @@
         const at = own.findIndex((x, n) => n > 0 && begins(x) && !/\$\$/.test(own.slice(0, n).join("")));
         if (at > 0) { j = i + at; own.length = at; }
         const text = trimmed(own.map(x => x.trimStart()).join("\n")), html = inline(text); i = j;
-        const only = /^<div class="math">[^]*<\/div>$/.test(html) || /^<figure/.test(html) || /^<span class="picture">(?:(?!<span class="picture">)[^])*<\/span>$/.test(html);
+        const only = /^<div class="math">[^]*<\/div>$/.test(html) || /^<figure/.test(html) || /^<span class="picture"[^>]*>(?:(?!<span class="picture")[^])*<\/span>$/.test(html);
         if (html.trim()) out.push(only ? html : tight ? html : /<div class="math">|<figure/.test(html) ? `<div class="p">${html}</div>` : `<p>${html}</p>`);
       }
       depth--; return out.join("\n");

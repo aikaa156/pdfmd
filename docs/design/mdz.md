@@ -298,7 +298,7 @@ Not built, agreed on 2026-12-29 as something for later. The live view gets them 
 
 ### What MDZip's programs can do and Colophon cannot
 Partly built. Compared on 2026-12-29 with MDZip Studio 1.11.0 (Apache-2.0; Electron), its guide and its code, against the sources of Colophon 0.6.38. The order is a proposal, nothing in it is agreed one by one.
-1. **Small and useful at once:** the space-bar preview of an `.mdz` on the Mac (in work). For later: pictures from the web kept in the file (above), search in the live view ([colophon.md](colophon.md), "Search in the live view").
+1. **Small and useful at once:** the space-bar preview of an `.mdz` on the Mac, built ([colophon.md](colophon.md), "Quick Look extension"). For later: pictures from the web kept in the file (above), search in the live view ([colophon.md](colophon.md), "Search in the live view").
 2. **Middle:** a place in Colophon that shows which helper programs are missing (Mermaid and others) and installs them, together with the kits (until then the live view names the command, 0.6.39); a preview of recent files at the start; `.mmd` files with the drawing beside them; a video in a document; size and side of a picture asked for when it is put in; the manifest as a form; a note that a new version is out.
 3. **Large, with designs of their own:** import of Word and others ([colophon.md](colophon.md), "Opening a Word file as a project"), the preview pane of Windows, an MCP server ([agents.md](agents.md), "Tool schema and MCP front-end"), a window for Linux.
    The last two come later (agreed on 2026-12-29): an assistant can run pdfmd itself or use the JSON of `--serve` and `--api`, and on Linux Colophon runs in the browser.
@@ -363,7 +363,7 @@ Partly built: step 1 (with the v1.2.2 fixtures in 3.36.6), step 2 (CLI trust pro
 | 4. Colophon opens | server and page built (3.36.18, 3.36.19), the Mac's window too (Colophon 0.6.19); the Windows app left (step 6) | unpacking, the window's name, the type, the crash offer. The type is MDZip's `org.mdzip.mdz`, imported and not declared as ours |
 | 5. Colophon saves back | built (3.36.18, 3.36.19; the Mac's window in Colophon 0.6.19 and 0.6.20) | `lib/pdfmd_mdz/save.py`: sibling record and preserved-entries ZIP, hash-based conflict copies, manifest merging, symlink policies and atomic verified writes (`P-001`–`P-008`) |
 | 6. Windows shell | small after 4 and 5 | the type and its icon, open and save; the rest is in the server and the page. Long paths need a look |
-| 7. Later | | history and builds inside, merging two copies, the preview at the space bar, import and export |
+| 7. Later | | history and builds inside, merging two copies, import and export; the preview at the space bar is built on the Mac |
 
 Steps 1 and 3 are of use without Colophon.
 

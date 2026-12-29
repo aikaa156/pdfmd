@@ -32,7 +32,7 @@ enum SettingsWords {
             ("New Documents", ["newFileName", "newFileExtension"]),
         ],
         "Studio": [("", ["startupWindow", "studioPaneMode", "studioFollow", "studioMark"])],
-        "Preview": [("In Finder's Preview", ["previewFirst", "previewMetadata", "previewBreaks"]), ("Look", ["previewFont", "previewSize", "previewLineHeight", "previewWidth", "previewWindowWidth", "previewWindowHeight", "previewBackground"]), ("Source", ["previewSourceSize"])],
+        "Preview": [("In Finder's Preview", ["previewFirst", "previewMetadata", "previewBreaks", "previewPictures"]), ("Look", ["previewFont", "previewSize", "previewLineHeight", "previewWidth", "previewWindowWidth", "previewWindowHeight", "previewBackground"]), ("Source", ["previewSourceSize"])],
         "PDF": [("Pages", ["pdfDisplayMode", "pdfOpenFit"]), ("Sidebar", ["pdfThumbnails", "pdfSidebarMode"]), ("File", ["pdfAutoReload"])],
         "Popup": [
             ("Snippets", ["popEngine", "popMode", "popPdfmdEngine"]),
@@ -130,6 +130,8 @@ enum SettingsWords {
         "previewFont": "sans, serif or the name of a font on this Mac.", "previewSize": "", "previewLineHeight": "As a multiple of the size.", "previewWidth": "0 means as wide as the window.", "previewWindowWidth": "Finder may keep a size that you dragged the window to.", "previewWindowHeight": "",
         "previewBackground": "system, theme or a colour such as #FFFFFF; two with a comma are for light and dark.", "previewSourceSize": "Its font and colours are the editor's; YAML files are shown like this too.",
         "previewMaxKB": "A longer file is shown up to here.",
+        "previewPictures": "An .mdz has its pictures inside. In other files a picture is a box with its name.", "previewPicturesMB": "All pictures of an .mdz together; one that no longer fits is a box with its name.",
+        "previewPictureMegapixels": "In an .mdz; a larger one is a box with its name. 0 means no limit.", "previewSeconds": "When the pictures of an .mdz block its preview for longer, it comes without them; 0 means no limit. Other files have none.",
         // numbers whose help speaks to somebody who knows the program
         "statusSliceChars": "A longer text is counted in steps of this size, so that typing never waits for it.",
         "toolCacheSeconds": "How long Colophon remembers which pdfmd and pandoc this Mac has before it looks again.",

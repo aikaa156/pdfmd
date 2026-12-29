@@ -1,5 +1,47 @@
 # Changelog — pdfmd.py
 
+## v3.36.72a — 2026-12-29 — Colophon 0.6.45
+
+Pre-edit state: commit `30dfdf0d`.
+
+- **The space bar shows an `.mdz` (Mac).** Finder's preview shows the first file of a
+  Colophon Document as it shows a Markdown file, with the pictures that lie inside the
+  archive. The first file is the one pdfmd would open: `pdfmd.main`, the manifest's entry,
+  then the specification's rules. The sandbox has no Python and no zip program, so
+  `gui/mac/Sources/Preview/MdzArchive.swift` reads the ZIP itself: every offset and size is
+  checked, no stated size is believed, checksums are compared, links are not followed and
+  nothing is written. An archive that cannot be read is answered with one sentence that says
+  why.
+- Pictures are PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and HEIC (HEIC from macOS 14), by a
+  relative address inside the archive or `![[name]]`. The page gets them as `data:`; no
+  address of the web is loaded. Every other picture stays a box with its name. New settings
+  on the page Space Bar: `previewPictures` (on) and `previewPicturesMB` (20, all pictures
+  together).
+- A picture cannot stop the preview. An SVG is read before the page gets it, and one that
+  multiplies itself (`<use>`, masks, clip paths or markers that refer to one another) or holds
+  a pattern, a filter, an image, foreign content, animation, entities, CSS variables or an
+  address of anything outside itself stays a box; plots from Matplotlib and drawings with
+  arrows pass. New settings: `previewPictureMegapixels` (50) for the largest picture and
+  `previewSeconds` (5): when the pictures of an `.mdz` block its preview for longer, it is
+  shown without them; 0 is no limit for both. A file without pictures has no time limit. The
+  process of a page ends when the window closes.
+- An archive whose names hold more than a million folders in all is refused, and so is one
+  with damaged extra fields, as pdfmd does.
+- **More files at the space bar.** `.qmd` as Markdown, with both views; `.tex`, `.sty`,
+  `.cls` and `.bib` as coloured source; `.json`, `.typ`, `.lua` and `.csl` as plain source,
+  since the syntax table has no colours for them. The app declares a type for each ending
+  that macOS does not know by itself. The entries for the file icons are unchanged.
+- The line at the end of a long file names the right page of the settings, Space Bar.
+- Not read: ZIPs with 64-bit sizes, and a first file packed with bzip2 or LZMA; the window
+  says so. PDFs at the space bar stay macOS's own.
+- Tests: `tests/test_preview.py` (types, policy, addresses of pictures, pdfmd's choice of the
+  first file), `pdfmdedit --smoke-preview --cases ../../tests/fixtures/mdz-first-cases.json`
+  (good, damaged and hostile archives and drawings, a million bytes of each shape that could
+  take long, the same choice in Swift, the page with pictures, a page that hangs, one that is
+  only slow, and a preview that is closed). CI runs it with the cases.
+- Not verified by hand: Finder itself, the sandbox (also whether the process of a page that
+  hangs is ended there), "Open With" and icons after an install, macOS 13.
+
 ## v3.36.72 — 2026-12-29
 
 Pre-edit state: commit `2f4c49d6`.

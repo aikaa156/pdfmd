@@ -39,6 +39,8 @@ table .right { text-align: right; } table .center { text-align: center; } captio
 .div { padding: .7em 1em; border-radius: 7px; background: var(--soft); } .div > :last-child { margin-bottom: 0; } .name { font-weight: 600; margin-bottom: .3em; }
 .unshown { margin-left: 0; margin-right: 0; } .unshown figcaption, .more { color: var(--dim); font-size: .85em; margin-bottom: .3em; } .unshown pre { margin: 0; }
 .picture { display: inline-block; padding: .5em .8em; border: 1px dashed var(--line); border-radius: 7px; color: var(--dim); font-size: .92em; } main > .page > .picture { display: block; margin-bottom: .85em; }
+.picture.shown { padding: 0; border: 0; } p .picture.shown { display: inline; } .picture img { max-width: 100%; height: auto; vertical-align: middle; } .caption { display: block; margin-top: .4em; }
+.problem { padding: 24px 50px; font-family: var(--font); font-size: var(--size); color: var(--fg); }
 .math { overflow-x: auto; overflow-y: hidden; padding: .15em 0; } math { font-size: 1.12em; } math .left { text-align: left; } math .right { text-align: right; } math .b { font-weight: 700; } math .i { font-style: italic; }
 math .aligned mtd { padding-left: 0; padding-right: 0; } math .aligned mtd.left { padding-left: .28em; }
 

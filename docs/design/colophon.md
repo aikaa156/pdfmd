@@ -775,10 +775,11 @@ Partly built: Bold, Italic, Comment, Insert and Format work in the page and on t
 
 ### Quick Look extension
 Partly built (Colophon 0.5.120, the Mac; the author, 26 December 2026: this is what "preview" means). The window that Finder opens at the space bar shows a Markdown file as it will
-look, with a switch to its source in the same place; side by side is refused there. A YAML file has its source only, coloured.
+look, with a switch to its source in the same place; side by side is refused there. A YAML file has its source only, coloured. Since 29 December 2026 also: an `.mdz`, `.qmd`, and the source of `.json`, `.tex`,
+`.sty`, `.cls`, `.typ`, `.bib`, `.lua` and `.csl`. The shared syntax table has colours for TeX and BibTeX; JSON, Typst, Lua and CSL have none there, so they are plain.
 - **The page** is `gui/web/preview`, for every system: `markdown.js` (Pandoc's Markdown as far as a small window needs it), `math.js` (everyday LaTeX math and `\ce{}` as MathML),
   `preview.js` (the switch, the settings), with the colours of `js/colours.js` and the shared syntax table. pdfmd and Pandoc cannot run in the sandbox. What the page cannot show (a grid
-  table, TeX, a formula with an unknown command, a block that pdfmd fills in, a picture) is named and stands as written: a formula is never shown half.
+  table, TeX, a formula with an unknown command, a block that pdfmd fills in, a picture outside an `.mdz`) is named and stands as written: a formula is never shown half.
   Compared with Pandoc on the repository's own documents, the words are the same but for raw HTML, calculator spans and highlighted code.
 - **The switch** is two small signs (a book, `</>`) in the right margin, which is wider than they are: they cover no text and have no strip of their own, and stand out when the pointer is on them.
   A switch with words in a row above the text was tried first and refused. An extension cannot put anything into the title bar of Finder's window.
@@ -788,9 +789,31 @@ look, with a switch to its source in the same place; side by side is refused the
   one alone was not enough. `build.sh --install` does both. Not checked: an app that is only copied into place and started.
   - It reads the file, Colophon's settings and the folders with one's own themes. A file beside the text cannot be read, so a picture is its name. An opening for that would let the
     extension read every file of the person: not taken.
-  - A `WKWebView` inside stays empty without the entitlement `com.apple.security.network.client`, although nothing is loaded; the page's Content-Security-Policy refuses every address.
+  - A `WKWebView` inside stays empty without the entitlement `com.apple.security.network.client`, although nothing is loaded; the page's Content-Security-Policy refuses every address but `data:`.
   - Nothing of a document becomes HTML: every character is escaped, only the page's own tags come out (`tests/test_preview.py` tries 4,000 random texts).
 - **A PDF at the space bar stays macOS's** (decided on 2026-12-29): its own window has the pages, their small pictures and Mark Up. "Open with" there names the program that opens PDFs by default.
+- **An `.mdz`** shows its first file as if it lay there alone, with its pictures. `gui/mac/Sources/Preview/MdzArchive.swift` reads the ZIP (Foundation and Apple's Compression; stored and deflated files), since
+  the sandbox has neither Python nor a zip program. It writes nothing, follows no link and reads only the list, `manifest.json`, the first file and its pictures.
+  - The first file is pdfmd's choice (`entry_of()` with nothing asked: `pdfmd.main`, the manifest's entry, the specification's rules), and what refuses an archive there refuses it here: a name that leads out or
+    is there twice, an encrypted file, a wrong manifest. `tests/fixtures/mdz-first-cases.json` holds both to the same cases. The manifest has a small JSON reader of its own: macOS's takes the first of two equal
+    names and a comma too many, pdfmd the last and none. Different on purpose: 64-bit ZIPs, and first files packed with bzip2 or LZMA, are refused with a sentence; pdfmd's `mdz-max-*` limits do not apply, since no more is unpacked than is shown.
+  - A picture is shown when its address is relative and lies inside the archive (also `![[name]]`, exactly that name, with no search through the folders) and its type is PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or HEIC
+    (HEIC from macOS 14). The page sends the addresses to the program and gets `data:` back; its policy allows `img-src data:` and no address. Every other picture stays a box with its name.
+    `previewPictures` turns them off, `previewPicturesMB` (20) bounds them all together, a repeated one counted each time and a damaged one by what it cost; `previewMaxKB` bounds the text. A text that was cut has no checked checksum.
+  - A manifest with a whole number of more than 4,300 digits is refused by pdfmd (a limit of Python's) and read here: a known difference, which matters to nobody.
+  - Bounds that are no settings: 16 MB for the list of files and for the manifest, a million folders in all names together, 500 levels of JSON, and one second that the window waits for pictures, so that the text does not jump.
+- **A picture that never ends.** A drawing of 400 bytes whose `<use>` elements refer to one another blocks the page's only thread, and no clock in the page runs then. Two guards:
+  - `PictureCheck.swift` reads an SVG by bytes before the page gets it and adds up what it comes to with every reference (`<use>`, masks, clip paths, markers) written out: more than 64 MB, an element counted as 200 bytes
+    more than its source, stays a box. A plot from Matplotlib, with a glyph used for each letter and a marker for each point, passes. The ends of a line (`marker-start`,
+    `marker-end`) count once for each element, marks along it once for each byte of the points. Refused outright, since telling more would be complicated: `<pattern>`, `<filter>`, `<image>`, `<foreignObject>`, animation,
+    entities, `url()` in a style sheet, `url()` and `href` to anything but a place in the drawing (or a link to a web page), CSS variables, `image-set()` and its like, `inherit` for a mask or a clip path,
+    a blank in an id, any encoding but UTF-8, ASCII and Latin-1. The check takes time in proportion to the bytes (each hostile shape is timed at a million of them). Other pictures are measured by their header (ImageIO): `previewPictureMegapixels` (50, 0 = no limit).
+  - `PreviewLoader.swift` keeps the time outside the page: one that has got pictures and does not answer for `previewSeconds` (5, 0 = no limit) is thrown away for one without; it is asked again
+    and again. A file without pictures, and the page without them, have no limit, since a slow Mac is not a hung page; a load that fails or a process that ends twice leads to the plain text. The process of a page that hangs outlives its view at full load (measured: over a minute); WebKit has only a private call that ends it (`_killWebContentProcessAndResetState`),
+    which is used when it is there: when a page is given up, when the window closes and when the loader is let go.
+- **The types.** macOS asks an extension by the name of a type (taken to be exact, a type that only conforms to it does not count; not tried), and most endings have a name only through other programs (measured: TeXShop, BibDesk, CotEditor; `.qmd` and `.csl` had none). The app declares
+  one for each ending, imported, under the name in use where there is one (`org.tug.tex`, `org.tug.sty`, `org.tug.cls`, `org.tug.tex.bibtex`, `org.lua.lua-source`), else `io.github.aliperdehan.pdfmd.qmd`, `.typ` and `.csl`;
+  the extension lists those and the other names seen. The entries for the icons keep their endings.
 - **Settings** (the page Space Bar; `gui/web/preview/defaults.json` has the same defaults, and two checks compare them): what is shown first, font (the system's sans by default, as Obsidian
   does, since the window is small and is no picture of the paper; `serif` or any font), size, line height, width, the size of the window, background, the size of the source, the metadata, whether a single line
   break is kept (Pandoc's reading against Obsidian's), how much of a long file is read. Light and dark follow the system.
@@ -798,7 +821,7 @@ look, with a switch to its source in the same place; side by side is refused the
   can turn one off in System Settings (General > Login Items & Extensions > Quick Look); Colophon does not touch another app's.
 - **Checks**: `tests/test_preview.py` (node), `pdfmdedit --smoke-preview` (the page in the extension's web view, the bundle and its signature; `--smoke-preview FILE --png DIR` draws both views).
   A `QLPreviewView` in a window that is never shown loads the extension itself, which says in the system's log what it showed (`/usr/bin/log`; `log` alone is a zsh command).
-- Not built: `.qmd`, `.tex`, `.typ`, `.csl`, `.bib`, `.kit` and the rest that pdfmd reads (some have no type of their own on macOS yet); Windows' preview pane with the same page.
+- Not built: the rest that pdfmd reads (`.rst`, `.org`, `.ltx`, `.kitz` and so on); Windows' preview pane with the same page. `.csv`, `.tsv`, `.txt`, `.pdf`, `.html`, pictures, `.py` and `.css` are left to macOS and other programs.
   `.hst` and `.kit` are declared as plain text (Colophon 0.5.108), so macOS shows them already.
 
 ### Command line verbs

@@ -13,7 +13,26 @@
  <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>
  <key>NSExtensionPrincipalClass</key><string>PreviewController</string>
  <key>NSExtensionAttributes</key><dict>
-  <key>QLSupportedContentTypes</key><array><string>net.daringfireball.markdown</string><string>public.yaml</string></array>
+  <!-- Names in full: a type that only conforms to one of these is taken not to count. An ending can have several names, one from each program that declares it (TeXShop, BibDesk,
+       CotEditor), and macOS takes one of them; the app declares one for each ending (Resources/Info.plist), so that there is one without those programs too. -->
+  <key>QLSupportedContentTypes</key><array>
+   <string>net.daringfireball.markdown</string>
+   <string>public.yaml</string>
+   <string>org.mdzip.mdz</string>
+   <string>public.json</string>
+   <string>io.github.aliperdehan.pdfmd.qmd</string>
+   <string>org.tug.tex</string>
+   <string>edu.uo.texshop.tex</string>
+   <string>org.tug.sty</string>
+   <string>org.tug.cls</string>
+   <string>io.github.aliperdehan.pdfmd.typ</string>
+   <string>com.unknown.typ</string>
+   <string>org.tug.tex.bibtex</string>
+   <string>org.tug.bibtex.bib</string>
+   <string>org.lua.lua-source</string>
+   <string>org.tug.lua</string>
+   <string>io.github.aliperdehan.pdfmd.csl</string>
+  </array>
   <key>QLSupportsSearchableItems</key><false/>
  </dict>
 </dict>

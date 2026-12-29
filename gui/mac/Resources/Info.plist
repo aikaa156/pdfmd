@@ -226,6 +226,72 @@
    <key>public.filename-extension</key><array><string>mdz</string></array>
   </dict>
  </dict>
+ <!-- For the preview at the space bar, which macOS asks by the name of a type: the names other programs use where there is one (TeXShop, BibDesk, CotEditor), one of our own
+      for the three that have none. The entries above keep their endings, so the icons do not depend on these. -->
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.tug.tex</string>
+  <key>UTTypeDescription</key><string>TeX and LaTeX</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>tex</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.tug.sty</string>
+  <key>UTTypeDescription</key><string>LaTeX package</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>sty</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.tug.cls</string>
+  <key>UTTypeDescription</key><string>LaTeX class</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>cls</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.tug.tex.bibtex</string>
+  <key>UTTypeDescription</key><string>Bibliography</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>bib</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>org.lua.lua-source</string>
+  <key>UTTypeDescription</key><string>Lua source</string>
+  <key>UTTypeConformsTo</key><array><string>public.source-code</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>lua</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>io.github.aliperdehan.pdfmd.qmd</string>
+  <key>UTTypeDescription</key><string>Quarto Markdown</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>qmd</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>io.github.aliperdehan.pdfmd.typ</string>
+  <key>UTTypeDescription</key><string>Typst</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>typ</string></array>
+  </dict>
+ </dict>
+ <dict>
+  <key>UTTypeIdentifier</key><string>io.github.aliperdehan.pdfmd.csl</string>
+  <key>UTTypeDescription</key><string>Citation style</string>
+  <key>UTTypeConformsTo</key><array><string>public.xml</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>csl</string></array>
+  </dict>
+ </dict>
 </array>
 <key>UTExportedTypeDeclarations</key><array>
  <dict>

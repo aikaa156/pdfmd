@@ -1,6 +1,6 @@
 import Foundation
 
-let appVersion = "0.6.44"
+let appVersion = "0.6.45"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:
@@ -103,6 +103,10 @@ enum Settings {
         Item(key: "previewBreaks", value: 0, label: "Keep single line breaks", help: "1 = a line break inside a paragraph is shown as one, as Obsidian does; 0 = the paragraph runs on, as Pandoc sets it", tab: "Preview", kind: .flag),
         Item(key: "previewSourceSize", value: 12, label: "Size of the source (px)", help: "the size of the letters in the preview's source view; its font and colours are the editor's", tab: "Preview"),
         Item(key: "previewMaxKB", value: 2000, label: "Read at most (KB)", help: "a longer file is shown up to here, and a line at its end says so", tab: "Preview"),
+        Item(key: "previewPictures", value: 1, label: "Show the pictures of a Colophon Document", help: "1 = the preview of an .mdz shows the pictures that lie inside it; 0 = a box with the name, as in every other file", tab: "Preview", kind: .flag),
+        Item(key: "previewPicturesMB", value: 20, label: "Pictures at most (MB)", help: "the preview of an .mdz shows pictures up to this size in all, in the order of the text; a picture that no longer fits is a box with its name", tab: "Preview"),
+        Item(key: "previewPictureMegapixels", value: 50, label: "Largest picture (megapixels)", help: "a picture of an .mdz with more pixels than this, in millions, is a box with its name in the preview; 0 = no limit", tab: "Preview"),
+        Item(key: "previewSeconds", value: 5, label: "Wait for pictures (s)", help: "when the pictures of an .mdz keep its preview from answering for this many seconds, it is shown without them; 0 = no limit. A file without pictures has no limit", tab: "Preview"),
         Item(key: "startupWindow", value: 0, label: "A new editor window starts as", help: "0 = the plain editor; 1 = with the result beside the text (slower to open: pdfmd starts with it). Showing or hiding the result sets it", tab: "Studio", kind: .choice([0, 1])),
         Item(key: "studioPaneMode", value: 0, label: "The result shows", help: "0 = the live view (pdfmd, or pandoc alone where pdfmd cannot run; it follows the typing); 1 = the PDF of the last build (command return). The pane's switch sets it", tab: "Studio", kind: .choice([0, 1])),
         Item(key: "studioPreviewDelayMs", value: 300, label: "Pause before the live view updates (ms)", help: "the live view is made again after the typing has paused this long", tab: "Studio"),

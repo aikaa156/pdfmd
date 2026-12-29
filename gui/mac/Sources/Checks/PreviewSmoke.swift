@@ -3,6 +3,7 @@ import WebKit
 
 /// `pdfmdedit --smoke-preview [FILE --png DIR]`: the preview at the space bar, without Finder and without a window on the screen: the extension stands in the app and is signed, its defaults are
 /// the settings' own, and its page, in the web view the extension uses, shows Markdown and its source, YAML, a file that is cut short and one in another encoding, and lets nothing in a document run.
+/// `--cases FILE` adds the cases of an `.mdz`'s first file (see `PreviewArchiveSmoke`).
 /// With FILE it only draws that file, both views in light and dark, into pictures.
 enum PreviewSmoke {
     private final class Waiter: NSObject, WKNavigationDelegate {
@@ -12,16 +13,24 @@ enum PreviewSmoke {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { problem = error; done = true }
     }
     private static var failed = 0
-    private static func check(_ name: String, _ ok: Bool, _ detail: String = "") { print("\(ok ? "ok  " : "FAIL") \(name)\(ok || detail.isEmpty ? "" : ": \(detail)")"); if !ok { failed += 1 } }
+    static func check(_ name: String, _ ok: Bool, _ detail: String = "") { print("\(ok ? "ok  " : "FAIL") \(name)\(ok || detail.isEmpty ? "" : ": \(detail)")"); if !ok { failed += 1 } }
 
-    private static func js(_ web: WKWebView, _ code: String) -> String {
+    static func js(_ web: WKWebView, _ code: String) -> String {
         var value = "", done = false
         web.evaluateJavaScript(code) { r, e in value = r.map { "\($0)" } ?? "error \(String(describing: e))"; done = true }
         _ = PDFSmoke.wait(10) { done }
         return value
     }
 
-    private static func open(_ file: URL, _ folder: URL, _ settings: UserDefaults, dark: Bool = false) -> (NSWindow, WKWebView)? {
+    /// What Finder waits for (`PreviewPage.state`).
+    static func state(_ web: WKWebView) -> String {
+        var said: String?, done = false
+        PreviewPage.state(of: web) { said = $0; done = true }
+        _ = PDFSmoke.wait(10) { done }
+        return said ?? "nothing"
+    }
+
+    static func open(_ file: URL, _ folder: URL, _ settings: UserDefaults, dark: Bool = false) -> (NSWindow, WKWebView)? {
         let waiter = Waiter(), window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 700), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         guard let web = try? PreviewPage.view(for: file, folder: folder, settings: settings, frame: window.contentView!.bounds, delegate: waiter) else { return nil }
@@ -32,6 +41,7 @@ enum PreviewSmoke {
     }
 
     static func run(_ args: [String]) -> Never {
+        setvbuf(stdout, nil, _IOLBF, 0)                    // what was said stays said when a check crashes
         NSApplication.shared.setActivationPolicy(.prohibited)
         let bundle = Bundle.main.builtInPlugInsURL?.appendingPathComponent("ColophonPreview.appex"), inside = bundle?.appendingPathComponent("Contents/Resources/web")
         guard let folder = inside.flatMap({ FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }) ?? WebStudioController.webRoot() else { print("FAIL no page"); exit(1) }
@@ -47,7 +57,7 @@ enum PreviewSmoke {
             for dark in [false, true] {
                 guard let (_, web) = open(file, folder, settings, dark: dark) else { failed += 1; continue }
                 for view in ["preview", "source"] {
-                    _ = js(web, "PreviewPage.show('\(view)'); 1"); var done = false
+                    _ = js(web, "PreviewPage.show('\(view)'); 1"); _ = state(web); var done = false
                     web.takeSnapshot(with: nil) { image, _ in
                         if let t = image?.tiffRepresentation, let png = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: args[i + 1]).appendingPathComponent("\(view)-\(dark ? "dark" : "light").png")) }
                         done = true
@@ -94,6 +104,14 @@ enum PreviewSmoke {
         if let (_, web) = open(write("c.yaml", Data("key: value # said\n".utf8)), folder, settings) {
             check("YAML has its source only, coloured", js(web, "[PreviewPage.state().view, PreviewPage.state().switch, document.querySelectorAll('#source .syn-key').length, document.querySelectorAll('#source .syn-comment').length].join()") == "source,false,1,1")
         } else { check("the YAML page opens", false) }
+
+        for (name, text, expected) in [("d.qmd", "# Head\n", "preview,true,markdown"), ("d.mkd", "# Head\n", "preview,true,markdown"), ("d.tex", "% said\n", "source,false,tex"), ("d.sty", "% said\n", "source,false,tex"), ("d.cls", "% said\n", "source,false,tex"),
+                                       ("d.bib", "@book{a, title = {B}}\n", "source,false,bibtex"), ("d.json", "{\"a\": \"*b* <i>\"}\n", "source,false,"), ("d.typ", "= Head\n", "source,false,"), ("d.lua", "-- said\n", "source,false,"), ("d.csl", "<style>x</style>\n", "source,false,")] {
+            if let (_, web) = open(write(name, Data(text.utf8)), folder, settings) {
+                check("\(name) is shown as what it is", js(web, "[PreviewPage.state().view, PreviewPage.state().switch, PreviewPage.state().syntax].join()") == expected && js(web, "(PreviewPage.show('source'), document.querySelector('#source code').textContent)") == text && (!expected.contains("tex") || js(web, "document.querySelectorAll('#source span').length") != "0"), js(web, "JSON.stringify(PreviewPage.state())"))
+            } else { check("the page of \(name) opens", false) }
+        }
+        PreviewArchiveSmoke.run(dir, folder, settings, cases: args.firstIndex(of: "--cases").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil })
 
         check("the window's size is a setting", PreviewPage.size(folder: folder, settings: settings) == NSSize(width: 800, height: 700))
         settings.set(640, forKey: "previewWindowWidth"); settings.set(-1, forKey: "previewWindowHeight")

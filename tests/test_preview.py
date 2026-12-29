@@ -7,13 +7,17 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+import warnings
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
 PREVIEW, MAC = ROOT / "gui" / "web" / "preview", ROOT / "gui" / "mac"
 NODE = shutil.which("node")
 
@@ -33,11 +37,62 @@ class Settings(unittest.TestCase):
         info = plistlib.loads((MAC / "Preview" / "Info.plist").read_bytes())
         app = plistlib.loads((MAC / "Resources" / "Info.plist").read_bytes())
         self.assertTrue(info["CFBundleIdentifier"].startswith(app["CFBundleIdentifier"] + "."))
-        self.assertEqual(info["NSExtension"]["NSExtensionAttributes"]["QLSupportedContentTypes"], ["net.daringfireball.markdown", "public.yaml"])
+        self.assertEqual(info["NSExtension"]["NSExtensionAttributes"]["QLSupportedContentTypes"][:3], ["net.daringfireball.markdown", "public.yaml", "org.mdzip.mdz"])
         rights = plistlib.loads((MAC / "Preview" / "ColophonPreview.entitlements").read_bytes())
         self.assertIs(rights["com.apple.security.app-sandbox"], True)
         self.assertEqual([right for right in rights if "write" in right], [])
-        self.assertIn("default-src 'none'", (PREVIEW / "index.html").read_text(encoding="utf-8"))
+        policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', (PREVIEW / "index.html").read_text(encoding="utf-8")).group(1)
+        self.assertEqual([part.strip() for part in policy.split(";")], ["default-src 'none'", "script-src 'self' file:", "style-src 'self' file: 'unsafe-inline'", "img-src data:"])
+
+    def test_the_words_name_the_right_page_and_the_right_type(self):
+        words = (MAC / "Sources" / "Settings" / "SettingsWords.swift").read_text(encoding="utf-8")
+        title = re.search(r'Page\(id: "Preview", title: "([^"]*)"', words).group(1)
+        self.assertIn(f"(Settings &gt; {title})", (PREVIEW / "preview.js").read_text(encoding="utf-8"))
+        app = plistlib.loads((MAC / "Resources" / "Info.plist").read_bytes())
+        said = {kind["UTTypeIdentifier"]: kind["UTTypeDescription"] for kind in app["UTImportedTypeDeclarations"]}
+        self.assertEqual(said["org.lua.lua-source"], "Lua source")
+
+    def test_every_ending_it_shows_has_a_type_that_the_extension_takes(self):
+        app = plistlib.loads((MAC / "Resources" / "Info.plist").read_bytes())
+        taken = plistlib.loads((MAC / "Preview" / "Info.plist").read_bytes())["NSExtension"]["NSExtensionAttributes"]["QLSupportedContentTypes"]
+        declared = {ending: kind["UTTypeIdentifier"] for kind in app["UTImportedTypeDeclarations"] for ending in kind["UTTypeTagSpecification"]["public.filename-extension"]}
+        self.assertEqual(set(declared), {"mdz", "qmd", "tex", "sty", "cls", "typ", "bib", "lua", "csl"})
+        self.assertEqual(set(declared.values()) - set(taken), set())
+        self.assertIn("public.json", taken)                                          # macOS declares it itself
+        # the names that other programs give the same endings: macOS takes one of them, and which one depends on what is installed
+        self.assertEqual({"edu.uo.texshop.tex", "org.tug.bibtex.bib", "org.tug.lua", "com.unknown.typ"} - set(taken), set())
+        self.assertEqual(len(taken), len(set(taken)))
+        # an icon belongs to an entry, and an entry with names of types loses its endings
+        for entry in app["CFBundleDocumentTypes"]:
+            self.assertFalse("LSItemContentTypes" in entry and "CFBundleTypeExtensions" in entry, entry["CFBundleTypeName"])
+        endings = {ending for entry in app["CFBundleDocumentTypes"] for ending in entry.get("CFBundleTypeExtensions", [])}
+        self.assertLessEqual(set(declared) - {"mdz"}, endings)
+
+
+class FirstFile(unittest.TestCase):
+    """Which file of an `.mdz` opens first. The extension has no Python and chooses by a copy of the rules in Swift: `--smoke-preview --cases` runs the same cases."""
+
+    def test_pdfmd_chooses_as_the_cases_say(self):
+        from pdfmd_mdz.container import Limits, MdzError, read, read_file
+        from pdfmd_mdz.manifest import NAME, Manifest, parse
+        from pdfmd_mdz.route import entry_of
+
+        with tempfile.TemporaryDirectory() as folder:
+            for number, case in enumerate(json.loads((ROOT / "tests" / "fixtures" / "mdz-first-cases.json").read_text(encoding="utf-8"))):
+                path = Path(folder) / f"{number}.mdz"
+                with warnings.catch_warnings(), zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                    warnings.simplefilter("ignore")                                      # a name that is there twice
+                    for name, text in case["files"]:
+                        info = zipfile.ZipInfo("x")
+                        info.filename, info.compress_type = name, zipfile.ZIP_DEFLATED      # as it is: ZipInfo() itself would change some
+                        archive.writestr(info, text)
+                with self.subTest(case=case["case"]):
+                    try:
+                        found = read(path, Limits())
+                        first = entry_of(found, parse(read_file(found, NAME)) if NAME in found.files else Manifest(), None)
+                    except MdzError:
+                        first = None
+                    self.assertEqual(first, case["first"])
 
 
 @unittest.skipUnless(NODE, "needs node")
@@ -92,6 +147,18 @@ class Rendering(unittest.TestCase):
             ("![Cap *x*](a%20b.png){width=3}", "<span class=\"picture\"><b>Picture</b> a b.png<br>Cap <em>x</em></span>"),
         ])
 
+    def test_a_picture_that_the_program_can_give_is_asked_for(self):
+        self.node(r'''
+const asked = t => { const pictures = [], html = render(t, { pictures }); return [html, pictures]; };
+let [html, pictures] = asked("![Cap](a%20b.png){width=50% .x} x ![[Pasted 1.png|300]] ![[n.png]] ![r][p] ![c\\_d](<../e\\_f (1).png> \"t\"){width=\"3cm\"}\n\n[p]: q.svg");
+assert.deepEqual(pictures, [{ to: "a%20b.png", exact: false, width: "50%" }, { to: "Pasted 1.png", exact: true, width: "300px" }, { to: "n.png", exact: true, width: "" },
+  { to: "q.svg", exact: false, width: "" }, { to: "../e_f (1).png", exact: false, width: "3cm" }]);
+assert.deepEqual([...html.matchAll(/<span class="picture" data-picture="([0-9]+)">/g)].map(m => +m[1]), [0, 1, 2, 3, 4]);
+assert.equal(asked("![a](b.png)")[0], '<span class="picture" data-picture="0"><b>Picture</b> b.png<br>a</span>');      // alone it is a block, as without
+for (const w of ["1e9px", "3 cm;x:y", "calc(1px)", "-3px", "\"", "url(x)"]) assert.equal(asked(`![a](b.png){width="${w}"}`)[1][0].width, "", w);
+assert.equal(asked("`![a](b.png)`")[1].length, 0);
+''')
+
     def test_math_and_chemistry(self):
         self.node(r'''
 const of = t => (mathml(t, true) || "none").replace(/<\/?math[^>]*>/g, "").replace(/ (mathvariant|stretchy|form|lspace|rspace|fence)="[^"]*"/g, "");
@@ -117,10 +184,10 @@ let seed = 7; const next = n => (seed = (seed * 48271) % 2147483647) % n, single
 const known = new Set("h1 h2 h3 h4 h5 h6 p em strong code pre del sub sup mark b i u s small ins kbd samp q cite var abbr a span br wbr hr ul ol li dl dt dd blockquote section figure figcaption div table caption thead tbody tr th td math mrow mi mo mn mtext mspace mfrac msqrt mroot msub msup msubsup munder mover munderover mmultiscripts mprescripts mtable mtr mtd".split(" "));
 for (let n = 0; n < 4000; n++) {
   let t = ""; for (let k = next(40) + 1; k; k--) t += parts[next(parts.length)];
-  const html = render(t, { math: mathml }), open = [];
+  const html = render(t, { math: mathml, pictures: n % 2 ? [] : undefined }), open = [];
   for (const m of html.matchAll(/<(\/?)([A-Za-z0-9]*)([^>]*)>/g)) {
     assert.ok(known.has(m[2]), JSON.stringify(t) + " -> " + m[0]);
-    assert.ok(/^( (class|title|type|start|width|minsize|maxsize|stretchy|fence|form|lspace|rspace|mathvariant|display|displaystyle|linethickness|accent)="[^"<]*")*$/.test(m[3]), JSON.stringify(t) + " -> " + m[0]);
+    assert.ok(/^( data-picture="[0-9]+"| (class|title|type|start|width|minsize|maxsize|stretchy|fence|form|lspace|rspace|mathvariant|display|displaystyle|linethickness|accent)="[^"<]*")*$/.test(m[3]), JSON.stringify(t) + " -> " + m[0]);
     if (single.has(m[2])) continue;
     if (m[1]) assert.equal(open.pop(), m[2], JSON.stringify(t) + " -> " + html); else open.push(m[2]);
   }
