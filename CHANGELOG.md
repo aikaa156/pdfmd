@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.55a — 2026-12-29 — Colophon 0.6.44
+
+Pre-edit state: commit `cd865e51`.
+
+**The page layouts of a PDF have small drawings.** The five rows of View > Page Layout, and
+of the right-click menu in the Mac's PDF window, show how the pages lie; a layout that
+scrolls is open at the edge where the pages go on. They take the colour of the menu's words
+(`gui/mac/Sources/PDF/LayoutIcon.swift`).
+
+Test: `pdfmdedit --smoke-pdf` (five different drawings). They were drawn large and looked at;
+the menu itself was not opened by hand.
+
 ## v3.36.55 — 2026-12-29 — Colophon 0.6.43
 
 Pre-edit state: commit `46e3caa7`.

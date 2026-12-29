@@ -407,6 +407,8 @@ enum PDFSmoke {
             let top = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.first { $0.title == "Page Layout" }
             let rows = top?.submenu?.items ?? []
             check("the menu has the five page layouts", rows.map(\.title) == ["One below the other", "One beside the other", "One at a time", "Two side by side, scrolling", "Two side by side"] && top?.isHidden == false, "\(rows.map(\.title))")
+            let drawn = rows.compactMap { $0.image?.tiffRepresentation }
+            check("each layout has a drawing of its own, in the colour of the menu", Set(drawn).count == 5 && rows.allSatisfy { $0.image?.isTemplate == true && $0.image?.size == LayoutIcon.size } && LayoutIcon.image(9) == nil)
             app.showCommands(for: "text")
             check("only for a PDF", top?.isHidden == true)
             c.fitWidth(nil)

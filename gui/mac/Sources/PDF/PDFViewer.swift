@@ -160,6 +160,7 @@ final class PagesView: PDFView {
         return zip(values, SettingsWords.names[item.key] ?? []).map { value, name in
             let row = NSMenuItem(title: name, action: #selector(PDFWindowController.setPageLayout(_:)), keyEquivalent: "")
             row.tag = Int(value) ?? 0
+            row.image = LayoutIcon.image(row.tag)
             return row
         }
     }

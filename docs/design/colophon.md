@@ -439,7 +439,7 @@ Small and clear, first:
   PDF is older and offers to build one where there is none; the live view is not printed, it has no pages. A PDF that `output` settings or `-o` put elsewhere is not found.
 - Built (3.35.214, Colophon 0.5.97): a `.tex` or `.typ` that is open is built itself and can be pinned (`is_document` in `lib/pdfmd_serve/core.py`, the same rule in `app.js`). LaTeX
   without a `\documentclass` or a document environment is a chapter or a preamble: Build makes the main document then, so with `main.tex` pinned it does from every chapter.
-- Built (Colophon 0.5.100): the right-click menu of the Mac's PDF window has the five layouts of View > Page Layout in the place of PDFKit's four.
+- Built (Colophon 0.5.100): the right-click menu of the Mac's PDF window has the five layouts of View > Page Layout in the place of PDFKit's four, each with a small drawing of its own (Colophon 0.6.44, `gui/mac/Sources/PDF/LayoutIcon.swift`).
 - Built (Colophon 0.5.99): in the studio the text and the live view scroll together (`js/together.js`). The side that the wheel, a finger or a key moves leads, the text also while its
   caret moves (find, Go to Line); a double click in the view leaves the view where it is; while one types the view does not move. View > Scroll Together turns it off (`scrollTogether`).
 - Built (Colophon 0.5.101): the same in the Mac's text window, both ways (`studioFollow`, the same line in View); pandoc's own page, without a server, still only follows the text.
@@ -790,6 +790,7 @@ look, with a switch to its source in the same place; side by side is refused the
     extension read every file of the person: not taken.
   - A `WKWebView` inside stays empty without the entitlement `com.apple.security.network.client`, although nothing is loaded; the page's Content-Security-Policy refuses every address.
   - Nothing of a document becomes HTML: every character is escaped, only the page's own tags come out (`tests/test_preview.py` tries 4,000 random texts).
+- **A PDF at the space bar stays macOS's** (decided on 2026-12-29): its own window has the pages, their small pictures and Mark Up. "Open with" there names the program that opens PDFs by default.
 - **Settings** (the page Space Bar; `gui/web/preview/defaults.json` has the same defaults, and two checks compare them): what is shown first, font (the system's sans by default, as Obsidian
   does, since the window is small and is no picture of the paper; `serif` or any font), size, line height, width, the size of the window, background, the size of the source, the metadata, whether a single line
   break is kept (Pandoc's reading against Obsidian's), how much of a long file is read. Light and dark follow the system.
