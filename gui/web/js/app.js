@@ -264,6 +264,7 @@
       if (S.files[path] !== f) return;
       f.pdf.close();
     }
+    if (f?.view === "convert") f.panel.dispose();
     S.editor.forgetDocument(path);
     delete S.files[path];                         // the next open reads it again
     S.tabs = S.tabs.filter(p => p !== path);
@@ -1069,7 +1070,7 @@
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, formats: S.exports, limit: () => num("convertMost"),
+      api, words, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
       async build(request) {

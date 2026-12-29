@@ -15,12 +15,13 @@
   // Only the server knows whether the name (or a picture folder) is free.
   async function make(file, format, build) {
     const stem = file.replace(/\.[^./]+$/, "");
+    const original = stem + "." + format.extension;
     for (let n = 1; ; n++) {
       const output = stem + (n === 1 ? "" : "-" + n) + "." + format.extension;
       if (output.toLowerCase() === file.toLowerCase()) continue;
       const result = await build({ file, format: format.id, output, replace: false });
       if (result.code === "exists" || result.code === "output_is_source") continue;
-      return { ...result, path: result.outputs?.[0] || output, renamed: n > 1 };
+      return { ...result, original, path: result.outputs?.[0] || output, renamed: n > 1 };
     }
   }
   const binary = path => /\.(docx?|odt|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
@@ -37,9 +38,38 @@
     node.onclick = action;
     return node;
   }
-  async function preview(box, path, ctx) {
+  function sourcePage(text, ctx) {
+    const pre = el("pre", "");
+    if (!window.AppSyntax) { pre.textContent = text; return pre; }
+    const colours = AppSyntax.runs(ctx.syntax ||= AppSyntax.compile(ctx.syntaxes), "markdown", text);
+    let end = 0;
+    for (const [from, to, role] of colours) {
+      pre.append(text.slice(end, from), el("span", "syn-" + role, text.slice(from, to)));
+      end = to;
+    }
+    pre.append(text.slice(end));
+    return pre;
+  }
+
+  // The server streams pictures and PDFs only. For binary exports use the live
+  // rendering of the source, explicitly labelled, without inserting its HTML.
+  async function sample(box, source, ctx) {
+    const text = ctx.text(source) ?? (await ctx.api.peekFile(source)).text;
+    const template = document.createElement("template");
+    template.innerHTML = await ctx.api.renderLive(source, text, false);
+    const article = el("div", "cvSample");
+    for (const node of template.content.querySelectorAll("h1,h2,h3,h4,p,pre,li")) {
+      article.append(el(node.localName, "", node.textContent));
+    }
+    if (!article.childElementCount) throw Error(ctx.words.noPreview);
+    box.replaceChildren(article, el("small", "cvApprox", ctx.words.approximate));
+  }
+  async function preview(box, path, ctx, source) {
     try {
-      if (/\.pdf$/i.test(path)) {
+      if (binary(path)) {
+        if (source && !word(source)) await sample(box, source, ctx);
+        else box.replaceChildren(el("span", "dim", ctx.words.noPreview));
+      } else if (/\.pdf$/i.test(path)) {
         const pdf = await AppPdf.load();
         const task = pdf.getDocument(await ctx.api.rawUrl(path));
         try {
@@ -56,7 +86,7 @@
         box.replaceChildren(image);
       } else {
         const text = ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
-        box.replaceChildren(el("pre", "", text));
+        box.replaceChildren(/\.(md|markdown)$/i.test(path) ? sourcePage(text, ctx) : el("pre", "", text));
       }
     } catch { box.replaceChildren(el("span", "dim", ctx.words.noPreview)); }
   }
@@ -82,10 +112,10 @@
     const counts = api.store.get("convertCounts", {});
     const link = path => button("cvName", name(path), () => ctx.open(path));
     let observer, source, formats, running = false, selected;
-    function card(path, renamed) {
+    function card(path, result) {
       const paper = el("div", "cvPaper");
-      const page = el("div", "cvPage", paper, link(path), el("small", "", renamed ? w.taken : ""));
-      preview(paper, path, ctx);
+      const page = el("div", "cvPage", paper, link(path), el("small", "", result?.renamed ? w.taken.replace("{name}", name(result.original)) : ""));
+      preview(paper, path, ctx, result && source);
       return page;
     }
     async function run(f) {
@@ -99,7 +129,7 @@
         counts[f.id] = (counts[f.id] || 0) + 1;
         api.store.set("convertCounts", counts);
         selected = f.id;
-        pages.replaceChildren(card(source), card(result.path, result.renamed));
+        pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
         draw();
       } catch (e) { status.replaceChildren(e.message); }
@@ -246,6 +276,7 @@
       show(dragged);
       dragged = null;
     };
+    tab.dispose = () => { observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return show(path);

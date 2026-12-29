@@ -4803,7 +4803,7 @@ window.FIXTURES = {
     "one": "1 file",
     "pick": "Choose a project file",
     "saved": "saved beside it.",
-    "taken": "The original name was taken.",
+    "taken": "{name} was there already and stays",
     "busy": "Wait until the build has ended.",
     "running": "Converting…",
     "failed": "The file could not be converted.",
@@ -4835,7 +4835,8 @@ window.FIXTURES = {
      "Notes and manuals",
      "Publishing and data",
      "Pictures"
-    ]
+    ],
+    "approximate": "Approximate preview"
    },
    "first": {
     "title": "Finish setting up {{app}}",
