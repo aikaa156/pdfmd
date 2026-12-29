@@ -1,93 +1,13 @@
 # Design: trust and security (draft 1, public-safe body)
-True as of pdfmd 3.35.92 (2026-12-23, the open work checked against the code).
-True as of pdfmd 3.35.59 (2026-12-14, TeX search folders).
-True as of pdfmd 3.35.49 (2026-12-14, Report outside bibliographies in each build).
-True as of pdfmd 3.35.48 (2026-12-14, Keep inline references out of the Typst file check).
-True as of pdfmd 3.35.44 (2026-12-14, Keep embedded resources beside Typst exports).
-True as of pdfmd 3.35.42 (2026-12-14, Verify LaTeX-safe bibliography copies).
-True as of pdfmd 3.35.41 (2026-12-14, Verify cached Typst templates and partials).
-True as of pdfmd 3.35.40 (2026-12-14, Pin checked bibliography reads and Windows Typst copies).
-True as of pdfmd 3.35.30 (2026-12-13, Publish Typst export resources after writer success).
-True as of pdfmd 3.35.27 (2026-12-13, Apply global Typst copy limits to every input format).
-True as of pdfmd 3.35.26 (2026-12-13, Check late native bibliographies on the project drive).
-True as of pdfmd 3.35.25 (2026-12-13, Verify cached bibliography winners before admission).
-True as of pdfmd 3.35.24 (2026-12-13, Publish measured pictures without overwriting files).
-True as of pdfmd 3.35.23 (2026-12-13, Read the checked bibliography path).
-True as of pdfmd 3.35.21 (2026-12-13, Windows Typst resource copies).
-True as of pdfmd 3.34.642 (2026-12-08, defaults reuse across line endings).
-True as of pdfmd 3.34.640 (2026-12-08, exact Typst root options).
-True as of pdfmd 3.34.639 (2026-12-08, Office defaults preflight timeouts).
-True as of pdfmd 3.34.634 (2026-12-08, LaTeX export cache containment).
-True as of pdfmd 3.34.631 (2026-12-08, Studio Origin matching).
-True as of pdfmd 3.34.614 (2026-12-07, smallest global header-read ceiling).
-True as of pdfmd 3.34.612 (2026-12-07, named configuration and folder discovery diagnostics).
-True as of pdfmd 3.34.610 (2026-12-07, aggregate note expansion cap).
-True as of pdfmd 3.34.623 (2026-12-08, linked-note metadata discovery).
-True as of pdfmd 3.34.597 (2026-12-07, Pandoc defaults parse reuse).
-True as of pdfmd 3.34.593b (2026-12-07, rst defaults cap summary).
-True as of pdfmd 3.34.593a (2026-12-07, context-free attribution note scope).
-True as of pdfmd 3.34.593 (2026-12-07, Eisvogel cap and engine chain note).
-True as of pdfmd 3.34.592 (2026-12-07, defaults suffix note containment).
-True as of pdfmd 3.34.594 (2026-12-07, bounded Office kit preamble settlement).
-True as of pdfmd 3.34.590 (2026-12-07, output budget ID and absolute rst image probes).
-True as of pdfmd 3.34.589 (2026-12-07, backup pruning note).
-True as of pdfmd 3.34.588 (2026-12-07, size budgets and absolute rst images).
-True as of pdfmd 3.34.587 (2026-12-07, smallest global backup retention).
-True as of pdfmd 3.34.586 (2026-12-07, bounded Eisvogel preflight).
-True as of pdfmd 3.34.585 (2026-12-07, Pandoc defaults suffix note).
-True as of pdfmd 3.34.584 (2026-12-07, D242 rst defaults byte cap).
-True as of pdfmd 3.34.583 (2026-12-06, context-free attribution note compatibility).
-True as of pdfmd 3.34.582 (2026-12-06, retained YAML parser failures).
-True as of pdfmd 3.34.579 (2026-12-06, malformed retained metadata keeps the ceiling).
-True as of pdfmd 3.34.578 (2026-12-06, smallest global cap for context-free attribution).
-True as of pdfmd 3.34.577 (2026-12-06, bounded rst defaults reads).
-True as of pdfmd 3.34.574 (2026-12-06, backup discovery with global shorthand).
-True as of pdfmd 3.34.569 (2026-12-06; reference-image budget checks).
-True as of pdfmd 3.34.564 (2026-12-06, Office profile recovery selectors).
-True as of pdfmd 3.34.556 (2026-12-06; reference-style attachment images).
-True as of pdfmd 3.34.551 (2026-12-06; iterative template link preflight).
-True as of pdfmd 3.34.550 (2026-12-06; CSV extraction resource paths).
-True as of pdfmd 3.34.549 (2026-12-06, invalid PDF picture records).
-True as of pdfmd 3.34.544 (2026-12-05, bounded retained global metadata).
-True as of pdfmd 3.34.543 (2026-12-05, direct Office profile selection).
-True as of pdfmd 3.34.541 (2026-12-05, backup snapshot fallback).
-True as of pdfmd 3.34.540 (2026-12-05, D228 optional read cap overrides).
-True as of pdfmd 3.34.538 (2026-12-05, Office profile validation).
-True as of pdfmd 3.34.533 (2026-12-05, D227 box span provenance).
-True as of pdfmd 3.34.532 (2026-12-05, D227 backup destinations).
-True as of pdfmd 3.34.531 (2026-12-05, D227 optional read ceilings).
-True as of pdfmd 3.34.530a (2026-12-05, D224 restore decoder guidance).
-True as of pdfmd 3.34.530 (2026-12-05, D224 optional read budgets).
-True as of pdfmd 3.34.529 (2026-12-05, D224 Office profile fallback).
-True as of pdfmd 3.34.518 (2026-12-04; wikilink heading scans follow the document limit policy).
-True as of pdfmd 3.34.498 (2026-12-04; bundle paths for extensionless graphics).
-True as of pdfmd 3.34.495 (2026-12-04; decoded restore budgets and manifest validation).
-True as of pdfmd 3.34.494 (2026-12-04; cache record checks at each write or prune).
-True as of pdfmd 3.34.492 (2026-12-04; project Office profile permissions).
-True as of pdfmd 3.34.491 (2026-12-04; Lua warning attribution from Pandoc defaults).
-True as of pdfmd 3.34.487 (2026-12-04; private Pandoc metadata guard).
-True as of pdfmd 3.34.486 (2026-12-04; checked header copies in the measurement prepass).
-True as of pdfmd 3.34.485 (2026-12-04; Pandoc spreadsheet path checks).
-True as of pdfmd 3.34.484 (2026-12-04; permission for named Office profiles).
-True as of pdfmd 3.34.478 (2026-12-04; restore budget and bundle links).
-True as of pdfmd 3.34.475 (2026-12-04; template path and partial checks).
-True as of pdfmd 3.34.474 (2026-12-04; build record cache confinement).
-True as of pdfmd 3.34.472 (2026-12-04; shared bounded numeric readers).
-True as of pdfmd 3.34.471 (2026-12-04; bounded LaTeX header reads).
-True as of pdfmd 3.34.470 (2026-12-04; Lua warning attribution).
-True as of pdfmd 3.34.469 (2026-12-04; user preset Lua reader paths).
-True as of pdfmd 3.34.468 (2026-12-04; note embed limits).
-True as of pdfmd 3.34.444 (2026-12-03; raw internal metadata, file boundaries and Lua reader permissions).
-True as of pdfmd 3.34.412 (2026-12-03; restore confinement checks the atomic writer's link target).
-True as of pdfmd 3.34.371 (2026-12-03; backup.pdfs ceiling).
+True as of pdfmd 3.36.90 (2026-12-30): every name and default checked against the code, the main statements by the tests behind them and by tries; the route map and the defaults table were not run again.
 Marks: [exists] found in the checkout by that script; [docs] documented (README, docs/reference.md, `--help`, the `--setup` registry); [entry] only in an old entry, never re-checked.
 History: notes entries 3bt/3bu (Quarto trust model), 3du point 8 and 18 (kit trust, folder options), D126 + 3di + 3en (`--security`), 3ff + 3fk (untrusted documents for agents), D151 (code-running kits), 3dl (fetched templates), the audit reports R-series (security findings).
 
 ## 1. Current truth (one screen)
 - pdfmd builds documents someone else may have written; what it will believe is governed by a handful of SEPARATE switches and rules, not one policy. There is NO `--security` flag yet (D126 decided it will be ONE common policy that every renderer enforces; default = today's behaviour). [exists: no `--security` in code]
-- What is already guarded: remote files and images and raw HTML on the NATIVE renderer only (`--allow-remote-images`, `--allow-unsafe-urls` and `--no-html` set the native renderer's options; on the Pandoc routes pdfmd has `--no-auto remoteimages` for its own SVG fetch and nothing general; survey 2026-12-02), embedded Lua filters (trusted by hash: `--trust-embedded`, `trusted-filters.txt` in the config folder), discovered and named Lua filters (`--trust-lua FOLDER|FILE`, `known-lua.txt`, `trusted-lua-folders.txt`: a NOTE when a filter is new or edited, it ALWAYS runs, `--strict` skips it), trusted folders (`--trust DIR`, `--untrust DIR`, `trusted-folders.txt`), folder-level options (`folder_options_safe` removes project permission grants and user-only settings; Office checks profile selections against the tool-path permission), the local server (`--serve`: 127.0.0.1 only, port 0, token cookie, Host and Origin checks, paths contained in the project, body cap `serve-max-request-mb`, a CSP). The live view checks the project boundary before its Python citation passes read excerpt records or bibliographies. [exists; docs]
+- What is already guarded: remote files and images and raw HTML on the NATIVE renderer only (`--allow-remote-images`, `--allow-unsafe-urls` and `--no-html` set the native renderer's options; on the Pandoc routes pdfmd has `--no-auto remoteimages` for its own SVG fetch and nothing general; survey 2026-12-02), embedded Lua filters (trusted by hash: `--trust-embedded`, `trusted-filters.txt` in the config folder), discovered and named Lua filters (`--trust-lua FOLDER|FILE`, `known-lua.txt`, `trusted-lua-folders.txt`: a NOTE when a filter is new or edited, it ALWAYS runs, `--strict` skips it), trusted folders (`--trust DIR`, `--untrust DIR`, `trusted-folders.txt`), folder-level options (`folder_options_safe` removes project permission grants and user-only settings; Office checks profile selections against the tool-path permission), the local server (`--serve`: 127.0.0.1 only, port 0, token cookie, Host and Origin checks, paths contained in the project, body cap `serve-max-request-mb`, a CSP), and a picture from the web in the live view (fetched only after Show Pictures, by `POST /api/picture`, never from this computer or its own network, also not after a redirect, within `serve-picture-mb` and `serve-picture-seconds`; `lib/pdfmd_serve/web_picture.py`, 3.36.55). The live view checks the project boundary before its Python citation passes read excerpt records or bibliographies. [exists; docs]
 - An `.mdz` is a stranger's by default (3.36.0, first-use prompt and trust memory in 3.36.9): Lua filters and readers, Word profiles, `.qmd` entries and files that a tool runs by itself do not run unasked for a foreign archive (OS download mark or absent from `mdz-saved.txt`), whatever is trusted for good elsewhere. Interactive terminals prompt `[y] once / [a] always / [n] no` (remembering exact code hashes per file in `trusted-mdz.json`); non-interactive runs hold the code and name `--trust-embedded`. To edit such an archive and save it here does not make it the person's own: that is remembered apart (`mdz-edited.txt`, 3.36.14), and its code is still asked about ([mdz.md](mdz.md), "Opening a foreign file safely"). Raw TeX is read as in any document.
-- The calculator runs no code (its own parser), `\md{}` runs none; diagrams run EXTERNAL tools under a time limit ONLY when the timeout runner and Python are found (otherwise a note says the limit is not applied; 3.32.3); the whole-file `.qmd` route (Quarto) BUILT and runs code chunks (README; docs/reference.md), while Quarto islands/streams and their trust prompt are not built (TODO; routes.md); kits carry Lua filters and, in format 2, data-only engine cards; a code-running kit kind does not exist.
+- The calculator runs no code (its own parser), `\md{}` runs none; diagrams run EXTERNAL tools under a time limit ONLY when the timeout runner and Python are found (otherwise a note says the limit is not applied; 3.32.3); the whole-file `.qmd` route (Quarto) BUILT and runs code chunks (README; docs/reference.md), while Quarto islands/streams and their trust prompt are not built (TODO; routes.md); kits carry Lua filters and, in format 2, data-only engine cards; such a card holds no code but names a program that pdfmd starts (its first-use question is not built: [kits.md](kits.md)). A kit kind that brings code of its own does not exist.
 - Reading policy of an agent's own: pdfmd is called by non-interactive agents on files of any origin; a question to the user is not possible there, so the defaults must be safe without one.
 
 ## 2. The approved trust model (applies to anything that runs code)
@@ -558,7 +478,7 @@ What is verified and what remains unknown:
 ## 4. Gaps, known and measured
 - SURVEY 2026-12-02 (read-only): a PARTIAL per-route inventory; most engine cells are STILL UNKNOWN (map above), so a
   `strict` level cannot yet be promised per route.
-- A document can ask for raw LaTeX; pdfmd's TeX route runs with Pandoc's defaults (no shell escape is enabled by pdfmd; not re-verified); the safety of an `--install` fetch is SHA-256 pinning, not a signature.
+- A document can ask for raw LaTeX; pdfmd's TeX route runs with the TeX installation's own rules. pdfmd never enables the shell escape, and a document cannot ask for it: with `pdf-engine-opt` and `pdf-engine-opts` in the front matter and in `pdfmd-options`, `\write18` and Lua's `os.execute` started nothing under LuaLaTeX, XeLaTeX and pdfLaTeX (tried 2026-12-30, TeX Live on macOS; other installations may allow more); the safety of an `--install` fetch is SHA-256 pinning, not a signature.
 - `pdfmd --serve` checks Host, supplied Origin and authentication before handing a body
   to an endpoint. The HTTP layer may buffer bytes or send `100 Continue` while handling
   headers. A supplied Origin must parse with the HTTP scheme and a local authority;
@@ -622,7 +542,11 @@ never silent: one diagnostic with an id says what was refused and names, in plai
 exist; the safe value applies meanwhile. Anything ignored or shadowed, at every settings layer, is named the same way,
 with the command or setting that changes it.
 
-## 8. Documentation coverage (2026-11-30)
-`--trust-embedded`/`--trust-lua` are in README and reference; `--allow-remote-images`, `--allow-unsafe-urls`, `--no-html` only in reference/help; `folder_options_safe` and the server's security checks are only in code and the audit; no single "untrusted input" page exists.
+## 8. Documentation coverage (2026-12-30)
+In `docs/reference.md`, and the options in `--help` too: `--trust`, `--trust-embedded`, `--trust-lua`, `--trust-file`, `--allow-remote-images`, `--allow-unsafe-urls`, `--no-html`, the server's
+checks and the web pictures; `docs/recipes.md` has the folder trust. The README names none of them, and no single page about untrusted input exists (section 5).
+
+No test names these messages yet: `attachment-outside`, `backup-path-ignored`, `bibliography-lookup`, `budget-image-path-refused` (all four seen in a try on 2026-12-30), `office-profile-used`
+and `typst-template-cache-conflict` (only read).
 
 <!-- proposed: no-execute -->

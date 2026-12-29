@@ -6692,7 +6692,7 @@ in and `timeout=` seconds.
 `pdfmd --serve [FOLDER]` starts a small server for one project folder (the working folder by default) and prints one JSON line:
 `{"api": 1, "url": "http://127.0.0.1:PORT/?t=TOKEN", "port": ..., "token": ..., "root": ...}`. Open the `url`: it shows the project in
 the browser (a file tree, a Markdown editor, a live view rendered by Pandoc), from pages that ship inside pdfmd; nothing else is installed
-and nothing is fetched from the network. An empty folder can start with a new
+and nothing is fetched from the network unasked. An empty folder can start with a new
 Markdown file. When the ranking leaves a tie, the browser can pick a main file for
 the running server session. Ctrl-C stops it. The Mac app's web window uses the same page.
 
