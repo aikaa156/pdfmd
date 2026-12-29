@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.91 — 2026-12-30
+
+Pre-edit state: commit `c39f3108`.
+
+**`pdfmd --history FILE --json`, and the history over the server.** The versions that are kept
+today (copies, git commits, builds in the `.hst`) can be read as JSON, for the History panel of
+Colophon to come. Nothing here writes.
+
+- `pdfmd --history FILE --json [--history-all]`, `GET /api/history?path=NAME[&limit=N][&before=ID]`
+  and `GET /api/history/text?path=NAME&id=ID`: `docs/reference.md`, "JSON reports" and the
+  server's part. A version has a lasting id, its time with the offset, where it comes from, its
+  build and one line on what changed (a heading added or deleted, the heading over the largest
+  change, the title). No absolute path and no author of a commit is in an answer.
+- `serve-history-page` (50): versions in one page. `history-git-timeout` (20 s): one call of git;
+  0 = no git, a negative number = no limit.
+- git is asked only where a repository is, without a prompt or a pager, never in a stranger's
+  `.mdz`, not on a Mac without Apple's tools (its `git` there opens a dialog), and a repository's
+  own settings start no program for it. All versions of a file come from one running git: the
+  first page of 80 commits took 477 starts and 4.5 s before that, now 12 and 0.2 s.
+- Copies made in the same second, or after the clock went back, stay in their order in the plain
+  `--history` list too. A `.hst` with an impossible time no longer ends it in a traceback.
+- Tests: `tests/test_serve_history.py`, `tests/test_history.py`, `tests/test_serve.py`. Not tried
+  on Windows; the page does not use it yet.
+
 ## v3.36.90a — 2026-12-30 — Colophon 0.6.59
 
 Pre-edit state: commit `728ef39c`.

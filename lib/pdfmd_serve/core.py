@@ -363,7 +363,8 @@ class Core:
                  heading_ids: Optional[Callable] = None,
                  max_files: int | None = None, max_file_bytes: int | None = None, max_picture_bytes: int | None = None, picture_seconds: float | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
-                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None):
+                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
+                 history_page: object = ...):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -405,6 +406,8 @@ class Core:
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
         self.program_jobs = None                # background program download queue (programs.py)
+        self.history_page = history_page        # default page size for GET /api/history (None: all)
+        self.history_cache = None               # in-memory history metadata/change cache (history.py)
 
     # ---- dispatch ---------------------------------------------------------------------------------------------------------------
 
@@ -429,8 +432,9 @@ class Core:
                 if handler is None:
                     raise ApiError(405, "method", f"/api/job/ID answers {', '.join(sorted(JOB_METHODS))}, not {route[0]}")
             excerpt = EXCERPT_ROUTES.get(route)
-            if handler is None and excerpt is None:
-                known = {m for (m, p) in ROUTES.keys() | EXCERPT_ROUTES.keys() if p == route[1]}
+            history_action = HISTORY_ROUTES.get(route)
+            if handler is None and excerpt is None and history_action is None:
+                known = {m for (m, p) in ROUTES.keys() | EXCERPT_ROUTES.keys() | HISTORY_ROUTES.keys() if p == route[1]}
                 if known:
                     raise ApiError(405, "method", f"{route[1]} answers {', '.join(sorted(known))}, not {route[0]}")
                 raise ApiError(404, "no_route", f"no such endpoint: {route[0]} {route[1]}")
@@ -441,6 +445,11 @@ class Core:
             if excerpt is not None:
                 from pdfmd_excerpts.api import dispatch
                 status, answer = dispatch(self, excerpt, query, body or {}, range_header)
+                if not isinstance(answer, dict):
+                    return status, answer
+            elif history_action is not None:
+                from . import history
+                status, answer = getattr(history, history_action)(self, query, body or {})
                 if not isinstance(answer, dict):
                     return status, answer
             else:
@@ -1260,6 +1269,11 @@ EXCERPT_ROUTES = {
     ("POST", "/api/excerpts/sources"): "add_source",
     ("GET", "/api/excerpts/check"): "check",
     ("GET", "/api/source"): "source",
+}
+
+HISTORY_ROUTES = {
+    ("GET", "/api/history"): "list_versions",
+    ("GET", "/api/history/text"): "version_text",
 }
 
 

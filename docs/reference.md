@@ -3150,8 +3150,9 @@ requests rejected by Pandoc. Run `--help` and `--version` separately.
 
 ### JSON reports
 
-`pdfmd --show-config --json [DOCUMENT]` and `pdfmd --doctor --json` each write
-one object to stdout. Both include `format`, `version` (schema version 1) and
+`pdfmd --show-config --json [DOCUMENT]`, `pdfmd --doctor --json` and
+`pdfmd --history FILE --json` each write
+one object to stdout. Each includes `format`, `version` (schema version 1) and
 `pdfmd` (the running pdfmd version). Diagnostics go to stderr. The historical
 abbreviation `--jso` is also accepted as an alias for `--json`.
 Usage errors use the same `usage-error` record and exit status 2 as builds.
@@ -3185,6 +3186,18 @@ Usage errors use the same `usage-error` record and exit status 2 as builds.
   advice. Each entry carries `need` (check ID), `why` (reason) and `cmd`
   (the same suggestion as the text report). Several entries can share a command.
   Some commands need manual review, including system package manager commands.
+- `pdfmd-history` (`pdfmd --history FILE --json`, with optional `--history-all`)
+  has `path` (relative file name; never an absolute path), `versions` (newest
+  first, capped at 15 unless `--history-all` is passed), `keeps` (`copies`,
+  `keep`, `git`), and `more` (boolean). Each version has `id` (stable across
+  calls, never a list number), `when` (ISO 8601 with offset), `source` (`copy`,
+  `commit` or `build`), `title` (a commit message, else null), `text` (whether
+  the text can be read as UTF-8), `build` (null, or `{ok, engine, pdf}` from
+  what `.hst` knows, null for unknown fields) and `change` (null when the
+  version has no readable text, else `{what, heading}` where `what` is `added`,
+  `deleted`, `changed`, `title`, `first` or `same`). Commit author names and
+  addresses are omitted. A plain copy whose text matches the preceding version
+  is omitted unless it carries a build; commits stay in the list.
 
 `pdfmd --doctor --fix` can download and install software without asking.
 Review the report first. It runs each distinct built-in `pdfmd --install`
@@ -4220,7 +4233,11 @@ configured folder and in every folder of the spellings pdfmd and its author have
 `report.md.bak.20261003110005`, `report_20261003-110005.md`, ...) -- the git commits that changed it (the
 repository may be above the document's folder), and the compiles and restores recorded in its .hst or BUILD NOTES that
 no backup holds. A backup shows what was compiled when it was taken (read from its own BUILD NOTES, else matched by
-hash in the .hst). The newest 15 are shown; --history-all lists the rest. In a terminal the list is navigable
+hash in the .hst). The newest 15 are shown; --history-all lists the rest. Add `--json` for the structured
+`pdfmd-history` report (see JSON reports; `--history-all` and the 15-version limit hold there too). Git is started only
+when a repository exists, without prompts or a pager, with a per-call timeout (`history-git-timeout`, 20 seconds by
+default; 0 disables git for history, negative removes the limit), never on a Mac without Apple's Command Line Tools,
+and never in a stranger's opened `.mdz`. In a terminal the list is navigable
 (a number: what differs, `d N`: the diff, `r N`: restore, `a`: all, `q`). `--history-diff REF` prints the diff
 between the file and a version; `--history-restore REF` puts it back. REF is a number of the list, a backup's
 timestamp (any prefix: 20261003), a file name, a commit hash (4 digits or more), `latest`, or `previous` (the newest
@@ -6711,7 +6728,7 @@ and a text over `serve-max-file-mb` (50 MB) is not opened (413); for both, 0 = n
 after Show Pictures in the live view: the page asks `POST /api/picture {"url": "https://..."}` (v3.36.55), and the server fetches it, without saying who asks and never from this
 computer or its own network, up to `serve-picture-mb` (20) and within `serve-picture-seconds` (15); for both, 0 = none is fetched and a negative number = no limit. Nothing is
 kept on the disk, and a proxy that the environment names is not used. The settings of the
-project's folders (`.pdfmd/`) are read again when they are older than `serve-settings-seconds` (2; 0 = for every request, a negative number = once, when the server starts). On macOS and Linux a server that is told which process to watch, by the environment variable `PDFMD_SERVE_PARENT` (the Mac
+project's folders (`.pdfmd/`) are read again when they are older than `serve-settings-seconds` (2; 0 = for every request, a negative number = once, when the server starts). `GET /api/history?path=NAME[&limit=N][&before=ID]` lists versions of one project file in pages of `serve-history-page` (50 by default; 0 = none, negative = all) and caches version metadata and `change` summaries in memory only; `GET /api/history/text?path=NAME&id=ID` returns `{"text"}` (404 for an unknown id, 410 when no readable text exists). On macOS and Linux a server that is told which process to watch, by the environment variable `PDFMD_SERVE_PARENT` (the Mac
 app sets it to its own process id), stops by itself when that process is gone (the app crashed), instead of idling on its port. A server
 started from a terminal, under `nohup` or by a script is not watched.
 
@@ -6768,6 +6785,8 @@ pdfmd --api GET '/api/file?path=old.md&encoding=windows-1251'     # a file that 
 pdfmd --api POST /api/file '{"path": "notes.md", "text": ""}'      # a new file; never overwrites
 pdfmd --api GET '/api/document?path=parts/20-methods.md'   # {document}: the one this part belongs to, null for any other file
 pdfmd --api GET '/api/outline?path=report.md'     # the headings
+pdfmd --api GET '/api/history?path=report.md'     # {path, versions, keeps, more}: copies, commits and .hst builds (optional &limit=N&before=ID)
+pdfmd --api GET '/api/history/text?path=report.md&id=ID'  # {text} of one version (404 unknown id, 410 no readable text)
 pdfmd --api POST /api/render '{"path": "report.md", "text": "# Hi"}'   # Pandoc's HTML with source positions
 pdfmd --api GET /api/programs                      # program catalogue, tools folder, drives, and active download queue (no subprocesses)
 pdfmd --api GET /api/programs/found                # probes installed programs concurrently: state, version, path, from

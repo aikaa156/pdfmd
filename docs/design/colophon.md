@@ -862,7 +862,12 @@ another format exports instead of saving the source, so that export is noticed. 
 popup with the common formats first, an engine popup under PDF, the pdfmd command shown) stays proposed, not chosen.
 
 ### History panel
-Not built, after the next release (2026-12-29): first the view over what is kept today (list, comparison, restore), then copies by themselves, then git.
+Partly built (2026-12-29): step 1 (read-only core and API) is built — `pdfmd --history FILE --json`, `GET /api/history`
+(paged with `limit`/`before`, `serve-history-page`, in-memory metadata and `change` cache, deduplication of unchanged
+plain copies, causal ordering when clocks jump back or share a second) and `GET /api/history/text`, with safe git
+access (`history-git-timeout`, `--no-pager`, no prompts, macOS Command Line Tools check, never started outside a
+repository or in a stranger's `.mdz`). Still open: the History view in the page, restoring from the page, periodic and
+pre-build snapshots, names, failed builds, the `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
 The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
 - A version is kept by itself: every so many minutes when something changed (1, 15, 30 or any number), and before every build. Each of these is a setting.
 - The user can take a version, or a file, out of the history for good, and say what never enters it.

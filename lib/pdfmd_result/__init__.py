@@ -24,7 +24,7 @@ _NON_BUILD = (
     "api", "serve", "serve_new", "upgrade", "trust", "untrust", "trust_file", "trust_lua", "ascii_stdio", "view",
     "restore", "init_reference", "completion", "user_path", "add_to_path", "remove_from_path",
     "show_user_path", "cache_info", "clear_cache", "check_docx", "init", "check_dependencies",
-    "extract_tables", "expand_tables", "expand_calc", "extract_inline_csv", "fix_tables", "last_build", "history",
+    "extract_tables", "expand_tables", "expand_calc", "extract_inline_csv", "fix_tables", "last_build",
     "history_diff", "history_restore", "init_backups", "history_to_file", "history_to_notes",
     "merge_history", "check_fonts", "edit", "init_vscode", "init_config", "presets", "kits",
     "which", "check_source", "doc", "setup", "install", "uninstall", "unpack", "split",
@@ -147,13 +147,15 @@ class Result:
         # Early errors and stdin have no document layer.
         fallback = str(core.config_options().get("json-paths", "absolute")).strip().casefold()
         self.mode = self.cli_mode or (fallback if fallback in PATH_FORMS else "absolute")
-        if args.dry_run and (not args.path or args.doctor or args.show_config or args.deep):
+        if args.dry_run and (not args.path or args.doctor or args.show_config or args.deep or args.history):
             parser.error("--dry-run --json needs a named build input")
         if args.excerpts is not None:
             parser.error("Put --json after the --excerpts action to request JSON from it.")
-        if args.show_config or args.doctor:
+        if args.show_config or args.doctor or args.history:
+            if sum(bool(flag) for flag in (args.show_config, args.doctor, args.history)) > 1:
+                parser.error("--json goes with one of --show-config, --doctor or --history")
             if len(args.path or []) > 1:
-                flag = "--doctor" if args.doctor else "--show-config"
+                flag = "--doctor" if args.doctor else "--show-config" if args.show_config else "--history"
                 parser.error(f"{flag} accepts one document or folder")
         else:
             if args.batch or (not args.report and len(args.path or []) > 1):

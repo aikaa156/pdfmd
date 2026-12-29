@@ -245,29 +245,29 @@ def backup_sort_key(path: Path) -> tuple:
     """When a snapshot was taken: a full date+time in its name wins
     (20260924-091500 / 20260924091500 / 09-24_09-15-00 with the year from
     mtime), else its mtime. Mixed conventions in one folder still order
-    correctly this way. Second element breaks same-second ties."""
+    correctly this way. A collision counter (`-2`, `-3`, ...) and then mtime
+    break same-second ties even if the clock moved backwards."""
     try:
         mtime = path.stat().st_mtime
     except OSError:
         mtime = 0.0
-    # Same-second snapshots (a -2 collision counter) tie on the name; the
-    # later one is always a later edit of the source (an unchanged one is
-    # never written), so mtime -- copy2 keeps the source's -- breaks it.
     tiebreak = mtime
-    full = re.search(r"(?<!\d)(\d{8})-?(\d{6})(?!\d)", path.name)
+    full = re.search(r"(?<!\d)(\d{8})-?(\d{6})(?:-(\d+))?(?!\d)", path.name)
     if full:
         try:
-            return (datetime.strptime(full.group(1) + full.group(2), "%Y%m%d%H%M%S").timestamp(), tiebreak)
+            counter = int(full.group(3)) if full.group(3) else 1
+            return (datetime.strptime(full.group(1) + full.group(2), "%Y%m%d%H%M%S").timestamp(), counter, tiebreak)
         except ValueError:
             pass
-    short = re.search(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?!\d)", path.name)
+    short = re.search(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:-(\d+))?(?!\d)", path.name)
     if short:
         try:
             year = datetime.fromtimestamp(mtime).year
-            return (datetime(year, *map(int, short.groups())).timestamp(), tiebreak)
+            counter = int(short.group(6)) if short.group(6) else 1
+            return (datetime(year, *map(int, short.groups()[:5])).timestamp(), counter, tiebreak)
         except ValueError:
             pass
-    return (mtime, tiebreak)
+    return (mtime, 0, tiebreak)
 
 
 def backup_fields(value, implied_on: bool = True) -> dict:

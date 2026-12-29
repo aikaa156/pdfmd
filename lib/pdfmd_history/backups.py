@@ -170,6 +170,7 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
     compiles = history.merge(recorded, in_notes)
     result = []
     seen: set[Path] = set()
+    backup_digests: set[str] = set()
     for folder in backup_folders(document, options):
         try:
             found, _ = backup_snapshots(folder, document, template)
@@ -186,6 +187,7 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
                 continue
             _, inside = notes_to_entries(text)
             digest = core.sha256_text(core.normalized_source(text))[:12]
+            backup_digests.add(digest)
             absorbed = [entry for entry in compiles if entry.kind == "compiled" and entry.meta_dict().get("sha") == digest]
             summary = ""
             newest = next((entry for entry in sorted(inside, key=lambda item: item.when, reverse=True)
@@ -196,10 +198,11 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
                                            path.name, summary, path=path, document=document,
                                            lines=len(text.splitlines())))
     backup_times = [version.when for version in result]
-    backup_digests = {core.sha256_text(core.normalized_source(version.path.read_text(encoding="utf-8-sig", errors="replace")))[:12]
-                      for version in result if version.path is not None}
     for entry in compiles:
-        stamp = datetime.strptime(entry.when, "%Y-%m-%d %H:%M:%S").timestamp()
+        try:
+            stamp = datetime.strptime(entry.when, "%Y-%m-%d %H:%M:%S").timestamp()
+        except (ValueError, OSError, OverflowError):
+            continue
         if entry.kind == "compiled" and (entry.meta_dict().get("sha") in backup_digests
                                          or any(abs(stamp - when) <= 5 for when in backup_times)):
             continue                                       # a backup holds that compile and says so itself
@@ -287,9 +290,14 @@ def history_documents(args) -> list[Path]:
         try:
             document = core.find_markdown(target)
         except FileNotFoundError as error:
+            if getattr(args, "json", False):
+                raise UsageError(str(error)) from None
             raise SystemExit(f"ERROR  {error}")
         with contextlib.redirect_stderr(io.StringIO()):
-            plan = core.plan_scaffold(document, [], args.no_auto, args.metadata_file)
+            try:
+                plan = core.plan_scaffold(document, [], args.no_auto, args.metadata_file)
+            except (OSError, UnicodeDecodeError):
+                plan = None
         for item in (plan.files if plan else [document]):
             if item not in documents:
                 documents.append(item)
@@ -297,7 +305,13 @@ def history_documents(args) -> list[Path]:
 
 
 def linked_metadata(document: Path, requested) -> list[Path]:
-    found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=document)
+    try:
+        found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=document)
+    except (OSError, UnicodeDecodeError):
+        try:
+            found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=None)
+        except (OSError, UnicodeDecodeError):
+            return []
     return [] if found is core.AUTO_METADATA_DISABLED or found is None else (found if isinstance(found, list) else [found])
 
 
@@ -309,6 +323,12 @@ def history_view_command(args) -> int:
         return 1
     documents = history_documents(args)
     reference = args.history_diff or args.history_restore
+    if not reference and getattr(args, "json", False):
+        from pdfmd_base import emit_json_report
+        from . import listing
+
+        emit_json_report(listing.cli_history_report(documents, args.metadata_file, history_all=args.history_all))
+        return 0
     all_versions: list = []
     for document in documents:
         all_versions += document_versions(document, linked_metadata(document, args.metadata_file))

@@ -300,6 +300,15 @@ class CommandLine(unittest.TestCase):
         found = pdfmd.history_file(document, existing=True)
         self.assertEqual(found, self.directory / "one.unpacked" / "doc.hst")
 
+    def test_history_git_timeout_setting_controls_git_calls(self):
+        from unittest import mock
+
+        (self.directory / ".git").mkdir()
+        with mock.patch("pdfmd.config_options", return_value={"history-git-timeout": 0}), \
+                mock.patch("pdfmd_history.git.subprocess.run") as run_mock:
+            self.assertEqual(history.git.log(self.document), [])
+            run_mock.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -158,7 +158,7 @@ is low priority.
 - [ ] Decide whether Colophon should offer an optional Chromium window with `--install chromium` and a `--setup` toggle [colophon.md: Optional Chromium window]
 - [ ] Connect Studio to checks, server settings schema and values, history and search. Keep Tauri postponed [colophon.md: Studio connected to the core; One settings schema and values file]
 - [ ] Colophon: a Format popup in the Save As panel, so the export is noticed (an Export panel stays proposed) [colophon.md: Format popup in Save As]
-- [ ] History: a branch in the user's repository for every version pdfmd and Colophon keep by themselves (every N minutes, before a build, before `-o` replaces a file), `.backups/` without one; then the viewer as in Google Docs, versions taken out for good, PDFs packed as `.tar.xz` [colophon.md: History panel]
+- [ ] History: periodic and pre-build snapshots, names, failed builds, the `pdfmd/history` branch (`.backups/` without a repository), the viewer and restore in the page, permanent deletion, PDFs packed as `.tar.xz` [colophon.md: History panel]
 - [ ] Colophon's page: our own PDF viewer in the result pane [colophon.md: PDF viewing and markup]
 - [ ] Colophon: the live view reads CommonMark, a build reads Pandoc's Markdown, so citations, `: caption` lines and `\cref` show as typed; route (a) a line-preserving text pre-pass (caption to bold, citeproc text per cluster), route (b) a second reader aligned by block; postponed [colophon.md: Live view and render modes]
 - [ ] Colophon and pdfmd: language runners (R, Python): a settings table extension to command and mode (one-shot `Rscript`/`python3`, or a file sent to a live session), after the terminal window; plugins only if the table is not enough [colophon.md: Language runners]

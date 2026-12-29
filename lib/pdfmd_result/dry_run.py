@@ -31,7 +31,7 @@ def wanted(args, parser) -> bool:
     for name in given:
         if name in WRITES:
             raise UsageError(f"--dry-run has no preview for --{name.replace('_', '-')}: run it without --dry-run")
-    if given or args.doctor or args.show_config or args.check:
+    if given or args.doctor or args.show_config or args.check or args.history:
         return False
     if not args.path:
         raise UsageError("--dry-run needs the name of a document; `pdfmd --which` says what a bare pdfmd builds")
