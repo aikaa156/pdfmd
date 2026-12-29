@@ -816,6 +816,63 @@ class MarkedPdf(Project):
         self.assertIn("could not be read", done_broken.stderr)
         self.assertEqual(self.kept_bytes(), [broken])
 
+    @unittest.skipIf(os.name == "nt", "the Quarto stand-in uses a POSIX launcher")
+    def test_quarto_out_elsewhere_keeps_marked_pdf_beside_source(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        bin_dir = self.folder / "bin"
+        bin_dir.mkdir()
+        tool = bin_dir / "quarto"
+        tool.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "if '--version' in sys.argv:\n"
+            "    print('1.0')\n"
+            "else:\n"
+            "    intermediate = Path(sys.argv[2]).with_suffix('.pdf')\n"
+            "    output = Path(sys.argv[sys.argv.index('-o') + 1])\n"
+            "    intermediate.write_bytes(b'%PDF-1.4\\nnew-quarto\\n%%EOF\\n')\n"
+            "    if intermediate.resolve() != output.resolve():\n"
+            "        intermediate.replace(output)\n",
+            encoding="utf-8",
+        )
+        tool.chmod(0o755)
+        self.write("report.qmd", "---\ntitle: Report\n---\n\nHello.\n")
+        marked = _make_pdf_bytes("Highlight")
+        sibling_pdf = self.folder / "report.pdf"
+        sibling_pdf.write_bytes(marked)
+        out_dir = self.folder / "out"
+        out_dir.mkdir()
+
+        def run_quarto(*arguments):
+            env = {**os.environ, "PATH": os.pathsep.join((str(bin_dir), os.environ.get("PATH", ""))),
+                   "PDFMD_BUILD_LOG": "off", "PDFMD_NO_PROMPT": "1"}
+            done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), *map(str, arguments)],
+                                  cwd=self.folder, env=env, capture_output=True, encoding="utf-8", errors="replace")
+            done.said = done.stdout + done.stderr
+            return done
+
+        # 1. -o out/report.pdf leaves report.pdf beside source untouched.
+        done = run_quarto("report.qmd", "-o", "out/report.pdf", "--no-stamp", "--no-backup")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertEqual(sibling_pdf.read_bytes(), marked)
+        self.assertEqual((out_dir / "report.pdf").read_bytes(), b"%PDF-1.4\nnew-quarto\n%%EOF\n")
+
+        # 2. -o other.pdf in the same folder leaves report.pdf beside source untouched.
+        done_other = run_quarto("report.qmd", "-o", "other.pdf", "--no-stamp", "--no-backup")
+        self.assertEqual(done_other.returncode, 0, done_other.said)
+        self.assertEqual(sibling_pdf.read_bytes(), marked)
+        self.assertEqual((self.folder / "other.pdf").read_bytes(), b"%PDF-1.4\nnew-quarto\n%%EOF\n")
+
+        # 3. Marked PDF at the -o destination IS copied to out/.backups/ before replacement.
+        (out_dir / "report.pdf").write_bytes(marked)
+        done_dest = run_quarto("report.qmd", "-o", "out/report.pdf", "--no-stamp", "--no-backup")
+        self.assertEqual(done_dest.returncode, 0, done_dest.said)
+        self.assertIn("has marks in it", done_dest.stderr)
+        self.assertEqual(sibling_pdf.read_bytes(), marked)
+        self.assertEqual(self.kept_bytes("out/.backups"), [marked])
+
 
 if __name__ == "__main__":
     unittest.main()

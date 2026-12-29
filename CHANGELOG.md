@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.66 — 2026-12-29
+
+Pre-edit state: commit `e400f571`.
+
+**Quarto builds with `-o` elsewhere no longer overwrite or move a PDF beside the source.**
+Previously, `quarto_paths()` in `lib/pdfmd_direct/route.py` rendered directly from the
+source to `source.parent / output.name` whenever `private` was false and the text had no
+masked edits, so `pdfmd report.qmd -o out/report.pdf` (or `-o other.pdf` beside an
+existing `report.pdf`) overwrote and moved away an existing marked PDF beside `report.qmd`
+without `guard()` seeing it. `quarto_paths()` now uses a scratch input and output name
+whenever `source.parent / output.name` differs from `output` or a sibling file of the
+source's stem already exists, and `convert_qmd()` falls back to `shutil.copyfile()` if
+`rendered.replace(output)` crosses filesystems.
+
+Tests: added `test_quarto_out_elsewhere_keeps_marked_pdf_beside_source` to `MarkedPdf` in
+`tests/test_output_guard.py`. Not verified on Windows or Linux.
+
 ## v3.36.65 — 2026-12-29
 
 Pre-edit state: commit `808ad0bf`.

@@ -153,8 +153,16 @@ def quarto_paths(source: Path, output: Path, private: bool):
     original = core.read_text_best_effort(source)
     masked = core.block_comment_source(original, source)
     masked = core.deferred("pdfmd_filters.hidden", "mark_heading_ids")(masked, "markdown")
-    if not private and original == masked:
-        yield source, source.parent / output.name
+    beside = source.parent / output.name
+    sibling_default = source.with_suffix(output.suffix)
+    needs_scratch = (
+        private
+        or original != masked
+        or beside.resolve() != output.resolve()
+        or (sibling_default.resolve() != output.resolve() and sibling_default.exists())
+    )
+    if not needs_scratch:
+        yield source, beside
         return
     # Quarto's TeX and Typst intermediates take their stem from the input
     # before it applies -o. Keep the copy beside the source for relative paths.
@@ -238,7 +246,10 @@ def convert_qmd(source: Path, output: Path, target_format: str,
             if private:
                 shutil.copyfile(rendered, output)
             else:
-                rendered.replace(output)
+                try:
+                    rendered.replace(output)
+                except OSError:
+                    shutil.copyfile(rendered, output)
     if result.returncode == 0:
         core.record_engine("quarto")
     return source, result.returncode == 0, (result.stdout + result.stderr)[-3000:]

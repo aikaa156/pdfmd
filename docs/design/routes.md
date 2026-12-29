@@ -605,6 +605,7 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
   (a failure refuses the overwrite). Otherwise a PDF matching the build record skips inspection; any other PDF is checked for annotations other than `/Link` and `/Widget`
   (`pypdf`), and one that cannot be read (corrupt, encrypted, missing a reader dependency, with zero readable pages, or without `pypdf`) counts as marked. A PDF without marks gets no copy, and identical copies (matching bytes
   and Skim attributes) are not made twice. Kept PDFs carry `.kept` before `.pdf` (3.36.61), so `backup: {pdfs: N}` pruning never matches or removes them in any format.
+  Quarto builds with `-o` pointing elsewhere (or when a sibling output of the source's stem already exists) use a scratch name (3.36.66), so a marked PDF beside the source is never overwritten or moved away.
 - Not covered: a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
   export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.
 - Built (3.36.49, lib/pdfmd_output/__init__.py): without `-t`/`--to`, an output ending that neither pdfmd nor Pandoc knows is an error naming the nearest known
