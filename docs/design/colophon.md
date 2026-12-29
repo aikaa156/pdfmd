@@ -1071,6 +1071,10 @@ Partly verified by hand (the settings panel, search, printing and marks in a PDF
 close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
 The window can be made 560 wide (0.6.39; 720 before), so that it takes half of a screen 1280 wide; the number is fixed in `MainWindow.xaml`.
 
+### Diagrams in a dark live view
+Not built. A Mermaid diagram is drawn with black lines on nothing, so on the dark page its arrows are hard to see and its boxes are plain white (seen on Windows, 29 December 2026). Proposed: in a dark live view every drawn
+diagram stands on a light ground of its own; a second drawing in the tool's dark theme would cost every diagram twice and make the live view differ from the paper. A `theme=` that the author wrote stays as it is.
+
 ### Untested edge cases in the Swift code
 Not verified. Touching selection ranges in LF-only text, a failed preview-cache removal that is never retried, editing
 with lone CRs, the handover between editor and studio, and the discovery and callback paths (D255).

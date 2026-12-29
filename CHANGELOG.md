@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.53 — 2026-12-29
+
+Pre-edit state: commit `6f9b6797`.
+
+**Messages about diagrams name the diagram, not its program.** "a mmdc diagram was left as
+code" says "a Mermaid diagram" now, "a dot diagram" a Graphviz one and "a d2 diagram" a D2
+one; the program is still named where it has to be installed or run. The ids of the messages
+are unchanged. Colophon shows them above the live view since 0.6.39.
+
+Tests: `tests/test_diagrams.py` expects the new words. Mermaid with mermaid-cli 12 in the
+live view was seen on Windows; a PDF with it was not tried there yet.
+
 ## v3.36.52b — 2026-12-29 — Colophon 0.6.40
 
 Pre-edit state: commit `6f74edf8`.

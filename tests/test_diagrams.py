@@ -376,7 +376,7 @@ class Diagrams(unittest.TestCase):
         self.write("```dot\ndigraph {\n```\n")
         done = self.run_pdfmd("doc.md", "-t", "html", "-o", "doc.html")
         self.assertEqual(done.returncode, 0)
-        self.assertIn("a dot diagram could not be drawn", done.stdout + done.stderr)
+        self.assertIn("a Graphviz diagram could not be drawn", done.stdout + done.stderr)
         self.assertIn("<pre", (self.directory / "doc.html").read_text(encoding="utf-8"))
 
     def test_no_auto_diagrams(self):
@@ -402,7 +402,7 @@ class Diagrams(unittest.TestCase):
         self.write("```d2\nx -> \n```\n", "bad.md")
         done = self.run_pdfmd("bad.md", "-t", "html", "-o", "bad.html")
         self.assertEqual(done.returncode, 0)
-        self.assertIn("a d2 diagram could not be drawn (err: failed to compile in.d2: in.d2:1:3: unexpected token)",
+        self.assertIn("a D2 diagram could not be drawn (err: failed to compile in.d2: in.d2:1:3: unexpected token)",
                       done.stdout + done.stderr)
 
     def test_graphviz_keeps_the_document_working_directory(self):
@@ -430,7 +430,7 @@ class Diagrams(unittest.TestCase):
                 warnings = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("WARN  diagram:")]
                 self.assertEqual(len(warnings), 2, done.stderr)
                 for tool, line in zip(("d2", "dot"), warnings):
-                    self.assertIn("a " + tool + " diagram", line)
+                    self.assertIn("a " + {"dot": "Graphviz", "d2": "D2", "mmdc": "Mermaid"}[tool] + " diagram", line)
                     self.assertIn("no SVG-to-" + picture + " converter found", line)
                     self.assertIn("rsvg-convert", line)
                     self.assertIn("inkscape", line)
@@ -465,7 +465,7 @@ class Diagrams(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         warnings = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("WARN  diagram:")]
         self.assertEqual(len(warnings), 1, done.stderr)
-        self.assertIn("a dot diagram", warnings[0])
+        self.assertIn("a Graphviz diagram", warnings[0])
         self.assertIn("syntax error in line 1", warnings[0])
         self.assertNotIn("successfully compiled", warnings[0])
 

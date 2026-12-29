@@ -262,6 +262,8 @@ local function link_to(path)
   return path
 end
 
+local NAME = {dot = "Graphviz", d2 = "D2", mmdc = "Mermaid"}      -- what a person calls a diagram, whatever its program is called
+
 local function diagram(block)
   local tool
   for _, class in ipairs(block.classes) do
@@ -276,11 +278,11 @@ local function diagram(block)
     return nil
   end
   if not installed(tool) then
-    warn("[pdfmd-lua:diagram.lua:diagram-tool-missing] ", tool, "a " .. tool .. " diagram was left as code: `" .. tool .. "` is not installed (" .. HINT[tool] .. ")")
+    warn("[pdfmd-lua:diagram.lua:diagram-tool-missing] ", tool, "a " .. NAME[tool] .. " diagram was left as code: `" .. tool .. "` is not installed (" .. HINT[tool] .. ")")
     return nil
   end
   if timed_out[tool] then
-    warn("[pdfmd-lua:diagram.lua:diagram-timeout-skip] ", tool .. "skip", "a " .. tool .. " diagram was left as code: " .. tool .. " already ran past the time limit in this build")
+    warn("[pdfmd-lua:diagram.lua:diagram-timeout-skip] ", tool .. "skip", "a " .. NAME[tool] .. " diagram was left as code: " .. tool .. " already ran past the time limit in this build")
     return nil
   end
   local attributes = {}
@@ -288,13 +290,13 @@ local function diagram(block)
   stopped_command = nil
   local file = draw(tool, block.text, attributes, format)
   if not file and stopped_command then
-    warn("[pdfmd-lua:diagram.lua:diagram-timeout] ", tool .. block.text, "a " .. tool .. " diagram could not be drawn: `" .. stopped_command .. "` did not finish in " .. limit
+    warn("[pdfmd-lua:diagram.lua:diagram-timeout] ", tool .. block.text, "a " .. NAME[tool] .. " diagram could not be drawn: `" .. stopped_command .. "` did not finish in " .. limit
       .. " s and was stopped (the setting `diagram-timeout`: seconds, 0 = never draw diagrams, -1 = no limit); it was left as code,"
       .. " as are the later diagrams that need `" .. stopped_command .. "` in this build")
     return nil
   end
   if not file then
-    warn("[pdfmd-lua:diagram.lua:diagram-draw] ", tool .. block.text, "a " .. tool .. " diagram could not be drawn ("
+    warn("[pdfmd-lua:diagram.lua:diagram-draw] ", tool .. block.text, "a " .. NAME[tool] .. " diagram could not be drawn ("
       .. (last_error ~= "" and last_error or "does the source parse? run `" .. tool .. "` on it to see")
       .. "); it was left as code")
     return nil

@@ -187,6 +187,7 @@ is low priority.
 - [ ] Colophon print preview and output (Checkpoint 3): shared print panel, sheet imposition (Normal, 2/4-up, Booklet, Cut up, Poster), real printer bridge and manual duplex calibration [colophon.md: Print preview and output (Checkpoint 3)]
 - [ ] `.mdz`: a whole project in one file, a superset of MDZip's (reading, v1.2.2 fixtures, step 2 CLI trust prompt/memory, step 3a writing, step 3b save-for-sharing and step 5 core save-back backend are built), opened and saved by Colophon [mdz.md: Reading MDZip files as they are; Saving back into the file; Opening a foreign file safely; Order of the work]
 - [ ] Colophon as a superset of the MDZip project: what its programs can do and Colophon cannot, in the order the author picks [mdz.md: What MDZip's programs can do and Colophon cannot]
+- [ ] Colophon: a light ground under drawn diagrams in the dark live view, where their black lines are hard to see [colophon.md: Diagrams in a dark live view]
 - [ ] Decide whether the three GUI plans share a server/UI codebase, and decide the Colophon name [colophon.md: 8. Decisions pending]
 
 ## Added 2026-12-05 (from the audit)
