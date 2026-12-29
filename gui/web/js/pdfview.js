@@ -22,8 +22,9 @@
   // `o`: {path, bytes(): Promise<Uint8Array>, api, store, setting, toast, changed(): the tab's dot and the like, openCopy(path)}
   function open(o) {
     const num = k => +o.setting(k), pages = [], done = [], undone = [], marks = new Map(), gone = new Map(), known = new Map();
+    const translate = o.t || (word => word);
     let doc = null, first = null, state = null, scale = 0, fit = true, tool = "select", saved = null, saving = null, timer = 0, count = 0, closed = false, failed = "";
-    const list = el("div", { className: "pdfPages", tabIndex: 0 }), wait = el("div", { className: "empty", textContent: "Opening " + o.path + "…" }), says = el("div", { className: "pdfSays" });
+    const list = el("div", { className: "pdfPages", tabIndex: 0 }), wait = el("div", { className: "empty", textContent: translate("Opening") + " " + o.path + "…" }), says = el("div", { className: "pdfSays" });
     says.hidden = true;
     const bar = el("div", { className: "pdfBar" }), search = el("div", { className: "pdfFind", hidden: true }), box = el("div", { className: "pdfBox" }, bar, search, says, el("div", { className: "pdfBody" }, list, wait));
     const top = () => done[done.length - 1] || null, dirty = () => top() !== saved, canMark = () => !!(state && !state.madeFrom && doc) && !o.locked?.();
@@ -50,7 +51,7 @@
     function say(words, ...more) { says.hidden = !words; says.replaceChildren(...(words ? [el("span", {}, words), ...more] : [])); }
     const act = (label, run) => el("button", { type: "button", className: "btn", textContent: label, onclick: run });
     function explain() {
-      if (state && state.madeFrom && o.reader) say("This PDF is a build result. Save a copy before marking it.", act("Save a copy", o.download));
+      if (state && state.madeFrom && o.reader) say(translate("This PDF is a build result. Save a copy before marking it."), act(translate("Save a copy"), o.download));
       else if (state && state.madeFrom) say(`${state.madeFrom} makes this PDF, and its next build would take your marks away.`, act("Mark Up a Copy", async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
     }
 
@@ -184,7 +185,7 @@
         const index = current();
         o.pageChanged?.(index);
         const page = el("b", {textContent:String(index + 1)});
-        const of = o.shortPage?.matches ? "/" : {ru:"из", kk:"/"}[o.locale?.() || navigator.language.split("-")[0]] || "of";
+        const of = o.shortPage?.matches ? "/" : translate("of");
         pageSays.replaceChildren(page, el("span", {textContent:of + " " + pages.length}));
       } else pageSays.textContent = pages.length ? (current() + 1) + " / " + pages.length : "";
     };
@@ -192,7 +193,7 @@
     function askPage() {
       if (!pages.length || !pageSays.isConnected) return;
       const field = el("input", { type: "text", className: "pageNo", value: current() + 1, inputMode: "numeric" }), back = () => { if (field.isConnected) field.replaceWith(pageSays); showPage(); };
-      field.setAttribute("aria-label", `Page, 1 to ${pages.length}`); pageSays.replaceWith(field); field.select(); field.onblur = back;
+      field.setAttribute("aria-label", o.t ? o.t("Page, 1 to {count}", pages.length) : `Page, 1 to ${pages.length}`); pageSays.replaceWith(field); field.select(); field.onblur = back;
       field.onkeydown = e => { if (e.key !== "Enter" && e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); const n = parseInt(field.value, 10); list.focus({ preventScroll: true }); back(); if (e.key === "Enter" && n) { const i = Math.min(pages.length, Math.max(1, n)) - 1; leave(); jump(i, pages[i].box.offsetTop - 12); } };
     }
     function drop(p) { p.task?.cancel(); p.task = null; p.drawn = 0; p.canvas?.remove(); p.canvas = null; p.words?.cancel(); p.words = null; p.text.replaceChildren(); p.links.replaceChildren(); p.found.replaceChildren(); p.blank = null; }
@@ -237,7 +238,7 @@
     const behind = [], ahead = [], here = () => { const i = current(), b = pages[i].box; return { i, y: (list.scrollTop - b.offsetTop) / (b.offsetHeight || 1) }; };
     function showWay() {
       if (!way_.parentNode) list.parentNode.append(way_); const to = behind.at(-1); way_.hidden = !to && !ahead.length; wasBtn.hidden = !to; onwardBtn.hidden = !ahead.length;
-      wasSays.textContent = to ? "Back to Page " + (to.i + 1) : ""; onwardBtn.title = ahead.length ? "Forward to Page " + (ahead.at(-1).i + 1) : "Forward"; wasBtn.setAttribute("aria-label", wasSays.textContent || "Back"); onwardBtn.setAttribute("aria-label", onwardBtn.title);
+      wasSays.textContent = to ? translate("Back to Page") + " " + (to.i + 1) : ""; onwardBtn.title = ahead.length ? translate("Forward to Page") + " " + (ahead.at(-1).i + 1) : translate("Forward"); wasBtn.setAttribute("aria-label", wasSays.textContent || translate("Back")); onwardBtn.setAttribute("aria-label", onwardBtn.title);
     }
     function leave() { behind.push(here()); ahead.length = 0; showWay(); }
     function travel(by) { const from = by < 0 ? behind : ahead, to = from.pop(); if (!to) return; (by < 0 ? ahead : behind).push(here()); const b = pages[to.i].box; jump(to.i, b.offsetTop + to.y * b.offsetHeight); showWay(); }
@@ -261,7 +262,7 @@
     function endFind() { turn++; reading = false; search.hidden = true; o.matches?.([], -1); sought = ""; hits = []; at = -1; near.forEach(showFound); list.focus({ preventScroll: true }); }
     function sayFound() {
       if (!reading) o.matches?.(hits, at);
-      foundSays.textContent = !sought.trim() ? "" : at >= 0 ? `${at + 1} of ${hits.length}${reading ? "…" : ""}` : reading ? "Looking…" : texts.some(t => t?.some(n => n.str.trim())) ? "Not found" : "This PDF has no text, only pictures"; backBtn.disabled = onBtn.disabled = !hits.length;
+      foundSays.textContent = !sought.trim() ? "" : at >= 0 ? `${at + 1} ${translate("of")} ${hits.length}${reading ? "…" : ""}` : translate(reading ? "Looking…" : texts.some(t => t?.some(n => n.str.trim())) ? "Not found" : "This PDF has no text, only pictures"); backBtn.disabled = onBtn.disabled = !hits.length;
     }
     async function look() {
       const mine = ++turn, begin = current(); sought = what.value; hits = []; at = -1; reading = !!sought.trim(); near.forEach(showFound); sayFound(); if (!reading) return;
@@ -272,7 +273,7 @@
           const shown = hits[at], place = hits.findIndex(h => h.page > i); hits.splice(place < 0 ? hits.length : place, 0, ...here); at = shown ? hits.indexOf(shown) : hits.indexOf(here[0]);
           if (!shown) reveal(); if (near.has(pages[i])) showFound(pages[i]); sayFound();
         }
-      } catch (e) { if (mine === turn && !closed) o.toast("The text of this PDF cannot be read: " + (e.message || e), 4500); }
+      } catch (e) { if (mine === turn && !closed) o.toast(translate("The text of this PDF cannot be read") + ": " + (e.message || e), 4500); }
       if (mine === turn) { reading = false; sayFound(); }
     }
     function next(by) { if (search.hidden) { find(); return; } if (!hits.length) return; at = (at + by + hits.length) % hits.length; reveal(); near.forEach(showFound); sayFound(); }
@@ -490,7 +491,12 @@
       if (!dirty()) return deliver();
       return write(deliver);
     }
-    async function write(exportOnly) {
+    async function sheets(options) {
+      if (saving) await saving;
+      if (!state) throw new Error("Cannot prepare this PDF.");
+      return write(blob => blob, options);
+    }
+    async function write(exportOnly, printOptions) {
       const now = top(), currentMarks = [...marks.values()];
       const textBoxes = currentMarks.filter(m => m.kind === "text").map(({ image, ...properties }) => properties);
       const entries = [...deletions(), ...currentMarks.filter(m => m.kind !== "text").map(root.AppMarks.toSaved)];
@@ -501,14 +507,18 @@
           if (all.length <= state.keep || originalPrefix.some((b, i) => all[i] !== b)) throw Object.assign(new Error("this PDF is built in a way that marks cannot be added to"), { code: "odd" });
           tail = base64(all.subarray(state.keep));
         }
-        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail, textBoxes, !!exportOnly);
+        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail, textBoxes, !!exportOnly, printOptions);
         if (exportOnly) return exportOnly(new Blob([Uint8Array.from(atob(r.copy), c => c.charCodeAt(0))], {type:"application/pdf"}));
         state.hash = r.hash; saved = now; failed = ""; if (!says.hidden) explain(); return true;
       } catch (e) {
+        if (printOptions) throw e;
         failed = e.message || "no answer";
-        if (exportOnly) { say("The copy was not saved: " + failed); return false; }
-        if (e.code === "conflict") say(o.path + " was changed by another program. Your last marks are only here.", act("Open the New Version", () => { if (root.confirm("Open the new version of " + o.path + "? The marks that are not saved are lost.")) o.reopen(); }));
-        else { say("The marks are not saved: " + failed, act("Try Again", save)); if (e.code !== "odd" && !e.status) { const again = num("autosaveRetryMs"); if (again > 0) timer = setTimeout(save, again); } }
+        if (exportOnly) { say(translate("The copy was not saved") + ": " + failed); return false; }
+        if (e.code === "conflict" && o.reader) say(translate("The file changed. Reopen it to continue."), act(translate("Open the New Version"), () => {
+          if (root.confirm(translate("Open the new version? Unsaved marks will be lost."))) o.reopen();
+        }));
+        else if (e.code === "conflict") say(o.path + " was changed by another program. Your last marks are only here.", act("Open the New Version", () => { if (root.confirm("Open the new version of " + o.path + "? The marks that are not saved are lost.")) o.reopen(); }));
+        else { say(translate("The marks are not saved") + ": " + failed, act(translate("Try Again"), save)); if (e.code !== "odd" && !e.status) { const again = num("autosaveRetryMs"); if (again > 0) timer = setTimeout(save, again); } }
         return false;
       }
     }
@@ -548,7 +558,7 @@
     }
     showBar(); const ready = start();
     return {
-      box, ready, dirty, save, copy, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
+      box, ready, dirty, save, copy, sheets, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
       outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);
@@ -559,7 +569,7 @@
           canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
           await page.render({ canvas, viewport: view }).promise;
         } catch { canvas.remove(); }
-      }, refreshPage: showPage, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
+      }, refreshPage: showPage, refreshLanguage() { showPage(); if (!search.hidden) sayFound(); if (way_.isConnected) showWay(); }, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
       shown() { if (doc) { resize(); nearby(); } },
       close() { closed = true; clearTimeout(timer); clearTimeout(resize.t); document.removeEventListener("pointerup", outside); document.removeEventListener("selectionchange", selecting); document.removeEventListener("pointerup", restful); document.removeEventListener("pointercancel", restful); watch.disconnect(); pages.forEach(drop); doc?.destroy(); box.remove(); },
     };

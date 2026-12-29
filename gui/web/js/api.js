@@ -223,7 +223,7 @@
     hints: async () => (await call("GET", "/api/hints")).seen,
     seeHint: id => call("PUT", "/api/hints", { seen: id }),             // null: none was read
     pdfState: p => call("GET", "/api/pdf?path=" + encodeURIComponent(p)),               // {size, hash, madeFrom}: madeFrom, the document whose build replaces it
-    savePdf: (p, hash, keep, tail, textBoxes, exportOnly) => call("PUT", "/api/pdf", { path: p, hash, keep, tail, textBoxes, exportOnly }),        // the first `keep` bytes stay, `tail` (base64) follows them
+    savePdf: (p, hash, keep, tail, textBoxes, exportOnly, printOptions) => call("PUT", "/api/pdf", { path: p, hash, keep, tail, textBoxes, exportOnly, printOptions }),        // the first `keep` bytes stay, `tail` (base64) follows them
     copyPdf: p => call("POST", "/api/pdf", { path: p }),                // a copy that no build replaces
     attach: r => call("POST", "/api/attach", r),                                                          // {path, link, home, copied}: a file that a person chose for a text
     built: p => call("GET", "/api/built?path=" + encodeURIComponent(p)),                                  // {pdf, made, older}: the PDF beside a document

@@ -18,7 +18,7 @@ const lines=rl.createInterface({input:server.stdout});lines.on('line',s=>{if(s.s
 }),new Promise((_,reject)=>setTimeout(()=>reject(new Error('server startup timed out')),25000).unref())]));
 if(u.hostname!=='127.0.0.1'&&u.hostname!=='localhost')throw Error('unexpected host');
 browser=await chromium.launch({executablePath:process.env.EDGE_EXE,headless:true,args:['--no-first-run','--disable-background-networking']});
-const page=await browser.newPage({viewport:{width:1440,height:900},colorScheme:'light'});
+const page=await browser.newPage({locale:'en-US',viewport:{width:1440,height:900},colorScheme:'light'});
 page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
@@ -54,6 +54,31 @@ if(layout){
 }
 if(layout){
   await page.locator('.pdfPage canvas').first().waitFor();
+  await page.keyboard.press('Control+p');
+  const sheets=page.getByRole('dialog',{name:'Print'});
+  await sheets.locator('canvas').first().waitFor();
+  assert.equal(await sheets.locator('figure').count(),5);
+  assert.equal(await sheets.getByRole('button',{name:'Booklet'}).count(),1);
+  for (const [button,sides,total] of [['2 per sheet',3,'3 sheets'],['4 per sheet',2,'2 sheets'],
+    ['Booklet',4,'2 sheets'],['Cut up',5,'5 sheets'],['Poster',20,'20 sheets'],['Normal',5,'5 sheets']]) {
+    await sheets.getByRole('button',{name:button,exact:true}).click();
+    await sheets.locator('canvas').first().waitFor();
+    assert.equal(await sheets.locator('figure').count(),sides);
+    assert.ok((await sheets.locator('footer').innerText()).includes(total));
+    if(button==='Booklet') assert.equal(await sheets.locator('figure').nth(1).innerText(),'Sheet 1, back');
+    if(button==='Cut up') {
+      await sheets.getByLabel('Copies per sheet').selectOption('3');
+      await sheets.locator('canvas').first().waitFor();
+    }
+  }
+  await sheets.getByText('This one',{exact:true}).click();
+  await sheets.locator('canvas').first().waitFor();
+  assert.equal(await sheets.locator('figure').count(),1);
+  await sheets.getByText('With marks',{exact:true}).click();
+  await sheets.getByRole('alert').waitFor();
+  assert.ok(await sheets.getByRole('button',{name:'Save PDF'}).isDisabled());
+  await sheets.getByText('Cancel',{exact:true}).click();
+  await sheets.waitFor({state:'detached'});
   const scheme=()=>page.locator('body').evaluate(b=>getComputedStyle(b).colorScheme);
   await page.emulateMedia({colorScheme:'dark'});
   await page.waitForTimeout(100);assert.equal(await scheme(),'dark');
@@ -63,7 +88,42 @@ if(layout){
   const menu=page.locator('.readerSettings');
   assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('/'));
   await menu.getByRole('radio',{name:'Light',exact:true}).check();
-  await menu.getByLabel('Language').selectOption('en');
+  const languages=menu.locator('.readerLanguage select');
+  assert.deepEqual(await languages.locator('option').evaluateAll(options=>options.map(o=>o.value)),['system','en','ru','kk']);
+  for(const [code,settings,pen,print,save,empty] of [
+    ['ru','Настройки чтения','Перо','Печать','Сохранить PDF','Нет страниц с пометками.'],
+    ['kk','Оқу параметрлері','Қалам','Басып шығару','PDF сақтау','Белгілері бар беттер жоқ.']]){
+    await languages.selectOption(code);
+    assert.equal(await page.locator('html').getAttribute('lang'),code);
+    assert.equal(await page.getByTitle(settings).count(),1);
+    assert.equal(await page.getByTitle(pen,{exact:true}).count(),1);
+    await page.getByTitle(print,{exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:print});
+    await dialog.locator('canvas').first().waitFor();
+    assert.ok(await dialog.getByRole('button',{name:save}).isEnabled());
+    assert.ok(await dialog.evaluate(d=>[...d.querySelectorAll('button,select,footer')].every(b=>b.scrollWidth<=b.clientWidth+1)));
+    if(code==='ru'){
+      assert.match(await dialog.locator('footer').innerText(),/5 листов/);
+      await dialog.getByRole('button',{name:'Брошюра'}).click();
+      await dialog.locator('canvas').first().waitFor();
+      assert.match(await dialog.locator('footer').innerText(),/2 листа/);
+      await dialog.getByRole('button',{name:'Эта',exact:true}).click();
+      await dialog.locator('canvas').first().waitFor();
+      assert.match(await dialog.locator('footer').innerText(),/1 лист/);
+    }
+    await dialog.locator('.sheetModes button').nth(2).click();
+    await dialog.getByRole('alert').waitFor();
+    assert.equal(await dialog.getByRole('alert').innerText(),empty);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+f');
+    const find=page.locator('.pdfFind input');
+    await find.fill('missing-xyz-abc');
+    await page.waitForFunction(()=>document.querySelector('.pdfFind [role=status]').textContent && !document.querySelector('.pdfFind [role=status]').textContent.endsWith('…'));
+    assert.equal(await page.locator('.pdfFind [role=status]').textContent(),code==='ru'?'Не найдено':'Табылмады');
+    await page.keyboard.press('Escape');
+    await page.getByTitle(settings).click();
+  }
+  await languages.selectOption('en');
   assert.equal(await scheme(),'light');
   const before=await menu.locator('.zoom').innerText();
   await menu.getByTitle('Larger').click();
@@ -203,7 +263,36 @@ await page.keyboard.press('Control+Enter');
 assert.equal(await note.count(),0);
 const prior=fs.readFileSync(pdf);
 await page.getByRole('button',{name:'Print',exact:true}).click();
-await page.waitForFunction(()=>document.querySelector('#readerPrint')?.src);
+const panel=page.getByRole('dialog',{name:'Print'});
+assert.equal(await panel.count(),1,'Print opens the sheet preview');
+assert.equal((await panel.boundingBox()).width,960);
+await panel.locator('canvas').waitFor();
+assert.equal(await panel.getByText('Sheet 1',{exact:true}).count(),1);
+const saveSheets=panel.getByRole('button',{name:'Save PDF'});
+await panel.getByText('Numbers…',{exact:true}).click();
+const range=panel.getByRole('textbox');
+await range.fill('all');
+await panel.locator('canvas,[role=alert]:not(:empty)').first().waitFor();
+assert.ok(await saveSheets.isDisabled(),'Range input must reject the internal all-pages keyword');
+await range.fill('2-1');
+await panel.getByRole('alert').waitFor();
+assert.ok(await saveSheets.isDisabled());
+await range.fill('1');
+await panel.locator('canvas').waitFor();
+const nextPdf=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().includes('/api/pdf'));
+await panel.getByLabel('Paper').selectOption('Letter');
+const previewBytes=Buffer.from((await (await nextPdf).json()).copy,'base64');
+await panel.locator('canvas').waitFor();
+const printed=page.waitForEvent('download');
+await saveSheets.click();
+const savedSheet=await (await printed).path();
+assert.ok(previewBytes.equals(fs.readFileSync(savedSheet)),'Saved sheets differ from preview');
+cp.execFileSync(py,['-c',"import sys;from pypdf import PdfReader;p=PdfReader(sys.argv[1]).pages[0];assert list(p.mediabox)==[0,0,612,792];assert any(a.get_object().get('/Subtype')=='/FreeText' for a in p['/Annots'])",savedSheet]);
+await page.keyboard.press('Control+p');
+await panel.locator('canvas').waitFor();
+assert.equal(await panel.getByLabel('Paper').inputValue(),'Letter');
+await page.keyboard.press('Escape');
+await panel.waitFor({state:'detached'});
 assert.ok(prior.equals(fs.readFileSync(pdf)),'Print changed the original');
 assert.ok(await page.evaluate(()=>window.appDirty()),'Print cleared pending edits');
 await page.getByTitle('Save menu').click();
@@ -276,16 +365,94 @@ if(!layout){
   // The Windows host's own script: what it tells the window about the colours beside its buttons, and the window with nothing open.
   const source=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8').split('NativeScriptTemplate = """')[1].split('""";')[0];
   const script=source.replace('@@CHORD@@','{}').replace('@@LABEL@@','""').replace('@@ROOM@@','{right:138,height:40}').replace('@@KEEP@@','false').replace(/@@[A-Z]+@@/g,'null');
-  const native=await browser.newPage({viewport:{width:1000,height:700},colorScheme:'dark'});
+  const native=await browser.newPage({locale:'ru-RU',viewport:{width:1000,height:700},colorScheme:'dark'});
   await native.addInitScript({content:'window.said=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>said.push(m),addEventListener(){}};'+script});
   const frame=()=>native.evaluate(()=>said.filter(m=>m.type==='frame').at(-1));
   await native.goto(u.href);await native.locator('.pdfPage canvas').first().waitFor();
   assert.ok(await native.evaluate(()=>said.some(m=>m.type==='command'&&m.command==='opened')));
   assert.deepEqual(await frame(),{type:'frame',framed:true,look:{dark:true,back:'#1d1d1e',text:'#e8e8ea'}});
-  await native.getByTitle('Reader settings').click();
+  await native.getByTitle('Настройки чтения').click();
+  await native.getByLabel('Язык').selectOption('en');
   await native.getByRole('radio',{name:'Light',exact:true}).check();
   await native.waitForFunction(()=>said.filter(m=>m.type==='frame').at(-1).look.back==='#e9e9ec');
   assert.equal((await frame()).look.dark,false);
+  // A simulated WebView host, with no access to the Windows spooler.
+  await native.keyboard.press('Escape');
+  await native.keyboard.press('Control+p');
+  const printing=native.getByRole('dialog',{name:'Print'});
+  await printing.locator('canvas').first().waitFor();
+  assert.ok(await native.evaluate(()=>said.some(m=>m.command==='printers')),'Reader must discover devices');
+  const devices=async rows=>native.evaluate(rows=>window.readerDevices?.list(rows),rows);
+  await devices([]);
+  assert.ok(await printing.getByText('No printer found').count());
+  assert.ok(await printing.getByLabel('Copies',{exact:true}).isDisabled());
+  await devices([{name:'Mock rear',paper:['A4','Letter'],duplex:false},{name:'Mock duplex',paper:['Letter'],duplex:true}]);
+  assert.ok(await printing.locator("footer").evaluate(f=>f.offsetHeight<=36),"The print actions fit on one line");
+  assert.ok(await printing.locator('.copyStepper').evaluate(e=>{
+    const center=b=>b.getBoundingClientRect().top+b.offsetHeight/2;
+    return Math.abs(center(e.querySelector('button'))-center(e.querySelector('input')))<2;
+  }),'Copy buttons are centred on the field');
+  await printing.getByRole('button',{name:'More copies'}).click();
+  assert.equal(await printing.getByLabel('Copies',{exact:true}).inputValue(),'2');
+  await printing.getByRole('button',{name:'Fewer copies'}).click();
+  const sendJob=async()=>{
+    await printing.getByRole('button',{name:'Print',exact:true}).click();
+    return native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
+  };
+  const complete=job=>native.evaluate(id=>window.readerDevices.complete(id,true),job.id);
+  await printing.getByLabel('Printer',{exact:true}).selectOption('Mock duplex');
+  await printing.getByLabel('Copies',{exact:true}).fill('2');
+  await printing.getByLabel('Both sides').check();
+  const job=await sendJob();
+  assert.deepEqual([job.name,job.paper,job.duplex,job.count],['Mock duplex','Letter',true,4]);
+  const pixels=await native.evaluate(async id=>{
+    const device=window.readerDevices;
+    device.prepare(id,0);
+    let part=null;
+    while(part===null){await new Promise(resolve=>setTimeout(resolve,30));part=device.read(id);}
+    return part.slice(0,8);
+  },job.id);
+  assert.equal(pixels,'iVBORw0K');
+  await complete(job);
+  await printing.waitFor({state:'detached'});
+  await native.keyboard.press('Control+p');
+  await printing.locator('canvas').first().waitFor();
+  await devices([{name:'Mock rear',paper:['A4'],duplex:false}]);
+  await printing.getByRole('button',{name:'Booklet'}).click();
+  await printing.locator('canvas').first().waitFor();
+  const trial=await sendJob();
+  assert.equal(trial.count,1);
+  await complete(trial);
+  assert.equal(await printing.locator('.printPicture svg').count(),1);
+  await printing.getByText('Paper drawer').click();
+  assert.ok(await printing.getByText(/printed side up/).count());
+  await printing.getByText('Rear feed').click();
+  await printing.getByRole('button',{name:'Continue'}).click();
+  const second=await native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
+  assert.notEqual(second.id,trial.id);
+  await complete(second);
+  const done=printing.getByRole('button',{name:'Done'});
+  assert.ok(await done.isDisabled());
+  await printing.getByText('Arrows point one way').click();
+  await done.click();
+  const front=await sendJob();
+  await complete(front);
+  await printing.getByText('Put the stack back',{exact:true}).waitFor();
+  await printing.getByRole('button',{name:'Cancel'}).click();
+  await printing.waitFor({state:'detached'});
+  assert.equal(await native.evaluate(()=>said.filter(m=>m.command==='printSheets').length),4,'Cancel must not start backs');
+  await native.keyboard.press('Control+p');
+  await printing.locator('canvas').first().waitFor();
+  await devices([{name:'Mock rear',paper:['A4'],duplex:false}]);
+  await printing.getByRole('button',{name:'Booklet'}).click();
+  await printing.locator('canvas').first().waitFor();
+  const calibrated=await sendJob();
+  await complete(calibrated);
+  await printing.getByRole('button',{name:'Continue'}).click();
+  const back=await native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
+  await complete(back);
+  await printing.waitFor({state:'detached'});
+  assert.equal(await native.evaluate(()=>said.filter(m=>m.command==='printSheets').length),6);
   await native.keyboard.press('Escape');await native.keyboard.press('Control+w');
   assert.equal(await native.evaluate(()=>said.at(-1).command),'lastTab');
   const none=new URL(u);none.searchParams.delete('open');
