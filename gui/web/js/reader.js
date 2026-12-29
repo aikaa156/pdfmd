@@ -85,6 +85,15 @@ window.openReader = async function (path) {
     if (AppKeys.letter(e) === "w") { e.preventDefault(); send("closeWindow"); }
   });
   body.append(surface); document.title = path + " — Colophon";
+  const labels = {
+    locked: "This PDF needs a password", hint: "Whoever made the file has set it. Colophon doesn't keep it.",
+    password: "Password", open: "Open", wrong: "That isn't the password. Check capital letters and the keyboard language.",
+    broken: "This PDF can't be opened", empty: "The file is empty.",
+    html: "This is a web page, not a PDF. Some sites give one when you have to sign in before you download.",
+    short: "The end of the file is missing, so it probably wasn't downloaded completely. Download it again, or ask for a new copy.",
+    damaged: "The file is damaged. Ask for a new copy.", unchanged: "The file itself wasn't changed.",
+    retry: "Try Again", reveal: "Show in Folder"
+  };
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
     pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
@@ -107,7 +116,47 @@ window.openReader = async function (path) {
     return response.arrayBuffer();
   }
   let transfer = null;
-  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  const notice = el("section", "readerNotice");
+  const field = el("input", "");
+  field.type = "password"; field.spellcheck = false; field.autocomplete = "off";
+  field.placeholder = labels.password; field.setAttribute("aria-label", labels.password);
+  function message(title, detail, glyph) {
+    box.classList.add("waiting");
+    bodyArea.append(notice);
+    const icon = el("div", "");
+    icon.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round">' + glyph + '</svg>';
+    const copy = el("div", "");
+    copy.setAttribute("role", "status");
+    copy.append(el("h2", "", title), el("div", "", detail));
+    notice.replaceChildren(icon, copy);
+  }
+  function password(resume, wrong) {
+    message(labels.locked, labels.hint, '<rect x="6" y="12" width="16" height="12" rx="3"/><path d="M9 12V8a5 5 0 0110 0v4"/>');
+    const row = el("div", "noticeActions"), submit = el("button", "primary", labels.open);
+    row.append(field, submit); notice.append(row);
+    field.setAttribute("aria-invalid", String(wrong));
+    if (wrong) {
+      const error = el("div", "wrong", labels.wrong); error.setAttribute("role", "status"); notice.append(error);
+    }
+    submit.onclick = () => {
+      if (submit.disabled) return;
+      submit.disabled = true; resume(field.value);
+    };
+    field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submit.click(); } };
+    field.focus(); field.select();
+  }
+  function failure(reason) {
+    message(labels.broken, labels[reason], '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
+    const row = el("div", "noticeActions"), retry = el("button", "primary", labels.retry);
+    retry.onclick = () => location.reload(); row.append(retry);
+    if (native) {
+      const reveal = el("button", "", labels.reveal);
+      reveal.onclick = () => send("reveal"); row.append(reveal);
+    }
+    notice.classList.add("broken"); notice.append(el("div", "", labels.unchanged), row);
+    retry.focus();
+  }
+  const viewer = AppPdf.open({ password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => new Uint8Array(await viewerBytes())
   });
@@ -267,10 +316,10 @@ window.openReader = async function (path) {
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && window.appDirty()) e.preventDefault(); });
   const commands = { "edit.findNext": () => viewer.next(1), "edit.findPrevious": () => viewer.next(-1),
     "edit.find": () => viewer.find(), "file.save": viewer.save, "file.saveAs": saveAs, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
-  window.appCommand = id => { if (transfer || !commands[id]) return false; commands[id](); return true; };
+  window.appCommand = id => { if (!viewer.pages.length || transfer || !commands[id]) return false; commands[id](); return true; };
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); full(); return; }
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!viewer.pages.length || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const key = AppKeys.letter(e);
     if (e.target.closest("input, textarea") && ["z", "y"].includes(key)) return;
     const run = { f: commands["edit.find"], s: e.shiftKey ? saveAs : viewer.save, p: print, z: e.shiftKey ? viewer.redo : viewer.undo,
@@ -421,7 +470,12 @@ window.openReader = async function (path) {
   window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
   window.readerVisible = viewer.readerVisible;
   report(); window.NATIVE?.post({ type: "ready", live: true });
-  await viewer.ready; arrange(0, true);
+  await viewer.ready;
+  field.value = ""; field.onkeydown = null;
+  if (!viewer.pages.length && notice.classList.contains("broken")) return;
+  notice.remove(); box.classList.remove("waiting");
+  if (!viewer.pages.length) return;
+  arrange(0, true);
   const heading = el("div", "readerHeading");
   const outlineTree = el("div", ""), previews = el("div", "");
   const bookmarks = el("button", "", "Bookmarks"), thumbs = el("button", "", "Pages");

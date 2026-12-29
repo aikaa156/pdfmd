@@ -513,17 +513,26 @@
     // ---- opening ----
     const watch = new ResizeObserver(() => { if (fit) resize(); });
     async function start() {
+      let reason;
       try {
         const lib = await load(), bytes = await o.bytes(); if (closed) return;
         const begins = bytes.slice(0, 1024), length = bytes.length;
+        if (o.failure) {
+          const decode = data => new TextDecoder().decode(data);
+          reason = !length ? "empty" : /^\s*<(?:!doctype html|html|head|body)\b/i.test(decode(begins)) ? "html" :
+            !decode(bytes.subarray(-1024)).includes("%%EOF") ? "short" : "damaged";
+        }
         const digest = o.reader ? await crypto.subtle.digest("SHA-256", bytes) : null;
         const task = lib.getDocument({ data: bytes, useWasm: false, wasmUrl: new URL("vendor/pdfjs/", document.baseURI).href, isEvalSupported: false, enableXfa: false });
-        let locked = false; task.onPassword = () => { locked = true; task.destroy(); };
-        doc = await task.promise.catch(e => { throw locked ? new Error("it needs a password") : e; }); const page = await doc.getPage(1); if (closed) { doc.destroy(); return; }
-        firstPage = page; first = viewport(page, 1); originalPrefix = begins; const s = await o.api.pdfState(o.path).catch(() => null);
+        let locked = false; task.onPassword = o.password ? (resume, code) => {
+          locked = true;
+          o.password(resume, code === 2); // pdf.js INCORRECT_PASSWORD (the bundled build omits the enum)
+        } : () => { locked = true; task.destroy(); };
+        doc = await task.promise.catch(e => { throw locked && !o.password ? new Error("it needs a password") : e; }); const page = await doc.getPage(1); if (closed) { doc.destroy(); return; }
+        reason = null; firstPage = page; first = viewport(page, 1); originalPrefix = begins; const s = await o.api.pdfState(o.path).catch(() => null);
         if (digest && (!s || s.hash !== Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")))
           throw new Error("The file changed while opening. Reopen it to continue.");
-        state = s && s.size === length ? { ...s, keep: length } : null;
+        state = !locked && s && s.size === length ? { ...s, keep: length } : null;
         for (let i = 0; i < doc.numPages; i++) {
           const p = { index: i, box: el("div", { className: "pdfPage" }), over: svg("svg", { class: "over" }), group: svg("g", {}), text: el("div", { className: "textLayer" }), links: el("div", { className: "pdfLinks" }), found: el("div", { className: "pdfFound" }) };
           p.box.dataset.page = i; p.over.append(p.group); p.box.append(p.over, p.found, p.text, p.links); pages.push(p);
@@ -531,7 +540,8 @@
         list.replaceChildren(...pages.map(p => p.box)); wait.hidden = true;
         pageSays.style.minWidth = `calc(${2 * String(pages.length).length}ch + 1.2em + 8px)`;          // as wide as its last page needs: else the bar breaks into two lines on the way there
         resize(); nearby(); watch.observe(list); showPage(); explain(); showBar();
-      } catch (e) { if (!closed) { wait.replaceChildren(el("span", {}, o.path + " cannot be shown here: " + (e.message || e)), act("Open It in the Browser's Viewer", () => o.plain())); } }
+      } catch (e) { if (!closed && reason && o.failure) return o.failure(reason);
+        if (!closed) { wait.replaceChildren(el("span", {}, o.path + " cannot be shown here: " + (e.message || e)), act("Open It in the Browser's Viewer", () => o.plain())); } }
     }
     showBar(); const ready = start();
     return {

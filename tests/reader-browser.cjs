@@ -23,6 +23,26 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(layout){
+  const original=fs.readFileSync(pdf);
+  for(const [bytes,reason] of [['','The file is empty.'],['<!doctype html><html>','This is a web page'],['%PDF-1.7','The end of the file is missing'],['bad%%EOF','The file is damaged']]){
+    fs.writeFileSync(pdf,bytes);await page.reload();
+    await page.waitForFunction(()=>document.body.innerText.includes('cannot be shown')||document.body.innerText.includes("can't be opened"));
+    assert.ok((await page.locator('body').innerText()).includes(reason),reason);
+  }
+  cp.execFileSync(py,['-c',"from pypdf import PdfWriter;import sys;w=PdfWriter();w.add_blank_page(300,400);w.encrypt('ключ ',algorithm='AES-256');w.write(sys.argv[1])",pdf]);
+  await page.getByText('Try Again',{exact:true}).click();
+  const password=page.getByLabel('Password',{exact:true});
+  await password.waitFor();assert.ok(await password.evaluate(p=>p===document.activeElement && p.type==='password' && !p.spellcheck));
+  await password.fill('ключ');await password.press('Enter');
+  await page.getByText(/Check capital letters/).waitFor();
+  assert.deepEqual(await password.evaluate(p=>[p.value,p.selectionStart,p.selectionEnd]),['ключ',0,4]);
+  await password.fill('ключ ');await password.press('Enter');
+  await page.locator('.pdfPage canvas').first().waitFor();
+  assert.equal(await password.count(),0);
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,decodeURIComponent(location.href)]).includes('ключ')),false);
+  fs.writeFileSync(pdf,original);await page.reload();
+}
 const scope=await page.evaluate(async()=>Promise.all(['/api/project','/api/raw?path=neighbour.pdf','/api/pdf?path=neighbour.pdf'].map(async p=>(await fetch(p)).status)));
 console.log("Project and sibling access",scope);
 await page.locator('.pdfPage canvas').first().waitFor();

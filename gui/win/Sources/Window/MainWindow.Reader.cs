@@ -140,6 +140,8 @@ public partial class MainWindow
         {
             await PickReader(command == "add");
         }
+        else if (command == "reveal" && _target.Folder != null && _target.File != null)
+            OpenOutside(Path.Combine(_target.Folder, _target.File), false);
         else if (command == "saveAs") await SaveReaderAsAsync();
         else if (command == "switch" && data.TryGetProperty("index", out var i) && i.ValueKind == JsonValueKind.Number &&
                  i.TryGetInt32(out var index) && index >= 0 && index < _readers.Count) SwitchReader(_readers[index]);
