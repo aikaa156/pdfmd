@@ -1,5 +1,5 @@
 # Design: Colophon, the GUI, its API and what is planned around it (draft 1, public-safe body)
-True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again).
+True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader and the print window as of Colophon 0.6.62 (2026-12-30).
 Marks: [exists] found in the checkout; [docs] documented (gui/mac/README.md, gui/web/README.md, gui/win/README.md, docs/reference.md).
 The name "Colophon" is probably going to be given up: another well-maintained project holds it, and the author would leave
 it to them. The app, the command (`colophon`) and the bundle id keep their names until a new one is chosen (Decisions
@@ -1123,7 +1123,7 @@ Partly built: the pickers in the status bar ("Typing like CotEditor").
 
 ### Windows shell: what is left
 Partly verified by hand (the settings panel, search, printing and marks in a PDF, selecting text; 26 December 2026). Left to try on screen: open a folder, edit, save, the
-close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
+close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` passes on GitHub since 2026-12-29; it is started by hand.
 The window can be made 560 wide (0.6.39; 720 before), so that it takes half of a screen 1280 wide; the number is fixed in `MainWindow.xaml`.
 
 ### Diagrams in a dark live view
@@ -1259,7 +1259,6 @@ its settings apart from the real ones. Add a line here whenever a batch leaves a
 - Two plain-text windows as full-screen tiles: minimise or close the left one; the right one must not be left in a broken
   space (CotEditor has a bug there).
 - Colours on screen after `--smoke` on a 1 MB file (two colour checks once failed locally).
-- Run `gui.yml` from `main` once.
 
 ### Bounded ranking input
 Not built. Choosing the main file reads each candidate whole. Stream or bound that read, as long as ranking and the
