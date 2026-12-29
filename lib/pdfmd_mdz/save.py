@@ -748,7 +748,11 @@ def save_back(
                         rinfo = _copy_zip_info(arc_path, orig_info, compress_type=_compression_for(arc_path), regular=True)
                         zf.writestr(rinfo, payload)
         verify_archive(temporary)
-        _usual_mode(temporary, dest if dest.exists() else target)
+        existing = dest if dest.exists() else target
+        _usual_mode(temporary, existing)
+        from pdfmd_base.xattr import copy_xattrs
+
+        copy_xattrs(existing, temporary)
         temporary.replace(dest)
     except BaseException:
         temporary.unlink(missing_ok=True)

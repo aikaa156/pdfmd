@@ -609,5 +609,45 @@ class ForeignStaysForeignTests(SaveBackBase):
         self.assertTrue(save.load_record(path).foreign)
 
 
+@unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+class SaveExtendedAttributes(SaveBackBase):
+    TAGS = b"bplist00\xa1\x01TBlue\x08\n\x00\x00\x00\x00\x00\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f"
+    QUARANTINE = b"0081;65000000;Safari;"
+
+    def test_save_back_keeps_finder_tags_and_quarantine(self):
+        from pdfmd_base import xattr
+
+        archive = self.make_zip({"report.md": b"# One\n"})
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        (work / "report.md").write_bytes(b"# Two\n")
+        result = save.save_back(record)
+        self.assertFalse(result.conflicted)
+        self.assertEqual(xattr.get_xattr(archive, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertEqual(xattr.get_xattr(archive, "com.apple.quarantine"), self.QUARANTINE)
+        self.assertEqual(trust.has_system_mark(archive), "com.apple.quarantine")
+
+    def test_conflict_copy_keeps_extended_attributes_from_target(self):
+        from pdfmd_base import xattr
+
+        archive = self.make_zip({"report.md": b"# One\n"})
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        work = self.root / "work"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        # External modification to archive
+        external = self.make_zip({"report.md": b"# External\n"}, name="ext.mdz")
+        archive.write_bytes(external.read_bytes())
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        (work / "report.md").write_bytes(b"# Mine\n")
+        result = save.save_back(record, now=datetime(2026, 12, 29, 14, 30))
+        self.assertTrue(result.conflicted)
+        self.assertEqual(xattr.get_xattr(result.path, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertEqual(xattr.get_xattr(result.path, "com.apple.quarantine"), self.QUARANTINE)
+
+
 if __name__ == "__main__":
     unittest.main()

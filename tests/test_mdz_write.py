@@ -666,5 +666,125 @@ class CliRoundTrip(WriteBase):
         self.assertIn("data:image/png", html)
 
 
+class ExtendedAttributes(WriteBase):
+    TAGS = b"bplist00\xa1\x01TBlue\x08\n\x00\x00\x00\x00\x00\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f"
+    QUARANTINE = b"0081;65000000;Safari;"
+
+    def test_xattr_helpers_unit_erange_empty_eperm_and_non_darwin(self):
+        import ctypes
+        import errno
+        from pdfmd_base import xattr
+
+        class FakeLibc:
+            def __init__(self):
+                self.list_calls = 0
+                self.get_calls = 0
+                self.store = {"tag": b"blue", "empty": b"", "locked": b"secret"}
+                self.copied = {}
+
+            def listxattr(self, path, buf, size, opts):
+                self.list_calls += 1
+                data = b"\x00".join(k.encode("utf-8") for k in self.store) + b"\x00"
+                if buf is None:
+                    return len(data)
+                if self.list_calls == 2:
+                    ctypes.set_errno(errno.ERANGE)
+                    return -1
+                if size < len(data):
+                    ctypes.set_errno(errno.ERANGE)
+                    return -1
+                ctypes.memmove(buf, data, len(data))
+                return len(data)
+
+            def getxattr(self, path, name, buf, size, pos, opts):
+                self.get_calls += 1
+                val = self.store.get(name.decode("utf-8"))
+                if val is None:
+                    ctypes.set_errno(errno.ENOATTR if hasattr(errno, "ENOATTR") else errno.ENOENT)
+                    return -1
+                if buf is None:
+                    return len(val)
+                if size < len(val):
+                    ctypes.set_errno(errno.ERANGE)
+                    return -1
+                if val:
+                    ctypes.memmove(buf, val, len(val))
+                return len(val)
+
+            def setxattr(self, path, name, val, size, pos, opts):
+                key = name.decode("utf-8")
+                if key == "locked":
+                    ctypes.set_errno(errno.EPERM)
+                    return -1
+                self.copied[key] = bytes(val[:size]) if size else b""
+                return 0
+
+        fake = FakeLibc()
+        src = self.work / "src.mdz"
+        dst = self.work / "dst.mdz"
+        src.write_bytes(b"a")
+        dst.write_bytes(b"b")
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(xattr, "_libc", return_value=fake):
+            # Trigger ERANGE retry where size grows on second sizing call
+            names = xattr.list_xattrs(src)
+            self.assertEqual(names, ("tag", "empty", "locked"))
+            self.assertEqual(xattr.get_xattr(src, "empty"), b"")
+            self.assertIsNone(xattr.get_xattr(src, "missing"))
+            xattr.copy_xattrs(src, dst)
+            self.assertEqual(fake.copied, {"tag": b"blue", "empty": b""})
+            with self.assertRaises(OSError):
+                xattr.copy_xattrs(src, dst, names=("locked",), strict=True)
+
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertEqual(xattr.list_xattrs(src), ())
+            self.assertIsNone(xattr.get_xattr(src, "tag"))
+            xattr.set_xattr(dst, "tag", b"x")
+            xattr.copy_xattrs(src, dst)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+    def test_write_mdz_preserves_extended_attributes_on_macos(self):
+        from pdfmd_base import xattr
+        from pdfmd_mdz import writer
+
+        proj = self.work / "xattr-proj"
+        doc = self.write(proj / "report.md", "# One\n\nText.\n")
+        out = self.work / "tagged.mdz"
+        # First write to a brand-new path succeeds cleanly
+        writer.write_mdz(doc, out)
+        xattr.set_xattr(out, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(out, "com.apple.quarantine", self.QUARANTINE)
+        xattr.set_xattr(out, "com.example.empty", b"")
+
+        # Overwriting preserves extended attributes including empty values
+        self.write(proj / "report.md", "# Two\n\nUpdated.\n")
+        writer.write_mdz(doc, out)
+        self.assertEqual(xattr.get_xattr(out, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertEqual(xattr.get_xattr(out, "com.apple.quarantine"), self.QUARANTINE)
+        self.assertEqual(xattr.get_xattr(out, "com.example.empty"), b"")
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+    def test_write_mdz_tolerates_single_xattr_failure(self):
+        from pdfmd_base import xattr
+        from pdfmd_mdz import writer
+
+        proj = self.work / "xattr-err"
+        doc = self.write(proj / "report.md", "# One\n")
+        out = self.work / "err.mdz"
+        writer.write_mdz(doc, out)
+        xattr.set_xattr(out, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(out, "com.example.locked", b"nope")
+
+        real_set = xattr.set_xattr
+
+        def flaky_set(path, name, value):
+            if name == "com.example.locked":
+                raise OSError(1, "Operation not permitted", str(path))
+            return real_set(path, name, value)
+
+        with mock.patch.object(xattr, "set_xattr", side_effect=flaky_set):
+            writer.write_mdz(doc, out)
+        self.assertEqual(xattr.get_xattr(out, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+
+
 if __name__ == "__main__":
     unittest.main()

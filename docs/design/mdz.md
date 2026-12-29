@@ -242,7 +242,7 @@ switch to a plain window is off. Closing and quitting ask as for any text. Since
 - **The next start** opens only what this app remembers. An archive is forgotten when pdfmd names it neither under `left` nor under `open`. `open` came with 3.36.20, so that is
   the oldest pdfmd the window takes (0.6.22).
 - **A file of the archive for another app** is refused while the archive is protected (the server is asked, not the page). It carries the archive's download mark (`com.apple.quarantine`), so that Word opens it protected;
-  one that cannot be marked, or that can hold macros, is only shown in Finder. Without an answer of the server nothing is handed over. A save writes the archive without that mark, so after the next opening its files have none (open).
+  one that cannot be marked, or that can hold macros, is only shown in Finder. Without an answer of the server nothing is handed over. Since 3.36.58 a save keeps the archive's extended attributes on the Mac (`com.apple.quarantine` and Finder tags included).
 
  A copy for sharing is fetched from the window's own server and put into
 the place that the panel gave, never over a file that is open, with the permissions of the file it replaces.
@@ -280,7 +280,7 @@ folder. Recommended: a small package of our own, `pdfmd_mdz`, held to their fixt
 ### Follow-ups agreed on 2026-12-29
 Partly built.
 - Built (3.36.57): a settings file that cannot be read (a typing error in it, invalid UTF-8, not a mapping, or unreadable) is left out of a shared copy, with `mdz-share-settings-unreadable`, instead of stopping the copy (`plan_share()` in `lib/pdfmd_mdz/share.py`, and `_collect_above()` in `lib/pdfmd_mdz/writer.py`).
-- A save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download.
+- Built (3.36.58): a save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download (`pdfmd_base.xattr.copy_xattrs()`, called by `write_mdz()` and `save_back()`).
 - "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
 - The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
 

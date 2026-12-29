@@ -970,7 +970,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   warning with `mdz-dead-link` on broken links), lifts the root up to two levels for referenced sibling folders (`bundle_reach`),
   generates `index.md` (or `contents.md`) for multi-part projects and non-Markdown main files, and keeps host/ancestor settings
   in `pdfmd/above/`, external bibliography/CSL/reference-doc files in `pdfmd/used/`, and requested personal TeX packages in
-  `pdfmd/tex/`. Writes go to a sibling `.part` temp file, are read back and verified, then replace the destination atomically.
+  `pdfmd/tex/`. Writes go to a sibling `.part` temp file, are read back and verified, preserve extended attributes on macOS
+  (such as Finder tags and `com.apple.quarantine`), then replace the destination atomically.
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.

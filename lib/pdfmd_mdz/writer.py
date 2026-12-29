@@ -863,6 +863,10 @@ def write_mdz(
                     info.flag_bits |= 0x800 if any(ord(ch) > 127 for ch in arc_path) else 0
                     zf.writestr(info, payload)
         verify_archive(temporary)
+        if output.exists():
+            from pdfmd_base.xattr import copy_xattrs
+
+            copy_xattrs(output, temporary)
         temporary.replace(output)
     except BaseException:
         temporary.unlink(missing_ok=True)

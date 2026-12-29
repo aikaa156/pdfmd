@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.58 — 2026-12-29
+
+Pre-edit state: commit `4f099217`.
+
+**Saving an `.mdz` now keeps extended attributes on macOS.** `write_mdz()` and
+`save_back()` write to a sibling temporary file and replace the target, which dropped
+extended attributes such as Finder tags (`com.apple.metadata:_kMDItemUserTags`) and
+`com.apple.quarantine` because Python on macOS lacks `os.setxattr`. Added
+`lib/pdfmd_base/xattr.py` (`list_xattrs()`, `get_xattr()`, `set_xattr()`, `copy_xattrs()`),
+lazy-importing `ctypes` on Darwin only so startup imports stay at 195 modules. Both
+`write_mdz()` (`lib/pdfmd_mdz/writer.py`) and `save_back()` (`lib/pdfmd_mdz/save.py`,
+including conflict copies from the existing target) copy extended attributes onto the
+temporary file before replacing, ignoring per-attribute `OSError` failures when
+`strict=False` so system-protected attributes do not block a save.
+
+Tests: added `ExtendedAttributes` in `tests/test_mdz_write.py` (platform-independent libc
+unit tests covering `ERANGE`, empty attributes, per-attribute `EPERM` tolerance and
+non-macOS no-ops, plus real macOS write tests) and `SaveExtendedAttributes` in
+`tests/test_mdz_save.py` (save-back and conflict copy preserving Finder tags and
+`com.apple.quarantine`). Not verified on Windows or Linux.
+
 ## v3.36.57 — 2026-12-29
 
 Pre-edit state: commit `a2b61717`.
