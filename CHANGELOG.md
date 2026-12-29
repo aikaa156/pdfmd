@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.84a — 2026-12-29 — Colophon 0.6.50
+
+Pre-edit state: commit `26152600`.
+
+**The PDF reader draws only the pages near the one that is seen, and a hidden tab lets
+its drawn pages go** (pull request 40, a contributor's work). In the vertical view the
+offset that centres a page sat on its row, so every page seemed to begin at the top:
+all of them counted as near and were drawn, and page jumps used the same wrong places.
+The offset sits on the page now.
+
+- Windows tells a tab when it is hidden or shown: hidden, it stops drawing, drops its
+  canvases and asks WebView2 for less memory; marks, undo and the restricted server stay.
+  A late drawing can no longer replace a newer one, in the Studio's viewer as well.
+- Measured by the contributor on Windows: a PDF of 500 pages 3,657 MiB before and 410
+  after; 20 short PDFs 2,460 before and 2,276 after (single snapshots of private memory).
+- `tests/reader-browser.cjs` fails on the version before ("vertical page offsets must
+  increase") and passes now, in Edge on a Mac. The Windows project builds without a
+  warning. Not run here: the Windows window itself, and the measurements.
+- The notes of the pull request are folded into `docs/design/colophon.md`.
+
 ## v3.36.84 — 2026-12-29
 
 Pre-edit state: commit `9a8d1caa`.
