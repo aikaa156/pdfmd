@@ -178,7 +178,7 @@ window.openReader = async function (path) {
     if (!response.ok) throw new Error("Cannot read this PDF (" + response.status + ")");
     return response.arrayBuffer();
   }
-  let transfer = null;
+  let transfer = null, printing = false;
   const notice = el("section", "readerNotice");
   const field = el("input", "");
   field.type = "password"; field.spellcheck = false; field.autocomplete = "off";
@@ -241,7 +241,7 @@ window.openReader = async function (path) {
     if (thumb && thumb.offsetWidth) thumb.scrollIntoView({block:"nearest"});
   }
   const shortPage = matchMedia("(width < 760px)");
-  const viewer = AppPdf.open({ locale, shortPage, pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  const viewer = AppPdf.open({ locale, shortPage, pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer || !!printing, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => new Uint8Array(await viewerBytes())
   });
@@ -310,15 +310,12 @@ window.openReader = async function (path) {
     }
   });
   const end = el("div", "readerActions");
-  let printUrl;
-  const print = () => viewer.copy(blob => {
-    if (printUrl) URL.revokeObjectURL(printUrl);
-    printUrl = blob ? URL.createObjectURL(blob) : null;
-    document.querySelector("#readerPrint")?.remove();
-    const frame = el("iframe", ""); frame.id = "readerPrint"; frame.hidden = true;
-    frame.onload = () => frame.contentWindow.print();
-    frame.src = printUrl || url + "&v=" + Date.now(); body.append(frame);
-  });
+  function print() {
+    if (printing || transfer || !viewer.pages.length || !notes.finish()) return;
+    printing = true;
+    readerPrint({ el, viewer, store, download, current: reading + 1, locale: locale(),
+      close() { printing = false; viewer.resumeAutosave(); } });
+  }
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   const saveMenu = el("div", "readerLayout readerSave");
   const saveArrow = button("Save menu", "down", () => { saveMenu.hidden = !saveMenu.hidden; });
@@ -432,7 +429,7 @@ window.openReader = async function (path) {
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && window.appDirty()) e.preventDefault(); });
   const commands = { "edit.findNext": () => viewer.next(1), "edit.findPrevious": () => viewer.next(-1),
     "edit.find": () => viewer.find(), "file.save": viewer.save, "file.saveAs": saveAs, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
-  window.appCommand = id => { if (!viewer.pages.length || transfer || !commands[id]) return false; commands[id](); return true; };
+  window.appCommand = id => { if (printing || !viewer.pages.length || transfer || !commands[id]) return false; commands[id](); return true; };
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); full(); return; }
     if (!viewer.pages.length || !(e.ctrlKey || e.metaKey) || e.altKey) return;

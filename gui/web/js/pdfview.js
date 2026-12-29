@@ -490,7 +490,12 @@
       if (!dirty()) return deliver();
       return write(deliver);
     }
-    async function write(exportOnly) {
+    async function sheets(options) {
+      if (saving) await saving;
+      if (!state) throw new Error("Cannot prepare this PDF.");
+      return write(blob => blob, options);
+    }
+    async function write(exportOnly, printOptions) {
       const now = top(), currentMarks = [...marks.values()];
       const textBoxes = currentMarks.filter(m => m.kind === "text").map(({ image, ...properties }) => properties);
       const entries = [...deletions(), ...currentMarks.filter(m => m.kind !== "text").map(root.AppMarks.toSaved)];
@@ -501,10 +506,11 @@
           if (all.length <= state.keep || originalPrefix.some((b, i) => all[i] !== b)) throw Object.assign(new Error("this PDF is built in a way that marks cannot be added to"), { code: "odd" });
           tail = base64(all.subarray(state.keep));
         }
-        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail, textBoxes, !!exportOnly);
+        const r = await o.api.savePdf(o.path, state.hash, state.keep, tail, textBoxes, !!exportOnly, printOptions);
         if (exportOnly) return exportOnly(new Blob([Uint8Array.from(atob(r.copy), c => c.charCodeAt(0))], {type:"application/pdf"}));
         state.hash = r.hash; saved = now; failed = ""; if (!says.hidden) explain(); return true;
       } catch (e) {
+        if (printOptions) throw e;
         failed = e.message || "no answer";
         if (exportOnly) { say("The copy was not saved: " + failed); return false; }
         if (e.code === "conflict") say(o.path + " was changed by another program. Your last marks are only here.", act("Open the New Version", () => { if (root.confirm("Open the new version of " + o.path + "? The marks that are not saved are lost.")) o.reopen(); }));
@@ -548,7 +554,7 @@
     }
     showBar(); const ready = start();
     return {
-      box, ready, dirty, save, copy, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
+      box, ready, dirty, save, copy, sheets, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
       outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);
