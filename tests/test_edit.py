@@ -668,7 +668,7 @@ class EditReview(unittest.TestCase):
             (source / name).parent.mkdir(parents=True, exist_ok=True)
             (source / name).write_bytes(data)
         document = source / "doc.md"
-        document.write_text(f"---\ntitle: T\n---\n\n{body}", encoding="utf-8", newline="\n")
+        document.write_bytes(f"---\ntitle: T\n---\n\n{body}".encode("utf-8"))
         target = self.root / "paper.pdf"
         writer = pypdf.PdfWriter()
         writer.add_blank_page(200, 200)
@@ -733,7 +733,7 @@ class EditReview(unittest.TestCase):
         import pdfmd
         text = document.read_text(encoding="utf-8")
         line = f"Compiled with pdfmd v3.36.83 -- 2026-12-29 10:00:{len(text) % 60:02d}"
-        document.write_text(pdfmd.update_build_notes(text, line, "history")[0], encoding="utf-8", newline="\n")
+        document.write_bytes(pdfmd.update_build_notes(text, line, "history")[0].encode("utf-8"))
 
     def test_a_text_saved_while_a_build_runs_is_built_too(self):
         for rest in ([], [lambda document: None] * 3):               # the editor ends at once, or stays open
@@ -802,7 +802,7 @@ class EditReview(unittest.TestCase):
 
         def both(document):
             self.sibling(document).write_bytes(b"IN THE FILE\n")
-            document.write_text(document.read_text(encoding="utf-8").replace("\none\n", "\nIN THE BLOCK\n"), encoding="utf-8", newline="\n")
+            document.write_bytes(document.read_text(encoding="utf-8").replace("\none\n", "\nIN THE BLOCK\n").encode("utf-8"))
         status, said, sources, delivered = self.edit(pdf, [both])
         self.assertEqual((status, delivered), (0, 1), said)
         self.assertIn("IN THE BLOCK", sources[-1])

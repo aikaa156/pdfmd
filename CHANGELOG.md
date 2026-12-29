@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.84 — 2026-12-29
+
+Pre-edit state: commit `9a8d1caa`.
+
+**Python 3.9: a spreadsheet as a table and the stand-in for a missing LaTeX package work
+again.** `Path.write_text()` takes `newline=` only from Python 3.10 on, and two places gave
+it: a document with an `.xlsx` table, and the repair that puts `soul.sty` and others in
+place of a package that is not installed, ended with a `TypeError` on 3.9 (macOS's own
+Python). Both write through pdfmd's own functions now.
+
+- `tests/test_old_python_syntax.py` fails for every `write_text(newline=)` in the
+  repository; the same mistake in the tests of 3.36.83 was what GitHub's 3.9 jobs found.
+- A build record with a NUL in its document's path is damaged and proves nothing, on
+  Windows too: there such a path is taken, so the record counted as proof that pdfmd had
+  written the file. `output_sources()` skips it (`lib/pdfmd_buildinfo/record.py`), and a
+  record it cannot read no longer ends the search in the others.
+- Tried with Python 3.9.6: both calls failed before and pass now. Windows: not tried here;
+  the test that failed there checks it in the next run.
+
 ## v3.36.83b — 2026-12-29 — Colophon 0.6.49
 
 Pre-edit state: commit `970cb0db`.

@@ -130,7 +130,5 @@ def cached_csv(path: Path, sheet: str | None, cache: Path) -> Path:
     if not target.is_file():
         cache.mkdir(parents=True, exist_ok=True)
         text = to_csv(path, sheet)
-        temporary = target.with_suffix(".part")
-        temporary.write_text(text, encoding="utf-8", newline="")
-        temporary.replace(target)
+        core.atomic_write_text(target, text, newline="")
     return target

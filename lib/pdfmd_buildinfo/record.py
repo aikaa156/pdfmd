@@ -105,12 +105,14 @@ def output_sources(paths: list[Path], roots: set[Path], first=()) -> dict[Path, 
                         line = handle.readline()
                     while not sources and line.strip():
                         if line.startswith("document:"):
+                            if "\0" in line:       # a damaged record; Windows would take the path
+                                raise ValueError("a NUL in the document's path")
                             sources.add(output_key(Path(line.partition(":")[2].strip()).expanduser()))
                         line = handle.readline()
                     found.update(dict.fromkeys(matched, frozenset(sources)))
                     if all(files <= found.keys() for files in candidates.values()):
                         return found
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError, ValueError):
                 continue
     return found
 

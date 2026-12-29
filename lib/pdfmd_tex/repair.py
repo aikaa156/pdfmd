@@ -17,7 +17,7 @@ that kpsewhich answers at all: no kpsewhich, no answer in time, a witness that i
 mended by mistake.
 
 `core` is the `pdfmd` module (lib/pdfmd_base); the names read here (`BUILD`, `config_options`, `display_path`,
-`first_pdfmd_option`, `run_probe`, `which`) are read as `core.X` when the code runs. The module is loaded on first use
+`first_pdfmd_option`, `run_probe`, `which`, `write_text_lf`) are read as `core.X` when the code runs. The module is loaded on first use
 (`core.load_package("pdfmd_tex.repair")`), not at start.
 """
 
@@ -171,7 +171,7 @@ def write_stub(folder: Path, name: str, ulem: bool = True) -> Path:
         text = (text.replace("%ULEM%", ULEM_LOAD if ulem else "")
                 .replace("%STRIKE%", "\\sout{#1}" if ulem else "#1").replace("%UNDERLINE%", "\\uline{#1}" if ulem else "#1"))
     path = folder / name
-    path.write_text(text, encoding="utf-8", newline="\n")
+    core.write_text_lf(path, text)
     return path
 
 

@@ -46,6 +46,12 @@ def unions_read_at_load(text: str) -> list[int]:
                    and any(isinstance(part, ast.BinOp) and isinstance(part.op, ast.BitOr) for part in ast.walk(note))})
 
 
+def newline_given_to_write_text(text: str) -> list[int]:
+    """The lines with `PATH.write_text(..., newline=...)`: Path.write_text() has no `newline` before Python 3.10, a TypeError there."""
+    return [node.lineno for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "write_text" and any(word.arg == "newline" for word in node.keywords)]
+
+
 def older_pythons() -> list[str]:
     """This interpreter when it is older than 3.12, and the other old ones on PATH (and macOS's own 3.9)."""
     found: list[str] = []
@@ -83,6 +89,12 @@ class OldPython(unittest.TestCase):
         bad = [f"{Path(name).relative_to(ROOT).as_posix()}:{line}" for name in sources()
                for line in unions_read_at_load(Path(name).read_text(encoding="utf-8"))]
         self.assertEqual(bad, [], "`X | Y` in an annotation needs `from __future__ import annotations` on Python 3.9")
+
+    def test_no_write_text_is_given_a_newline(self):
+        self.assertEqual(newline_given_to_write_text("p.write_text(t, newline='')\ncore.atomic_write_text(p, t, newline='')"), [1])
+        bad = [f"{Path(name).relative_to(ROOT).as_posix()}:{line}" for name in sources()
+               for line in newline_given_to_write_text(Path(name).read_text(encoding="utf-8"))]
+        self.assertEqual(bad, [], "Path.write_text(newline=) needs Python 3.10: core.write_text_lf(), core.atomic_write_text() or write_bytes()")
 
     def test_that_check_itself(self):
         for text in ("def f(a: str | None): pass", "def f(*, a: str | None = None): pass", "def f() -> list[int | str]: pass",
