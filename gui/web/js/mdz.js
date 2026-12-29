@@ -5,11 +5,13 @@
 // goes into the working folder; the .mdz is written by Save and by closing alone.
 window.AppMdz = { start(o) {
   "use strict";
-  let now = o.state, note = null, without = false, saving = null, written = 0, looked = !now.recovered, outsideSeen = false;
+  let now = o.state, note = null, without = false, saving = null, written = 0, orders = 0, looked = !now.recovered, outsideSeen = false;
   const KEEP = [["keep", "Keep Them"], ["remove", "Leave Them Out"], ["regular", "Make Text Files of Them"]];
   const ANSWERS = [["without", "Do Not Run It"], ["once", "Run It While Open"], ["always", "Always Run It for This File"]];
   const held = () => now.code.state === "held", dirty = () => now.changed === "text" || now.gone && !now.protected;
   function take(state) { now = state; if (!now.outside) outsideSeen = false; o.draw(); }
+  // What changes the archive's state at the server. A question that was under way meanwhile may bring the state from before, also after this answer.
+  async function order(call) { orders++; try { return await call; } finally { orders++; } }
   const sorry = e => (e.status ? e.message.replace(/\.$/, "") : `${now.file} was not saved: pdfmd's server does not answer`);
 
   function bar() {
@@ -24,12 +26,12 @@ window.AppMdz = { start(o) {
     return null;
   }
   async function edit() {
-    try { take(await o.api.allowMdz({ editing: true })); o.allowed("editing"); } catch (e) { o.toast(e.message); }
+    try { take(await order(o.api.allowMdz({ editing: true }))); o.allowed("editing"); } catch (e) { o.toast(e.message); }
   }
   async function decide() {
     const shown = now.code.shown, said = await o.ask(`Run the code that came in ${now.file}?`, o.files(now.code.files), ANSWERS);
     if (said === "without") without = true;
-    else if (said) try { take(await o.api.allowMdz({ code: said, shown })); o.allowed("code"); } catch (e) {
+    else if (said) try { take(await order(o.api.allowMdz({ code: said, shown }))); o.allowed("code"); } catch (e) {
       o.toast(e.message);
       if (e.code !== "code_changed") return "";
       await refresh(); return now.code.shown !== shown && held() ? decide() : "";
@@ -50,7 +52,7 @@ window.AppMdz = { start(o) {
     for (let links; ;) {
       const turn = written;
       try {
-        const r = await o.api.saveMdz(links);
+        const r = await order(o.api.saveMdz(links));
         note = r.conflict ? { copy: r.saved, of: r.conflict } : null; looked = true;
         take(turn === written ? r : { ...r, changed: "text" });
         if (!r.conflict) o.toast("Saved " + r.saved);
@@ -62,11 +64,11 @@ window.AppMdz = { start(o) {
       }
     }
   }
-  // What the server says of the archive now. An answer that was under way while a text was written says nothing about that text.
+  // What the server says of the archive now. An answer that was under way while a text was written says nothing about that text, nor one from before a save.
   async function refresh() {
-    const turn = written; let state;
+    const turn = written, before = orders; let state;
     try { state = await o.api.mdz(); } catch { return; }
-    if (turn === written && JSON.stringify(state) !== JSON.stringify(now)) take(state);
+    if (turn === written && before === orders && JSON.stringify(state) !== JSON.stringify(now)) take(state);
   }
   return {
     bar, save, refresh, refuse, dirty, decide,

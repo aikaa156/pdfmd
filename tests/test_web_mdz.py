@@ -94,6 +94,21 @@ class OpenedArchive(unittest.TestCase):
   api.mdz = async () => { throw new Error("no answer"); }; await m.refresh(); assert.equal(m.dirty(), false);
 });''')
 
+    def test_an_old_answer_that_comes_late_does_not_undo_a_save_or_a_permission(self):
+        self.run_js(r'''run(async () => {
+  const held = [], look = api.mdz, late = () => { api.mdz = () => new Promise(r => { const was = {...there}; held.push(() => r(was)); }); }, now = () => { api.mdz = look; };
+  const come = async asking => { held.splice(0).forEach(go => go()); await asking; };
+  let m = make({changed: "text"}); late(); let asking = m.refresh(); now();
+  assert.equal(await m.save(), true); await come(asking); assert.equal(m.dirty(), false, "asked before the save, answered after it");
+  m = make({changed: "text"}); const save = api.saveMdz; let written;
+  api.saveMdz = links => new Promise(r => { written = async () => r(await save(links)); });
+  const saving = m.save(); while (!written) await 0; late(); asking = m.refresh(); now();
+  await written(); assert.equal(await saving, true); await come(asking); assert.equal(m.dirty(), false, "asked while it was written");
+  api.saveMdz = save; there.changed = "text"; await m.refresh(); assert.equal(m.dirty(), true, "a later question counts again");
+  m = make({protected: true, why: "quarantine"}); late(); asking = m.refresh(); now();
+  await press(m, "Enable Editing"); await come(asking); assert.equal(m.readOnly(), false, "editing stays allowed");
+});''')
+
     def test_a_copy_beside_a_changed_archive_is_told_until_it_is_read(self):
         self.run_js(r'''run(async () => {
   const m = make({changed: "text", outside: true}); assert.match(m.bar().says, /Another program changed report\.mdz/);

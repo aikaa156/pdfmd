@@ -347,7 +347,7 @@
       const error = (status, says) => Object.assign(new Error(says), status ? { status } : {}), tab = () => S.files[name], notice = () => ($("#outsideNotice").hidden ? "" : $("#outsideNotice").textContent);
       const once = (what, run) => { api[what] = (...a) => { api[what] = real[{ writeFile: "write", peekFile: "peek", createFile: "create" }[what]]; return run(...a); }; };
       const refused = () => once("writeFile", () => Promise.reject(error(409, "changed on disk"))), away = () => { api.peekFile = p => (p === name ? Promise.reject(error(404, "gone")) : real.peek(p)); };
-      const look = async () => { window.appCommand("checkDisk"); await sleep(120); }, both = () => outside().filter(m => m.kind === "both"), wait = on => { S.settings.autosaveDelayMs = on ? "80" : "0"; };
+      const checked = () => soon(() => !S.checkingDisk), look = async () => { await checked(); window.appCommand("checkDisk"); await checked(); await sleep(120); }, both = () => outside().filter(m => m.kind === "both"), wait = on => { S.settings.autosaveDelayMs = on ? "80" : "0"; };
       const fresh = async (mine, theirs) => { Object.assign(api, { writeFile: real.write, peekFile: real.peek, createFile: real.create }); wait(false); asked.length = 0; yes = () => true; await window.appOpen(name); S.editor.outside.keepMine(name); window.appCommand("edit.keepChanges"); S.editor.setText(textOf()); await disk(textOf()); window.appCommand("edit.keepChanges");
         if (mine) S.editor.setText(textOf(mine)); if (theirs) await disk(textOf(theirs)); };
       const button = label => $$("#outsideNotice button").find(b => b.textContent === label).click();

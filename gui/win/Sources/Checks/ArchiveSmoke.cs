@@ -182,7 +182,8 @@ internal static class ArchiveSmoke
         var copies = Directory.GetFiles(place, "second*.mdz").Where(p => p != second).ToArray();
         checks.Check("a save beside another program's file says where the text is, although the page goes",
             Inside(second) == "# Theirs\n" && copies.Length == 1 && Inside(copies[0]).StartsWith("Mine too. ", StringComparison.Ordinal) && f.InformedForSmoke.Any(t => t.Contains(Path.GetFileName(copies[0]))),
-            string.Join(", ", copies.Select(Path.GetFileName)) + " | " + string.Join(" | ", f.InformedForSmoke));
+            string.Join(", ", copies.Select(p => Path.GetFileName(p) + ": " + Inside(p))) + " | the first: " + Inside(second) + " | said: " + string.Join(" | ", f.InformedForSmoke) + " | " + asked.Count +
+            " questions | open: " + f.Title + ", " + f.Archive + " | the page: " + await Bar(f) + ", unsaved: " + await f.EvalAsync("window.appDirty()"));
 
         // another folder is chosen while an .mdz with text from a crash is still starting
         await Typed(f, "Left behind. ");
@@ -215,7 +216,7 @@ internal static class ArchiveSmoke
         f.Show();
         await f.StartAsync();
         await f.ReopenArchivesAsync(() => Window());
-        checks.Check("text of an archive whose folder is gone is still offered", await Smoke.WaitUntil(() => f.CurrentFile == "report.md", Long) && (await Text(f)).StartsWith("Left behind. ", StringComparison.Ordinal), f.Title + " " + await Smoke.EvalString(f, "document.body.innerText.slice(0,200)"));
+        checks.Check("text of an archive whose folder is gone is still offered", await Smoke.WaitUntil(() => f.CurrentFile == "report.md", Long) && (await Text(f)).StartsWith("Left behind. ", StringComparison.Ordinal) && f.Archive == file, f.Title + " " + await Smoke.EvalString(f, "document.body.innerText.slice(0,200)"));
         Directory.Move(moved, place);
         says = MessageBoxResult.No;
         await f.OpenFileAsync(second);

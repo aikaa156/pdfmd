@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.47a — 2026-12-29 — Colophon 0.6.38
+
+Pre-edit state: commit `007873c2`.
+
+**A saved `.mdz` could count as unsaved for a moment**, on the Mac, on Windows and in the
+browser. The page asks pdfmd every few seconds how the archive stands. A question that was
+under way while a save ended could be answered after it, with the state from before: the
+page then showed "Not in report.mdz yet", and a window that was saving in order to close
+or to open another file stayed where it was. In the same way Enable Editing could be taken
+back for a moment. No text was lost by it. The page now leaves out any answer that a save
+or a permission overtook. Seen on a slow Windows PC, in one run of `--smoke-mdz` out of
+two; that this was the cause there is concluded from the code.
+
+Tests: an answer from before the save, one from during it, a later one that counts again,
+and one from before Enable Editing. The check of `--smoke-mdz` that found it now prints
+both files and what the page says. The page's self-test waits for the check of the files
+on the disk to end, not for 120 ms, which a busy computer missed.
+
 ## v3.36.47 — 2026-12-29
 
 Pre-edit state: commit `eed11717`.
