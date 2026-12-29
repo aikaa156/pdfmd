@@ -648,6 +648,83 @@ class SaveExtendedAttributes(SaveBackBase):
         self.assertEqual(xattr.get_xattr(result.path, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
         self.assertEqual(xattr.get_xattr(result.path, "com.apple.quarantine"), self.QUARANTINE)
 
+    def test_read_only_archive_keeps_download_mark_and_tags(self):
+        import stat
+        from pdfmd_base import xattr
+
+        archive = self.make_zip({"report.md": b"# One\n"})
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        archive.chmod(0o444)
+        self.addCleanup(lambda: archive.exists() and archive.chmod(0o644))
+        work = self.root / "work-ro"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        (work / "report.md").write_bytes(b"# Two\n")
+        result = save.save_back(record)
+        self.assertFalse(result.conflicted)
+        self.assertEqual(stat.S_IMODE(archive.stat().st_mode), 0o444)
+        self.assertEqual(xattr.get_xattr(archive, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertEqual(xattr.get_xattr(archive, "com.apple.quarantine"), self.QUARANTINE)
+        self.assertEqual(trust.has_system_mark(archive), "com.apple.quarantine")
+
+    def test_conflict_copy_keeps_opened_archive_marks_not_replacement(self):
+        from pdfmd_base import xattr
+
+        other_tags = b"bplist00\xa1\x01SRed\x08\n\x00\x00\x00\x00\x00\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e"
+        archive = self.make_zip({"report.md": b"# One\n"})
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        work = self.root / "work-conflict"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        # Another program replaces the archive with an unquarantined file carrying different tags.
+        external = self.make_zip({"report.md": b"# External\n"}, name="ext-other.mdz")
+        xattr.set_xattr(external, "com.apple.metadata:_kMDItemUserTags", other_tags)
+        external.replace(archive)
+        self.assertIsNone(xattr.get_xattr(archive, "com.apple.quarantine"))
+        (work / "report.md").write_bytes(b"# Mine\n")
+        result = save.save_back(record, now=datetime(2026, 12, 29, 14, 30))
+        self.assertTrue(result.conflicted)
+        self.assertEqual(xattr.get_xattr(result.path, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertEqual(xattr.get_xattr(result.path, "com.apple.quarantine"), self.QUARANTINE)
+        self.assertEqual(trust.has_system_mark(result.path), "com.apple.quarantine")
+
+    def test_quarantine_write_failure_warns_and_writes_xattrs_before_mode(self):
+        import errno
+        from pdfmd_base import xattr
+
+        archive = self.make_zip({"report.md": b"# One\n"})
+        xattr.set_xattr(archive, "com.apple.metadata:_kMDItemUserTags", self.TAGS)
+        xattr.set_xattr(archive, "com.apple.quarantine", self.QUARANTINE)
+        work = self.root / "work-qwarn"
+        record = save.open_for_editing(archive, work, entry="report.md")
+        (work / "report.md").write_bytes(b"# Two\n")
+        events: list[str] = []
+        real_set = xattr.set_xattr
+        real_mode = save._usual_mode
+
+        def tracked_set(path, name, value):
+            events.append(f"xattr:{name}")
+            if name == "com.apple.quarantine":
+                raise OSError(errno.EACCES, "Permission denied", str(path))
+            return real_set(path, name, value)
+
+        def tracked_mode(temp, old):
+            events.append("mode")
+            return real_mode(temp, old)
+
+        with mock.patch.object(xattr, "set_xattr", side_effect=tracked_set), \
+                mock.patch.object(save, "_usual_mode", side_effect=tracked_mode), \
+                mock.patch.object(save, "emit") as emit_mock:
+            save.save_back(record)
+        self.assertEqual(xattr.get_xattr(archive, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
+        self.assertIn("mode", events)
+        xattr_indices = [i for i, e in enumerate(events) if e.startswith("xattr:")]
+        self.assertTrue(xattr_indices and max(xattr_indices) < events.index("mode"), events)
+        warnings = [c.args for c in emit_mock.call_args_list if c.args[1] == "mdz-save-quarantine"]
+        self.assertEqual(len(warnings), 1, emit_mock.call_args_list)
+        self.assertEqual(warnings[0][0], "warning")
+        self.assertIn("com.apple.quarantine", warnings[0][2])
+
 
 if __name__ == "__main__":
     unittest.main()

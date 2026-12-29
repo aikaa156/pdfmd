@@ -12,6 +12,8 @@ Reads ``core.atomic_write_text`` and ``core.display_path`` through ``pdfmd_base.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import itertools
 import json
@@ -20,7 +22,7 @@ import shutil
 import sys
 import unicodedata
 import zipfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -67,6 +69,7 @@ class OpenRecord:
     opened_at: str
     foreign: bool = True            # somebody else's when it was opened: a save here does not make its code the person's own
     code_trusted: bool = False      # its code was allowed for good (`trusted-mdz.json`)
+    xattrs: dict[str, str] = field(default_factory=dict)  # macOS extended attributes of the opened archive (base64 values)
 
     def held(self, name: str) -> bytes:
         """The content of an entry that was not unpacked."""
@@ -116,6 +119,32 @@ def _default_host_label() -> str:
     if os.name == "nt":
         return "this PC"
     return "this computer"
+
+
+def _capture_xattrs(path: Path) -> dict[str, str]:
+    """Capture extended attributes of ``path`` as ``{name: base64}`` (macOS only)."""
+    if sys.platform != "darwin" or not path.exists():
+        return {}
+    from pdfmd_base.xattr import get_xattr, list_xattrs
+
+    captured: dict[str, str] = {}
+    for name in list_xattrs(path):
+        value = get_xattr(path, name)
+        if value is not None:
+            captured[name] = base64.b64encode(value).decode("ascii")
+    return captured
+
+
+def _decode_xattrs(encoded: dict[str, str]) -> dict[str, bytes]:
+    decoded: dict[str, bytes] = {}
+    for name, value in encoded.items():
+        if not isinstance(name, str) or not isinstance(value, str):
+            continue
+        try:
+            decoded[name] = base64.b64decode(value.encode("ascii"))
+        except (ValueError, binascii.Error):
+            continue
+    return decoded
 
 
 def _copy_zip_info(name: str, orig: zipfile.ZipInfo | None, *, compress_type: int | None = None, regular: bool = False) -> zipfile.ZipInfo:
@@ -342,6 +371,7 @@ def open_for_editing(
         opened_at=_utc_now_rfc3339(),
         foreign=foreign,
         code_trusted=bool(code) and is_trusted_code(archive_path, code_digest(code)),
+        xattrs=_capture_xattrs(archive_path),
     )
     _write_record(rec_path, record)
     return record
@@ -369,6 +399,7 @@ def load_record(record_path: Path) -> OpenRecord:
         opened_at=str(data.get("opened_at", "")),
         foreign=data.get("foreign") is not False,
         code_trusted=data.get("code_trusted") is True,
+        xattrs={str(k): str(v) for k, v in data["xattrs"].items()} if isinstance(data.get("xattrs"), dict) else {},
     )
 
 
@@ -749,10 +780,25 @@ def save_back(
                         zf.writestr(rinfo, payload)
         verify_archive(temporary)
         existing = dest if dest.exists() else target
-        _usual_mode(temporary, existing)
-        from pdfmd_base.xattr import copy_xattrs
+        quarantine_error: OSError | None = None
+        if sys.platform == "darwin":
+            from pdfmd_base import xattr as xattr_mod
 
-        copy_xattrs(existing, temporary)
+            if conflicted or not dest.exists():
+                attrs_to_write = _decode_xattrs(record.xattrs)
+            else:
+                attrs_to_write = {}
+                for attr_name in xattr_mod.list_xattrs(dest):
+                    attr_value = xattr_mod.get_xattr(dest, attr_name)
+                    if attr_value is not None:
+                        attrs_to_write[attr_name] = attr_value
+            for attr_name, attr_value in attrs_to_write.items():
+                try:
+                    xattr_mod.set_xattr(temporary, attr_name, attr_value)
+                except OSError as error:
+                    if attr_name == "com.apple.quarantine":
+                        quarantine_error = error
+        _usual_mode(temporary, existing)
         temporary.replace(dest)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -764,6 +810,15 @@ def save_back(
     except OSError:
         pass
 
+    if quarantine_error is not None:
+        emit(
+            "warning",
+            "mdz-save-quarantine",
+            f"WARN  {core.display_path(dest)}: could not keep the macOS download mark (com.apple.quarantine): "
+            f"{quarantine_error.strerror or quarantine_error}",
+            file=sys.stderr,
+            source=dest,
+        )
     if conflicted:
         emit(
             "warning",
@@ -801,6 +856,7 @@ def save_back(
     record.not_unpacked = new_not_unpacked
     record.folders = kept_folders
     record.symlinks = list(symlinks_kept)
+    record.xattrs = _capture_xattrs(dest)
     _write_record(rec_path, record)
 
     return SaveResult(

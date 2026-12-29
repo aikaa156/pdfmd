@@ -765,6 +765,9 @@ def catalogue():
     add("mdz-save-conflict",
         "The .mdz archive changed on disk since it was opened for editing, so the save was written to a sibling conflict copy.",
         "Compare the original archive and the conflict copy, then merge the edits or pass overwrite_conflict when saving intentionally.")
+    add("mdz-save-quarantine",
+        "Saving the .mdz could not restore its macOS download mark (com.apple.quarantine).",
+        "Treat the saved archive as downloaded from outside and check its permissions or extended attributes.")
     add("mdz-git-kept",
         "The folder in which an .mdz was edited holds a git repository, which does not travel in the archive yet, so the folder was not removed.",
         "Copy the repository out of the folder if you need it; the archive itself is complete without it.")

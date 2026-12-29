@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.65 — 2026-12-29
+
+Pre-edit state: commit `808ad0bf`.
+
+**Saving a read-only `.mdz` on macOS now keeps its download mark, warns on quarantine
+failures, and keeps the opened archive's marks on conflict copies.** Previously,
+`save_back()` in `lib/pdfmd_mdz/save.py` called `_usual_mode()` before `copy_xattrs()`,
+causing `setxattr` to fail silently on read-only (`0o444`) archives and drop
+`com.apple.quarantine` and Finder tags; a failed `com.apple.quarantine` write emitted no
+warning; and conflict copies copied attributes from the external replacement file rather
+than the archive that was opened. `save_back()` now writes extended attributes before
+`_usual_mode()`, emits `mdz-save-quarantine` if `com.apple.quarantine` fails to write,
+and stores base64-encoded extended attributes in `OpenRecord.xattrs` so conflict copies
+and saves to missing destinations preserve the opened archive's own marks.
+
+Tests: added `test_read_only_archive_keeps_download_mark_and_tags`,
+`test_conflict_copy_keeps_opened_archive_marks_not_replacement` and
+`test_quarantine_write_failure_warns_and_writes_xattrs_before_mode` to
+`SaveExtendedAttributes` in `tests/test_mdz_save.py`. Not verified on Windows or Linux.
+
 ## v3.36.64 — 2026-12-29
 
 Pre-edit state: commit `aecfa66a`.
