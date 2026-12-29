@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.61 — 2026-12-29
+
+Pre-edit state: commit `01fb4507`.
+
+**Kept marked PDFs are no longer deleted by `backup: {pdfs: N}` pruning.** Previously,
+with `backup: {format: stem, pdfs: 1}`, `keep_copy()` in `lib/pdfmd_output/keep.py` named
+a kept PDF with the same stem-timestamp pattern that `backup_pdf_pattern()` in
+`lib/pdfmd_history/backups.py` counts, so `_prune_snapshots()` deleted the kept marked PDF
+during the same build. `keep_copy()` now inserts `.kept` before the `.pdf` suffix when
+looking up and naming kept PDFs, so no preset or custom `backup.format` can produce a name
+that PDF backup pruning matches.
+
+Tests: added `test_kept_pdf_name_never_matches_pruning_pattern_in_any_format` and
+`test_kept_marked_pdf_survives_backup_pdfs_pruning` to `MarkedPdf` in
+`tests/test_output_guard.py`. Not verified on Windows or Linux.
+
 ## v3.36.60 — 2026-12-29
 
 Pre-edit state: commit `4234954e`.

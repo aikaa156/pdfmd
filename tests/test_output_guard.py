@@ -699,6 +699,57 @@ class MarkedPdf(Project):
         self.assertIn("has marks in it", report.stderr)
         self.assertEqual(self.kept_bytes(), [marked])
 
+    def test_kept_pdf_name_never_matches_pruning_pattern_in_any_format(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_history.backups import BACKUP_FORMATS, backup_pdf_pattern
+        from pdfmd_output import keep
+
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        marked = _make_pdf_bytes("Highlight")
+        pdf = self.folder / "notes.pdf"
+        pdf.write_bytes(marked)
+        pattern = backup_pdf_pattern(pdf)
+        formats = (*BACKUP_FORMATS, "{stem}_%Y%m%d-%H%M%S.pdf")
+        for fmt in formats:
+            with self.subTest(format=fmt):
+                if (self.folder / ".backups").exists():
+                    shutil.rmtree(self.folder / ".backups")
+                self.write("notes.md", f"---\npdfmd-options:\n  backup: {{enabled: true, format: '{fmt}', pdfs: 1}}\n---\n\n" + DOCUMENT)
+                first = keep.keep_copy(pdf, self.folder / "notes.md", [])
+                self.assertIsNone(pattern.match(first.name), f"{fmt} produced prunable name {first.name}")
+                second = keep.keep_copy(pdf, self.folder / "notes.md", [])
+                self.assertEqual(second, first)
+                self.assertEqual(self.kept_bytes(), [marked])
+
+    def test_kept_marked_pdf_survives_backup_pdfs_pruning(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        marked = _make_pdf_bytes("Highlight")
+        self.write("notes.md", "---\npdfmd-options:\n  backup: {enabled: true, format: stem, pdfs: 1}\n---\n\n" + DOCUMENT)
+        (self.folder / "notes.pdf").write_bytes(marked)
+        done = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertIn("has marks in it", done.stderr)
+        kept = self.kept_files()
+        pdfs = [path for path in kept if path.suffix.lower() == ".pdf"]
+        self.assertEqual(len(pdfs), 2, [p.name for p in pdfs])
+        self.assertIn(marked, [path.read_bytes() for path in pdfs])
+
+        # Larger N over several builds: newest N built PDFs stay, and the kept marked PDF survives.
+        shutil.rmtree(self.folder / ".backups")
+        self.write("notes.md", "---\npdfmd-options:\n  backup: {enabled: true, format: stem, pdfs: 2}\n---\n\n" + DOCUMENT + "\nv0\n")
+        (self.folder / "notes.pdf").write_bytes(marked)
+        first = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(first.returncode, 0, first.said)
+        for index in range(1, 4):
+            self.write("notes.md", "---\npdfmd-options:\n  backup: {enabled: true, format: stem, pdfs: 2}\n---\n\n" + DOCUMENT + f"\nv{index}\n")
+            step = self.run_pdfmd(*self.native("notes.md"), log="off")
+            self.assertEqual(step.returncode, 0, step.said)
+        pdfs = [path for path in self.kept_files() if path.suffix.lower() == ".pdf"]
+        self.assertEqual(len(pdfs), 3, [p.name for p in pdfs])
+        self.assertEqual([path.read_bytes() for path in pdfs].count(marked), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

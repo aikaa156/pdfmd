@@ -306,19 +306,21 @@ def pdf_marks_status(path: Path) -> str:
 
 def keep_copy(path: Path, document: Path, metadata_files, *, skim: dict[str, bytes] | None = None) -> Path:
     """The copy of ``path`` in its backup folder, an identical one that is there already or a new one. The folder and the names are
-    those of `--backup`; `keep: 0`, `enabled: false` and the pruning are for a document's own history and do not count here."""
+    those of `--backup`; `keep: 0`, `enabled: false` and the pruning are for a document's own history and do not count here.
+    A kept PDF carries `.kept` before its suffix so `backup: {pdfs: N}` pruning can never match it in any naming format."""
     options = core.resolve_backup_options(document, list(metadata_files), True)
     folder = core.backup_directory(path, options)
     if options.get("_backup_dir_refused"):
         raise OSError(f"{core.display_path(folder)} leads outside the project")
     source_skim = skim_attributes(path) if skim is None else skim
+    named = path.with_name(f"{path.stem}.kept{path.suffix}") if path.suffix.casefold() == ".pdf" else path
     template = core.backup_template(options["format"])
     folder.mkdir(parents=True, exist_ok=True)
-    kept, _ = core.deferred("pdfmd_history.backups", "backup_snapshots")(folder, path, template)
+    kept, _ = core.deferred("pdfmd_history.backups", "backup_snapshots")(folder, named, template)
     for copy in reversed(kept):
         if filecmp.cmp(copy, path, shallow=False) and skim_attributes(copy) == source_skim:
             return copy
-    target = core.backup_target(folder, template, path, options=options)
+    target = core.backup_target(folder, template, named, options=options)
     shutil.copy2(path, target)
     if source_skim:
         from pdfmd_base.xattr import set_xattr
