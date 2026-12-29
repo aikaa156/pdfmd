@@ -212,6 +212,13 @@ public partial class MainWindow
         else if (command == "lastTab" && _readers.Count == 1) await EmptyReaderAsync();
         else if (command == "reveal" && _target.Folder != null && _target.File != null)
             OpenOutside(Path.Combine(_target.Folder, _target.File), false);
+        else if (command == "printers" && !_emptyReader) await ListPrintDevices();
+        else if (command == "printSheets" && !_emptyReader) await SendSheets(data);
+        else if (command == "printerSettings" && !IsSmoke && !_emptyReader)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:printers") { UseShellExecute = true })?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
         else if (command == "saveAs" && !_emptyReader) await SaveReaderAsAsync();
         else if (command == "switch" && data.TryGetProperty("index", out var i) && i.ValueKind == JsonValueKind.Number &&
                  i.TryGetInt32(out var index) && index >= 0 && index < _readers.Count) SwitchReader(_readers[index]);
