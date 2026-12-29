@@ -31,6 +31,45 @@ class Reader(unittest.TestCase):
         win = Path(__file__).resolve().parents[1] / "gui/win"
         self.assertIn("Open PDF", (win / "Sources/Window/MainWindow.xaml").read_text(encoding="utf8"))
 
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
+    def test_print_selection_and_pending_marks_leave_the_source_alone(self):
+        from io import BytesIO
+        from urllib.parse import quote
+        from pypdf import PdfReader, PdfWriter
+
+        writer = PdfWriter()
+        writer.add_blank_page(200, 300)
+        writer.add_page(PdfReader(self.file).pages[0])
+        writer.add_blank_page(300, 200)
+        writer.write(str(self.file))
+        original = self.file.read_bytes()
+        _, state = self.core.handle("GET", "/api/pdf?path=" + quote(self.file.name))
+        note = dict(page=1, text="Pending", font="Georgia", size=14, opacity=.75,
+                    color="#bf203a", pixels=[8, 8], mask=base64.b64encode(bytes(8)).decode(),
+                    quads=[[24, 24, 96, 48]])
+        payload = dict(path=self.file.name, hash=state["hash"], keep=len(original), tail="",
+                       textBoxes=[note], exportOnly=True)
+
+        def snapshot(**options):
+            status, reply = self.core.handle("PUT", "/api/pdf", dict(payload, printOptions=options))
+            self.assertEqual(status, 200, reply.get("message"))
+            return PdfReader(BytesIO(base64.b64decode(reply["copy"]))).pages
+
+        marked = snapshot(pages="marked", paper="Letter")
+        self.assertEqual(len(marked), 1)
+        self.assertEqual(list(marked[0].mediabox), [0, 0, 612, 792])
+        self.assertEqual(marked[0]["/Annots"][-1].get_object()["/Contents"], "Pending")
+        self.assertTrue(marked[0].extract_text().strip())
+        plain = snapshot(pages="2", marks=False)
+        self.assertFalse(any(a.get_object().get("/Contents") == "Pending" for a in plain[0].get("/Annots", [])))
+        self.assertAlmostEqual(float(plain[0].mediabox.width), 595.28, places=1)
+        selected = snapshot(pages="1-2, 3")
+        self.assertGreater(selected[2].mediabox.width, selected[2].mediabox.height)
+        for invalid in ("", "0", "1,4", "3-1", "1,,2", "1-999999999", True):
+            self.assertEqual(self.core.handle("PUT", "/api/pdf", dict(payload, printOptions={"pages": invalid}))[0], 400)
+        self.assertEqual(self.core.handle("PUT", "/api/pdf", dict(payload, printOptions={}, exportOnly=False))[0], 400)
+        self.assertEqual(self.file.read_bytes(), original)
+
     def test_scope(self):
         for method, target in (("GET", "/api/project"), ("PUT", "/api/file"), ("POST", "/api/build"),
                                ("GET", "/api/pdf?path=other.pdf"), ("POST", "/api/pdf")):
