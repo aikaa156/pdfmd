@@ -184,6 +184,8 @@ class Styles(unittest.TestCase):
     def test_a_hidden_element_is_hidden_whatever_display_a_rule_gives_it(self):
         """The empty picture viewer (`#viewer { display: flex }`) took half the editor's height. The page's self-test measures it in a browser."""
         self.assertRegex((WEB / "css" / "app.css").read_text(encoding="utf-8"), r"(?m)^\[hidden\] \{ display: none !important; \}")
+        page = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertLess(page.index("css/app.css"), page.index("css/reader.css"), "the reader's rules change those of the page")
 
 
 @unittest.skipUnless(NODE, "needs node")

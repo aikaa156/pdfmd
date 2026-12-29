@@ -1158,7 +1158,7 @@ Since 2026-12-29 decided: one search looks in the text and in the live view, wit
 ### Colours as variables, and one strip
 Not built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
 - Missing: the marks of a search (`--found`, `--found-now` and their ticks), the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
-  made from `--accent` instead. The PDF reader sets its own light colours and takes the page's; its rules get a file of their own first.
+  made from `--accent` instead. The PDF reader sets its own light colours and is to take the page's; its rules have a file of their own (`css/reader.css`, Colophon 0.6.49).
 - The lines above a sheet (an opened `.mdz`, web pictures, the live view's notice) become one part: icon, one sentence, one or two buttons, one strip for a sheet. Its × folds it into its icon in the sheet's corner and never
   dismisses it for good; a strip about text that could be lost has no ×.
 

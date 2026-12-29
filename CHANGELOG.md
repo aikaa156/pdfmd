@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.83b — 2026-12-29 — Colophon 0.6.49
+
+Pre-edit state: commit `970cb0db`.
+
+**The PDF reader's rules stand in a stylesheet of their own,** `gui/web/css/reader.css`,
+loaded after `app.css`. Nothing looks different: the rules and their order are the same
+(compared line by line). It lets the reader's look and the studio's be worked on at the
+same time.
+
+- Tests: the server gives the file out, and the page loads it after `app.css`.
+
 ## v3.36.83a — 2026-12-29 — Colophon 0.6.48
 
 Pre-edit state: commit `5bdd9fa4`.

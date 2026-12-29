@@ -1714,7 +1714,7 @@ class PageFixtures(unittest.TestCase):
             self.assertIn(path.split("?")[0], source, f"{method} {path} is not called by js/api.js")
 
     def test_the_page_is_all_there(self):
-        for name in ("index.html", "css/app.css", "js/api.js", "js/app.js", "js/editor.js", "js/native.js", "fixtures/fixtures.js", "vendor/cm/codemirror.js", "js/marks.js", "js/pdfview.js",
+        for name in ("index.html", "css/app.css", "css/reader.css", "js/api.js", "js/app.js", "js/editor.js", "js/native.js", "fixtures/fixtures.js", "vendor/cm/codemirror.js", "js/marks.js", "js/pdfview.js",
                      "vendor/pdfjs/pdf.js", "vendor/pdfjs/pdf.worker.js", "vendor/pdfjs/openjpeg_nowasm_fallback.js", "vendor/pdfjs/LICENSES.txt", "__init__.py"):
             self.assertTrue((WEB / name).is_file(), name)
 
