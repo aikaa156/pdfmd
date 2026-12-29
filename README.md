@@ -82,8 +82,9 @@ Markdown with no front matter and no configuration.
   ([reference](docs/reference.md#tables-straight-from-a-csv-file)).
 - **Reusable kits.** Bundle house styles, templates, preambles, Lua filters, fonts and engine cards as shareable kits
   (`--kit`, `--kits`, `--install kit:SOURCE`) ([reference](docs/reference.md#kits)).
-- **PDF source round-trips.** Attach the assembled Markdown, manifest, bibliography, templates and data files inside
-  a built PDF with `--attach-source` or `--bundle`, then reconstruct the folder later with `pdfmd --restore FILE.pdf`
+- **The whole project in one file.** Pack the text, pictures, settings and build history into an `.mdz`, and build
+  straight from it. It is an ordinary ZIP, and [MDZip](https://github.com/mdzip-project/mdzip-spec) files open too
+  ([reference](docs/reference.md#mdzip)). A PDF can carry its own source as well (`--attach-source`, `--restore`)
   ([reference](docs/reference.md#the-pdf-carries-its-own-source)).
 - **Multi-file books, checks and history.** Build a whole folder (`-b`, `-r`), split long documents into parts
   (`report#methods`), run pre-flight checks (`--check`, `--check-fonts`, `--check-docx`), and keep automatic backups
