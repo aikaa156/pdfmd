@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.64 — 2026-12-29
+
+Pre-edit state: commit `aecfa66a`.
+
+**Impossible YAML dates stay text, and the shared `.mdz` check explains unreadable named
+metadata files.** Previously, `safe_load_settings()` in `lib/pdfmd_yaml_support/__init__.py`
+let PyYAML's `construct_yaml_timestamp` raise a plain `ValueError` for impossible dates
+such as `date: 2026-13-45`, crashing `--share` with a traceback even though Pandoc reads
+them as text; and when front matter named a broken metadata file (`pdfmd-options: yaml:
+extra.yaml`), leaving it out caused `verify_shared_build()` to fail with a misleading
+`Metadata file not found: extra.yaml`. `SettingsLoader` now falls back to the raw scalar
+text on `ValueError`/`OverflowError` when constructing timestamps, and
+`verify_shared_build()` matches missing named metadata files against `unreadable` /
+`skip_baseline` to explain that the file cannot be read and was left out.
+
+Tests: added `test_impossible_yaml_dates_stay_text_without_traceback` in
+`tests/test_mdz_share.py`, `test_named_broken_metadata_file_explains_why_instead_of_not_found`
+and `test_real_named_broken_metadata_file_explains_why` in `tests/test_mdz_share_check.py`.
+Not verified on Windows or Linux.
+
 ## v3.36.63 — 2026-12-29
 
 Pre-edit state: commit `ff747fd7`.

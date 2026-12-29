@@ -256,6 +256,22 @@ class Faked(Checks):
         self.assertEqual(len(self.own()), 1)
         self.assertIn("left out of both builds: metadata.yaml", result.message)
 
+    def test_named_broken_metadata_file_explains_why_instead_of_not_found(self):
+        source = self.write("report.md", "---\npdfmd-options:\n  yaml: extra.yaml\n---\n\ntext\n")
+        self.write("extra.yaml", "title: [unclosed\n")
+        self.record = {"error": {"summary": "Metadata file not found: extra.yaml", "message": "Metadata file not found: extra.yaml"}}
+
+        def fail_missing(cmd, **more):
+            return subprocess.CompletedProcess(cmd, 1, json.dumps(self.record), "")
+
+        with mock.patch("subprocess.run", side_effect=fail_missing):
+            result = self.check(source)
+        self.assertFalse(result.ok)
+        self.assertNotIn("Metadata file not found", result.message)
+        self.assertIn("extra.yaml", result.message)
+        self.assertIn("cannot be read", result.message)
+        self.assertIn("left out of the shared copy", result.message)
+
     def test_both_builds_lost_names_fallback_and_unsupported_latex_once(self):
         source = self.write("report.md", "text")
         shared_loss = {
@@ -873,6 +889,16 @@ class RealCode(Checks):
         self.assertIn("both builds lost:", result.message)
         self.assertIn("typst used after", result.message.lower())
         self.assertIn("LaTeX the Typst output could not express", result.message)
+
+    @unittest.skipUnless(shutil.which("pandoc") and shutil.which("typst") and READS_PDF, "needs Pandoc, Typst and a PDF reader")
+    def test_real_named_broken_metadata_file_explains_why(self):
+        doc = self.write("report.md", "---\npdf-engine: typst\npdfmd-options:\n  yaml: extra.yaml\n---\n\nText.\n")
+        self.write("extra.yaml", "title: [unclosed\n")
+        result = self.share(doc)
+        self.assertFalse(result.ok, result.message)
+        self.assertNotIn("Metadata file not found", result.message)
+        self.assertIn("extra.yaml", result.message)
+        self.assertIn("cannot be read", result.message)
 
     @unittest.skipUnless(shutil.which("latexmk") and shutil.which("xelatex"), "needs latexmk")
     def test_the_settings_of_latexmk_count_where_latexmk_built_it(self):

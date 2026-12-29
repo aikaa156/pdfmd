@@ -34,7 +34,14 @@ def safe_load_settings(backend, stream):
                     return text
                 raise
 
+        def construct_checked_timestamp(self, node):
+            try:
+                return self.construct_yaml_timestamp(node)
+            except (ValueError, OverflowError):
+                return self.construct_scalar(node)
+
     SettingsLoader.add_constructor("tag:yaml.org,2002:int", SettingsLoader.construct_checked_int)
+    SettingsLoader.add_constructor("tag:yaml.org,2002:timestamp", SettingsLoader.construct_checked_timestamp)
     try:
         return backend.load(stream, Loader=SettingsLoader)
     except RecursionError:

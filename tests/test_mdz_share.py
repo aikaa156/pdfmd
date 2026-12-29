@@ -781,6 +781,33 @@ class UnreadableSettings(ShareBase):
         self.assertIn("metadata.yaml", files)
         self.assertNotIn("mdz-share-settings-unreadable", [c.args[1] for c in emit_mock.call_args_list])
 
+    def test_impossible_yaml_dates_stay_text_without_traceback(self):
+        import datetime
+        from pdfmd_mdz import share
+        from pdfmd_yaml_support import safe_load_settings
+
+        self.set_env_isolated()
+        loaded = safe_load_settings(pdfmd.yaml, "bad: 2026-13-45\nleap: 2026-02-30\ngood: 2026-12-29\n")
+        self.assertEqual(loaded["bad"], "2026-13-45")
+        self.assertEqual(loaded["leap"], "2026-02-30")
+        self.assertEqual(loaded["good"], datetime.date(2026, 12, 29))
+
+        proj = self.work / "bad-date"
+        doc = self.write(proj / "report.md", "---\ndate: 2026-13-45\n---\n\n# Report\n\nBody.\n")
+        self.write(proj / "metadata.yaml", "date: 2026-13-45\n")
+        self.write(proj / ".pdfmd" / "config.yaml", "options:\n  note-date: 2026-02-30\n")
+        pdfmd.folder_walk.cache_clear()
+        plan = share.plan_share(doc)
+        self.assertIn("metadata.yaml", plan.included_project_rels)
+        self.assertIn(".pdfmd/config.yaml", plan.included_project_rels)
+        self.assertEqual(plan.unreadable_settings, [])
+        self.assertEqual(plan.warnings, [])
+        out = self.work / "bad-date.mdz"
+        share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+        _, files = self.read_archive(out)
+        self.assertIn("metadata.yaml", files)
+        self.assertIn(".pdfmd/config.yaml", files)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1659,6 +1659,7 @@ def verify_shared_build(
     tex_taken: dict[Path, bytes] | None = None,
     left_out: list[Path] | tuple[Path, ...] = (),
     skip_baseline: list[Path] | tuple[Path, ...] = (),
+    unreadable: list[tuple[str, str]] | tuple[tuple[str, str], ...] = (),
 ) -> VerifyResult:
     """Build the shared `.mdz` in an isolated environment and compare it with a build of the document. ``taken`` holds the bytes of each file that went into the copy
     (``tex_taken`` those of the packages): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
@@ -1752,7 +1753,37 @@ def verify_shared_build(
             if fresh and _losses(shared_record, ()):        # the PDF beside the document does not say what its build missed
                 own_record = ended("baseline", baseline_pdf, compared)
         except _BuildFailed as error:
-            return failed(str(error))
+            message = str(error)
+            if "Metadata file not found:" in message:
+                missing_raw = message.split("Metadata file not found:", 1)[1].strip().rstrip(")").strip().replace("\\", "/")
+                missing_base = missing_raw.rsplit("/", 1)[-1]
+                matched = next(
+                    (
+                        (rel, reason)
+                        for rel, reason in unreadable
+                        if missing_raw == rel or missing_raw.endswith(f"/{rel}") or missing_base == Path(rel).name
+                    ),
+                    None,
+                )
+                if matched is None:
+                    matched_name = next(
+                        (
+                            name
+                            for name in skipped_names
+                            if missing_raw == name or missing_raw.endswith(f"/{name}") or missing_base == Path(name).name
+                        ),
+                        None,
+                    )
+                    if matched_name is not None:
+                        matched = (matched_name, "")
+                if matched is not None:
+                    rel, reason = matched
+                    detail = f" ({reason})" if reason else ""
+                    return failed(
+                        f"{rel} cannot be read{detail} and was left out of the shared copy, "
+                        "but the document names it; fix it or remove it from pdfmd-options"
+                    )
+            return failed(message)
 
         names = (str(archive_path), archive_path.name, source.name)
         lost, had = _losses(shared_record, names), _losses(own_record, names)
@@ -1874,7 +1905,8 @@ def write_shared_mdz(
                 taken.setdefault(part, part.read_bytes())
         check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options, taken=taken, tex_taken=tex_taken,
                                     left_out=[*plan.excluded_siblings, *plan.excluded_used_paths],
-                                    skip_baseline=[plan.base / rel for rel, _ in plan.unreadable_settings])
+                                    skip_baseline=[plan.base / rel for rel, _ in plan.unreadable_settings],
+                                    unreadable=plan.unreadable_settings)
     return output, check
 
 
