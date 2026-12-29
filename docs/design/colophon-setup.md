@@ -7,7 +7,7 @@ Words, sizes and drawings are the maintainer's; what counts for the code is here
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
-- What stands in the way: none of it has run on Windows as a whole, and the Mac has neither the window nor an app that holds pdfmd and Python.
+- What stands in the way: the checks pass on Windows, but no person has tried it there, and the Mac has neither the window nor an app that holds pdfmd and Python.
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
@@ -50,7 +50,7 @@ Built (3.36.88, `lib/pdfmd_install/__init__.py` `fetch_program()` and `lib/pdfmd
 ### The first window
 Partly built. The window itself is in the page (`gui/web/js/setup.js`, its words in `gui/web/words/en.json`, shown by `index.html?setup=1`; tests/test_web_setup.py), and the server's answers it relies
 on are there (`/api/programs*`, 3.36.88). Open: the Mac, and its rows under File > Kits…. On Windows the shell opens it at the first start without a file, picks files for it and says in its bar how far
-a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; `--selftest` passes on Windows, `--smoke-setup` has not been run there). "Start Writing" leads to a new, empty
+a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; `--selftest` passes on Windows, `--smoke-setup` too, 2026-12-29; not looked at by a person). "Start Writing" leads to a new, empty
 text (3.36.89; [colophon.md: What the first use showed]). It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
 - One column: Pandoc (ticked), git (not ticked), for PDFs Typst (ticked) and Tectonic (not ticked). TinyTeX, LibreOffice and the lines under More follow when they can be fetched: **a row stands there only when
   Colophon can fetch that program.**
@@ -62,7 +62,8 @@ text (3.36.89; [colophon.md: What the first use showed]). It comes once, when Co
 - As long as the live view needs Pandoc, the window does not say otherwise.
 
 ### The Windows installer
-Built (Colophon 0.6.57, repaired in 0.6.58, `gui/win/installer/`; README.md there says what it does), not yet run on Windows. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person
+Built (Colophon 0.6.57, repaired in 0.6.58, `gui/win/installer/`; README.md there says what it does). On GitHub's Windows machine it is built, installed, updated and removed without a fault (2026-12-29);
+no person has seen its page yet, nor a PC without WebView2. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person
 who runs it, without an administrator.
 - The packed Python is closed to every other one on the PC (its `._pth` file names all its folders); archives are taken only with the SHA-256 written down for them, Microsoft's WebView2 bootstrapper, whose bytes
   change at the same address, only with Microsoft's valid signature; pdfmd is packed from a commit, not from the working tree.

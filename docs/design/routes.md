@@ -455,6 +455,13 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   what pdfmd wrote, by the build records, is no empty chapter folder for `-r`. `-i` counts in a batch. `doc#section --stop-at markdown` writes the section
   and not its whole part. A link that leads nowhere is named as one where a metadata file is looked for; a preamble or a `.pdfmd/config.yaml` that is
   such a link is passed over without a word, as before.
+- Open, the first to repair: `pdfmd-options` with `preamble: x.tex` or `lua-filter: f.lua` in a document's own front matter loses these two lines after `--attach-source` or
+  `--keep-source` and `--restore`; the files come back. `embed_into_text()` (lib/pdfmd_assemble) takes the two keys out because the files are embedded, so the manifest has no
+  front matter to put back. Idea: the manifest records the two, only for a file that is stored under that path, and `--restore` writes them back only for a file it has restored
+  (a manifest can come from a stranger, and a Lua filter is code).
+- Open, small: `embedded: 123` in an assembled file, a path setting with a NUL character, and a cyclic YAML value with `--verbose` end in a traceback; so may a document that is no
+  UTF-8 (`frontmatter_value()`, read in the code only). `title: !!int foo` in a metadata file goes into a shared copy although Pandoc refuses it. `--share` says "matches" when LaTeX
+  failed in both builds and Typst lost the same command in both. A failed build calls a kept file of the person's "from an earlier build".
 - `--attach-source` and a picture outside the document's folder: named in a note, not stored, so a restored copy lacks it.
   Data files of a sibling folder are stored. The files that a macro names are found since 3.35.226 through the engine's own
   list (lib/pdfmd_attach/opened.py: LaTeX's `-recorder`, Tectonic's `--makefile-rules`, Typst's `--deps`). Left: WeasyPrint,

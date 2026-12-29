@@ -126,13 +126,15 @@ is low priority.
 
 - [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
+- [ ] Fix first: `preamble:` and `lua-filter:` in a document's own `pdfmd-options` are gone after `--restore` [routes.md: Known faults of the cache, folders and names]
+- [ ] Fix: tracebacks on odd values, and two untrue messages of `--share` and a failed build [routes.md: Known faults of the cache, folders and names]
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon for Windows, before the next release, in this order
 
-- [ ] Colophon's first window [colophon-setup.md: The first window]
-- [ ] The Windows installer: try it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
+- [ ] Colophon's first window: a person tries it on Windows [colophon-setup.md: The first window]
+- [ ] The Windows installer: a person tries it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
 - [ ] **later**, after the release: TinyTeX, LibreOffice and the rest under More; removal, then the Mac; the live view without Pandoc [colophon-setup.md: The programs under More; Removal and the Mac; The live view without Pandoc]
 
 ## Colophon, agreed on 2026-11-16, in this order
