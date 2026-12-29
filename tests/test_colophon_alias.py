@@ -38,9 +38,9 @@ print(PdfmdTool.aboutHead())
             script = root / 'My Docs' / 'pdfmd.py'
             script.parent.mkdir()
             script.write_text('print("pdfmd 9.8.7")', encoding="utf-8")
-            version = script.parent / 'gui' / 'mac' / 'Sources' / 'Settings' / 'Settings.swift'
+            version = script.parent / 'gui' / 'web' / 'index.html'
             version.parent.mkdir(parents=True)
-            version.write_text('let appVersion = "0.10.0"\n', encoding='utf-8')
+            version.write_text('<meta name="colophon-version" content="0.10.0">\n', encoding='utf-8')
             command = shlex.quote(sys.executable) + ' ' + shlex.quote(str(script))
             (root / '.zshrc').write_text(
                 "print -r -- 'pdfmd=wrong' '/other/bin/pdfmd'\n"

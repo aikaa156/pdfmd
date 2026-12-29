@@ -6,7 +6,8 @@
 # Test headless first:  .build/release/pdfmdedit --bench --mb 10   and   build.noindex/Colophon.app/Contents/MacOS/pdfmdedit --smoke FILE.md
 set -e
 cd "$(dirname "$0")"
-VERSION=$(sed -n 's/^let appVersion = "\(.*\)"/\1/p' Sources/Settings/Settings.swift)
+VERSION=$(sed -n 's/^<meta name="colophon-version" content="\([0-9.]*\)">$/\1/p' ../web/index.html)   # Colophon's one version, for every platform
+[[ -n "$VERSION" ]] || { echo "no colophon-version in ../web/index.html" >&2; exit 1; }
 swift build -c release
 APP=build.noindex/Colophon.app
 rm -rf "$APP"

@@ -95,13 +95,17 @@ would be a PEP 440 pre-release); the tests that read the changelog skip lettered
 lettered entry and never bump the version.
 
 Colophon is everything in `gui/`: the Mac app `gui/mac/`, the Windows shell `gui/win/` and the web page `gui/web/`. It has one
-version across all platforms; its source is `appVersion` in `gui/mac/Sources/Settings/Settings.swift`,
-and the page carries the same number in `gui/web/index.html`. A commit that changes `gui/` only keeps `PDFMD_VERSION`,
+version across all platforms, and it stands in one place: `colophon-version` in `gui/web/index.html`. The Mac's `build.sh`
+and the Windows project read it there; nothing else carries it (tests/test_colophon_version.py). A commit that changes `gui/` only keeps `PDFMD_VERSION`,
 bumps Colophon's patch number and gets a lettered entry (`## v3.35.106a — date — Colophon 0.5.1`), also when it changes
 the page, which pip installs. A commit that also changes `pdfmd.py` or a package in `lib/`, `lib/pdfmd_serve` included,
 bumps pdfmd as above and its heading carries the Colophon number too. The Colophon number sits at the end of the
 heading, so `grep 'Colophon 0\.5\.1\b' CHANGELOG.md` finds the entry. Tests-only, workflow-only and docs-only commits do
 not bump Colophon. The author chooses when to start a new minor version of either project.
+
+`python3 scripts/bump.py` does all this for the change in the working tree: it says which number rises by the rules above, and with
+`--write [--entry FILE]` it raises it and starts the changelog entry with its heading and "Pre-edit state" line. `--pdfmd X.Y.Z` and
+`--colophon X.Y.Z` name a number, for a new minor version. Run it last, when the change is complete.
 
 The subject of a commit with a version starts with `v` and the number, as the changelog heading does: `v3.35.93: what
 changed`, `v3.35.93a: ...`; a commit without a version of its own names the file or area.

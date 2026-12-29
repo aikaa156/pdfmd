@@ -12,7 +12,7 @@ on:
   pull_request:
     paths:
       - "gui/win/**"
-      - "gui/mac/Sources/Settings/Settings.swift"   # the one Colophon version is read from here
+      - "gui/web/index.html"   # the one Colophon version is read from here
       - "tests/test_colophon_version.py"
       - "tests/test_colophon_win_publish.py"
       - "tests/test_colophon_net48.py"

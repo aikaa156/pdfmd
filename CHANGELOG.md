@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.75b — 2026-12-29 — Colophon 0.6.47
+
+Pre-edit state: commit `7966001f`.
+
+**Colophon's version stands in one place, and a script raises the numbers.** It was
+written twice, in the Mac app's `Settings.swift` and in the page, and both were changed by
+hand for each version.
+
+- The one place is the page, `colophon-version` in `gui/web/index.html`, which every
+  platform has. `gui/mac/build.sh` reads it, writes it into the app's `Info.plist` and
+  stops when it is not there; the running app takes its number from its own `Info.plist`.
+  The Windows project reads the page in place of the Swift file. pdfmd's number stood in
+  one place already.
+- New: `scripts/bump.py` looks at what is changed in the working tree, names the number
+  that rises by the rules of AGENTS.md (code, `gui/` only, tests or workflows,
+  documentation only) and with `--write` raises it and starts the changelog entry with its
+  heading and "Pre-edit state" line. It refuses to do so twice for one change.
+- About's hint "Newer Colophon in this checkout" reads the page too. An installed 0.6.46
+  or older looks for the Swift line and says nothing until it is replaced.
+- Tests: `tests/test_bump.py`, `tests/test_colophon_version.py` (nothing else carries the
+  number, the Mac's and the Windows project's own patterns find it). Tried on the Mac: the
+  built app, the `colophon` command through a link, the preview at the space bar, a page
+  without a number. The program outside an app says 0.0.0. Not verified: the build on
+  Windows, until `gui-win.yml` runs.
+
 ## v3.36.75a — 2026-12-29
 
 Pre-edit state: commit `1a38e5c9`.

@@ -25,13 +25,13 @@ internal static class SelfTest
             }
         }
 
-        Check("version: the one Colophon version, read from the Mac app's Settings.swift, is in this program", () =>
+        Check("version: the one Colophon version, read from the page, is in this program", () =>
         {
             var text = System.Reflection.Assembly.GetExecutingAssembly()
                 .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                 .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "";
             if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^[0-9]+\.[0-9]+\.[0-9]+$") || text == "0.0.0")
-                throw new Exception("the version is '" + text + "': gui/win/ColophonWin.csproj could not read appVersion from gui/mac/Sources/Settings/Settings.swift");
+                throw new Exception("the version is '" + text + "': gui/win/ColophonWin.csproj could not read colophon-version from gui/web/index.html");
             output.WriteLine("      Colophon " + text);
         });
 

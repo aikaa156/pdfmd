@@ -1,6 +1,7 @@
 import Foundation
 
-let appVersion = "0.6.46"
+/// Colophon's one version stands in the page (`../web/index.html`); build.sh writes it into Info.plist. The bare program outside an app has none.
+let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:

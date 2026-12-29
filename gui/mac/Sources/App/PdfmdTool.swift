@@ -188,12 +188,12 @@ enum PdfmdTool {
         } else if executable.lastPathComponent != "pdfmd.py" {
             return nil
         }
-        let settings = checkout.appendingPathComponent("gui/mac/Sources/Settings/Settings.swift")
+        let page = checkout.appendingPathComponent("gui/web/index.html")
         guard FileManager.default.fileExists(atPath: checkout.appendingPathComponent("pdfmd.py").path),
-              let source = try? String(contentsOf: settings, encoding: .utf8),
-              let declaration = source.range(of: #"(?m)^let appVersion = "[0-9]+\.[0-9]+\.[0-9]+"$"#, options: .regularExpression)
+              let source = try? String(contentsOf: page, encoding: .utf8),
+              let declaration = source.range(of: #"(?<=<meta name="colophon-version" content=")[0-9]+\.[0-9]+\.[0-9]+(?=">)"#, options: .regularExpression)
         else { return nil }
-        let version = String(source[declaration].split(separator: "\"")[1])
+        let version = String(source[declaration])
         guard newer(version, than: running) else { return nil }
         return "Newer Colophon in this checkout (\(version))."
     }
