@@ -832,6 +832,12 @@ class UnreadableSettings(ShareBase):
         meta = self.write(self.work / "dated" / "metadata.yaml", "date: 2026-13-45\n")
         self.assertEqual(frontmatter_margin_geometry_options(doc, [], [meta]), ["margin=2cm"])
         self.assertIn("2cm", fix_typst_margin(doc.read_text(encoding="utf-8")))
+
+    @unittest.skipUnless(__import__("shutil").which("pandoc"), "needs Pandoc")
+    def test_a_build_goes_through_with_an_impossible_date(self):
+        self.set_env_isolated()
+        doc = self.write(self.work / "dated" / "report.md", "---\ndate: 2026-13-45\nmargin: 2cm\n---\n\n# Report\n")
+        self.write(self.work / "dated" / "metadata.yaml", "date: 2026-13-45\n")
         done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "report.md", "--stop-at", "markdown", "-o", "all.md", "--embed-metadata"],
                               cwd=doc.parent, env={**os.environ, "PDFMD_NO_PROMPT": "1"}, capture_output=True, encoding="utf-8", errors="replace")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

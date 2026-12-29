@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.72b — 2026-12-29
+
+Pre-edit state: commit `63509042`.
+
+Tests only: the end-to-end half of
+`test_an_impossible_date_does_not_stop_the_readers_of_a_build` (tests/test_mdz_share.py)
+needs Pandoc and failed in CI's native jobs, which have none. It is a test of its own now,
+`test_a_build_goes_through_with_an_impossible_date`, and skips without Pandoc; the readers
+themselves are still tested everywhere. The 24 test modules changed since the last push
+were run without Pandoc on the PATH: 570 tests, none failed.
+
 ## v3.36.72a — 2026-12-29 — Colophon 0.6.45
 
 Pre-edit state: commit `30dfdf0d`.
