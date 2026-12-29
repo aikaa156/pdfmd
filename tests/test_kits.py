@@ -129,6 +129,26 @@ class Format(Scratch):
             load_kit(write(self.root / "b" / ".kit", "kit-format: 1\nname: [unclosed\n"))
         self.assertIn("not valid YAML", str(caught.exception))
 
+    def test_a_value_that_does_not_fit_its_tag_is_an_error_of_the_file(self):
+        path = self.root / "a" / ".kit"
+        for value in ("!!timestamp foo", '!!int ""', "!!float ''", "!!bool foo", "!!int foo"):
+            with self.subTest(value):
+                with self.assertRaises(KitError) as caught:
+                    load_kit(write(path, f"kit-format: 1\nname: a\nversion: {value}\n"))
+                self.assertIn("not valid YAML (a value does not fit its tag", str(caught.exception))
+                self.assertIn(str(path), str(caught.exception))
+        self.assertEqual(load_kit(write(path, "kit-format: 1\nversion: 2026-13-45\n")).version, "2026-13-45")      # a date that no calendar has stays text
+
+    def test_a_helper_that_cannot_be_read_is_passed_over(self):
+        folder = self.root / "thing"
+        for name in ("thing-pdfmd.yaml", ".kit"):
+            for value in (b"!!timestamp foo", b"!!bool foo", b"\xef\xf0"):
+                with self.subTest(name=name, value=value):
+                    path = write(folder / name, "")
+                    path.write_bytes(b"kit-format: 1\npackage: thing\nx: " + value + b"\n")
+                    self.assertIsNone(pdfmd.read_package_helper(folder, "thing"))
+            path.unlink()
+
     def test_an_unknown_key_is_a_warning_not_a_stop(self):
         kit = load_kit(write(self.root / "a" / ".kit", "kit-format: 1\nbogus: 1\nmodes:\n  m: {color: red}\n"))
         self.assertEqual(len(kit.warnings), 2)

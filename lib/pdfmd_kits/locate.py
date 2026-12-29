@@ -20,6 +20,7 @@ from pathlib import Path
 
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
+from pdfmd_yaml_support import safe_load_settings
 
 from .discovery import package_kit_files, package_kit_places
 from .kitfile import HELPER_BLOCKS, KitError, check_resource_path, contains_path, kit_kind
@@ -77,8 +78,8 @@ def read_package_helper(folder: Path, package: str, *, shelves=(), checked=False
             if checked:
                 _check_helper_path(folder, root, candidate)
             try:
-                data = core.yaml.safe_load(candidate.read_text(encoding="utf-8"))
-            except (OSError, core.yaml.YAMLError):
+                data = safe_load_settings(core.yaml, candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, core.yaml.YAMLError):
                 return None
             return (data, candidate) if isinstance(data, dict) else None
     return _folded_package_helper(folder, package, checked=checked) if folded else None
@@ -92,8 +93,8 @@ def _folded_package_helper(folder: Path, package: str, *, checked=False) -> tupl
     if checked:
         _check_helper_path(folder, kit.parent, kit)
     try:
-        data = core.yaml.safe_load(kit.read_text(encoding="utf-8-sig"))
-    except (OSError, core.yaml.YAMLError):
+        data = safe_load_settings(core.yaml, kit.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, core.yaml.YAMLError):
         return None
     if isinstance(data, dict) and str(data.get("package") or "").casefold() == package.casefold():
         problems: list[str] = []

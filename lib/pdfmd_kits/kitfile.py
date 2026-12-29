@@ -260,13 +260,13 @@ def _resource_folders(value, folder: Path, problems: list[str]) -> tuple[Path, .
 
 def _yaml(path: Path):
     try:
-        from pdfmd_yaml_support import yaml
+        from pdfmd_yaml_support import safe_load_settings, yaml
     except ImportError:
         raise KitError(f"{path}: reading a .kit file needs PyYAML (pip install pyyaml)", path) from None
     if yaml is None:
         raise KitError(f"{path}: reading a .kit file needs YAML support (reinstall pdfmd-cli)", path)
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        return safe_load_settings(yaml, path.read_text(encoding="utf-8-sig"))
     except OSError as error:
         raise KitError(f"{path}: cannot be read ({error.strerror or error})", path) from None
     except (UnicodeDecodeError, yaml.YAMLError) as error:

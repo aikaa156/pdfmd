@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.76 — 2026-12-29
+
+Pre-edit state: commit `07090ee9`.
+
+**One wrong value in a `.kit` file no longer stops pdfmd with a traceback.**
+`x: !!timestamp foo` or `!!bool foo` in a kit ended a build and the whole list of `--kits`
+with an AttributeError or KeyError, and a date that no calendar has
+(`version: 2026-13-45`) with "month must be in 1..12" and no word about the file. The kit
+reader and the two readers of a package's helper file used the plain YAML loader; they use
+the one of the other settings files now (`safe_load_settings()`). The list shows the other
+kits now and names the bad one.
+
+- A value that does not fit its tag is an error of the file, with its name, as broken YAML
+  in a kit was already: "not valid YAML (a value does not fit its tag)". An impossible
+  date stays text.
+- A package's helper file that cannot be read, one that is not UTF-8 included, is passed
+  over like one with broken YAML.
+- `-o x.mdz` and `--share` refuse a project with such a kit now, as they refuse one whose
+  kit has broken YAML; before, they packed it and left the kit's part out without a word.
+- Tests:
+  `test_a_value_that_does_not_fit_its_tag_is_an_error_of_the_file` and `test_a_helper_that_cannot_be_read_is_passed_over`
+  (12 failures before). Found by a reviewer of the next two versions, which would have
+  carried the traceback into packing and sharing.
+
 ## v3.36.75b — 2026-12-29 — Colophon 0.6.47
 
 Pre-edit state: commit `7966001f`.
