@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.89d — 2026-12-29
+
+Pre-edit state: commit `2300ddcf`.
+
+**The test of two writers of one cached picture** failed now and then on Windows: where Windows
+refuses one rename, `write_cached` tries again as it should, but the test made the second try wait
+for the other writer, which had finished. Each writer waits once now, and one is refused on
+purpose, so the second try is tested on every system. Tests only; pdfmd was right.
+
 ## v3.36.89c — 2026-12-29
 
 Pre-edit state: commit `2ee36415`.

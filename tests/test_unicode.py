@@ -696,8 +696,15 @@ class ColourEmoji(unittest.TestCase):
         barrier = Barrier(2)
         replace = Path.replace
 
+        met, refused = set(), []
+
         def concurrent_replace(path, target):
-            barrier.wait(timeout=10)
+            if path not in met:                                 # once for each writer: Windows may refuse one, which then tries again alone
+                met.add(path)
+                barrier.wait(timeout=10)
+                if len(refused) < 1:
+                    refused.append(path)                        # as Windows does, on every system
+                    raise PermissionError(13, "Access is denied")
             return replace(path, target)
 
         def write():
