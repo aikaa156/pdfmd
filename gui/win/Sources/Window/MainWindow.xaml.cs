@@ -81,7 +81,8 @@ public partial class MainWindow : Window
         }
 
         if (_closed) return;
-        if (_target.Folder is not null) await OpenFolderAsync(_target.Folder, _target.File);
+        if (_target.Archive is { } archive) await OpenArchiveAsync(archive);
+        else if (_target.Folder is not null) await OpenFolderAsync(_target.Folder, _target.File);
         else ShowWelcome();
     }
 
@@ -216,12 +217,32 @@ public partial class MainWindow : Window
     {
         if (_readers != null) { await PickReader(false); return; }
         using var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Open a folder in Colophon" };
-        if (_folder is not null && Directory.Exists(_folder)) dialog.SelectedPath = _folder;
+        if (PersonsFolder is { } last && Directory.Exists(last)) dialog.SelectedPath = last;
         if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
         await OpenFolderAsync(dialog.SelectedPath, null);
     }
 
-    internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false)
+    /// <summary>Where the person is: beside an .mdz, never in the folder that pdfmd unpacked it into.</summary>
+    private string? PersonsFolder => _archive is not null ? Path.GetDirectoryName(_archive) : _folder;
+
+    /// <summary>File, Open… in the page: any file that the window can show.</summary>
+    private async Task ChooseFileAsync()
+    {
+        var pick = new Microsoft.Win32.OpenFileDialog { Title = "Open in Colophon", CheckFileExists = true, InitialDirectory = PersonsFolder ?? "",
+            Filter = "Documents|*.md;*.markdown;*.qmd;*.txt;*.tex;*.typ;*.mdz;*.pdf|Colophon documents|*.mdz|All files|*.*" };
+        if (pick.ShowDialog(this) == true) await OpenFileAsync(pick.FileName);
+    }
+
+    internal async Task OpenFileAsync(string path)
+    {
+        var target = CommandLineTarget.Parse(new[] { path });
+        if (target.Error is not null || target.Folder is null) return;
+        if (target.Archive is { } archive) await OpenArchiveAsync(archive);
+        else if (target.File?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true) await OpenReaderAsync(target);
+        else await OpenFolderAsync(target.Folder, target.File);
+    }
+
+    internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false, string? archive = null)
     {
         var full = Path.GetFullPath(folder);
         if (!Directory.Exists(full))
@@ -230,12 +251,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!afterSaveAs && !await MayLeaveAsync("opening another folder")) return;
+        if (!afterSaveAs && !await MayLeaveAsync(archive is null ? "opening another folder" : "opening another file")) return;
 
         StopServe();
         _folder = full;
         _currentFile = null;
         _project = new DirectoryInfo(full).Name;
+        _archive = null;
+        _mark = DownloadMark.None;
+        _pageSpoke = false;
         TakeBar(false, null);
         _dirty = _building = false;
         Status("Starting pdfmd --serve …");
@@ -244,8 +268,14 @@ public partial class MainWindow : Window
         {
             var reader = file?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
             _serve = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
-                                                   Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null);
-            if (_closed) { StopServe(); return; }
+                                                   Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null, archive);
+            if (_closed)
+            {
+                if (archive is not null) await ServerCall.TellAsync(_serve.Info, System.Net.Http.HttpMethod.Delete, "/api/mdz", new { }, SaveLimit);      // nothing was typed in it
+                StopServe();
+                return;
+            }
+            if (archive is not null) ArchiveOpened(_serve.Info.Archive!, _serve.Info.Root ?? full);
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
             var url = _serve.Info.Url;
@@ -261,6 +291,13 @@ public partial class MainWindow : Window
             if (_serve.JobWarning is not null)
                 Status("pdfmd --serve is not tied to this window: it keeps running if Colophon crashes (" + _serve.JobWarning + ").");
             else if (!_serve.HasExited) HideStatus();
+        }
+        catch (ArchiveRefusedException refused)
+        {
+            _serve = null;
+            _folder = null;
+            if (_closed) return;
+            ShowError("“" + Path.GetFileName(archive) + "” was not opened", refused.Message);
         }
         catch (Exception ex)
         {
@@ -278,7 +315,8 @@ public partial class MainWindow : Window
         {
             _pageGone = true;
             TakeBar(false, null);
-            Status("The page crashed. What was not saved is lost. Open the folder again to go on.", openButton: true);
+            Status(_archive is null ? "The page crashed. What was not saved is lost. Open the folder again to go on."
+                : "The page crashed. What has reached pdfmd is kept: open " + ArchiveName + " again to go on.", openButton: true);
         }
         else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
         {

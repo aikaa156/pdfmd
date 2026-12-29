@@ -1217,7 +1217,7 @@
   // Everything the page does, by its name in commands.json.
   const COMMANDS = {
     "app.about": about, "app.settings": () => setPanel("settings"),
-    "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
+    "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
     "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
     "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
@@ -1248,7 +1248,7 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",

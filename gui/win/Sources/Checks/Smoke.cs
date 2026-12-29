@@ -634,7 +634,7 @@ internal static class Smoke
                 "{\"type\":\"" + type + "\",\"key\":\"" + key + "\",\"code\":\"" + key + "\",\"windowsVirtualKeyCode\":" + virtualKey + "}");
     }
 
-    private static async Task<bool> WaitUntil(Func<bool> test, int seconds)
+    internal static async Task<bool> WaitUntil(Func<bool> test, int seconds)
     {
         var end = DateTime.UtcNow.AddSeconds(seconds);
         while (DateTime.UtcNow < end)
@@ -645,7 +645,7 @@ internal static class Smoke
         return test();
     }
 
-    private static async Task<bool> WaitUntilBool(MainWindow window, string script, bool wanted, int seconds)
+    internal static async Task<bool> WaitUntilBool(MainWindow window, string script, bool wanted, int seconds)
     {
         var end = DateTime.UtcNow.AddSeconds(seconds);
         while (DateTime.UtcNow < end)
@@ -658,7 +658,7 @@ internal static class Smoke
 
     private static async Task<bool?> EvalBool(MainWindow window, string script) => await window.EvalBoolAsync(script);
 
-    private static async Task<string?> EvalString(MainWindow window, string script)
+    internal static async Task<string?> EvalString(MainWindow window, string script)
     {
         var raw = await window.EvalAsync(script);
         if (raw is null or "null") return null;
@@ -672,7 +672,7 @@ internal static class Smoke
         return string.Join(" | ", lines.Skip(Math.Max(0, lines.Length - count)));
     }
 
-    private static StreamWriter? OpenLog()
+    internal static StreamWriter? OpenLog()
     {
         var path = Environment.GetEnvironmentVariable("COLOPHON_SMOKE_LOG");
         if (string.IsNullOrWhiteSpace(path)) return null;
@@ -680,7 +680,7 @@ internal static class Smoke
         catch { return null; }
     }
 
-    private sealed class Checks
+    internal sealed class Checks
     {
         private readonly TextWriter _out;
         private readonly TextWriter _console;

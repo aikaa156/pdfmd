@@ -19,6 +19,15 @@ public static class OwnApp
 
     public static bool IsDocument(string file) => Documents.Contains(Path.GetExtension(file));
 
+    /// <summary>Files whose own app can run what is written in them. The older binary kinds do not say so in their name, so they are all here.</summary>
+    public static bool CanHoldMacros(string file) => Macros.Contains(Path.GetExtension(file));
+
+    private static readonly HashSet<string> Macros = new(
+        ".docm .dotm .xlsm .xltm .xlsb .xlam .pptm .potm .ppsm .ppam .sldm .doc .dot .xls .xlt .xla .xlw .ppt .pot .pps .ppa".Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The same file on the disk, links followed; one that is not there yet is compared by its name.</summary>
+    public static bool SameFile(string a, string b) => OpenArchives.Same(a, b) || (RealPath(a) is { } one && string.Equals(one, RealPath(b), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The file the page names, relative to <paramref name="folder"/>, with links followed; null when there is no such file inside the folder.</summary>
     public static string? Inside(string folder, string? path)
     {

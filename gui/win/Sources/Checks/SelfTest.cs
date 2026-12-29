@@ -69,6 +69,109 @@ internal static class SelfTest
             Equal(null, target.File, "file");
         });
 
+        Check("command line: an .mdz is an archive, a folder of that name is not", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var file = Path.Combine(dir, "My report.MDZ");
+                File.WriteAllText(file, "x");
+                Equal(file, CommandLineTarget.Parse(new[] { file }).Archive, "archive");
+                Directory.CreateDirectory(Path.Combine(dir, "folder.mdz"));
+                Equal(null, CommandLineTarget.Parse(new[] { Path.Combine(dir, "folder.mdz") }).Archive, "a folder");
+                Equal(null, CommandLineTarget.Parse(new[] { Path.Combine(dir, "report.md") }).Archive, "a text");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
+        Check("archives that are open are remembered once, by path in any case, and forgotten", () =>
+        {
+            var dir = Scratch();
+            var before = Environment.GetEnvironmentVariable("COLOPHON_DATA_DIR");
+            Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", dir);
+            try
+            {
+                Equal(0, OpenArchives.All().Count, "at first");
+                OpenArchives.Remember(@"C:\x\Отчёт.mdz"); OpenArchives.Remember(@"c:\X\отчёт.MDZ"); OpenArchives.Remember(@"C:\x\two.mdz");
+                Equal(2, OpenArchives.All().Count, "two files");
+                OpenArchives.Forget(@"C:\X\ОТЧЁТ.mdz");
+                Equal(@"C:\x\two.mdz", OpenArchives.All().Single(), "what is left");
+                File.WriteAllText(AppPaths.ArchivesFile, "{ no list");
+                Equal(0, OpenArchives.All().Count, "a broken file");
+                OpenArchives.Remember(@"C:\x\two.mdz");
+                Equal(1, OpenArchives.All().Count, "after a broken file");
+                Equal(1, Directory.GetFiles(dir).Length, "files in the folder");
+            }
+            finally { Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", before); Directory.Delete(dir, true); }
+        });
+
+        Check("the mark of a download goes from an .mdz to its file, and Office files that can hold macros are known", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                string marked = Path.Combine(dir, "a.mdz"), plain = Path.Combine(dir, "b.mdz"), word = Path.Combine(dir, "c.docx"), other = Path.Combine(dir, "d.docx");
+                foreach (var file in new[] { marked, plain, word, other }) File.WriteAllText(file, "x");
+                using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /c echo [ZoneTransfer]> \"" + marked + ":Zone.Identifier\"")
+                    { UseShellExecute = false, CreateNoWindow = true })!) made.WaitForExit(20000);
+                True(DownloadMark.Of(marked).PutOn(word), "the mark was put on");
+                True(DownloadMark.Of(plain).PutOn(other), "nothing had to be put on");
+                using (var read = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /c more < \"" + word + ":Zone.Identifier\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+                    True(read.StandardOutput.ReadToEnd().Contains("[ZoneTransfer]"), "the file has the mark");
+                Equal("x", File.ReadAllText(word), "its contents");
+                foreach (var name in new[] { "a.doc", "A.XLSM", "a.ppt" }) True(OwnApp.CanHoldMacros(name), name + " can hold macros");
+                foreach (var name in new[] { "a.docx", "a.pdf", "a.png" }) True(!OwnApp.CanHoldMacros(name), name + " cannot");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
+        Check("a copy for sharing arrives whole or not at all, and only with the token", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var place = Path.Combine(dir, "for you.mdz");
+                File.WriteAllText(place, "an old one");
+                string? Fetch(string answer)
+                {
+                    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                    listener.Start();
+                    var asked = "";
+                    var serving = Task.Run(() =>
+                    {
+                        using var client = listener.AcceptTcpClient();
+                        using var stream = client.GetStream();
+                        var room = new byte[8192];
+                        while (!asked.Contains("\r\n\r\n")) { var n = stream.Read(room, 0, room.Length); if (n == 0) break; asked += System.Text.Encoding.ASCII.GetString(room, 0, n); }
+                        var bytes = System.Text.Encoding.ASCII.GetBytes(answer);
+                        stream.Write(bytes, 0, bytes.Length);
+                    });
+                    try
+                    {
+                        var info = new ServeInfo("", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, "secret");
+                        Task.Run(() => SharedCopy.FetchAsync(info, place, TimeSpan.FromSeconds(10))).GetAwaiter().GetResult();
+                        return null;
+                    }
+                    catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException) { return e.Message; }
+                    finally
+                    {
+                        serving.Wait(10000);
+                        listener.Stop();
+                        True(asked.StartsWith("GET /api/share ") && asked.Contains("Authorization: Bearer secret"), "the token was sent");
+                    }
+                }
+                Equal("there is no copy", Fetch("HTTP/1.1 404 Not Found\r\nContent-Length: 29\r\nConnection: close\r\n\r\n{\"error\": \"there is no copy\"}"), "a refusal");
+                Equal("an old one", File.ReadAllText(place), "after a refusal");
+                True(Fetch("HTTP/1.1 200 OK\r\nContent-Length: 900\r\nConnection: close\r\n\r\nhalf") is not null, "half a copy is an error");
+                Equal("an old one", File.ReadAllText(place), "after half a copy");
+                Equal(null, Fetch("HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nthe copy"), "a whole one");
+                Equal("the copy", File.ReadAllText(place), "after a whole copy");
+                Equal(1, Directory.GetFiles(dir).Length, "files in the folder");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
         Check("command line: two words are refused", () =>
         {
             var target = CommandLineTarget.Parse(new[] { "a.md", "b.md" });

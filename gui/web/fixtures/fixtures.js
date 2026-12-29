@@ -3676,7 +3676,8 @@ window.FIXTURES = {
    },
    "file.open": {
     "title": "Open…",
-    "mac": "⌘O"
+    "mac": "⌘O",
+    "win": "Ctrl+Shift+O"
    },
    "file.openFolder": {
     "title": "Open Folder in Studio…",

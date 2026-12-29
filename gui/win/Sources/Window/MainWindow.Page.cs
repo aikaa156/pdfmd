@@ -50,11 +50,24 @@ public partial class MainWindow
                 var command = root.TryGetProperty("command", out var c) ? c.GetString() : null;
                 if (_readers != null) { await ReaderCommand(command, root); return; }
                 if (command == "openFolder") await ChooseFolderAsync();
+                else if (command == "openFile") await ChooseFileAsync();
                 else if (command == "closeWindow") Close();      // asks about unsaved text and a running build, as the window's own button does
                 return;
             }
             if (type == "ready" && _readers != null) { ReportReaders(); return; }
             if (_readers != null && type == "openFile") return;
+            if (_readers == null && type == "shared")
+            {
+                await SaveSharedAsync(ServerCall.Text(root, "name"));
+                return;
+            }
+            if (_readers == null && type == "dropped")
+            {
+                // The path comes from WebView2's own file object, which a page cannot make up.
+                var dropped = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).FirstOrDefault(CommandLineTarget.IsArchive);
+                if (dropped is not null) await OpenArchiveAsync(dropped);
+                return;
+            }
             if (type == "openFile")
             {
                 OpenInOwnApp(root.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null);
@@ -62,6 +75,8 @@ public partial class MainWindow
             }
             if (type != "state") return;
 
+            _pageSpoke = true;
+            FollowArchive(ServerCall.Text(root, "archive"));
             _dirty = root.TryGetProperty("dirty", out var d) && d.ValueKind == JsonValueKind.True;
             _currentFile = root.TryGetProperty("cur", out var cur) && cur.ValueKind == JsonValueKind.String ? cur.GetString() : null;
             _project = root.TryGetProperty("project", out var project) && project.ValueKind == JsonValueKind.String
@@ -90,8 +105,8 @@ public partial class MainWindow
 
     private void UpdateTitle()
     {
-        var file = string.IsNullOrEmpty(_currentFile) ? null : _currentFile;
-        var project = string.IsNullOrEmpty(_project) ? null : _project;
+        var file = string.IsNullOrEmpty(_currentFile) || _archive is not null ? null : _currentFile;      // an .mdz goes by its own name
+        var project = _archive is not null ? ArchiveName : string.IsNullOrEmpty(_project) ? null : _project;
         var name = file is not null && project is not null ? $"{file} — {project}" : file ?? project ?? "Colophon";
         Title = _dirty ? name + " *" : name;
     }
@@ -120,7 +135,12 @@ public partial class MainWindow
     private void OpenInOwnApp(string? path)
     {
         if (_folder is null || OwnApp.Inside(_folder, path) is not { } file) return;
-        var document = OwnApp.IsDocument(file);
+        if (_archive is not null) { _ = HandOverAsync(file); return; }
+        OpenOutside(file, OwnApp.IsDocument(file));
+    }
+
+    private void OpenOutside(string file, bool document)
+    {
         if (IsSmoke) { OutsideFiles.Add(Path.GetFileName(file) + (document ? " opens" : " in its folder")); return; }
         if (document)
         {
@@ -183,7 +203,7 @@ public partial class MainWindow
   // (POST /api/build), as in a browser. The key that opens a folder
   // is a setting (OpenFolderKey), found by its position (e.code) so a Russian or Greek layout works; Ctrl+B is Bold in the page.
   window.__colophonHost = {
-    openFolder: true, closeWindow: true, openFiles: true,
+    openFolder: true, openFile: true, closeWindow: true, openFiles: true,
     keys: { openFolder: @@CHORD@@ }, openFolderLabel: @@LABEL@@
   };
   // The page's top row is the title bar: the page gets the room of the window's buttons (appFrame) and draws the row. It says here that it
@@ -247,6 +267,18 @@ public partial class MainWindow
     var hit = e.code ? e.code === c.code : (e.key || '').toLowerCase() === c.letter;
     return hit ? 'openFolder' : null;
   };
+  // An .mdz that is dropped opens; the page takes every other file. While something is dragged only its kind is known, and Windows knows none for an .mdz.
+  var opens = function (list) { return [].filter.call(list || [], function (f) { return /\.mdz$/i.test(f.name); }); };
+  window.addEventListener('dragover', function (e) {
+    if ([].some.call(e.dataTransfer.items || [], function (i) { return i.kind === 'file' && !i.type; })) e.preventDefault();
+  }, true);
+  window.addEventListener('drop', function (e) {
+    var files = opens(e.dataTransfer.files);
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.chrome.webview.postMessageWithAdditionalObjects({ type: 'dropped' }, files);
+  }, true);
   window.addEventListener('keydown', function (e) {
     var command = window.__colophonKey(e);
     if (!command) return;

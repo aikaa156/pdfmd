@@ -168,7 +168,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 ## 5. Saving
 
 ### Saving back into the file
-Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). The page does the asking (3.36.19, "Colophon and the archive"). The Mac's window opens, closes and offers what a crash left (Colophon 0.6.19). Not built: the same in the Windows app. Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
+Partly built (3.36.10): the core save-back backend lives in `lib/pdfmd_mdz/save.py` (`tests/test_mdz_save.py`, `test_round_trip_save_flows` in `tests/test_mdz_spec.py`). The page does the asking (3.36.19, "Colophon and the archive"). The Mac's window opens, closes and offers what a crash left (Colophon 0.6.19). The Windows window does the same since Colophon 0.6.37. Keeping everything unknown (specification 14.1, 6.3) goes well with an unpacked folder, with two sibling sidecar files beside the folder (never in it): `.<name>.mdz-record.json` (each entry's SHA-256, unpack status, what was not unpacked and why, and the archive's own SHA-256) and `.<name>.mdz-preserved.zip` (caching original `manifest.json`, un-unpacked entries and original symlink `ZipInfo`/target bytes so save-back stays self-contained even if the archive moves or changes while open).
 - A save takes every file of the record that is still there, the new ones, and from the old archive what could not be unpacked. What a new `.mdz` leaves out
   (`.DS_Store`, LaTeX's leftovers, `node_modules`, `.git/`) stays out here too; every other new file goes in, the build history and backups included, since
   everything stays inside by default (3.36.15). A file that is gone was deleted by the person.
@@ -238,6 +238,11 @@ switch to a plain window is off. Closing and quitting ask as for any text. Since
 
  A copy for sharing is fetched from the window's own server and put into
 the place that the panel gave, never over a file that is open, with the permissions of the file it replaces.
+
+The Windows window (Colophon 0.6.37, `gui/win/Sources/Window/MainWindow.Archive.cs`, `--smoke-mdz`) follows the same rules, with these differences. One window holds one project, so opening another file
+leaves the archive first, with the same question. The server is ended by force there and tidies nothing up by itself, so every way out tells pdfmd first; without a page the window asks
+`DELETE /api/mdz` itself, which pdfmd refuses while there is unsaved text. The download mark is the stream `Zone.Identifier`. A server that stops is not started again by itself. Signing out of Windows
+is not handled: the text that has reached pdfmd waits for the next start.
 
 ### What `--attach-source` and `--restore` give
 Tried on scratch copies of eight real projects, five of which built; "elsewhere" is the same Mac without the personal TeX folder, the kits and Pandoc's data folder. Equal means the same number of

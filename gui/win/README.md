@@ -49,7 +49,7 @@ Mac app's:
   itself, `.Page` (what it exchanges with the page), and `.Closing` (saving and asking before a folder or the window goes).
 - `Server/`: `pdfmd --serve`, and the job object that ends it and its builds with the window.
 - `Page/`: the page's kept settings, the addresses it may open, and the files it may give to their own app.
-- `Checks/`: `--selftest` and `--smoke`.
+- `Checks/`: `--selftest`, `--smoke` and `--smoke-mdz`.
 
 ## Build and run
 
@@ -77,6 +77,13 @@ Opening a folder: File, Open Folder… in the page, or the key in `OpenFolderKey
 file argument opens that folder on that file. The child runs in a job object that kills it when the shell closes, including
 when the shell is killed or crashes; the bar says when a server has stopped.
 
+File, Open… in the page (Ctrl+Shift+O) opens any file that the window can show. **An `.mdz`** (`colophon-win.exe FILE.mdz`, Open…, or dropped onto the window; `MainWindow.Archive.cs`) is served by
+`pdfmd --serve FILE.mdz`, from pdfmd 3.36.20 on. The window goes by the file's name and never shows the folder that pdfmd unpacked it into. Leaving it asks Save, Don't Save or Cancel by the
+file's name. Windows ends the server by force, so the window tells pdfmd before that whether the folder can go; what it could not say leaves the text with pdfmd. The open files are
+remembered (`open-archives.json`), and the next start asks pdfmd what a crash left of them and opens it. A save has no time limit, but after `SaveTimeoutSeconds` a second Close
+offers to close anyway. A copy for sharing goes where the dialog says. A file of the archive for another app carries the archive's download mark, so that Word opens it as
+protected; one that can hold macros, or that cannot be marked, is only shown in Explorer, and while the archive is open to read only no other program gets one.
+
 Building is the page's and the server's, as in a browser: Build, Stop, the log, the PDF and Export As go through `POST /api/build`.
 The window only hears that a build runs (`building` in the page's state) and asks before it closes, or opens another folder, over
 one; the build then ends with its server. The shell takes no key but the one that opens a folder (and F3, Find Next, where the page leaves it alone): Ctrl+B is Bold and Ctrl+R is
@@ -96,7 +103,7 @@ server's port, a different one at every start; the window copies every change of
 and gives the first page of each server exactly that copy, so what was changed or taken back stays so.
 
 Settings are read from `%LOCALAPPDATA%\Colophon\settings.json` (defaults in brackets): `ServerStartTimeoutSeconds` [20],
-`SaveTimeoutSeconds` [15], `PageAnswerSeconds` [5; how long a window that closes, or opens another folder, waits
+`SaveTimeoutSeconds` [15], `ReopenTries` [5] and `ReopenDelaySeconds` [2; how often, and how far apart, pdfmd is asked again at the start about an `.mdz` that an old server still holds], `PageAnswerSeconds` [5; how long a window that closes, or opens another folder, waits
 for the page to say whether something is unsaved; after that it asks whether to go on without an answer], `ServerErrorCharacters` [20000; how much of the server's stderr
 is kept], `KeepPageSettings` [true; false leaves the page with its defaults at every start], `PageSettingsMaxCharacters`
 [200000; the most that is kept, a change past it is not kept], `PageSettingsSaveDelayMilliseconds` [500; the wait after the
@@ -141,6 +148,10 @@ It is not signed, so Windows SmartScreen warns when it is started.
 
 runs the checks that need no window: the command line, pdfmd's location and child environment,
 window placement, settings, key bindings, the files that may open in their own app and the child job.
+
+`--smoke-mdz` opens, edits, saves and closes an `.mdz` in windows outside the screen: a stranger's file, Cancel, Don't Save, a crash and the next start, a save that never ends, a file that
+is no archive. It needs pdfmd but no Pandoc, and pdfmd's data lies in its scratch folder too. By hand: the three dialogs (Open…, the question at closing, the copy for sharing), dropping
+an `.mdz` onto the text and onto the preview, Open with in Explorer, and signing out of Windows with unsaved text.
 
 `--smoke` runs a real page through `pdfmd --serve`, saves an edit, builds through the page's own Build and checks the page's PDF and Log tabs, the engine passed to pdfmd, a failed build, Stop, and closing over a build;
 it uses a scratch project and never a real document. `--smoke-crash` simulates a crash for the job-object check

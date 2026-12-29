@@ -32,7 +32,7 @@ public partial class MainWindow
     {
         if (_leaving) return false;
         _leaving = true;
-        try { return await AskToLeaveAsync(what) && MayEndBuild(what); }
+        try { return _archive is not null ? await SettleArchiveAsync(what) : await AskToLeaveAsync(what) && MayEndBuild(what); }
         finally { _leaving = false; }
     }
 
@@ -74,7 +74,8 @@ public partial class MainWindow
         return await SavePageAsync(SaveEveryTab);
     }
 
-    private MessageBoxResult AskReaderClose()
+    /// <summary>Save, Don't Save or Cancel, by the file's name.</summary>
+    private MessageBoxResult AskSave(string? name)
     {
         var labels = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
         {
@@ -82,7 +83,7 @@ public partial class MainWindow
             "kk" => ("«{0}» файлындағы өзгерістерді сақтау керек пе?", "Сақтау", "Сақтамау", "Бас тарту"),
             _ => ("Save changes to “{0}”?", "Save", "Don't Save", "Cancel")
         };
-        var question = string.Format(labels.Item1, _target.File);
+        var question = string.Format(labels.Item1, name);
         if (AnswerForSmoke != null) return AnswerForSmoke(question);
         var result = MessageBoxResult.Cancel;
         var root = new StackPanel { Margin = new Thickness(20) };
@@ -117,7 +118,7 @@ public partial class MainWindow
         if (dirty is null) return LeaveSilentPage("Close");
         if (dirty != true || await SavePageAsync(SaveWhatThePauseWould)) return true;
 
-        var answer = _readers != null ? AskReaderClose() : Ask("This project has changes that are not saved.\n\nSave every tab with changes before closing?",
+        var answer = _readers != null ? AskSave(_target.File) : Ask("This project has changes that are not saved.\n\nSave every tab with changes before closing?",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.No) return true;
@@ -143,11 +144,11 @@ public partial class MainWindow
             return;
         }
         e.Cancel = true;
-        if (_leaving) return;
+        if (_leaving) { OfferToStopWaiting(); return; }
         _leaving = true;
         try
         {
-            if (!await ConfirmCloseAsync() || !MayEndBuild("closing")) return;
+            if (!(_archive is not null ? await SettleArchiveAsync("closing") : await ConfirmCloseAsync() && MayEndBuild("closing"))) return;
             _closingApproved = true;
             WindowPlacement.Save(this);
         }

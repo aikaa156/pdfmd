@@ -4,7 +4,11 @@ using System.Text.Json;
 
 namespace ColophonWin;
 
-public sealed record ServeInfo(string Url, int Port, string Token);
+/// <summary><paramref name="Archive"/> and <paramref name="Root"/>, its working folder, are named for an .mdz.</summary>
+public sealed record ServeInfo(string Url, int Port, string Token, string? Archive = null, string? Root = null);
+
+/// <summary>pdfmd said why it does not open the .mdz, or it is one that cannot.</summary>
+public sealed class ArchiveRefusedException(string message) : Exception(message);
 
 /// <summary>One <c>pdfmd --serve FOLDER</c> child: its address once it prints one, what it wrote to stderr, and when it stopped.</summary>
 public sealed class ServeSession : IDisposable
@@ -54,10 +58,10 @@ public sealed class ServeSession : IDisposable
     }
 
     public static async Task<ServeSession> StartAsync(string folder, int timeoutSeconds, CancellationToken cancellation,
-                                                      int errorCharacters = 20000, string? readerFile = null)
+                                                      int errorCharacters = 20000, string? readerFile = null, string? archive = null)
     {
         var command = PdfmdLocator.Find();
-        var arguments = new[] { "--serve", folder };
+        var arguments = new[] { "--serve", archive ?? folder };
         var start = PdfmdLocator.StartInfo(command, folder, arguments);
         if (readerFile != null) start.Environment["PDFMD_READER_FILE"] = readerFile;
         else start.Environment.Remove("PDFMD_READER_FILE");
@@ -90,6 +94,8 @@ public sealed class ServeSession : IDisposable
         try
         {
             session.Info = await session._started.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), cancellation);
+            if (archive is not null && session.Info.Archive is null)
+                throw new ArchiveRefusedException("The pdfmd in use is too old for .mdz files: 3.36.20 or newer is needed. Update pdfmd, or name a newer one in COLOPHON_PDFMD.");
             return session;
         }
         catch (Exception ex)
@@ -102,6 +108,7 @@ public sealed class ServeSession : IDisposable
                 TimeoutException => new InvalidOperationException(
                     $"pdfmd --serve did not print a URL within {timeoutSeconds} s" + detail, ex),
                 OperationCanceledException => new InvalidOperationException("Starting pdfmd --serve was cancelled.", ex),
+                ServeStoppedException when archive is not null && session.ErrorText.Trim() is { Length: > 0 } why => new ArchiveRefusedException(why),
                 ServeStoppedException stopped => new InvalidOperationException(
                     $"pdfmd --serve stopped before it printed a URL (exit status {stopped.ExitCode})" + detail, ex),
                 _ => ex
@@ -122,11 +129,20 @@ public sealed class ServeSession : IDisposable
             var port = root.GetProperty("port").GetInt32();
             var token = root.GetProperty("token").GetString();
             if (!string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(token))
-                _started.TrySetResult(new ServeInfo(url!, port, token!));
+                _started.TrySetResult(new ServeInfo(url!, port, token!, Named(root, "archive"), Named(root, "root")));
         }
-        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or NotSupportedException)
         {
         }
+    }
+
+    private static string? Named(JsonElement from, string name)
+    {
+        if (!from.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String) return null;
+        var path = value.GetString()!;
+        if (path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))      // pdfmd shows a place below the home folder so
+            path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Substring(2));
+        return System.IO.Path.GetFullPath(path);
     }
 
     private void OnError(string? data)

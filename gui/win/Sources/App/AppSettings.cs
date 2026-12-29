@@ -11,6 +11,10 @@ public sealed class AppSettings
     /// <summary>How long a window that closes, or opens another folder, waits for the page to say whether something is unsaved, before it asks the person.</summary>
     public int PageAnswerSeconds { get; set; } = 5;
 
+    /// <summary>How often pdfmd is asked again at the start about an .mdz that an old server still holds, and how many seconds lie between.</summary>
+    public int ReopenTries { get; set; } = 5;
+    public int ReopenDelaySeconds { get; set; } = 2;
+
     /// <summary>How many characters of the server's stderr are kept for the status bar and the start-up message.</summary>
     public int ServerErrorCharacters { get; set; } = 20000;
 

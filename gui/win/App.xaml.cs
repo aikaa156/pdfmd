@@ -23,6 +23,17 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--smoke-mdz"))
+        {
+            ConsoleSupport.Attach();
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var code = 1;
+            try { code = await ArchiveSmoke.RunAsync(); }
+            catch (Exception ex) { Console.Error.WriteLine("FAIL  mdz smoke threw: " + ex); }
+            Shutdown(code);
+            return;
+        }
+
         if (e.Args.Contains("--smoke"))
         {
             ConsoleSupport.Attach();
@@ -67,5 +78,6 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         await window.StartAsync();
+        await window.ReopenArchivesAsync();      // after its own server: pdfmd looks into every folder for a moment, and a server that starts then would find it in use
     }
 }

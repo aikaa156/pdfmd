@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.46d — 2026-12-29 — Colophon 0.6.37
+
+Pre-edit state: commit `882ada2d`.
+
+**Colophon for Windows opens, saves and closes an `.mdz`.** Until now it opened the folder
+around the file. `colophon-win.exe FILE.mdz`, File > Open… (new in the page there,
+Ctrl+Shift+O; it takes any file the window can show) and a file dropped onto the window
+start `pdfmd --serve FILE.mdz`. The window goes by the file's name. Leaving it asks Save,
+Don't Save or Cancel, and what a crash leaves is opened again at the next start
+(`open-archives.json`; settings `ReopenTries`, `ReopenDelaySeconds`). Windows ends the
+server by force, so the window tells pdfmd before that whether the unpacked folder can go;
+what it could not say leaves the text with pdfmd. A save has no limit, but a second Close
+after `SaveTimeoutSeconds` offers to close anyway. A file of the archive for another app
+gets the archive's download mark; one that can hold macros is only shown in Explorer.
+
+**A copy for sharing is saved on Windows**, from a folder too: the page handed it to the
+window, which did nothing with it. The dialog names the place, and the file is written
+beside it first.
+
+The installer offers Colophon in "Open with" for `.mdz`, as it does for PDFs.
+
+Tests: `--selftest` has four more checks (which file is an archive, what is remembered,
+the download mark, a copy for sharing against a stand-in server that refuses, breaks off
+or answers) and `--smoke-mdz` is new. Compiled on a Mac, where neither can run: **both are
+still to be run on Windows**, and the dialogs, dropping a file and Explorer by hand. The
+server's answers were tried against pdfmd itself, also after it was killed.
+
 ## v3.36.46c — 2026-12-29 — Colophon 0.6.36
 
 Pre-edit state: commit `d9ed75a7`.

@@ -45,6 +45,9 @@ Name: "typst"; Description: "Typst (without it Colophon looks for yours)"; Types
 #endif
 [Tasks]
 Name: "openpdf"; Description: "Offer Colophon in Open with for PDF files"
+#ifndef ReaderOnly
+Name: "openmdz"; Description: "Offer Colophon in Open with for Colophon documents (.mdz)"
+#endif
 Name: "desktop"; Description: "A shortcut on the desktop"; Flags: unchecked
 
 #ifndef ReaderOnly
@@ -70,6 +73,11 @@ Source: "{#Stage}\tools\typst\*"; DestDir: "{app}\tools\typst"; Components: typs
 Root: HKCU; Subkey: "Software\Classes\Colophon.Document.PDF"; ValueType: string; ValueData: "Colophon PDF"; Tasks: openpdf; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Colophon.Document.PDF\shell\open\command"; ValueType: string; ValueData: """{app}\colophon-win.exe"" ""%1"""; Tasks: openpdf
 Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "Colophon.Document.PDF"; Tasks: openpdf; Flags: uninsdeletevalue
+#ifndef ReaderOnly
+Root: HKCU; Subkey: "Software\Classes\Colophon.Document.MDZ"; ValueType: string; ValueData: "Colophon Document"; Tasks: openmdz; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Colophon.Document.MDZ\shell\open\command"; ValueType: string; ValueData: """{app}\colophon-win.exe"" ""%1"""; Tasks: openmdz
+Root: HKCU; Subkey: "Software\Classes\.mdz\OpenWithProgids"; ValueType: none; ValueName: "Colophon.Document.MDZ"; Tasks: openmdz; Flags: uninsdeletevalue
+#endif
 
 [Icons]
 Name: "{autoprograms}\Colophon"; Filename: "{app}\colophon-win.exe"

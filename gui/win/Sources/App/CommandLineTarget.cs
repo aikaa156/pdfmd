@@ -4,6 +4,11 @@ namespace ColophonWin;
 
 public sealed record CommandLineTarget(string? Folder, string? File, string? Error)
 {
+    /// <summary>The .mdz that is meant, which pdfmd opens itself; null for anything else. A folder may have such a name too.</summary>
+    public string? Archive => Folder is not null && IsArchive(File) ? Path.Combine(Folder, File!) : null;
+
+    public static bool IsArchive(string? name) => name?.EndsWith(".mdz", StringComparison.OrdinalIgnoreCase) == true;
+
     public static CommandLineTarget Parse(string[] args)
     {
         var words = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
