@@ -235,6 +235,15 @@ note_math('calc-line', 'WARN  calc: printed as text')
                 with self.assertRaises(ValueError):
                     rec.record(0)
 
+    def test_a_warning_without_words_does_not_cost_the_record(self):
+        with mock.patch.object(sys, "path", [str(ROOT), str(ROOT / "lib"), *sys.path]):
+            from pdfmd_result import Result as Record
+
+            rec = Record()
+            rec.cwd = self.folder
+            rec.diagnostic("warning", "asset-large", "WARN", None, None)
+            self.assertEqual([(w["id"], w["message"]) for w in rec.record(0)["warnings"]], [("asset-large", "")])
+
     def test_writer_warning_does_not_duplicate_identified_or_relayed_warnings(self):
         script = """
 import sys

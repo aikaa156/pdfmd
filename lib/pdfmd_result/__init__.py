@@ -331,7 +331,7 @@ class Result:
                     self.degrade("stale-output", message)
         specific = {part for (ident, message), location in self.warnings.items()
                     if ident not in _GENERIC_WARNING_IDS or location != (None, None)
-                    for part in (message, message.splitlines()[0].strip()) if part}
+                    for part in (message, message.partition("\n")[0].strip()) if part}
         named = {message for (ident, message), location in self.warnings.items()
                  if ident != "unknown" or location != (None, None)}
         warnings = [{"id": ident, "message": message, "source": self.path(source), "line": line}

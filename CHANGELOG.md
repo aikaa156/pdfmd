@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.75 — 2026-12-29
+
+Pre-edit state: commit `2e2642c1`.
+
+**A warning without words does not cost the build its record.** 3.36.74 takes the first
+line of each named warning, and one whose text is empty has none: `Result.record()`
+stopped with an IndexError, so `--json` gave nothing after a build that had succeeded. No
+warning of pdfmd's is empty today; found by reading.
+
+- Tests: `test_a_warning_without_words_does_not_cost_the_record` (failed before). The
+  commit before this one was tried on real builds against 3.36.73, single and `-r`, with
+  and without `--mute writer-warning`: only the ids that were null changed, and the mute
+  takes away what Pandoc said and leaves pdfmd's own warning.
+
 ## v3.36.74 — 2026-12-29
 
 Pre-edit state: commit `5dfda228`.
