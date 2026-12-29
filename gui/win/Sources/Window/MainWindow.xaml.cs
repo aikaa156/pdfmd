@@ -289,7 +289,8 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(file))
             {
                 var relative = file!.Replace('\\', '/').TrimStart('/');
-                url += (url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(relative) + (reader ? "&reader=1" : "");
+                if (_emptyReader) url += (url.Contains('?') ? "&" : "?") + "reader=1";
+                else url += (url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(relative) + (reader ? "&reader=1" : "");
             }
             _pageGone = false;
             await GiveNativeScriptAsync(Web.CoreWebView2);

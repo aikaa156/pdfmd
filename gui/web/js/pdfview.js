@@ -43,7 +43,7 @@
       const paints = tool === "highlight" || tool === "pen", t = tool === "pen" ? "pen" : "highlight";
       for (const id in buttons) { buttons[id].classList.toggle("on", id === tool); buttons[id].setAttribute("aria-pressed", id === tool); buttons[id].disabled = id !== "select" && !canMark(); }
       swatches.replaceChildren(...palette(t).map(c => { const b = el("button", { type: "button", title: "Colour " + c, disabled: !paints, onclick: () => { o.store.set("pdf.colour." + t, c); showBar(); } }, el("i", {})); b.firstChild.style.background = c; b.classList.toggle("on", paints && c === colourOf(t)); return b; }));
-      undoBtn.disabled = !done.length || !canMark(); for (const b of zoomSays.parentNode.querySelectorAll("button")) b.disabled = !scale; zoomSays.textContent = scale ? Math.round(100 * scale / UNIT) + " %" : ""; list.dataset.tool = tool;
+      undoBtn.disabled = !done.length || !canMark(); pageSays.disabled = !scale; for (const b of zoomSays.parentNode.querySelectorAll("button")) b.disabled = !scale; zoomSays.textContent = scale ? Math.round(100 * scale / UNIT) + " %" : ""; list.dataset.tool = tool;
     }
     function setTool(id) { choose(null); tool = id !== "select" && !canMark() ? "select" : id; showBar(); }
     // One line above the pages: why this PDF takes no marks, or what became of them.
@@ -181,8 +181,10 @@
       } const mid = list.scrollTop + list.clientHeight / 2; let a = 0, b = pages.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (pages[m].box.offsetTop <= mid) a = m; else b = m - 1; } return columns === 2 ? +spreads[rowIndex(a)].firstChild.dataset.page : a; }
     const showPage = () => {
       if (o.reader && pages.length) {
-        const page = el("b", {textContent:String(current() + 1)});
-        const of = {ru:"из", kk:"/"}[navigator.language.split("-")[0]] || "of";
+        const index = current();
+        o.pageChanged?.(index);
+        const page = el("b", {textContent:String(index + 1)});
+        const of = o.shortPage?.matches ? "/" : {ru:"из", kk:"/"}[o.locale?.() || navigator.language.split("-")[0]] || "of";
         pageSays.replaceChildren(page, el("span", {textContent:of + " " + pages.length}));
       } else pageSays.textContent = pages.length ? (current() + 1) + " / " + pages.length : "";
     };
@@ -256,8 +258,9 @@
     what.oninput = () => look(); what.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); next(e.shiftKey ? -1 : 1); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endFind(); } };
     async function textOf(i) { if (!texts[i]) { const page = await doc.getPage(i + 1), t = await page.getTextContent(); texts[i] = t.items.filter(n => n.str !== undefined).map(n => ({ str: n.str, hasEOL: n.hasEOL, x: n.transform[4], y: n.transform[5] })); } return texts[i]; }
     function find(words) { if (!doc) return; search.hidden = false; if (words) what.value = words.replace(/\s+/g, " ").trim(); what.focus(); what.select(); if (what.value !== sought) look(); else { near.forEach(showFound); sayFound(); } }
-    function endFind() { turn++; reading = false; search.hidden = true; sought = ""; hits = []; at = -1; near.forEach(showFound); list.focus({ preventScroll: true }); }
+    function endFind() { turn++; reading = false; search.hidden = true; o.matches?.([], -1); sought = ""; hits = []; at = -1; near.forEach(showFound); list.focus({ preventScroll: true }); }
     function sayFound() {
+      if (!reading) o.matches?.(hits, at);
       foundSays.textContent = !sought.trim() ? "" : at >= 0 ? `${at + 1} of ${hits.length}${reading ? "…" : ""}` : reading ? "Looking…" : texts.some(t => t?.some(n => n.str.trim())) ? "Not found" : "This PDF has no text, only pictures"; backBtn.disabled = onBtn.disabled = !hits.length;
     }
     async function look() {
@@ -513,17 +516,26 @@
     // ---- opening ----
     const watch = new ResizeObserver(() => { if (fit) resize(); });
     async function start() {
+      let reason;
       try {
         const lib = await load(), bytes = await o.bytes(); if (closed) return;
         const begins = bytes.slice(0, 1024), length = bytes.length;
+        if (o.failure) {
+          const decode = data => new TextDecoder().decode(data);
+          reason = !length ? "empty" : /^\s*<(?:!doctype html|html|head|body)\b/i.test(decode(begins)) ? "html" :
+            !decode(bytes.subarray(-1024)).includes("%%EOF") ? "short" : "damaged";
+        }
         const digest = o.reader ? await crypto.subtle.digest("SHA-256", bytes) : null;
         const task = lib.getDocument({ data: bytes, useWasm: false, wasmUrl: new URL("vendor/pdfjs/", document.baseURI).href, isEvalSupported: false, enableXfa: false });
-        let locked = false; task.onPassword = () => { locked = true; task.destroy(); };
-        doc = await task.promise.catch(e => { throw locked ? new Error("it needs a password") : e; }); const page = await doc.getPage(1); if (closed) { doc.destroy(); return; }
-        firstPage = page; first = viewport(page, 1); originalPrefix = begins; const s = await o.api.pdfState(o.path).catch(() => null);
+        let locked = false; task.onPassword = o.password ? (resume, code) => {
+          locked = true;
+          o.password(resume, code === 2); // pdf.js INCORRECT_PASSWORD (the bundled build omits the enum)
+        } : () => { locked = true; task.destroy(); };
+        doc = await task.promise.catch(e => { throw locked && !o.password ? new Error("it needs a password") : e; }); const page = await doc.getPage(1); if (closed) { doc.destroy(); return; }
+        reason = null; firstPage = page; first = viewport(page, 1); originalPrefix = begins; const s = await o.api.pdfState(o.path).catch(() => null);
         if (digest && (!s || s.hash !== Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")))
           throw new Error("The file changed while opening. Reopen it to continue.");
-        state = s && s.size === length ? { ...s, keep: length } : null;
+        state = !locked && s && s.size === length ? { ...s, keep: length } : null;
         for (let i = 0; i < doc.numPages; i++) {
           const p = { index: i, box: el("div", { className: "pdfPage" }), over: svg("svg", { class: "over" }), group: svg("g", {}), text: el("div", { className: "textLayer" }), links: el("div", { className: "pdfLinks" }), found: el("div", { className: "pdfFound" }) };
           p.box.dataset.page = i; p.over.append(p.group); p.box.append(p.over, p.found, p.text, p.links); pages.push(p);
@@ -531,7 +543,8 @@
         list.replaceChildren(...pages.map(p => p.box)); wait.hidden = true;
         pageSays.style.minWidth = `calc(${2 * String(pages.length).length}ch + 1.2em + 8px)`;          // as wide as its last page needs: else the bar breaks into two lines on the way there
         resize(); nearby(); watch.observe(list); showPage(); explain(); showBar();
-      } catch (e) { if (!closed) { wait.replaceChildren(el("span", {}, o.path + " cannot be shown here: " + (e.message || e)), act("Open It in the Browser's Viewer", () => o.plain())); } }
+      } catch (e) { if (!closed && reason && o.failure) return o.failure(reason);
+        if (!closed) { wait.replaceChildren(el("span", {}, o.path + " cannot be shown here: " + (e.message || e)), act("Open It in the Browser's Viewer", () => o.plain())); } }
     }
     showBar(); const ready = start();
     return {
@@ -546,7 +559,7 @@
           canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
           await page.render({ canvas, viewport: view }).promise;
         } catch { canvas.remove(); }
-      }, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
+      }, refreshPage: showPage, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
       shown() { if (doc) { resize(); nearby(); } },
       close() { closed = true; clearTimeout(timer); clearTimeout(resize.t); document.removeEventListener("pointerup", outside); document.removeEventListener("selectionchange", selecting); document.removeEventListener("pointerup", restful); document.removeEventListener("pointercancel", restful); watch.disconnect(); pages.forEach(drop); doc?.destroy(); box.remove(); },
     };

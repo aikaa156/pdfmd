@@ -23,6 +23,57 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(layout){
+  const original=fs.readFileSync(pdf);
+  for(const [bytes,reason] of [['','The file is empty.'],['<!doctype html><html>','This is a web page'],['%PDF-1.7','The end of the file is missing'],['bad%%EOF','The file is damaged']]){
+    fs.writeFileSync(pdf,bytes);await page.reload();
+    await page.waitForFunction(()=>document.body.innerText.includes('cannot be shown')||document.body.innerText.includes("can't be opened"));
+    assert.ok((await page.locator('body').innerText()).includes(reason),reason);
+    const retry = page.getByText('Try Again',{exact:true});
+    assert.equal(await retry.evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await page.getByTitle('Undo the last mark').evaluate(b=>getComputedStyle(b).opacity),'0.34');
+  }
+  cp.execFileSync(py,['-c',"from pypdf import PdfWriter;import sys;w=PdfWriter();w.add_blank_page(300,400);w.encrypt('ключ ',algorithm='AES-256');w.write(sys.argv[1])",pdf]);
+  await page.getByText('Try Again',{exact:true}).click();
+  const password=page.getByLabel('Password',{exact:true});
+  await password.waitFor();assert.ok(await password.evaluate(p=>p===document.activeElement && p.type==='password' && !p.spellcheck));
+  await password.fill('ключ');await password.press('Enter');
+  await page.getByText(/Check capital letters/).waitFor();
+  assert.deepEqual(await password.evaluate(p=>[p.value,p.selectionStart,p.selectionEnd]),['ключ',0,4]);
+  await password.fill('ключ ');await password.press('Enter');
+  await page.locator('.pdfPage canvas').first().waitFor();
+  assert.equal(await password.count(),0);
+  assert.ok(await page.getByTitle('Pen',{exact:true}).isDisabled());
+  await page.getByTitle('Contents',{exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Bookmarks'}).count(),0);
+  // The original is valid apart from its missing trailer marker. Let pdf.js recover it.
+  fs.writeFileSync(pdf,original.subarray(0,original.lastIndexOf('%%EOF')));
+  await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,decodeURIComponent(location.href)]).includes('ключ')),false);
+  fs.writeFileSync(pdf,original);await page.reload();
+}
+if(layout){
+  await page.locator('.pdfPage canvas').first().waitFor();
+  const scheme=()=>page.locator('body').evaluate(b=>getComputedStyle(b).colorScheme);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForTimeout(100);assert.equal(await scheme(),'dark');
+  await page.setViewportSize({width:720,height:580});
+  await page.locator('.pdfBar .zoom').waitFor({state:'hidden'});
+  await page.getByTitle('Reader settings').click();
+  const menu=page.locator('.readerSettings');
+  assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('/'));
+  await menu.getByRole('radio',{name:'Light',exact:true}).check();
+  await menu.getByLabel('Language').selectOption('en');
+  assert.equal(await scheme(),'light');
+  const before=await menu.locator('.zoom').innerText();
+  await menu.getByTitle('Larger').click();
+  assert.notEqual(await menu.locator('.zoom').innerText(),before);
+  await menu.getByTitle('Fit the width').click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
+  assert.equal(await scheme(),'light');
+  assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('of'));
+}
 const scope=await page.evaluate(async()=>Promise.all(['/api/project','/api/raw?path=neighbour.pdf','/api/pdf?path=neighbour.pdf'].map(async p=>(await fetch(p)).status)));
 console.log("Project and sibling access",scope);
 await page.locator('.pdfPage canvas').first().waitFor();
@@ -161,11 +212,19 @@ const copied=page.waitForEvent('download',{timeout:6000}); await page.getByRole(
 const copy=await copied;assert.ok(prior.equals(fs.readFileSync(pdf)),'Save a copy changed the original');assert.ok(fs.statSync(await copy.path()).size>prior.length);
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
 await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
-await page.keyboard.press('Control+f');await page.locator('.pdfFind input').fill('acid');
+const top=await page.locator('.pdfPages').boundingBox();
+await page.keyboard.press('Control+f');
+assert.deepEqual(await page.locator('.pdfPages').boundingBox(),top);await page.locator('.pdfFind input').fill('acid');
 await page.waitForFunction(()=>document.querySelector('.pdfFind').textContent.includes('1 of 4'));
+await page.waitForSelector('.readerTicks i.now');
+await page.keyboard.press('Enter');assert.match(await page.locator('.pdfFind').innerText(),/2 of 4/);
+await page.keyboard.press('Shift+Enter');assert.match(await page.locator('.pdfFind').innerText(),/1 of 4/);
 await page.keyboard.press('Escape');await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByRole('button',{name:'Pages',exact:true}).click({timeout:5000});
 await page.locator('.readerSide canvas').first().waitFor({timeout:3000});
+assert.equal(await page.locator('.readerThumb[aria-current=page]').count(),1);
+assert.equal(await page.locator('.readerTicks i').count(),0);
+assert.equal((await page.locator('.readerSide').boundingBox()).width,196);
 await page.getByRole('button',{name:'Bookmarks'}).click();
 await page.setViewportSize({width:900,height:740});
 const height=await page.locator('.pdfBar').evaluate(b=>b.offsetHeight);
@@ -216,4 +275,4 @@ assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select'
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>test(false)).catch(e=>{console.error(e.message.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})

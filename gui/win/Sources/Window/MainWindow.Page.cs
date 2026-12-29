@@ -61,6 +61,12 @@ public partial class MainWindow
                 await SaveSharedAsync(ServerCall.Text(root, "name"));
                 return;
             }
+            if (_emptyReader && type == "readerDrop" && IsVisible)
+            {
+                var file = e.AdditionalObjects?.OfType<CoreWebView2File>().FirstOrDefault();
+                if (file != null) await FillReaderAsync(file.Path);
+                return;
+            }
             if (_readers == null && type == "dropped")
             {
                 // The path comes from WebView2's own file object, which a page cannot make up.
@@ -273,6 +279,13 @@ public partial class MainWindow
     if ([].some.call(e.dataTransfer.items || [], function (i) { return i.kind === 'file' && !i.type; })) e.preventDefault();
   }, true);
   window.addEventListener('drop', function (e) {
+    if (document.querySelector('.readerDrop')) {
+      e.preventDefault();
+      e.stopPropagation();
+      var pdf = [].filter.call(e.dataTransfer.files, function (f) { return /\.pdf$/i.test(f.name); });
+      if (pdf.length) window.chrome.webview.postMessageWithAdditionalObjects({ type: 'readerDrop' }, [pdf[0]]);
+      return;
+    }
     var files = opens(e.dataTransfer.files);
     if (!files.length) return;
     e.preventDefault();

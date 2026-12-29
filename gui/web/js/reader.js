@@ -4,6 +4,10 @@ window.openReader = async function (path) {
   const api = window.api, store = api.store;
   // The reader's 16 px glyphs. Only the marker stripe and pen tip are tinted.
   const icons = {
+    full: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 5.750V2.500h3.250M10.250 2.500h3.250v3.250M13.500 10.250v3.250h-3.250M5.750 13.500H2.500v-3.250"/></svg>',
+    two: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="5.250" height="10" rx="1"/><rect x="8.750" y="3" width="5.250" height="10" rx="1"/></svg>',
+    rotate: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.750 5.500A5.500 5.500 0 1 0 13.500 8M13 2.500v3.250H9.750"/></svg>',
+    globe: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.750"/><path d="M2.250 8h11.500M8 2.250c4 3.500 4 8 0 11.500M8 2.250c-4 3.500-4 8 0 11.500"/></svg>',
     sidebar: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></svg>',
     cursor: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5l8.5 5-3.8 1L6.7 12z"/></svg>',
     highlighter: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.75l3.75 3.75-5.5 5.5H5v-2.75zM7.25 5l3.75 3.75"/><path d="M2.5 14.2h11" stroke="var(--highlight)" stroke-width="2.6"/></svg>',
@@ -42,7 +46,7 @@ window.openReader = async function (path) {
   detach.title = detach.textContent;
   detach.onclick = () => { preferences.hidden = true; send("detach"); };
   if (native) {
-    preferences.append(check, detach);
+    preferences.append(check);
     tabs.id = "topbar";
     window.appFrame = frame => tabs.style.paddingRight = frame.right + "px";
     window.appFrame(window.__colophonFrame || {right: 138});
@@ -53,8 +57,9 @@ window.openReader = async function (path) {
     };
   }
   body.append(tabs);
-  let tabState;
+  let tabState, showRecent;
   window.readerTabs = state => {
+    showRecent?.(state.recent || []);
     tabState = state; useTabs.checked = state.preferTabs;
     detach.hidden = state.tabs.length < 2;
     tabs.replaceChildren();
@@ -75,16 +80,83 @@ window.openReader = async function (path) {
     if (native) tabs.append(button("Open PDF in a new tab", "plus", () => send("add")));
     tabs.querySelector(".active")?.scrollIntoView({block:"nearest",inline:"nearest"});
   };
-  window.readerTabs({tabs:[{name:path}], active:0, preferTabs:true});
+  window.readerTabs({tabs:path ? [{name:path}] : [], active:path ? 0 : -1, preferTabs:true});
   document.addEventListener("keydown", e => {
     if (!tabState || !e.ctrlKey) return;
-    if (e.key === "Tab") {
+    if (e.key === "Tab" && tabState.tabs.length) {
       e.preventDefault(); const n = tabState.tabs.length;
       send("switch", {index:(tabState.active + (e.shiftKey ? n-1 : 1)) % n});
     }
-    if (AppKeys.letter(e) === "w") { e.preventDefault(); send("closeWindow"); }
+    if (AppKeys.letter(e) === "w") { e.preventDefault(); send(tabState.tabs.length === 1 ? "lastTab" : "closeWindow"); }
   });
   body.append(surface); document.title = path + " — Colophon";
+  const labels = {
+    language: "Language", english: "English", rotate: "Rotate the page", auto: "Save marks at once",
+    drop: "Drop a PDF here", pick: "Open…", recent: "Opened lately",
+    look: "Look", light: "Light", dark: "Dark", system: "As the system", zoom: "Zoom", fit: "Fit the width",
+    locked: "This PDF needs a password", hint: "Whoever made the file has set it. Colophon doesn't keep it.",
+    password: "Password", open: "Open", wrong: "That isn't the password. Check capital letters and the keyboard language.",
+    broken: "This PDF can't be opened", empty: "The file is empty.",
+    html: "This is a web page, not a PDF. Some sites give one when you have to sign in before you download.",
+    short: "The end of the file is missing, so it probably wasn't downloaded completely. Download it again, or ask for a new copy.",
+    damaged: "The file is damaged. Ask for a new copy.", unchanged: "The file itself wasn't changed.",
+    retry: "Try Again", reveal: "Show in Folder"
+  };
+  function menuIcon(name) {
+    const icon = el("span", "menuIcon"); icon.innerHTML = icons[name]; return icon;
+  }
+  const appearance = el("fieldset", "readerLook"), options = el("div", "");
+  appearance.append(el("legend", "", labels.look), options);
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  let look = store.get("reader.look", "system");
+  const applyLook = () => body.classList.toggle("readerDark", look === "dark" || (look === "system" && system.matches));
+  for (const key of ["light", "dark", "system"]) {
+    const option = el("label", "", labels[key]), radio = el("input", "");
+    radio.type = "radio"; radio.name = "look"; radio.checked = key === look;
+    radio.onchange = () => { look = key; store.set("reader.look", look); applyLook(); };
+    option.append(radio); options.append(option);
+  }
+  system.addEventListener("change", applyLook); applyLook();
+  const language = el("select", ""), languageRow = el("label", "readerLanguage", labels.language);
+  languageRow.prepend(menuIcon("globe")); languageRow.append(language);
+  language.setAttribute("aria-label", labels.language);
+  language.add(new Option(labels.system, "system")); language.add(new Option(labels.english, "en"));
+  language.value = store.get("reader.language", "system");
+  const locale = () => language.value === "system" ? navigator.language.split("-")[0] : language.value;
+  language.onchange = () => store.set("reader.language", language.value);
+  if (!path) {
+    document.title = "Colophon";
+    const box = el("div", "pdfBox"), bar = el("div", "pdfBar"), end = el("div", "readerActions");
+    const settings = button("Reader settings", "more", () => { preferences.hidden = !preferences.hidden; });
+    detach.hidden = true; preferences.classList.add("readerSettings"); preferences.append(appearance, languageRow);
+    end.append(settings); bar.append(end);
+    const panel = el("section", "readerEmpty"), drop = el("div", "readerDrop noticeActions");
+    const icon = el("div", "");
+    icon.innerHTML = '<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 3h9l5 5v17H7z M16 3v6h5"/></svg>';
+    const open = el("button", "primary", labels.pick); open.onclick = () => send("add");
+    const title = el("h2", "", labels.drop); title.setAttribute("role", "status");
+    drop.append(icon, title, open);
+    const recent = el("div", "readerRecent");
+    showRecent = files => {
+      recent.replaceChildren();
+      if (!files.length) return;
+      recent.append(el("h3", "", labels.recent));
+      files.forEach((file, index) => {
+        const row = el("button", "");
+        row.innerHTML = '<svg width="12" height="14" viewBox="0 0 12 14" stroke="currentColor" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="M3 1h6v11L6 10l-3 2z"/></svg>';
+        row.append(el("span", "", file.name), el("small", "", file.folder));
+        row.onclick = () => send("recent", {index}); recent.append(row);
+      });
+    };
+    panel.append(drop, recent); box.append(bar, preferences, panel); surface.append(box);
+    document.addEventListener("dragover", e => e.preventDefault());
+    document.addEventListener("pointerdown", e => {
+      if (!preferences.contains(e.target) && !settings.contains(e.target)) preferences.hidden = true;
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") preferences.hidden = true; });
+    window.appDirty = () => false;
+    open.focus(); window.NATIVE?.post({ type: "ready", live: true }); return;
+  }
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
     pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
@@ -107,11 +179,75 @@ window.openReader = async function (path) {
     return response.arrayBuffer();
   }
   let transfer = null;
-  const viewer = AppPdf.open({ path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  const notice = el("section", "readerNotice");
+  const field = el("input", "");
+  field.type = "password"; field.spellcheck = false; field.autocomplete = "off";
+  field.placeholder = labels.password; field.setAttribute("aria-label", labels.password);
+  function message(title, detail, glyph) {
+    box.classList.add("waiting");
+    for (const node of bar.querySelectorAll("button:not([title='Reader settings'])")) node.inert = true;
+    bodyArea.append(notice);
+    const icon = el("div", "");
+    icon.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round">' + glyph + '</svg>';
+    const copy = el("div", "");
+    copy.setAttribute("role", "status");
+    copy.append(el("h2", "", title), el("div", "", detail));
+    notice.replaceChildren(icon, copy);
+  }
+  function password(resume, wrong) {
+    message(labels.locked, labels.hint, '<rect x="6" y="12" width="16" height="12" rx="3"/><path d="M9 12V8a5 5 0 0110 0v4"/>');
+    const row = el("div", "noticeActions"), submit = el("button", "primary", labels.open);
+    row.append(field, submit); notice.append(row);
+    field.setAttribute("aria-invalid", String(wrong));
+    if (wrong) {
+      const error = el("div", "wrong", labels.wrong); error.setAttribute("role", "status"); notice.append(error);
+    }
+    submit.onclick = () => {
+      if (submit.disabled) return;
+      submit.disabled = true; resume(field.value);
+    };
+    field.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submit.click(); } };
+    field.focus(); field.select();
+  }
+  function failure(reason) {
+    message(labels.broken, labels[reason] + " " + labels.unchanged, '<path d="M14 3L26 24H2Z M14 10v7m0 2v2"/>');
+    const row = el("div", "noticeActions"), retry = el("button", "", labels.retry);
+    retry.onclick = () => location.reload(); row.append(retry);
+    if (native) {
+      const reveal = el("button", "", labels.reveal);
+      reveal.onclick = () => send("reveal"); row.append(reveal);
+    }
+    notice.classList.add("broken"); notice.append(row);
+    retry.focus();
+  }
+  let reading = 0;
+  const ticks = el("div", "readerTicks");
+  function matches(hits, at) {
+    ticks.replaceChildren();
+    // A single tick per matching page keeps long results cheap.
+    for (const index of new Set(hits.map(hit => hit.page))) {
+      const tick = el("i", hits[at]?.page === index ? "now" : "");
+      tick.style.top = (index + .5) * 100 / viewer.pages.length + "%";
+      ticks.append(tick);
+    }
+  }
+  function pageChanged(index) {
+    reading = index;
+    const active = side.querySelector(".readerThumb[aria-current]");
+    if (active?.dataset.index === String(index)) return;
+    active?.removeAttribute("aria-current");
+    const thumb = side.querySelector('.readerThumb[data-index="' + index + '"]');
+    thumb?.setAttribute("aria-current", "page");
+    if (thumb && thumb.offsetWidth) thumb.scrollIntoView({block:"nearest"});
+  }
+  const shortPage = matchMedia("(width < 760px)");
+  const viewer = AppPdf.open({ locale, shortPage, pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => new Uint8Array(await viewerBytes())
   });
+  shortPage.addEventListener("change", viewer.refreshPage);
   const box = viewer.box, bar = box.querySelector(".pdfBar"), bodyArea = box.querySelector(".pdfBody");
+  bodyArea.append(ticks);
   const undo = bar.querySelector('button[title="Undo the last mark"]');
   const redo = button("Redo", "redo", viewer.redo), save = button("Save", "save", viewer.save);
   const showSide = button("Contents", "sidebar", () => {
@@ -159,6 +295,9 @@ window.openReader = async function (path) {
   layout.onclick = () => { preferences.hidden = true; menu.hidden = !menu.hidden; };
   const rotate = el("button", "", "Rotate clockwise");
   rotate.onclick = e => { preferences.hidden = true; arrange(e.shiftKey ? -90 : 90); };
+  layout.prepend(menuIcon("two"));
+  rotate.setAttribute("aria-label", rotate.textContent); rotate.textContent = labels.rotate;
+  rotate.prepend(menuIcon("rotate"));
   preferences.append(layout, rotate);
   document.addEventListener("pointerdown", e => {
     if (!menu.contains(e.target) && !layout.contains(e.target)) menu.hidden = true;
@@ -183,9 +322,9 @@ window.openReader = async function (path) {
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   const saveMenu = el("div", "readerLayout readerSave");
   const saveArrow = button("Save menu", "down", () => { saveMenu.hidden = !saveMenu.hidden; });
-  const words = {
+  const words = () => ({
     en:["Save","Save As…"], ru:["Сохранить","Сохранить как…"], kk:["Сақтау","Басқаша сақтау…"]
-  }[navigator.language.split("-")[0]] || ["Save","Save As…"];
+  }[locale()] || ["Save","Save As…"]);
   function saveRow(label, chord, action) {
     const row = el("button", "");
     row.setAttribute("aria-label", label);
@@ -195,8 +334,8 @@ window.openReader = async function (path) {
     row.dataset.action = action;
     saveMenu.append(row); return row;
   }
-  const saveCurrent = saveRow(words[0], "Ctrl+S", "save");
-  const saveCopy = saveRow(native ? words[1] : "Save a copy", "Ctrl+Shift+S", "save-as");
+  const saveCurrent = saveRow(words()[0], "Ctrl+S", "save");
+  const saveCopy = saveRow(native ? words()[1] : "Save a copy", "Ctrl+Shift+S", "save-as");
   function saveAs() {
     saveMenu.hidden = true;
     if (transfer || !notes.finish()) return;
@@ -233,6 +372,14 @@ window.openReader = async function (path) {
   }
   saveCurrent.onclick = () => { saveMenu.hidden = true; viewer.save(); };
   saveCopy.onclick = saveAs;
+  language.onchange = () => {
+    store.set("reader.language", language.value);
+    viewer.refreshPage();
+    for (const [i, row] of [saveCurrent, saveCopy].entries()) {
+      if (i && !native) continue;
+      row.children[1].textContent = words()[i]; row.setAttribute("aria-label", words()[i]);
+    }
+  };
   saveMenu.hidden = true; box.append(saveMenu);
   document.addEventListener("pointerdown", e => {
     if (!saveMenu.contains(e.target) && !saveArrow.contains(e.target)) saveMenu.hidden = true;
@@ -240,13 +387,31 @@ window.openReader = async function (path) {
   document.addEventListener("keydown", e => { if (e.key === "Escape") saveMenu.hidden = true; });
   const expand = el("button", "", "Full screen");
   expand.onclick = () => { preferences.hidden = true; full(); };
+  expand.setAttribute("aria-label", expand.textContent);
+  expand.prepend(menuIcon("full")); expand.append(el("kbd", "", "F11"));
   preferences.append(expand);
+  if (native) preferences.append(detach);
   end.append(button("Find", "search", () => viewer.find()), button("Print", "print", print), save, saveArrow);
   box.append(status);
-  const auto = el("label", "", "Automatically save marks"), autosave = el("input", "");
+  const auto = el("label", "readerAuto", labels.auto), autosave = el("input", "");
   autosave.type = "checkbox"; autosave.checked = setting("autosaveDelayMs") > 0;
   autosave.onchange = () => put("autosaveDelayMs", autosave.checked ? 1500 : 0);
   auto.append(autosave); preferences.append(auto);
+  if (native) preferences.append(check);
+  preferences.append(appearance, languageRow);
+  const menuZoom = el("div", "menuZoom", labels.zoom), fitWidth = el("button", "", labels.fit);
+  const zoomButtons = [...zoom.querySelectorAll("button:not(.pageNo)")];
+  fitWidth.onclick = () => menuZoom.querySelector(".zoom").click();
+  menuZoom.prepend(menuIcon("search"));
+  fitWidth.classList.add("fitWidth");
+  preferences.prepend(menuZoom, fitWidth);
+  const narrow = matchMedia("(width < 1000px)");
+  function placeZoom() {
+    fitWidth.hidden = menuZoom.hidden = !narrow.matches;
+    if (narrow.matches) menuZoom.append(...zoomButtons);
+    else zoom.prepend(...zoomButtons);
+  }
+  narrow.addEventListener("change", placeZoom);
   const settings = button("Reader settings", "more", () => { preferences.hidden = !preferences.hidden; });
   document.addEventListener("pointerdown", e => {
     if (!preferences.contains(e.target) && !settings.contains(e.target)) preferences.hidden = true;
@@ -267,10 +432,10 @@ window.openReader = async function (path) {
   window.addEventListener("beforeunload", e => { if (!window.NATIVE && window.appDirty()) e.preventDefault(); });
   const commands = { "edit.findNext": () => viewer.next(1), "edit.findPrevious": () => viewer.next(-1),
     "edit.find": () => viewer.find(), "file.save": viewer.save, "file.saveAs": saveAs, "file.print": print, "edit.undo": viewer.undo, "edit.redo": viewer.redo };
-  window.appCommand = id => { if (transfer || !commands[id]) return false; commands[id](); return true; };
+  window.appCommand = id => { if (!viewer.pages.length || transfer || !commands[id]) return false; commands[id](); return true; };
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); full(); return; }
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!viewer.pages.length || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const key = AppKeys.letter(e);
     if (e.target.closest("input, textarea") && ["z", "y"].includes(key)) return;
     const run = { f: commands["edit.find"], s: e.shiftKey ? saveAs : viewer.save, p: print, z: e.shiftKey ? viewer.redo : viewer.undo,
@@ -416,12 +581,20 @@ window.openReader = async function (path) {
   undo.innerHTML = icons.undo; undo.title = "Undo the last mark";
   zoom.querySelector('[title="Smaller"]').innerHTML = icons.minus;
   zoom.querySelector('[title="Larger"]').innerHTML = icons.plus;
+  placeZoom();
   tools.addEventListener("click", () => controls(viewer.tool));
   controls("select");
   window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
   window.readerVisible = viewer.readerVisible;
   report(); window.NATIVE?.post({ type: "ready", live: true });
-  await viewer.ready; arrange(0, true);
+  await viewer.ready;
+  field.value = ""; field.onkeydown = null;
+  if (!viewer.pages.length && notice.classList.contains("broken")) return;
+  notice.remove(); box.classList.remove("waiting");
+  for (const node of bar.querySelectorAll("button[inert]")) node.inert = false;
+  if (!viewer.pages.length) return;
+  send("opened");
+  arrange(0, true);
   const heading = el("div", "readerHeading");
   const outlineTree = el("div", ""), previews = el("div", "");
   const bookmarks = el("button", "", "Bookmarks"), thumbs = el("button", "", "Pages");
@@ -430,7 +603,7 @@ window.openReader = async function (path) {
     bookmarks.setAttribute("aria-pressed", String(!showPages));
     thumbs.setAttribute("aria-pressed", String(showPages));
   }
-  heading.append(bookmarks, thumbs);
+  heading.append(thumbs, bookmarks);
   bookmarks.onclick = () => panel(false); thumbs.onclick = () => panel(true);
   heading.append(button("Close contents", "close", () => showSide.click())); side.append(heading);
   function outline(items, parent) {
@@ -442,7 +615,7 @@ window.openReader = async function (path) {
   }
   const entries = await viewer.outline()?.catch(() => null);
   if (entries?.length) outline(entries, outlineTree);
-  else outlineTree.append(el("p", "", "This PDF has no bookmarks."));
+  else bookmarks.hidden = true;
   panel(!entries?.length); side.append(outlineTree, previews);
   const visible = new IntersectionObserver(items => {
     for (const item of items) {
@@ -457,4 +630,5 @@ window.openReader = async function (path) {
     b.dataset.index = i; b.onclick = () => viewer.go([i, { name: "Fit" }]);
     previews.append(b); visible.observe(b);
   });
+  pageChanged(reading);
 };
