@@ -1,5 +1,43 @@
 # Changelog — pdfmd.py
 
+## v3.36.79 — 2026-12-29
+
+Pre-edit state: commit `7d4e5e44`.
+
+**Narrowed 1 of 4 `except Exception` handlers in `lib/pdfmd_attach/__init__.py`, documented
+the 3 kept for third-party `pypdf` and the post-build PDF guard, and switched
+`strip_front_matter_comments()` to `safe_load_settings()`.**
+
+- Narrowed `keep_source_after_success()` to `(OSError, UnicodeError, ValueError,
+  RuntimeError, ImportError, RecursionError, zlib.error)` plus `yaml.YAMLError` when YAML
+  support is present, and passed `is_pdf=False` to `source_attachments()` so a Markdown
+  output whose `-o` filename ends in `.pdf` is not parsed with `pypdf`. Unexpected
+  programming errors such as `TypeError` now propagate instead of being swallowed.
+- Kept the 3 remaining `except Exception` handlers in `lib/pdfmd_attach/__init__.py`
+  (`pdf_carries_excerpts()`, `attachment_requirements()` and
+  `attach_source_after_success()`) with explicit comments: a 1,870-input damaged-file
+  probe confirmed that third-party `pypdf` raises `PyPdfError`, `KeyError`,
+  `AttributeError`, `TypeError`, `NotImplementedError` and `OSError` across damaged or
+  encrypted PDFs in all three paths, and `attach_source_after_success()` is a post-build
+  guard after the PDF has already been written.
+- Switched `strip_front_matter_comments()` in `lib/pdfmd_comments/__init__.py` (called
+  from `attachment_manifest()`) from plain `yaml.safe_load()` to `safe_load_settings()`,
+  so wrong YAML tags (`!!timestamp foo`, `!!bool foo`, `!!int ""`) return `None` instead
+  of raising `AttributeError`/`KeyError`/`IndexError` and impossible dates stay text.
+- Fixed `embed_into_text()` in `lib/pdfmd_assemble/__init__.py` so a scalar non-iterable
+  `pdfmd-options.no-auto` value (such as `77`) is treated as empty instead of raising
+  `TypeError` when `keep_source_after_success()` or `attach_source_after_success()` runs.
+- Updated the remaining count in `docs/design/docs-and-4.0.md` (58 left in `lib/` outside
+  vendored `lib/pdfmd_inkmd/`, including the 1 documented handler in `share.py` and the 3
+  documented handlers in `lib/pdfmd_attach/__init__.py`).
+- Tests: added `NarrowedAttachErrorHandlers` in `tests/test_attach.py` covering `TypeError`
+  propagation from `keep_source_after_success()`, `safe_load_settings()` in
+  `strip_front_matter_comments()`, scalar `no-auto`, `.pdf`-named Markdown output with
+  `--keep-source`, listed errors and real bad inputs (non-UTF-8 output, future trailer
+  format, cyclic YAML anchor, cut-off ZIP, unreadable output, full-disk `ENOSPC`), and the
+  3 kept `pypdf` handlers on damaged PDFs; also compared old and new across 1,870 damaged
+  inputs (zero new tracebacks). Not verified: Windows and Linux.
+
 ## v3.36.78c — 2026-12-29
 
 Pre-edit state: commit `cc28e79a`.

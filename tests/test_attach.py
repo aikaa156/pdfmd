@@ -1888,3 +1888,240 @@ class CitationAndChainRestore(unittest.TestCase):
         self.assertTrue((out / "lab3" / "doc.md").is_file())
         self.assertTrue((out / "lab3" / "doc.unpacked" / "extra.tex").is_file())
         self.assertFalse((out / "doc.unpacked").exists())
+
+
+class NarrowedAttachErrorHandlers(unittest.TestCase):
+    """Regression coverage for error handling in lib/pdfmd_attach/ (item 7b)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def write_bytes(self, path: Path, data: bytes) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_programming_errors_propagate_from_narrowed_keep_source_handler(self):
+        import pdfmd_attach
+
+        doc = self.write_bytes(self.project / "doc.md", b"---\ntitle: Bug\n---\n\nBody.\n")
+        out = self.write_bytes(self.project / "out.md", b"Body.\n")
+        bug = TypeError("unexpected programming bug")
+
+        with self.subTest("source_attachments"), \
+                mock.patch.object(pdfmd_attach, "source_attachments", side_effect=bug), \
+                self.assertRaises(TypeError):
+            pdfmd_attach.keep_source_after_success(doc, out, [], [], [], None, "packed", False)
+
+        with self.subTest("atomic_write_bytes"), \
+                mock.patch.object(pdfmd, "atomic_write_bytes", side_effect=bug), \
+                self.assertRaises(TypeError):
+            pdfmd_attach.keep_source_after_success(doc, out, [], [], [], None, "packed", False)
+
+    def test_strip_front_matter_comments_uses_safe_load_settings(self):
+        from pdfmd_comments import strip_front_matter_comments
+
+        for bad in (
+            "---\ntitle: T # note\nx: !!timestamp foo # bad\n---\n",
+            "---\ntitle: T # note\nx: !!bool foo # bad\n---\n",
+            '---\ntitle: T # note\nx: !!int "" # bad\n---\n',
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(strip_front_matter_comments(bad))
+
+        impossible_date = "---\ntitle: T # note\ndate: 2026-13-45 # keep\n---\n"
+        stripped = strip_front_matter_comments(impossible_date)
+        self.assertIsNotNone(stripped)
+        self.assertIn("date: 2026-13-45", stripped)
+        self.assertNotIn("# note", stripped)
+        self.assertNotIn("# keep", stripped)
+
+    def test_scalar_no_auto_option_does_not_crash_attach_or_keep_source(self):
+        import pdfmd_attach
+
+        doc = self.write_bytes(
+            self.project / "doc.md",
+            b"---\ntitle: Scalar\npdfmd-options:\n  no-auto: 77\n---\n\nBody.\n",
+        )
+        out = self.write_bytes(self.project / "out.md", b"Body.\n")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            pdfmd_attach.keep_source_after_success(doc, out, [], [], [], ["metadata"], "packed", False)
+        self.assertNotIn("WARN  keep-source:", stderr.getvalue())
+        self.assertIn("KEPT", stdout.getvalue())
+        self.assertIn(b"<!-- pdfmd-source", out.read_bytes())
+
+    def test_keep_source_with_pdf_extension_does_not_parse_markdown_as_pdf(self):
+        import pdfmd_attach
+
+        png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x02\x00\x00\x00\x90wS\xde"
+        )
+        self.write_bytes(self.project / "pic.png", png)
+        doc = self.write_bytes(self.project / "doc.md", b"---\ntitle: T\n---\n\n![p](pic.png)\n")
+        out = self.write_bytes(self.project / "out.pdf", b"# T\n\n![p](pic.png)\n")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            pdfmd_attach.keep_source_after_success(doc, out, [], [], [], None, "packed", False)
+        self.assertNotIn("WARN  keep-source:", stderr.getvalue())
+        self.assertIn("KEPT", stdout.getvalue())
+        self.assertIn(b"<!-- pdfmd-source", out.read_bytes())
+
+    def test_listed_errors_and_real_bad_inputs_in_keep_source_after_success(self):
+        import errno
+        import zlib
+        import pdfmd_attach
+
+        doc = self.write_bytes(self.project / "doc.md", b"---\ntitle: T\n---\n\nBody.\n")
+
+        # Real bad input: non-UTF-8 output Markdown keeps bytes intact and warns.
+        bad_utf8 = self.write_bytes(self.project / "nonutf8.md", b"# Hi\n\xff\xfe\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            pdfmd_attach.keep_source_after_success(doc, bad_utf8, [], [], [], None, "packed", False)
+        self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+        self.assertIn("the Markdown itself was written", err.getvalue())
+        self.assertEqual(bad_utf8.read_bytes(), b"# Hi\n\xff\xfe\n")
+
+        # Real bad input: future trailer format (KeepError) keeps bytes intact and warns.
+        future_bytes = b"# Hi\n\n<!-- pdfmd-source 99\nencoding: packed\n\nAAAA\n-->\n"
+        future = self.write_bytes(self.project / "future.md", future_bytes)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            pdfmd_attach.keep_source_after_success(doc, future, [], [], [], None, "packed", False)
+        self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+        self.assertIn("format 99", err.getvalue())
+        self.assertEqual(future.read_bytes(), future_bytes)
+
+        # Real bad input: cyclic YAML anchor in metadata hits RecursionError and warns cleanly.
+        cyc_meta = self.write_bytes(self.project / "cyc.yaml", b"a: &a [*a]\n")
+        cyc_out = self.write_bytes(self.project / "cyc.md", b"Body.\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            pdfmd_attach.keep_source_after_success(doc, cyc_out, [], [cyc_meta], [], None, "packed", False)
+        self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+        self.assertEqual(cyc_out.read_bytes(), b"Body.\n")
+
+        # Real bad input: broken YAML, non-UTF-8 auxiliary file, and cut-off ZIP in bundle all succeed cleanly.
+        bundle_dir = self.root / "bundle-proj"
+        bdoc = self.write_bytes(
+            bundle_dir / "doc.md",
+            b"---\ntitle: B\npdfmd-options:\n  bundle: all\n---\n\nBody.\n",
+        )
+        self.write_bytes(bundle_dir / "broken.zip", b"PK\x03\x04truncated")
+        self.write_bytes(bundle_dir / "notes.txt", b"\xff\xfe non-utf8")
+        bad_meta = self.write_bytes(bundle_dir / "bad.yaml", b"title: [\n")
+        bout = self.write_bytes(bundle_dir / "out.md", b"Body.\n")
+        out_s, err_s = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_s), contextlib.redirect_stderr(err_s):
+            pdfmd_attach.keep_source_after_success(bdoc, bout, [], [bad_meta], [], None, "packed", False)
+        self.assertIn("KEPT", out_s.getvalue())
+        self.assertIn(b"<!-- pdfmd-source", bout.read_bytes())
+
+        # Real bad input: unreadable output file warns cleanly (when permissions are enforced).
+        locked = self.write_bytes(self.project / "locked.md", b"Body.\n")
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o644)
+        if not os.access(locked, os.R_OK):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                pdfmd_attach.keep_source_after_success(doc, locked, [], [], [], None, "packed", False)
+            self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+
+        # Full disk on write (ENOSPC) preserves original output bytes and warns.
+        disk_out = self.write_bytes(self.project / "disk.md", b"Original body.\n")
+        err = io.StringIO()
+        with mock.patch.object(pdfmd, "atomic_write_bytes",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                contextlib.redirect_stderr(err):
+            pdfmd_attach.keep_source_after_success(doc, disk_out, [], [], [], None, "packed", False)
+        self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+        self.assertIn("No space left on device", err.getvalue())
+        self.assertEqual(disk_out.read_bytes(), b"Original body.\n")
+
+        # Every listed error class is caught with the exact warning wording.
+        listed = [
+            OSError("disk error"),
+            UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
+            ValueError("bad value"),
+            RuntimeError("symlink loop"),
+            ImportError("missing asciify"),
+            RecursionError("too deep"),
+            zlib.error("corrupt stream"),
+        ]
+        if yaml is not None:
+            listed.append(yaml.YAMLError("bad yaml"))
+        target = self.write_bytes(self.project / "listed.md", b"Body.\n")
+        for exc in listed:
+            with self.subTest(exc=type(exc).__name__):
+                err = io.StringIO()
+                with mock.patch.object(pdfmd_attach, "source_attachments", side_effect=exc), \
+                        contextlib.redirect_stderr(err):
+                    pdfmd_attach.keep_source_after_success(doc, target, [], [], [], None, "packed", False)
+                self.assertIn("WARN  keep-source: could not keep the source in", err.getvalue())
+                self.assertIn("the Markdown itself was written", err.getvalue())
+                self.assertEqual(target.read_bytes(), b"Body.\n")
+
+    @unittest.skipIf(pypdf is None, "pypdf not installed")
+    def test_kept_broad_pypdf_handlers_survive_damaged_and_hostile_pdfs(self):
+        import errno
+        import pdfmd_attach
+
+        damaged = self.write_bytes(self.project / "damaged.pdf", b"%PDF-1.4\ntruncated garbage")
+        doc = self.write_bytes(self.project / "doc.md", b"---\ntitle: T\n---\n\nBody.\n")
+
+        # H1 (kept broad): pdf_carries_excerpts returns False on damaged PDFs and pypdf errors.
+        self.assertFalse(pdfmd_attach.pdf_carries_excerpts(damaged))
+        self.assertFalse(pdfmd_attach.pdf_carries_excerpts(io.BytesIO(b"PK\x03\x04truncated")))
+        self.assertFalse(pdfmd_attach.pdf_carries_excerpts(self.project / "missing.pdf"))
+        for exc in (KeyError("/CF"), AttributeError("no get_data"), TypeError("unhashable"), NotImplementedError("V=99")):
+            fake = mock.Mock()
+            fake.PdfReader.side_effect = exc
+            with self.subTest(h="H1", exc=type(exc).__name__), mock.patch.object(pdfmd, "pypdf", fake):
+                self.assertFalse(pdfmd_attach.pdf_carries_excerpts(damaged))
+
+        # H2 (kept broad): attachment_requirements leaves producer=None on damaged PDFs and pypdf errors.
+        req = pdfmd_attach.attachment_requirements("---\ntitle: T\n---\nBody.\n", [], set(), damaged)
+        self.assertIsNone(req["producer"])
+        for exc in (KeyError("/CF"), NotImplementedError("V=99")):
+            fake = mock.Mock()
+            fake.PdfReader.side_effect = exc
+            with self.subTest(h="H2", exc=type(exc).__name__), mock.patch.object(pdfmd, "pypdf", fake):
+                req2 = pdfmd_attach.attachment_requirements("---\ntitle: T\n---\nBody.\n", [], set(), damaged)
+                self.assertIsNone(req2["producer"])
+
+        # H3 (kept broad): attach_source_after_success warns and keeps the PDF intact on damaged PDFs,
+        # pypdf internal errors, and ENOSPC writes.
+        before = damaged.read_bytes()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            pdfmd_attach.attach_source_after_success(doc, damaged, [], [], [], None, False)
+        self.assertIn("WARN  attach-source: could not attach the source to", err.getvalue())
+        self.assertIn("the PDF itself was built", err.getvalue())
+        self.assertEqual(damaged.read_bytes(), before)
+
+        valid_pdf = blank_pdf(self.project / "valid.pdf")
+        valid_before = valid_pdf.read_bytes()
+        for exc in (KeyError("/Pages"), TypeError("NumberObject"), AttributeError("encode"), NotImplementedError("V=99")):
+            with self.subTest(h="H3", exc=type(exc).__name__):
+                err = io.StringIO()
+                with mock.patch.object(pdfmd_attach, "write_pdf_attachments", side_effect=exc), \
+                        contextlib.redirect_stderr(err):
+                    pdfmd_attach.attach_source_after_success(doc, valid_pdf, [], [], [], None, False)
+                self.assertIn("WARN  attach-source: could not attach the source to", err.getvalue())
+                self.assertIn("the PDF itself was built", err.getvalue())
+                self.assertEqual(valid_pdf.read_bytes(), valid_before)
+
+        err = io.StringIO()
+        with mock.patch.object(pdfmd, "atomic_write_pdf",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                contextlib.redirect_stderr(err):
+            pdfmd_attach.attach_source_after_success(doc, valid_pdf, [], [], [], None, False)
+        self.assertIn("WARN  attach-source: could not attach the source to", err.getvalue())
+        self.assertIn("No space left on device", err.getvalue())
+        self.assertEqual(valid_pdf.read_bytes(), valid_before)

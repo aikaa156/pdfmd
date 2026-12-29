@@ -69,7 +69,7 @@ def scan_comment_line(line: str, carried: str = "") -> tuple[str, bool, str | No
 def strip_front_matter_comments(front: str) -> str | None:
     """Leading front matter without its `#` comments and otherwise as it was written; None when that cannot be told for certain.
     A comment stands between two YAML tokens, or after the sign that opens a block of text (`|  # comment`)."""
-    from pdfmd_yaml_support import yaml
+    from pdfmd_yaml_support import safe_load_settings, yaml
 
     found = FRONT_MATTER_RE.match(front)
     if found is None or yaml is None:
@@ -93,7 +93,7 @@ def strip_front_matter_comments(front: str) -> str | None:
                 lines.append(kept + line[len(line.rstrip("\r\n")):])
             position += len(line)
         bare = "".join(lines)
-        if yaml.safe_load(bare) != yaml.safe_load(text):
+        if safe_load_settings(yaml, bare) != safe_load_settings(yaml, text):
             return None
     except (yaml.YAMLError, ValueError, RecursionError):
         return None

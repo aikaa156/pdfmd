@@ -946,7 +946,7 @@ def pdf_carries_excerpts(source: Path | io.BytesIO) -> bool:
             return True
         return any(pdf_carries_excerpts(io.BytesIO(data)) for name in attachments if name.lower().endswith(".pdf")
                    for data in attachments[name])
-    except Exception:  # noqa: BLE001 -- unrecognised or unreadable PDFs may still be ordinary bundle files
+    except Exception:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, zlib.error, RecursionError, OSError...) on damaged, encrypted or non-PDF files, which may still be ordinary bundle files
         return False
 
 
@@ -994,7 +994,7 @@ def attachment_requirements(merged: str, deps: list[dict], stored: set[str], pdf
     try:
         info = core.pypdf.PdfReader(pdf_path).metadata if pdf_path is not None and core.pypdf is not None else None
         producer = str(info.get("/Producer") or info.get("/Creator") or "") or None if info else None
-    except Exception:  # noqa: BLE001 -- a hint only
+    except Exception:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, zlib.error, OSError...) on damaged or encrypted PDFs; producer is an advisory hint only
         pass
     fonts = []
     for key in FONT_KEYS:
@@ -1078,12 +1078,13 @@ def strip_bundled_file(name: str, data: bytes, strip: frozenset[str], detach_mar
 def source_attachments(md_path: Path, output: Path, parts: list[Path], metadata_files: list[Path],
                        preamble_files: list[Path] | None, no_auto: list[str] | None,
                        report: bool = False, base: Path | None = None, named_reader=None,
-                       pandoc_options=(), *, template: Path | None = None) -> tuple[dict[str, bytes], str, dict]:
+                       pandoc_options=(), *, template: Path | None = None,
+                       is_pdf: bool | None = None) -> tuple[dict[str, bytes], str, dict]:
     """The files a build's source is kept as -- the assembled Markdown, a manifest of the layout, the data and
     bundled files -- as {name: bytes}, with the merged text and the manifest. They go into a PDF (--attach-source)
     or after a Markdown output (--keep-source); ``output`` is the file they will belong to."""
     base = Path(os.path.abspath(base or md_path.parent))
-    is_pdf = output.suffix.lower() == ".pdf"
+    is_pdf = output.suffix.lower() == ".pdf" if is_pdf is None else is_pdf
     if template is not None:
         template = template.resolve()
     from .options import private_attach
@@ -1390,7 +1391,7 @@ def attach_source_after_success(md_path: Path, pdf_path: Path, parts: list[Path]
         attachments, merged, manifest = source_attachments(md_path, pdf_path, parts, metadata_files, preamble_files, no_auto,
                                                            report, base, named_reader, pandoc_options, template=template)
         write_pdf_attachments(pdf_path, attachments)
-    except Exception as error:  # noqa: BLE001 -- the PDF itself is fine; say so and carry on
+    except Exception as error:  # noqa: BLE001 -- post-build guard over third-party pypdf (match_images_to_pdf, clone_pdf, add_attachment and writer.write raise PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, zlib.error, OSError... on damaged or unusual PDFs); the PDF itself is already built
         emit("warning", "attach-source-failed", f"WARN  attach-source: could not attach the source to {core.display_path(pdf_path)} ({error}); "
               "the PDF itself was built", file=sys.stderr, source=md_path, degraded="step-failed:attach-source")
         return
@@ -1450,9 +1451,15 @@ def keep_source_after_success(md_path: Path, output: Path, parts: list[Path], me
         return
     if not output.is_file():
         return
+    handled: tuple[type[BaseException], ...] = (
+        OSError, UnicodeError, ValueError, RuntimeError, ImportError, RecursionError, zlib.error,
+    )
+    if core.yaml is not None:
+        handled = (*handled, core.yaml.YAMLError)
     try:
         entries, merged, manifest = source_attachments(md_path, output, parts, metadata_files, preamble_files, no_auto,
-                                                       named_reader=named_reader, pandoc_options=pandoc_options or ())
+                                                       named_reader=named_reader, pandoc_options=pandoc_options or (),
+                                                       is_pdf=False)
         written = output.read_bytes().decode("utf-8")
         body, old = keep.split(written)        # a file written by this run never has one; a stale one would be replaced
         label = md_path.name
@@ -1465,7 +1472,7 @@ def keep_source_after_success(md_path: Path, output: Path, parts: list[Path], me
             label = asciify.Asciifier().text(label)
         trailer = keep.pack(entries, body, mode, label, core.PDFMD_VERSION)
         core.atomic_write_bytes(output, keep.append(body, trailer).encode("utf-8"))
-    except Exception as error:  # noqa: BLE001 -- the Markdown itself is fine; say so and carry on
+    except handled as error:
         emit("warning", "keep-source-failed", f"WARN  keep-source: could not keep the source in {core.display_path(output)} ({error}); "
               "the Markdown itself was written", file=sys.stderr)
         return

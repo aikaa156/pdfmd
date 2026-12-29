@@ -1219,8 +1219,8 @@ def embed_into_text(text: str, first: Path, plan: EmbedPlan, partial: bool = Fal
         if existing is True or (isinstance(existing, str) and existing.casefold() in {"true", "yes", "on", "all"}):
             pass  # everything is already off
         else:
-            current = ([] if existing is None or existing is False else
-                       [existing] if isinstance(existing, str) else [str(item) for item in existing])
+            current = ([existing] if isinstance(existing, str) else
+                       [str(item) for item in existing] if isinstance(existing, (list, tuple)) else [])
             options["no-auto"] = [*current, *(kind for kind in no_auto if kind not in current)]
     # ---- preamble: raw LaTeX at the head of header-includes
     header_parts = []
