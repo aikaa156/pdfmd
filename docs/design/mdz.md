@@ -11,6 +11,7 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 
 ## 2. Decided by the author
 - pdfmd's `.mdz` is a superset of MDZip's: MDZip files open normally in Colophon, with pdfmd's extras on top. The other direction need not be complete.
+- Colophon is to be a superset of the whole MDZip project, not of the file format alone: what its programs can do is looked at and taken over where it is worth it ("What MDZip's programs can do and Colophon cannot" below).
 - Two names: people see such a file as "Colophon Document" (Finder, Colophon 0.6.23); the format's own name is Colophon Markdown Zip Container.
 - One container, an ordinary `.mdz`; no `.mdx` (that is Markdown with JSX) and no other compressed variant.
 - It carries a whole project, as a `.docx` does: the text, its parts, pictures, settings and history, to be mailed or kept in cloud storage, which copes badly with many small files and with `.git/`.
@@ -279,6 +280,18 @@ Not built.
 - A save keeps the extended attributes of the old file on the Mac: Finder's tags and the mark of a download.
 - "Always allow in this folder": the archives in a folder that the person chose are not asked about, on each computer by itself. Never offered for a folder that the person did not choose.
 - The check of a shared copy compares two builds. Where both lost the same (LaTeX failed in both, and Typst left the same command out), it says "matches" and nothing more; it is to name what both lost.
+
+### What MDZip's programs can do and Colophon cannot
+Not built. Compared on 2026-12-29 with MDZip Studio 1.11.0 (Apache-2.0; Electron), its guide and its code, against the sources of Colophon 0.6.38. The order is a proposal, nothing in it is agreed one by one.
+1. **Small and useful at once:** a file inside the archive opened in another program (Word, a drawing program), with its saves coming back; pictures from the web downloaded into the file, asked for first and never from the
+   person's own network; the space-bar preview of an `.mdz` on the Mac; a folder packed as an `.mdz` from the menu; search in the result.
+2. **Middle:** a preview of recent files at the start; `.mmd` files with the drawing beside them; a video in a document; size and side of a picture asked for when it is put in; the manifest as a form; a note that a new version is out.
+3. **Large, with designs of their own:** import of Word and others ([colophon.md](colophon.md), "Opening a Word file as a project"), the preview pane of Windows, an MCP server ([agents.md](agents.md), "Tool schema and MCP front-end"), a window for Linux.
+- **Rules for point 1 here:** a file of the archive is opened in another program only when its kind is on a list of allowed ones, and in a foreign archive only after the question that its code gets. A save that comes back
+  goes through the working folder, so the archive is still replaced in one step.
+- **What was tried:** pdfmd converts four archives of theirs without an error; an archive of pdfmd's, changed by one word in MDZip Studio, passes `--check` and keeps the manifest's `pdfmd` field and `pdfmd/above/`.
+  Not tried: `pdfmd/used/`, `pdfmd/tex/`, project mode.
+- MDZip Studio exports the type `org.mdzip.mdz` as its owner. With both programs on a Mac its words and its icon are likely to win in Finder over "Colophon Document"; not tried.
 
 ## 6. Files from somebody else
 
