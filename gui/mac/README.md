@@ -133,6 +133,8 @@ this is **not tested yet** in this alpha.
 
 ## Settings
 
+**Save as .mdz…** (File) packs the document's folder into one file (`Sources/Editor/Pack.swift`, pdfmd's `--share-whole`): the Save panel says how large it is and can leave out pictures and old versions.
+
 **The preview at the space bar.** Select a Markdown or YAML file in Finder and press the space bar: Markdown is shown as it will look, with a switch to its source in the editor's
 colours; YAML is shown coloured. It works without pdfmd and Pandoc and shows headings, lists, tables, code, footnotes, everyday math, `\ce{}` and the metadata; what it cannot show (pictures,
 TeX, grid tables, blocks that pdfmd fills in) is named. Settings > Space Bar has the first view, font, size, the window's size, background and more. It is an extension inside the app

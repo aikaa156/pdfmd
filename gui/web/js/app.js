@@ -606,7 +606,7 @@
     const another = S.renderedFor !== path;
     const made = harmless(html); if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); $("#liveView").scrollTop = top; liveBlocks = null;
-    const st = api.lastRender, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
+    const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
     if (says.length) banner(says[0] + (says.length > 1 ? ` (and ${says.length - 1} more)` : ""), says.join("\n"));
     else banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
     S.renderedFor = S.cur; S.lastHtml = html;
@@ -808,17 +808,19 @@
     return null;
   }
   // Save for Sharing (js/share.js): the main document's project as one file for other people. The native window has the system's panel and fetches the copy itself.
-  async function shareCopy() {
+  // Save as .mdz: the same choice for a copy of one's own, with everything in it at first.
+  async function shareCopy(whole = false) {
+    if (whole && S.mdz) { toast("This is an .mdz already: Save writes " + S.mdz.file(), 4000); return; }
     if (S.project.unsaved) { toast("Save this text first: a copy is made of a project that has a place", 4000); return; }
     if (S.building) { toast("Wait until the build has ended", 4000); return; }
     if (S.cur && isDocument(S.cur)) await learnWhole(S.cur);
-    const source = buildTarget(true), d = $("#dialog"); if (!source) { toast("Nothing to share: open a document (" + DOCUMENTS + ")"); return; }
+    const source = buildTarget(true), d = $("#dialog"); if (!source) { toast((whole ? "Nothing to pack" : "Nothing to share") + ": open a document (" + DOCUMENTS + ")"); return; }
     if (S.mdz && !await S.mdz.mayBuild()) return;
     const saveTexts = async () => { await saveMarks(); return await unsaved() || (S.tabs.some(unsavedMarks) ? "The marks in a PDF could not be saved" : ""); };
     const left = await saveTexts(); if (left) { toast(left, 4500); return; }
     if (d.open) return;
     let draw;
-    const model = AppShare.start({ api: { ...api, share: choice => { S.exporting = true; busy(true); return api.share(choice); } }, file: source, saveTexts, draw: () => draw(),
+    const model = AppShare.start({ api: { ...api, share: choice => { S.exporting = true; busy(true); return api.share(choice); } }, file: source, whole, saveTexts, draw: () => draw(),
       ended: () => { busy(false); buildHint(); S.mdz?.refresh(); },             // the choices that are remembered are a file of the project
       deliver: r => { d.close(); deliverShared(r).catch(e => toast(e.message, 4500)); } });
     draw = AppShare.dialog(d, model, el);
@@ -1221,7 +1223,7 @@
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
-    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
+    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
     "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),

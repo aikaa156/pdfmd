@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.54a — 2026-12-29 — Colophon 0.6.42
+
+Pre-edit state: commit `49864aa8`.
+
+**Save as .mdz… in the File menu: the project's folder in one file.** So far a folder became
+an `.mdz` only on the command line, or as a copy for other people. The new command packs
+everything, history and backups too, and leaves the folder as it is.
+
+- In the studio it opens the list of Save for Sharing, with everything chosen: rows can be
+  left out, pictures can be all, only those in use, or none. Nothing is built as a check and
+  nothing is remembered. In an opened `.mdz` it says that Save does this already.
+- In the Mac's own window the system's Save panel says how large the folder is and can leave
+  out pictures and old versions (`gui/mac/Sources/Editor/Pack.swift`). The options for a build
+  are not used.
+- It needs pdfmd 3.36.54 (`--share-whole`); with an older one the window says that it cannot.
+
+Repaired: the live view stopped with an error when a render gave no statistics (since
+0.6.39; only the tests' stand-in for the server does that).
+
+Tests: `tests/test_web_share.py`, `tests/test_mdz_browser.py` (the dialog in both looks),
+`pdfmdedit --smoke-export` (the words for pdfmd, what the panel shows, a pdfmd that does not
+know the option). The dialog was drawn and looked at; the Mac's Save panel and Windows were
+not seen by hand.
+
 ## v3.36.54 — 2026-12-29
 
 Pre-edit state: commit `8e62917f`.

@@ -3490,6 +3490,7 @@ window.FIXTURES = {
      "file.revert",
      "-",
      "file.export",
+     "file.pack",
      "file.share",
      "file.print",
      "-",
@@ -3731,6 +3732,13 @@ window.FIXTURES = {
    },
    "file.export": {
     "title": "Export As",
+    "in": [
+     "text",
+     "studio"
+    ]
+   },
+   "file.pack": {
+    "title": "Save as .mdz…",
     "in": [
      "text",
      "studio"

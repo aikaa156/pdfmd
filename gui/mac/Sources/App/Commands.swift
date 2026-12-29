@@ -37,6 +37,7 @@ struct CommandTable {
         "file.save": ("saveDocument:", 0),
         "file.saveAs": ("saveDocumentAs:", 0),
         "file.revert": ("revertDocumentToSaved:", 0),
+        "file.pack": ("packDocument:", 0),
         "file.print": ("printPDF:", 0),
         "file.build": ("buildDocument:", 0),
         "file.buildWhole": ("buildWholeDocument:", 0),

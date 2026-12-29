@@ -126,7 +126,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py` (tests in `tests/test_mdz_share.py`).
 - The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
 
 - **A copy of one's own** is `--share-whole` (3.36.54): the same rows, but everything is in until the person leaves it out, the remembered choices for others do not count, and nothing is built as a check. Without a choice it holds byte
-  for byte what `-o FILE.mdz` writes. "Save as .mdz…" in Colophon uses it.
+  for byte what `-o FILE.mdz` writes. **Save as .mdz…** in the File menu uses it (Colophon 0.6.42): in the studio with all rows (`gui/web/js/share.js`, `whole`), in the Mac's own window in the system's Save panel, with the pictures and the old versions to leave out (`gui/mac/Sources/Editor/Pack.swift`).
 
 ### The choice for a shared copy
 Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a word from the person, and what each can be:
@@ -286,8 +286,7 @@ Not built.
 
 ### What MDZip's programs can do and Colophon cannot
 Not built. Compared on 2026-12-29 with MDZip Studio 1.11.0 (Apache-2.0; Electron), its guide and its code, against the sources of Colophon 0.6.38. The order is a proposal, nothing in it is agreed one by one.
-1. **Small and useful at once,** in this order: pictures from the web downloaded into the file, asked for first and never from the person's own network; the space-bar preview of an `.mdz` on the Mac; a folder packed as an `.mdz`
-   from the menu; search in the live view (the PDF has one).
+1. **Small and useful at once,** in this order: pictures from the web downloaded into the file, asked for first and never from the person's own network; the space-bar preview of an `.mdz` on the Mac; search in the live view (the PDF has one).
 2. **Middle:** a place in Colophon that shows which helper programs are missing (Mermaid and others) and installs them, together with the kits (until then the live view names the command, 0.6.39); a preview of recent files at the start; `.mmd` files with the drawing beside them; a video in a document; size and side of a picture asked for when it is put in; the manifest as a form; a note that a new version is out.
 3. **Large, with designs of their own:** import of Word and others ([colophon.md](colophon.md), "Opening a Word file as a project"), the preview pane of Windows, an MCP server ([agents.md](agents.md), "Tool schema and MCP front-end"), a window for Linux.
    The last two come later (agreed on 2026-12-29): an assistant can run pdfmd itself or use the JSON of `--serve` and `--api`, and on Linux Colophon runs in the browser.

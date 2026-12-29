@@ -1,7 +1,8 @@
 // SAVE FOR SHARING: what goes into a copy for other people, and the copy made and checked (POST /api/share, pdfmd's --share). `start` is what happens, without the DOM;
 // `dialog` draws it. What a row says comes from the server's plan: a change asks for the plan again, one request at a time, and until its answer is there the row
 // shows what was chosen, afterwards what is true.
-//   start({ api, file, draw(), saveTexts() (the words that say what could not be saved, else ""), deliver(answer), ended() })
+// `whole`: a copy of one's own (Save as .mdz): everything is in until it is left out, nothing is remembered and nothing is built as a check.
+//   start({ api, file, whole, draw(), saveTexts() (the words that say what could not be saved, else ""), deliver(answer), ended() })
 (function (root) {
   "use strict";
   const LABELS = { pictures: "Pictures", history: "Build history", backups: "Backups", "newest-pdf": "Newest PDF", parts: "Parts of the text", comments: "Comments and hidden text" };
@@ -56,7 +57,7 @@
       const put = [], leave = [];
       for (const [name, { choice, mode }] of rows) if (mode) put.push(name + "=" + choice); else (choice === "in" ? put : leave).push(name);
       for (const [name, on] of files) (on ? put : leave).push(name);
-      return { file: o.file, with: put, without: leave };
+      return { file: o.file, with: put, without: leave, ...(o.whole && { whole: true }) };
     }
     async function look() {
       do {
@@ -87,7 +88,7 @@
       phase = "running"; note = ""; o.draw();
       const left = await o.saveTexts(); if (gone) return;
       if (left) { phase = "choose"; note = left + "."; o.draw(); return; }
-      const r = await o.api.share({ ...words(), keep });
+      const r = await o.api.share(o.whole ? words() : { ...words(), keep });
       o.ended(); if (gone) return;
       if (r.ok && !remarks(r).length) { gone = true; o.deliver(r); return; }
       if (r.name) { phase = r.ok ? "made" : "failed"; result = r; } else { phase = "choose"; note = r.stopped ? "Stopped. No copy was made." : "No copy was made: " + (r.error?.message || "pdfmd did not say why"); }
@@ -101,7 +102,7 @@
       setKeep(on) { keep = on; },
       view() {
         const missing = plan?.excluded_used || [];
-        return { phase, plan, error, note, keep, says: result ? remarks(result) : [], code: plan?.code || [], waiting: !!asking, ready: phase === "choose" && !!plan && !asking && !error, missing,
+        return { phase, plan, error, note, keep, whole: !!o.whole, says: result ? remarks(result) : [], code: o.whole ? [] : plan?.code || [], waiting: !!asking, ready: phase === "choose" && !!plan && !asking && !error, missing,
           warnings: (plan?.warnings || []).filter(w => !missing.some(f => w.startsWith(f + " is used by the build"))),
           why: result ? why(result.check?.says || result.error?.message || "") : "" };
       },
@@ -134,7 +135,7 @@
     const buttons = (...kids) => el("div", { className: "buttons" }, kids);
     function draw() {
       const now = model.view(), key = box.contains(document.activeElement) ? document.activeElement.dataset.key : null, top = box.querySelector(".shareRows")?.scrollTop || 0;
-      const close = label => button("close", label, () => d.close());
+      const close = label => button("close", label, () => d.close()), title = now.whole ? "Save as .mdz" : "Save for Sharing";
       if (now.phase === "made") {
         box.replaceChildren(el("h2", {}, "The copy is made"), ...now.says.map(w => el("p", { role: "alert" }, w)),
           buttons(close("Cancel"), button("anyway", "Save Copy…", () => { model.anyway(); d.close(); }, { className: "btn primary" })));
@@ -142,20 +143,20 @@
         box.replaceChildren(el("h2", {}, "The copy does not build by itself"), el("p", { role: "alert" }, now.why), ...now.says.map(w => el("p", {}, w)), el("p", { className: "dim" }, "Whoever gets it can read the text, but may not get the same PDF. Something it needs may be left out, or be only on this computer."),
           buttons(button("anyway", "Save It Anyway", () => { model.anyway(); d.close(); }), Object.assign(close("Close"), { className: "btn primary" })));
       } else if (now.phase !== "choose") {
-        const says = el("p", { className: "shareBusy" }, now.phase === "stopping" ? "Stopping…" : "Checking that the copy builds by itself…"); says.setAttribute("role", "status");
-        box.replaceChildren(el("h2", {}, "Save for Sharing"), says, el("p", { className: "dim" }, "It is built once without your own settings and packages, so this takes as long as a build or two."),
+        const says = el("p", { className: "shareBusy" }, now.phase === "stopping" ? "Stopping…" : now.whole ? "Packing the folder…" : "Checking that the copy builds by itself…"); says.setAttribute("role", "status");
+        box.replaceChildren(el("h2", {}, title), says, el("p", { className: "dim" }, now.whole ? "A folder that is only in the cloud is fetched first, so this can take a while." : "It is built once without your own settings and packages, so this takes as long as a build or two."),
           buttons(button("stop", "Stop", () => model.stop(), { disabled: now.phase === "stopping" })));
       } else {
-        const list = el("div", { className: "shareRows" }, (now.plan?.rows || []).flatMap(line)), said = el("div", { className: "shareSays" });
+        const list = el("div", { className: "shareRows" }, (now.plan?.rows || []).filter(r => !now.whole || !describe(r).nothing).flatMap(line)), said = el("div", { className: "shareSays" });
         if (now.missing.length) said.append(el("p", { className: "shareWarn" }, `The document uses ${now.missing.join(", ")}, which ${now.missing.length === 1 ? "is" : "are"} left out. The copy may not build without ${now.missing.length === 1 ? "it" : "them"}.`));
         for (const w of now.warnings) said.append(el("p", { className: "shareWarn" }, w));
-        if (now.plan?.rows.some(r => r.kind === "package" && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages on is for you to know."));
+        if (!now.whole && now.plan?.rows.some(r => r.kind === "package" && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages on is for you to know."));
         if (now.code.length) said.append(el("p", { className: "dim" }, `It holds code (${now.code.slice(0, 3).join(", ")}${now.code.length > 3 ? ` and ${now.code.length - 3} more` : ""}). Whoever opens the copy is asked before it runs.`));
         if (now.error) { const e = el("p", { className: "shareBad" }, now.error, " ", button("again", "Try Again", () => model.ask())); e.setAttribute("role", "alert"); said.append(e); }
         if (now.note) { const e = el("p", { className: "shareBad" }, now.note); e.setAttribute("role", "alert"); said.append(e); }
         const sum = el("div", { className: "shareSum" }, el("span", {}, now.plan ? "Together, before packing" : now.error ? "" : "Looking at the project…"), el("b", {}, now.plan ? size(now.plan.total_bytes) : "")); sum.classList.toggle("dim", now.waiting);
-        box.replaceChildren(el("h2", {}, "Save for Sharing"), el("p", { className: "dim" }, (now.plan?.folder ? `A copy of the folder “${now.plan.folder}”` : "A copy of the whole project") + " in one file, for other people. Choose what goes in."), list, sum, said,
-          tick("keep", now.keep, on => model.setKeep(on), "Remember these choices for this project"),
+        box.replaceChildren(el("h2", {}, title), el("p", { className: "dim" }, now.whole ? `${now.plan?.folder ? `The folder “${now.plan.folder}”` : "The whole project"} in one file. Your folder stays as it is. Take out what you do not need in it.` : (now.plan?.folder ? `A copy of the folder “${now.plan.folder}”` : "A copy of the whole project") + " in one file, for other people. Choose what goes in."), list, sum, said,
+          ...(now.whole ? [] : [tick("keep", now.keep, on => model.setKeep(on), "Remember these choices for this project")]),
           buttons(close("Cancel"), button("go", "Save Copy…", () => model.save(), { className: "btn primary", disabled: !now.ready })));
         list.scrollTop = top;
       }

@@ -17,6 +17,7 @@ final class ExportController: NSObject {
     /// For the self-test: a replacement for "the pdfmd that was found", for the Save panel, and a way to see the end.
     var commandOverride: String?
     var chooseOutput: ((ExportFormat, URL) -> URL?)?
+    var choosePacked: ((PackChoice) -> Void)?
     var onFinished: ((PdfmdBuild.Result, URL?) -> Void)?
     var displayWindows = true
 
@@ -59,24 +60,48 @@ final class ExportController: NSObject {
 
     private func choose(_ format: ExportFormat) {
         guard let source = document?.fileURL else { return }
+        guard format.id == PackPlan.format.id else { choose(format, source, nil); return }
+        running = true          // nothing else starts meanwhile
+        say("Looking at the folder…")
+        let own = commandOverride
+        DispatchQueue.global().async { [weak self] in
+            let command = own ?? PdfmdTool.cachedResolve().best?.command
+            let asked = command.map { PackPlan.ask(source, command: $0) } ?? (plan: nil, why: "pdfmd was not found (name its command in Settings, General)")
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.running = false
+                guard let plan = asked.plan else { self.say("Not saved as .mdz: \(asked.why)", status: false); NSSound.beep(); return }
+                self.say("")
+                self.choose(format, source, PackChoice(plan, folder: source.deletingLastPathComponent().lastPathComponent))
+            }
+        }
+    }
+
+    private func choose(_ format: ExportFormat, _ source: URL, _ pack: PackChoice?) {
+        func run(_ out: URL) {
+            guard let pack else { self.run(format, source: source, out: out); return }
+            self.run(ExportFormat(id: format.id, title: format.title, ext: format.ext, words: format.words + pack.words, engine: nil, path: []), source: source, out: out)
+        }
         let proposed = source.deletingLastPathComponent().appendingPathComponent(format.fileName(for: source))
         if let chooseOutput {
-            if let out = chooseOutput(format, proposed) { run(format, source: source, out: out) }
+            if let pack { choosePacked?(pack) }
+            if let out = chooseOutput(format, proposed) { run(out) }
             return
         }
         let panel = NSSavePanel()
-        panel.title = "Export as \(format.panelTitle)"
+        panel.title = pack == nil ? "Export as \(format.panelTitle)" : "Save as .mdz"
         let pictures = format.path.last == "Pictures" || ["png-cropped", "svg-cropped"].contains(format.id)
-        panel.message = "pdfmd " + format.words.joined(separator: " ") + (pictures ? "   (a document of several pages makes a folder of numbered pictures, named like this file)" : "")
+        panel.message = pack != nil ? "" : "pdfmd " + format.words.joined(separator: " ") + (pictures ? "   (a document of several pages makes a folder of numbered pictures, named like this file)" : "")
         panel.directoryURL = source.deletingLastPathComponent()
         panel.nameFieldStringValue = proposed.lastPathComponent
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.allowsOtherFileTypes = true
+        panel.accessoryView = pack
         guard let window = owner?.window else { return }
-        panel.beginSheetModal(for: window) { [weak self] answer in
+        panel.beginSheetModal(for: window) { answer in
             guard answer == .OK, let out = panel.url else { return }
-            self?.run(format, source: source, out: out)
+            run(out)
         }
     }
 
@@ -109,7 +134,7 @@ final class ExportController: NSObject {
             finish(r, out: out, started: started)
             return
         }
-        let mine = ExportArguments.withoutTarget(Settings.string("buildArguments"))
+        let mine = format.id == PackPlan.format.id ? "" : ExportArguments.withoutTarget(Settings.string("buildArguments"))      // nothing is built
         let words = format.words + ["-o", out.path]
         owner?.builder.log.append("$ \(command) \(mine) \(source.lastPathComponent) \(words.joined(separator: " "))\n")
         process = PdfmdBuild.run(command: command, arguments: mine, file: source, extra: words, timeout: Settings.number("buildTimeout"),
@@ -148,7 +173,7 @@ final class ExportController: NSObject {
         if let made = Self.made(r, out: out, started: started) {
             lastOutput = made
             let isFolder = made != out
-            say("Exported \(made.lastPathComponent)\(isFolder ? "/ (one picture per page)" : "") in \(seconds) s")
+            say("\(out.pathExtension == PackPlan.format.ext ? "Saved" : "Exported") \(made.lastPathComponent)\(isFolder ? "/ (one picture per page)" : "") in \(seconds) s")
             if Settings.flag("exportReveal"), displayWindows { NSWorkspace.shared.activateFileViewerSelecting([made]) }
         } else {
             lastOutput = nil

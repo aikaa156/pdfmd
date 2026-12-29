@@ -1033,6 +1033,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         guard let id = (sender as? NSMenuItem)?.representedObject as? String, let format = ExportTable.format(id) else { return }
         exporter.start(format)
     }
+    @objc func packDocument(_ sender: Any?) { exporter.start(PackPlan.format) }
     @objc func togglePreview(_ sender: Any?) { studio.toggle() }
     @objc func toggleSidePanel(_ sender: Any?) { split.toggleSidebar(sender) }
 
@@ -1058,6 +1059,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         if item.action == #selector(nextOutsideChange(_:)) { return !outside.places.isEmpty }
         if item.action == #selector(keepOutsideChanges(_:)) || item.action == #selector(putBackOutsideChanges(_:)) { return outside.taken > 0 }
         if item.action == #selector(insertTemplate(_:)) { return parts.textView.isEditable && (document as? EditorDocument)?.lineEnding.name != "CR" }        // the rule reads lines by their line feeds
+        if item.action == #selector(packDocument(_:)) { return !exporter.running }
         if item.action == #selector(exportAs(_:)) {
             ExportAvailability.ensureLoaded()
             guard let format = ExportTable.format(item.representedObject as? String ?? "") else { return false }

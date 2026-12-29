@@ -120,6 +120,14 @@ class SaveForSharing(unittest.TestCase):
   assert.match(describe(row("parts", "parts", "as-is", {options: ["as-is", "joined"], files: ["a.md", "b.md"], left_out: ["a.md"]})).note, /1 of 2 parts left out/);
 });''')
 
+    def test_a_copy_of_your_own_starts_from_everything(self):
+        self.run_js(r'''run(async () => {
+  const m = window.AppShare.start({api, whole: true, file: "report.md", draw() {}, saveTexts: async () => "", deliver: r => delivered.push(r.name), ended() {}});
+  await m.ask(); assert.deepEqual(sent, [["plan", {file: "report.md", with: [], without: [], whole: true}]]); assert.equal(m.view().whole, true);
+  made = {ok: true, name: "report.mdz", size: 9, check: null, code: null}; await m.choose(of(m, "history"), "out"); m.setKeep(true); await m.save();
+  assert.deepEqual(sent.at(-1), ["share", {file: "report.md", with: [], without: ["history"], whole: true}], "no word of remembering"); assert.deepEqual(delivered, ["report.mdz"]);
+});''')
+
     def test_stop_and_close(self):
         self.run_js(r'''run(async () => {
   let end; api.share = () => new Promise(r => { end = r; });
@@ -157,6 +165,8 @@ class SaveForSharing(unittest.TestCase):
   options.deliver({name: "report.mdz", size: 9}); await new Promise(r => setImmediate(r)); assert.deepEqual(clicked, [["/api/share", "report.mdz"]]); assert.equal(open, false);
   window.NATIVE = {post: m => posted.push(m)}; options.deliver({name: "report.mdz", size: 9}); await new Promise(r => setImmediate(r));
   assert.deepEqual(plain(posted), [{type: "shared", name: "report.mdz"}]); assert.equal(clicked.length, 1, "the window fetches it itself"); window.NATIVE = null;
+  const said = []; context.toast = m => said.push(m); options = undefined; await COMMANDS["file.pack"](); await new Promise(r => setImmediate(r)); assert.equal(options, undefined, "an .mdz is one already");
+  S.mdz = null; COMMANDS["file.pack"](); for (let i = 0; i < 20 && !options; i++) await new Promise(r => setImmediate(r)); assert.equal(options.whole, true); options.deliver({name: "report.mdz", size: 9});
   options = undefined; S.project.unsaved = true; await COMMANDS["file.share"](); assert.equal(options, undefined);
 });''')
 

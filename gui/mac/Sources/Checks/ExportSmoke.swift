@@ -204,6 +204,31 @@ enum ExportSmoke {
         check("several pages: the folder is the result, and the subtitle says so", ex.lastOutput?.lastPathComponent == "pages" && c.window?.subtitle.contains("one picture per page") == true, "\(ex.lastOutput?.path ?? "nil") \(c.window?.subtitle ?? "")")
         ex.commandOverride = fake.path
 
+        // Save as .mdz: pdfmd says what is in the folder, then packs it without the user's own words
+        let packer = dir.appendingPathComponent("packer.sh"), packed = dir.appendingPathComponent("all of it.mdz")
+        try! """
+        #!/bin/sh
+        case " $* " in *" --share-list "*) echo 'noise {"rows": [{"kind": "pictures", "size_bytes": 5000}, {"kind": "folder", "size_bytes": 9000}, {"kind": "history", "size_bytes": 20}, {"kind": "backups", "size_bytes": 300}], "total_bytes": 9320}'; exit 0;; esac
+        exec "$(dirname "$0")/fakepdfmd-export.sh" "$@"
+        """.write(to: packer, atomically: true, encoding: .utf8)
+        try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: packer.path)
+        ex.commandOverride = packer.path
+        var stood: [[String]] = []
+        ex.choosePacked = { stood.append($0.shown); if stood.count == 2 { $0.choose(.used, old: false) } }
+        ex.chooseOutput = { f, proposed in asked = (f, proposed); return packed }
+        ex.start(PackPlan.format)
+        check("the folder was packed", finishExport() && ex.lastOutput?.lastPathComponent == packed.lastPathComponent && c.window?.subtitle.hasPrefix("Saved all of it.mdz") == true, c.window?.subtitle ?? "")
+        check("everything goes in, and the user's own words stay out", args() == [md.path, "--share", "--share-whole", "-o", packed.path], args().joined(separator: " | "))
+        check("the panel gets the document's name and shows what makes it large", asked?.1.lastPathComponent == "it's a \"doc\" $x.mdz" && stood == [["says", "pictures", "old"]], "\(stood)")
+        ex.start(PackPlan.format)
+        check("what is left out goes to pdfmd as words", finishExport() && args() == [md.path, "--share", "--share-whole", "--share-with", "pictures=used", "--share-without", "history", "--share-without", "backups", "-o", packed.path], args().joined(separator: " | "))
+        try! "#!/bin/sh\necho '{\"error\": {\"message\": \"no such option\"}}'\nexit 2\n".write(to: packer, atomically: true, encoding: .utf8)
+        let packs = ex.exports
+        ex.start(PackPlan.format)
+        check("without a plan nothing is written, and the window says why", wait(20) { !ex.running && c.window?.subtitle.contains("no such option") == true } && ex.exports == packs, c.window?.subtitle ?? "")
+        check("nothing old and no pictures: no choice is shown for them", PackChoice(PackPlan(said: #"{"rows": [], "total_bytes": 5}"#)!, folder: "x").shown == ["says"] && PackPlan(said: "{}") == nil)
+        ex.commandOverride = fake.path
+
         // the document itself is never overwritten
         let before = args()
         ex.chooseOutput = { _, _ in md }

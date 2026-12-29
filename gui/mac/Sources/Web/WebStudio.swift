@@ -754,6 +754,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     @objc func toggleSidePanel(_ sender: Any?) { pageCommand(sender) }        // the editor's window has it too, with a sidebar of its own
     @objc func goToLine(_ sender: Any?) { pageCommand(sender) }
     @objc func printPDF(_ sender: Any?) { pageCommand(sender) }
+    @objc func packDocument(_ sender: Any?) { pageCommand(sender) }
     @objc func togglePreview(_ sender: Any?) { pageCommand(sender) }
     @objc func toggleScrollTogether(_ sender: Any?) { pageCommand(sender) }
     @objc func toggleMarkSource(_ sender: Any?) { pageCommand(sender) }

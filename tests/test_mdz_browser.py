@@ -173,7 +173,9 @@ class InABrowser(unittest.TestCase):
           seen.back = getComputedStyle(d).backgroundColor; box("go").click(); await soon(() => box("anyway")); seen.failed = d.textContent; seen.sent = sent;
           press("#dialog", "Close"); await soon(() => !d.open); window.api.share = async () => ({ok: true, name: "report.mdz", size: 9, check: {ok: true, skipped: true, says: "x"}, not_kept: null}); window.appCommand("file.share"); await ready(); seen.code = $(".shareSays").textContent;
           box("open ./").click(); seen.main = [box("file report.md").checked, box("file report.md").disabled, box("file notes.txt").disabled]; box("go").click(); await soon(() => box("anyway")); seen.made = d.textContent;
-          press("#dialog", "Cancel"); await soon(() => !d.open); window.appCommand("file.share"); await ready(); box("open images").click(); box("file images/a.png").click(); box("open ./").click(); await ready(); $(".shareRows").scrollTop = 0; return seen;""" % look, look)
+          press("#dialog", "Cancel"); await soon(() => !d.open); window.api.share = async choice => { sent.push(choice); return {ok: false, error: {message: "no space"}}; }; window.appCommand("file.pack"); await ready();
+          seen.whole = {title: $("#dialog h2").textContent, rows: [...document.querySelectorAll(".shareRow .shareName")].map(e => e.textContent), history: box("row history").checked, keep: !!box("keep"), code: $(".shareSays").textContent};
+          box("go").click(); await soon(() => /no space/.test(d.textContent)); press("#dialog", "Cancel"); await soon(() => !d.open); window.appCommand("file.share"); await ready(); box("open images").click(); box("file images/a.png").click(); box("open ./").click(); await ready(); $(".shareRows").scrollTop = 0; return seen;""" % look, look)
             self.assertTrue(any("Folder images" in text for text in seen["rows"]), seen["rows"])
             self.assertIn("Files beside the document", seen["rows"])
             self.assertFalse(any(".backups" in text for text in seen["rows"]), seen["rows"])
@@ -184,7 +186,9 @@ class InABrowser(unittest.TestCase):
             self.assertIn("images/a.png", seen["warned"])
             self.assertEqual((seen["focus"], seen["data"], seen["fits"]), ("file images/a.png", False, True))
             self.assertIn("Its PDF has 1 page, yours has 2.", seen["failed"])
-            self.assertEqual(seen["sent"], [{"file": "report.md", "with": [], "without": ["data", "images/a.png"], "keep": False}])
+            self.assertEqual(seen["sent"], [{"file": "report.md", "with": [], "without": ["data", "images/a.png"], "keep": False}, {"file": "report.md", "with": [], "without": [], "whole": True}])
+            self.assertEqual({key: seen["whole"][key] for key in ("title", "history", "keep", "code")}, {"title": "Save as .mdz", "history": True, "keep": False, "code": ""})
+            self.assertFalse(any("None here" in text for text in seen["whole"]["rows"]), seen["whole"]["rows"])
 
 
 if __name__ == "__main__":
