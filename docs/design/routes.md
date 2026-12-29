@@ -455,10 +455,9 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   what pdfmd wrote, by the build records, is no empty chapter folder for `-r`. `-i` counts in a batch. `doc#section --stop-at markdown` writes the section
   and not its whole part. A link that leads nowhere is named as one where a metadata file is looked for; a preamble or a `.pdfmd/config.yaml` that is
   such a link is passed over without a word, as before.
-- Open, the first to repair: `pdfmd-options` with `preamble: x.tex` or `lua-filter: f.lua` in a document's own front matter loses these two lines after `--attach-source` or
-  `--keep-source` and `--restore`; the files come back. `embed_into_text()` (lib/pdfmd_assemble) takes the two keys out because the files are embedded, so the manifest has no
-  front matter to put back. Idea: the manifest records the two, only for a file that is stored under that path, and `--restore` writes them back only for a file it has restored
-  (a manifest can come from a stranger, and a Lua filter is code).
+- Repaired in 3.36.90: `preamble:`, `lua-filter:`, `yaml:` or `metadata:` and `embed:` in a document's own `pdfmd-options` were gone after `--attach-source` or `--keep-source` and
+  `--restore`. The manifest keeps them as `own_options` (`lib/pdfmd_attach/own_options.py`): only a line whose files are all in the source, and `--restore` puts back only one whose files
+  it has written itself. A file from outside the document's folder keeps its place under `NAME.unpacked/`, where a build finds it without the line.
 - Open, small: `embedded: 123` in an assembled file, a path setting with a NUL character, and a cyclic YAML value with `--verbose` end in a traceback; so may a document that is no
   UTF-8 (`frontmatter_value()`, read in the code only). `title: !!int foo` in a metadata file goes into a shared copy although Pandoc refuses it. `--share` says "matches" when LaTeX
   failed in both builds and Typst lost the same command in both. A failed build calls a kept file of the person's "from an earlier build".

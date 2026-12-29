@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.90 — 2026-12-30
+
+Pre-edit state: commit `905d145e`.
+
+**`--restore` gives back the lines that name a document's own files.** `preamble: x.tex`,
+`lua-filter: f.lua`, `yaml:` or `metadata: more.yaml` (flat or grouped under `metadata:`, with
+`+` too) and `embed:` in the `pdfmd-options` of a document were gone after `--attach-source` or
+`--keep-source` and `--restore`. The files came back, the lines did not, so a file that no build
+finds by itself was not used any more.
+
+- Cause: embedding takes the names out, as the files' content is in the assembled text then, and
+  nothing wrote them down. The manifest keeps them now (`own_options`,
+  `lib/pdfmd_attach/own_options.py`), only when every file a line names is in the source under that
+  name; a place outside the document's folder is still not stored.
+- `--restore` puts a line back only when the files it names came back in the same run and as what
+  the line calls them: a manifest may come from somebody else, and a Lua filter is code.
+- With these lines back, the front matter comes back as it was written, spacing included, where it
+  was rewritten before.
+- A PDF or text made by an earlier version does not have them; restoring it works as before.
+- Tests: `tests/test_attach.py`, ten spellings with and without comments, and made-up manifests.
+  Tried with a PDF, a kept Markdown file and a report; the restored document builds with its
+  preamble and filter. Of a chapter after the first nothing changes: its header is kept whole.
+
 ## v3.36.89d — 2026-12-29
 
 Pre-edit state: commit `2300ddcf`.
