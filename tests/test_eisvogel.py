@@ -288,7 +288,7 @@ with patch.object(pdfmd, "which", find), patch.object(build, "run_engine_command
         )
         missing = []
         for name in packages:
-            found = subprocess.run([kpsewhich, name], env={**os.environ}, capture_output=True, timeout=20)
+            found = subprocess.run([kpsewhich, name], env={**os.environ}, capture_output=True, timeout=180)      # MiKTeX may bring its file list up to date first
             if found.returncode:
                 missing.append(name)
         if missing:

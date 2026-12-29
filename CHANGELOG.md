@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.89c — 2026-12-29
+
+Pre-edit state: commit `2ee36415`.
+
+**A test gives MiKTeX more time** to look for a TeX file: the Eisvogel test waited 20 seconds for
+`kpsewhich`, and one lookup on GitHub's Windows machine took longer, which failed the whole suite
+(6290 tests, this one error). It waits up to 180 seconds now. Tests only.
+
 ## v3.36.89b — 2026-12-29 — Colophon 0.6.58
 
 Pre-edit state: commit `62935273`.
