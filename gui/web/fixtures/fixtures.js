@@ -4871,6 +4871,34 @@ window.FIXTURES = {
     "git": "History and backups for your texts. Needed for some kits, too.",
     "typst": "Makes a PDF in about a second. Enough for most texts.",
     "tectonic": "A lightweight TeX. Downloads the parts that a text needs."
+   },
+   "find": {
+    "find": "Find",
+    "findOf": "{{at}} of {{all}}",
+    "findFound": "{{all}} found",
+    "findNone": "Not found",
+    "replaceWith": "Replace with",
+    "replace": "Replace",
+    "replaceAll": "Replace All",
+    "replaceIn": {
+     "one": "Replace {{n}} in the Text",
+     "other": "Replace All {{n}} in the Text"
+    },
+    "replaced": "{{n}} replaced",
+    "list": "List",
+    "matches": "Matches",
+    "firstOf": "The first {{shown}} of {{all}}",
+    "stopped": "Stopped after {{s}} s",
+    "case": "Match case",
+    "word": "Whole words",
+    "regex": "Regular expression",
+    "previous": "Previous match",
+    "next": "Next match",
+    "listTip": "List every match",
+    "replaceTip": "Replace this match and go to the next",
+    "replaceAllTip": "Replace every match in this file (one step for Undo)",
+    "close": "Close",
+    "closeTip": "Close (Esc)"
    }
   }
  }

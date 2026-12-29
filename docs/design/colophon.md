@@ -1155,13 +1155,14 @@ Partly built, agreed on 2026-12-29.
 - Not built: for a long text the live view shows the chapter with the cursor instead of asking (it replaces the question above), with Show All; from two chapters on, Split into Files… by `pdfmd --split`.
 
 ### Search in the live view
-Not built, agreed on 2026-12-29 as something for later. ⌘F searches the text, or the PDF when that is in front; the live view has no search of its own. Proposal: the same find bar over the live view when the caret is there or
-the result stands alone, with matches marked as in the PDF, and without replacing. The marks must survive the next render, which replaces the view's content.
-Since 2026-12-29 decided: one search looks in the text and in the live view, with its bar in the bottom row; what stands in both counts once and moves both, what stands in one counts too. The output PDF comes later.
+Partly built (Colophon 0.6.59). Agreed on 2026-12-29: one search looks in the text and in the live view, with its bar in the bottom row; what stands in both counts once and moves both, what stands in one counts too. The output PDF comes later.
+- Built: `#find` sits in the bottom row (`grid-area: stat`, 44 px high, 78 px with Replace) in place of `#status`, also in focus mode (Esc closes the bar first and leaves focus mode on the next press); emergency build and save notices remain visible while it is open. Search marks and ticks use `--found`, `--found-now`, `--found-tick` and `--found-tick-now` for light and dark (light always on a PDF's white page), leaving `--ed-mirror` for mirrored blocks. Ticks stand at the right edge of the text at most once per pixel row; List opens upwards over the sheets up to 30 % of the window; in narrow windows the field gives way first, List hides below 640 px and then Replace; its words live under `find` in `gui/web/words/en.json`. With a PDF tab in front or in the standalone reader, existing behaviour stays unchanged.
+- Open: searching the live view, pairing places across the text and the live view, the sheet chooser ("Both", "Only the Text", "Only the Live View") and the combined list, plus searching the output PDF later.
 
 ### Colours as variables, and one strip
-Not built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
-- Missing: the marks of a search (`--found`, `--found-now` and their ticks), the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
+Partly built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
+- Built (Colophon 0.6.59): the marks of a search (`--found`, `--found-now`, `--found-tick`, `--found-tick-now`, with light values on white PDF pages).
+- Open: the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
   made from `--accent` instead. The PDF reader sets its own light colours and is to take the page's; its rules have a file of their own (`css/reader.css`, Colophon 0.6.49).
 - The lines above a sheet (an opened `.mdz`, web pictures, the live view's notice) become one part: icon, one sentence, one or two buttons, one strip for a sheet. Its × folds it into its icon in the sheet's corner and never
   dismisses it for good; a strip about text that could be lost has no ×.

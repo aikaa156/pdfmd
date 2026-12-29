@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.90a — 2026-12-30 — Colophon 0.6.59
+
+Pre-edit state: commit `728ef39c`.
+
+**Colophon's search bar moves to the bottom row**, in place of the status bar,
+44 px high (78 px with Replace), across the window, and in focus mode as well.
+
+- Added `--found`, `--found-now`, `--found-tick` and `--found-tick-now` for light and dark
+  appearances (`gui/web/css/app.css`, `gui/web/css/reader.css`), keeping `--ed-mirror` for
+  mirrored blocks and always using the light match colours on a PDF's white page.
+- Moved `#find` from `#editorPane` to the bottom grid area `stat`, hiding `#status` while
+  open and restoring it on Esc or Close; in focus mode, the first Esc closes only the bar
+  and emergency build or save notices stay visible while the bar is open.
+- Added match ticks at the right edge of the text (capped to one per pixel row so 5,000
+  matches stay fast), moved the match list to open upwards over the sheets up to 30 % of
+  the window, hid arrows, Replace and List when nothing is found, folded List below 640 px
+  and Replace below 540 px, aligned Tab order with screen order, and moved search words
+  into `gui/web/words/en.json` (synced into `fixtures/fixtures.js`).
+- Verified with Node-backed tests in `tests/test_web.py` (variables, layout, words,
+  5,000-match ticks, Kazakh and Russian text, failing regex and worker timeout, focus-mode
+  Esc and emergency notices) plus `test_web_setup`, `test_command_table`,
+  `test_syntax_table`, `test_docs_consistency`, `test_wrap_changelog`,
+  `test_encoding_guard`, `test_gen_reference`, `test_old_python_syntax` and
+  `test_diagnostic_ids`, and with the page's own checks in headless Edge
+  (`tests/test_page_selftest.py`). They found that List and Replace never folded away in a
+  narrow window, which is repaired. Not verified by hand on screen.
+
 ## v3.36.90 — 2026-12-30
 
 Pre-edit state: commit `905d145e`.

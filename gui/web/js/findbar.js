@@ -1,27 +1,96 @@
-// THE FIND BAR over the text: what is looked for, what stands in its place, and the list of every match. What a match is says find.js; the search runs in a
-// worker, so an expression that never ends stops after a time instead of the page. It knows the editor by its contract (editor.js) and the page by `page`:
-//   editor()  readable() (a text is shown)  num(setting)  label(command) (its key, for the tooltips)
+// THE FIND BAR in the bottom row: what is looked for, what stands in its place, the ticks at the edge of the text, and the list of every match (opening
+// upwards over the sheets). What a match is says find.js; the search runs in a worker, so an expression that never ends stops after a time instead of the
+// page. It knows the editor by its contract (editor.js) and the page by `page`:
+//   editor()  ticksHost?()  readable() (a text is shown)  locked?()  num(setting)  label(command)  words?() (the `find` section of words/en.json)
 (function () {
   "use strict";
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  window.AppFindBar = function (box, page) {
+  const icon = name => { const i = el("i", { className: "i i-" + name }); i.setAttribute("aria-hidden", "true"); return i; };
+
+  // Each match's vertical position in the whole text, as a fraction in [0, 1], in one linear pass.
+  function textFractions(text, places, totalLines) {
+    const n = places.length / 2, total = Math.max(1, totalLines || 1), out = new Float64Array(n);
+    let line = 1, at = 0;
+    for (let i = 0; i < n; i++) {
+      const p = places[2 * i];
+      for (let nl; (nl = text.indexOf("\n", at)) >= 0 && nl < p; at = nl + 1) line++;
+      out[i] = (line - 0.5) / total;
+    }
+    return out;
+  }
+
+  // At most one tick per pixel row so thousands of matches stay fast; the current match's row wins.
+  function tickRows(fractions, currentIndex, height, tickHeight = 3) {
+    const h = Math.floor(height || 0);
+    if (h <= 0 || !fractions.length) return [];
+    const span = Math.max(1, h - tickHeight), rows = new Map();
+    for (let i = 0; i < fractions.length; i++) {
+      const f = Math.min(1, Math.max(0, fractions[i])), row = Math.round(f * span);
+      if (i === currentIndex) rows.set(row, true);
+      else if (!rows.has(row)) rows.set(row, false);
+    }
+    return [...rows.entries()].map(([row, now]) => ({ row, now }));
+  }
+
+  function drawTicks(container, fractions, currentIndex) {
+    if (!container) return;
+    const rows = tickRows(fractions, currentIndex, container.clientHeight);
+    container.replaceChildren(...rows.map(({ row, now }) => {
+      const tick = el("i", now ? { className: "now" } : {});
+      tick.style.top = row + "px";
+      return tick;
+    }));
+  }
+
+  function AppFindBar(box, page) {
+    const word = (key, vars) => {
+      const all = page.words?.() || {}, raw = all[key];
+      let text = raw && typeof raw === "object" ? (vars && vars.count === 1 ? raw.one : raw.other) : raw;
+      if (typeof text !== "string") return "";
+      if (vars) text = text.replace(/\{\{(\w+)\}\}/g, (_, k) => (k in vars ? String(vars[k]) : ""));
+      return text;
+    };
     const field = (name, id) => { const f = el("textarea", { id, rows: 1, spellcheck: false, placeholder: name }); f.setAttribute("aria-label", name); f.autocapitalize = "off"; return f; };
     const sign = (text, name, id) => { const b = el("button", { type: "button", id, textContent: text, title: name, className: "sign" }); b.setAttribute("aria-label", name); b.setAttribute("aria-pressed", "false"); return b; };
-    const press = (text, title, id, run) => el("button", { type: "button", id, textContent: text, title, onclick: run });
-    const what = field("Find", "findText"), by = field("Replace with", "findBy"), says = el("span", { id: "findSays", className: "dim" });
-    says.setAttribute("role", "status");
-    const rules = { case: sign("Aa", "Match case", "findCase"), word: sign("W", "Whole words", "findWord"), regex: sign(".*", "Regular expression", "findRegex") };
-    const more = press("\u25B8", "Replace", "findMore", () => { showReplace(!replacing); (replacing ? by : what).focus(); });
-    const back = press("\u2039", "", "findPrevious", () => go(-1)), on = press("\u203A", "", "findNext", () => go(1));
-    const listed = press("List", "List every match", "findList", () => { listing = !listing; listed.setAttribute("aria-pressed", String(listing)); showList(); });
-    const one = press("Replace", "Replace this match and go to the next", "findReplace", () => replaceOne()), every = press("Replace All", "Replace every match in this file (one step for Undo)", "findReplaceAll", () => replaceAll());
-    const framed = (...kids) => el("div", { className: "frame" }, ...kids), group = (...kids) => el("div", { className: "keys" }, ...kids);
-    const second = el("div", { className: "row", hidden: true }, framed(by), group(one, every)), list = el("div", { id: "findRows", hidden: true });
-    list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Matches"); listed.setAttribute("aria-pressed", "false"); more.setAttribute("aria-expanded", "false");
-    box.append(el("div", { className: "row" }, more, framed(what, ...Object.values(rules)), group(says, back, on, listed, press("\u2715", "Close (Esc)", "findClose", () => close()))), second, list);
-    box.hidden = true; box.setAttribute("role", "search");
+    const press = (text, title, id, run, cls = "") => el("button", { type: "button", id, textContent: text, title, className: cls, onclick: run });
+    const iconBtn = (name, label, title, id, run) => {
+      const b = el("button", { type: "button", id, title, className: "icon", onclick: run }, icon(name));
+      b.setAttribute("aria-label", label);
+      return b;
+    };
 
-    let replacing = false, listing = false, places = [], error = "", busy = false, from = 0, timer = 0, worker = null, home = "", turn = 0, waiting = null;
+    const what = field(word("find"), "findText"), by = field(word("replaceWith"), "findBy"), says = el("span", { id: "findSays" });
+    says.setAttribute("role", "status");
+    const rules = {
+      case: sign("Aa", word("case"), "findCase"),
+      word: sign("W", word("word"), "findWord"),
+      regex: sign(".*", word("regex"), "findRegex"),
+    };
+    const back = iconBtn("up", word("previous"), word("previous"), "findPrevious", () => go(-1));
+    const on = iconBtn("down", word("next"), word("next"), "findNext", () => go(1));
+    const more = press(word("replace"), word("replace"), "findMore", () => { showReplace(!replacing); (replacing ? by : what).focus(); });
+    const listed = press(word("list"), word("listTip"), "findList", () => { listing = !listing; listed.setAttribute("aria-pressed", String(listing)); showList(); });
+    const closeBtn = iconBtn("close", word("close"), word("closeTip"), "findClose", () => close());
+    const one = press(word("replace"), word("replaceTip"), "findReplace", () => replaceOne(), "btn");
+    const every = press(word("replaceAll"), word("replaceAllTip"), "findReplaceAll", () => replaceAll(), "btn");
+    const framed = (...kids) => el("div", { className: "frame" }, ...kids);
+    const second = el("div", { className: "row replaceRow", hidden: true }, framed(icon("pen"), by), el("div", { className: "actions" }, one, every));
+    const list = el("div", { id: "findRows", hidden: true });
+    list.setAttribute("role", "listbox"); list.setAttribute("aria-label", word("matches"));
+    listed.setAttribute("aria-pressed", "false"); more.setAttribute("aria-expanded", "false"); more.setAttribute("aria-pressed", "false");
+    box.append(
+      el("div", { className: "row" }, framed(icon("search"), what, ...Object.values(rules)), says, el("div", { className: "keys" }, back, on, more, listed, closeBtn)),
+      second,
+      list
+    );
+    box.hidden = true; box.setAttribute("role", "search"); box.setAttribute("aria-label", word("find"));
+
+    const ticksEl = el("div", { className: "findTicks" });
+    ticksEl.setAttribute("aria-hidden", "true");
+    let observedHost = null;
+    const ticksResize = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (open_() && count()) paintTicks(current()); }) : null;
+
+    let replacing = false, listing = false, places = [], fractionsFor = null, fractions = [], error = "", busy = false, from = 0, timer = 0, worker = null, home = "", turn = 0, waiting = null;
     const query = () => ({ text: what.value, regex: on_("regex"), case: on_("case"), word: on_("word") }), on_ = r => rules[r].getAttribute("aria-pressed") === "true";
     const count = () => places.length / 2, open_ = () => !box.hidden;
 
@@ -38,22 +107,23 @@
       if (worker === undefined) return Promise.resolve(here());
       return new Promise(done => {
         const seconds = page.num("findSeconds");
-        waiting = { clock: seconds > 0 ? setTimeout(() => { stop(); done({ error: "Stopped after " + seconds + " s" }); }, seconds * 1000) : 0 };
+        waiting = { clock: seconds > 0 ? setTimeout(() => { stop(); done({ error: word("stopped", { s: seconds }) }); }, seconds * 1000) : 0 };
         worker.onmessage = e => { if (e.data.id !== id) return; clearTimeout(waiting && waiting.clock); waiting = null; done(e.data); };
         worker.onerror = e => { e.preventDefault(); stop(); worker = undefined; done(here()); };
         worker.postMessage({ id, ...message });
       }).then(answer => (id === turn ? answer : null));
     }
 
+    function setPlaces(next) { places = next; fractionsFor = null; fractions = []; }
     // Looks again. `move`: on to the first match from where the search began (while the words are typed).
     async function look(move) {
       clearTimeout(timer);
       if (!open_()) return;
-      if (!page.readable() || !what.value) { stop(); turn++; places = []; error = ""; busy = false; show(); return; }
+      if (!page.readable() || !what.value) { stop(); turn++; setPlaces([]); error = ""; busy = false; show(); return; }
       busy = true; show();
       const answer = await ask({ q: query(), text: page.editor().getText() });
       if (!answer) return;                                  // a newer question is on its way
-      busy = false; error = answer.error || ""; places = answer.places || [];
+      busy = false; error = answer.error || ""; setPlaces(answer.places || []);
       if (move && count()) { const i = first(from); select(i < count() ? i : 0); }
       show();
     }
@@ -63,12 +133,36 @@
     function current() { const s = page.editor().selection(), i = first(s.from); return i < count() && places[2 * i] === s.from && places[2 * i + 1] === s.to ? i : -1; }
     function select(i) { page.editor().setSelection(places[2 * i], places[2 * i + 1], true); }
 
+    function paintTicks(at) {
+      const host = page.ticksHost?.();
+      if (!host) return;
+      if (!ticksEl.isConnected || ticksEl.parentNode !== host) {
+        host.append(ticksEl);
+        if (ticksResize && observedHost !== host) { ticksResize.disconnect(); ticksResize.observe(host); observedHost = host; }
+      }
+      if (!open_() || !count()) { ticksEl.replaceChildren(); return; }
+      if (fractionsFor !== places) {
+        const ed = page.editor();
+        fractions = textFractions(ed.getText(), places, ed.lineCount());
+        fractionsFor = places;
+      }
+      drawTicks(ticksEl, fractions, at);
+    }
+
     function show() {
       const n = count(), at = n ? current() : -1, said = k => k.toLocaleString("en");
       what.setAttribute("aria-invalid", String(!!error));
-      if (!busy) { says.textContent = error || (!what.value ? "" : !n ? "Not found" : at >= 0 ? said(at + 1) + " of " + said(n) : said(n) + " found"); says.title = error; }      // while it looks, the last answer stays
-      for (const b of [back, on, one, every]) b.disabled = !n;
+      if (!busy) {
+        says.textContent = error || (!what.value ? "" : !n ? word("findNone") : at >= 0 ? word("findOf", { at: said(at + 1), all: said(n) }) : word("findFound", { all: said(n) }));
+        says.title = error;
+      }      // while it looks, the last answer stays
+      const has = n > 0;
+      back.hidden = on.hidden = listed.hidden = !has;
+      more.hidden = !has && !replacing && !!what.value;
+      for (const b of [back, on, one, every]) b.disabled = !has;
+      every.textContent = has ? word("replaceIn", { count: n, n: said(n) }) : word("replaceAll");
       page.editor().showFound(open_() ? places : []);
+      paintTicks(at);
       showList(at);
     }
     function showList(at = -1) {
@@ -83,7 +177,7 @@
             el("span", { className: "said" }, (left > begins ? "\u2026" : "") + text.slice(left, a), el("mark", {}, text.slice(a, Math.min(b, right))), text.slice(Math.min(b, right), right)));
           row.setAttribute("role", "option"); return row;
         }));
-        if (most < count()) list.append(el("div", { className: "dim rest" }, "The first " + most.toLocaleString("en") + " of " + count().toLocaleString("en")));
+        if (most < count()) list.append(el("div", { className: "dim rest" }, word("firstOf", { shown: most.toLocaleString("en"), all: count().toLocaleString("en") })));
       }
       [...list.children].forEach((row, i) => { if (row.classList.contains("hit")) row.setAttribute("aria-selected", String(i === at)); });
       if (at >= 0 && list.children[at]) list.children[at].scrollIntoView({ block: "nearest" });
@@ -117,22 +211,28 @@
       if (page.editor() !== ed || ed.getText() !== text) { look(false); return; }                       // typed meanwhile: these places are not true any more
       if (answer.changes.length) ed.change(answer.changes);
       await look(false);
-      says.textContent = answer.changes.length.toLocaleString("en") + " replaced";
+      says.textContent = word("replaced", { n: answer.changes.length.toLocaleString("en") });
     }
 
-    function showReplace(yes) { replacing = yes; second.hidden = !yes; more.textContent = yes ? "\u25BE" : "\u25B8"; more.setAttribute("aria-expanded", String(yes)); }
+    function showReplace(yes) { replacing = yes; second.hidden = !yes; more.setAttribute("aria-expanded", String(yes)); more.setAttribute("aria-pressed", String(yes)); }
     function grow(f) { f.rows = Math.min(f.value.split("\n").length, 6); }
     // The words of the last search stay in the field; an empty one takes the selection, when that is within a line.
     function open(replace) {
       if (!page.readable()) return;
       const ed = page.editor(), s = ed.selection(), chosen = ed.slice(s.from, s.to);
-      back.title = "Previous match (" + page.label("edit.findPrevious") + ")"; on.title = "Next match (" + page.label("edit.findNext") + ")";
+      const prevKey = page.label("edit.findPrevious"), nextKey = page.label("edit.findNext");
+      back.title = word("previous") + (prevKey ? " (" + prevKey + ")" : "");
+      on.title = word("next") + (nextKey ? " (" + nextKey + ")" : "");
       box.hidden = false; from = s.from;
       if (replace) showReplace(true);
       if (!what.value && chosen && !chosen.includes("\n")) what.value = chosen;
       what.focus(); what.select(); look(false);
     }
-    function close() { if (!open_()) return; box.hidden = true; stop(); turn++; busy = false; clearTimeout(timer); page.editor().showFound([]); page.editor().focus(); }
+    function close() {
+      if (!open_()) return;
+      box.hidden = true; stop(); turn++; busy = false; clearTimeout(timer);
+      page.editor().showFound([]); ticksEl.replaceChildren(); page.editor().focus();
+    }
     function useSelection() {
       const s = page.editor().selection(), chosen = page.editor().slice(s.from, s.to);
       if (!chosen) return;
@@ -156,8 +256,12 @@
       // The text was edited: its matches move with it, and are looked for again after a pause.
       edited() { if (!open_()) return; clearTimeout(timer); timer = setTimeout(() => look(false), page.num("statusDelayMs")); },
       // Another file, or another editor, is shown.
-      shown() { if (!open_()) return; places = []; if (!page.readable()) { box.hidden = true; return; } from = page.editor().selection().from; look(false); },
+      shown() { if (!open_()) return; setPlaces([]); if (!page.readable()) { box.hidden = true; ticksEl.replaceChildren(); return; } from = page.editor().selection().from; look(false); },
       selected() { if (open_() && !busy && count()) show(); },
     };
-  };
+  }
+  AppFindBar.textFractions = textFractions;
+  AppFindBar.tickRows = tickRows;
+  AppFindBar.drawTicks = drawTicks;
+  window.AppFindBar = AppFindBar;
 })();

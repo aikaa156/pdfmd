@@ -96,7 +96,7 @@
     S.editor.onSelection(onSelection);
     S.editor.onScroll(() => S.together?.textScrolled());
     setIndent(); sizeText(); spaceText(); setPairs(); S.editor.setReadOnly?.(!!S.mdz?.readOnly());
-    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(), num, label: keyLabel });
+    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, ticksHost: () => $("#editor"), readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(), num, label: keyLabel, words: () => S.words?.find || {} });
     S.editor.outside?.onChange(() => { if (waiting() !== drawTabs.waiting) renderTabs(); else { renderNotice(); reportState(); } saveSoon(); });
     applySyntax(S.cur);
   }
@@ -266,7 +266,7 @@
     S.editor.forgetDocument(path);
     delete S.files[path];                         // the next open reads it again
     S.tabs = S.tabs.filter(p => p !== path);
-    if (S.cur === path) { S.cur = null; if (S.tabs.length) openFile(S.tabs[S.tabs.length - 1]); else { S.editor.setText("", null); renderTabs(); refreshAll(); renderSide(); $("#live").textContent = ""; banner(""); } }
+    if (S.cur === path) { S.cur = null; if (S.tabs.length) openFile(S.tabs[S.tabs.length - 1]); else { S.editor.setText("", null); S.find?.shown(); renderTabs(); refreshAll(); renderSide(); $("#live").textContent = ""; banner(""); } }
     else renderTabs();
   }
   // What the pause in the typing would save is saved, and what is left is asked about. Nothing is dropped before the last answer: until then the tab may stay.
@@ -832,7 +832,7 @@
     } }, line => { lines.push(line); logLine(line); });
     busy(false); button.textContent = "Build"; buildHint(); showEmpty();
     if (!begun) return r;
-    if (!r.ok) { $("#stBuild").textContent = r.stopped ? "export stopped" : "export failed"; showLog(); outcome(r, r.stopped ? "The export was stopped." : output + " was not made."); return null; }
+    if (!r.ok) { $("#stBuild").textContent = r.stopped ? "export stopped" : "export failed"; showLog(); outcome(r, r.stopped ? "The export was stopped." : output + " was not made."); if (!r.stopped && !resultShown()) toast(r.summary || output + " was not made.", 6000); return null; }
     const made = r.outputs || [], folder = made.length > 1 ? made[0].replace(/[^/]*$/, "") : "", what = folder ? folder + " (" + made.length + " pictures)" : made[0] || output;
     $("#stBuild").textContent = "exported " + what + " in " + r.seconds.toFixed(1) + " s"; toast("Exported " + what + (r.summary ? ". " + r.summary : ""));
     S.project = await api.project().catch(() => S.project); if (S.panel === "files") renderSide();
@@ -931,7 +931,9 @@
     busy(false); $("#buildBtn").textContent = "Build"; buildHint(); showEmpty();
     if (!r.ok) {
       $("#stBuild").textContent = r.stopped ? "build stopped" : r.failed ? "build failed" : "no build here yet";
-      outcome(r, r.stopped ? "The build was stopped." : "The PDF was not built."); return;
+      outcome(r, r.stopped ? "The build was stopped." : "The PDF was not built.");
+      if (!r.stopped && !resultShown()) toast(r.summary || "The PDF was not built.", 6000);
+      return;
     }
     $("#stBuild").textContent = "built " + r.output + " in " + r.seconds.toFixed(1) + " s";
     if (!whole) hint("part-only", target);
@@ -1301,7 +1303,10 @@
     if (document.body.inert) return;
     if (S.waiting) { e.preventDefault(); e.stopPropagation(); S.waiting(e); return; }          // a new shortcut is being pressed (settings)
     if (pops.length && menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.key === "Escape" && S.layout === "focus") setLayout("split");
+    if (e.key === "Escape" && S.layout === "focus") {
+      if (S.find?.isOpen()) { e.preventDefault(); e.stopPropagation(); S.find.close(); return; }
+      setLayout("split");
+    }
     const key = AppKeys.pressed(e), id = S.keys.get(key) || tabOf(key) || (/[=+]$/.test(key) && S.keys.get(key.replace("shift+", "").replace(/\+$/, "=")));      // the + of Zoom In is the = key with Shift, or a key of its own
     if (!id && pdfHere() && key === keyOf("edit.undo") && !e.target.closest?.("input, textarea")) { e.preventDefault(); e.stopPropagation(); COMMANDS["edit.undo"](); return; }      // no editor has it here
     if (!id || ((puts(id) || zooms(id)) && !(e.target.closest && (e.target.closest("#editor") || ((zooms(id) || S.commands.commands[id].shift) && pdfHere() && !e.target.closest("input, textarea")))))) return;      // a template goes into the text, not into a search field; outside of the text the zoom is the browser's
@@ -1656,7 +1661,7 @@
     if (location.hash === "#result") return startResult();
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
-    [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands()]);
+    [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };

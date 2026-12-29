@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -859,3 +860,314 @@ vm.runInNewContext(fs.readFileSync(path.join(web, "js/api.js"), "utf8"), context
                                    str(ROOT / "scripts" / "pdfmd"), str(root)], env=env,
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+class FindBar(unittest.TestCase):
+    def test_search_colour_variables_and_pdf_white_page(self):
+        app_css = (WEB / "css" / "app.css").read_text(encoding="utf-8")
+        reader_css = (WEB / "css" / "reader.css").read_text(encoding="utf-8")
+        dark_at = app_css.index(':root[data-look="dark"]')
+        light_block, dark_block = app_css[:dark_at], app_css[dark_at:app_css.index("}", dark_at) + 1]
+        for name, light_val, dark_val in (
+            ("--found", "#ffe98c", "#6b5a1c"),
+            ("--found-now", "#ffb266", "#a85a10"),
+            ("--found-tick", "#f0b400", "#c79a1a"),
+            ("--found-tick-now", "#f07800", "#f08a2c"),
+        ):
+            self.assertRegex(light_block, rf"{re.escape(name)}:\s*{re.escape(light_val)}\b")
+            self.assertRegex(dark_block, rf"{re.escape(name)}:\s*{re.escape(dark_val)}\b")
+        # --ed-mirror stays what it is for blocks that belong together
+        self.assertIn("--ed-mirror: rgba(255,196,0,.35);", light_block)
+        self.assertIn("--ed-mirror: rgba(255,196,0,.28);", dark_block)
+        # text matches and PDF matches use --found and --found-now, never hardcoded yellow/orange
+        self.assertRegex(app_css, r"\.cm-found\s*\{[^}]*var\(--found\)")
+        self.assertRegex(app_css, r"\.cm-found(?:\.cm-found-now|-now)\s*\{[^}]*var\(--found-now\)")
+        self.assertRegex(app_css, r"\.pdfFound\s+i\s*\{[^}]*var\(--found\)")
+        self.assertRegex(app_css, r"\.pdfFound\s+i\.now\s*\{[^}]*var\(--found-now\)")
+        self.assertNotIn("rgba(255,205,0", app_css)
+        self.assertNotIn("rgba(255,130,0", app_css)
+        # PDF pages always use the light search colours even in dark mode
+        self.assertRegex(app_css, r":root\[data-look=\"dark\"\]\s+\.pdfFound[^{]*\{[^}]*--found:\s*var\(--found-light\)")
+        # reader ticks use --found-tick and --found-tick-now
+        self.assertIn("var(--found-tick)", reader_css)
+        self.assertIn("var(--found-tick-now)", reader_css)
+        self.assertNotIn("--match:", reader_css)
+        self.assertNotIn("--current:", reader_css)
+
+    def test_bar_lives_in_bottom_row_with_upward_list_and_narrow_rules(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        app_css = (WEB / "css" / "app.css").read_text(encoding="utf-8")
+        editor_pane = html[html.index('<section id="editorPane">'):html.index("</section>")]
+        self.assertNotIn('id="find"', editor_pane, "#find leaves #editorPane")
+        self.assertIn('<div id="find" hidden></div>', html)
+        self.assertLess(html.index("</main>"), html.index('<div id="find" hidden></div>'))
+        self.assertRegex(app_css, r"#find\s*\{[^}]*grid-area:\s*stat\b")
+        self.assertRegex(app_css, r"#app:has\(#find:not\(\[hidden\]\)\)\s+#status\s*\{[^}]*display:\s*none")
+        self.assertRegex(app_css, r"body\[data-layout=focus\]\s+#app:has\(#find:not\(\[hidden\]\)\)")
+        self.assertRegex(app_css, r"#findRows\s*\{[^}]*bottom:\s*100%")
+        self.assertRegex(app_css, r"#findRows\s*\{[^}]*max-height:\s*30vh")
+        self.assertRegex(app_css, r"@container\s*\(max-width:\s*625px\)[^{]*\{[^}]*#findList\s*\{\s*display:\s*none")
+        self.assertRegex(app_css, r"@container\s*\(max-width:\s*\d+px\)[^{]*\{[^}]*#findMore\s*\{\s*display:\s*none")
+
+    def test_find_words_are_in_words_file_and_fixtures(self):
+        words = json.loads((WEB / "words" / "en.json").read_text(encoding="utf-8"))
+        self.assertIn("find", words)
+        find_words = words["find"]
+        for key in ("find", "findOf", "findNone", "replaceWith", "replace", "replaceIn", "list"):
+            self.assertIn(key, find_words)
+        script = (WEB / "js" / "findbar.js").read_text(encoding="utf-8")
+        used = set(re.findall(r'\bword\("(\w+)"', script))
+        self.assertEqual(sorted(set(find_words) - used), [], "unused keys in words/en.json find section")
+        self.assertEqual(sorted(used - set(find_words)), [], "findbar.js asks for a missing word key")
+        fixtures_text = (WEB / "fixtures" / "fixtures.js").read_text(encoding="utf-8")
+        fixtures = json.loads(fixtures_text[fixtures_text.index("{"):-2])
+        self.assertEqual(fixtures["words"]["en"]["find"], find_words, "run python3 gui/web/tools/sync_syntax_fixture.py")
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_findbar_behaviour_ticks_5000_kazakh_and_long_failing_regex(self):
+        script = r'''
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const web = process.argv[1];
+const words = JSON.parse(fs.readFileSync(path.join(web, "words/en.json"), "utf8")).find;
+
+// Minimal DOM supporting attributes, hierarchy, classes, focus, events and queries
+class Elem {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {};
+    this.style = {}; this.hidden = false; this.disabled = false; this.value = ""; this.rows = 1;
+    this.parentNode = null; this.clientHeight = 600; this._className = "";
+    this.classList = {
+      add: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.add(x)); this._className = [...s].join(" "); },
+      remove: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.delete(x)); this._className = [...s].join(" "); },
+      contains: c => this._className.split(/\s+/).includes(c),
+      toggle: (c, on) => (on ? this.classList.add(c) : this.classList.remove(c)),
+    };
+  }
+  get className() { return this._className; }
+  set className(v) { this._className = v || ""; }
+  get isConnected() { let n = this; while (n) { if (n === doc.body) return true; n = n.parentNode; } return false; }
+  get textContent() { return this._text !== undefined ? this._text : this.children.map(c => typeof c === "string" ? c : c.textContent).join(""); }
+  set textContent(v) { this.children = []; this._text = String(v); }
+  append(...kids) {
+    delete this._text;
+    for (const k of kids) {
+      if (k === "" || k == null) continue;
+      if (typeof k === "string") this.children.push(k);
+      else { if (k.parentNode) k.parentNode.children = k.parentNode.children.filter(x => x !== k); k.parentNode = this; this.children.push(k); }
+    }
+  }
+  replaceChildren(...kids) { this.children = []; delete this._text; this.append(...kids); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === "id") this.id = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  dispatchEvent(ev) {
+    ev.target = ev.target || this; let cur = this, stopped = false;
+    ev.stopPropagation = () => { stopped = true; }; ev.preventDefault = () => { ev.defaultPrevented = true; };
+    while (cur && !stopped) {
+      for (const fn of cur.listeners[ev.type] || []) fn(ev);
+      cur = ev.bubbles ? cur.parentNode : null;
+    }
+  }
+  click() { if (!this.disabled && this.onclick) this.onclick({ target: this }); }
+  focus() { doc.activeElement = this; }
+  select() {}
+  scrollIntoView() {}
+  all(pred, out = []) {
+    for (const c of this.children) if (c instanceof Elem) { if (pred(c)) out.push(c); c.all(pred, out); }
+    return out;
+  }
+  byId(id) { return this.all(n => n.id === id)[0] || null; }
+}
+const doc = { body: new Elem("body"), activeElement: null, createElement: tag => new Elem(tag) };
+const ctx = { window: {}, document: doc, Uint32Array, Float64Array, Map, Set, Math, Promise, setTimeout, clearTimeout, Event: class { constructor(t) { this.type = t; this.bubbles = true; } }, Worker: undefined, ResizeObserver: class { observe() {} disconnect() {} } };
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/find.js"), "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/findbar.js"), "utf8"), ctx);
+
+// Fake editor with undo history and mark tracking
+let text = "One two one\ntwo ONE\nx one\n", sel = { from: 0, to: 0 }, shownFound = [], history = [], locked = false, focused = 0;
+const ed = {
+  getText: () => text,
+  lineCount: () => text.split("\n").length,
+  selection: () => ({ ...sel }),
+  setSelection(a, b) { sel = { from: a, to: b == null ? a : b }; },
+  slice: (a, b) => text.slice(a, b),
+  showFound(p) { shownFound = [...p]; },
+  change(changes) {
+    if (locked) return;
+    history.push(text);
+    let out = "", at = 0;
+    for (const c of changes) { out += text.slice(at, c.from) + c.insert; at = c.to; }
+    text = out + text.slice(at);
+  },
+  undo() { if (history.length) text = history.pop(); },
+  focus() { focused++; },
+};
+const box = new Elem("div"), ticksHost = new Elem("div");
+doc.body.append(ticksHost, box);
+const nums = { findSeconds: 2, findListMost: 1000, statusDelayMs: 10 };
+const bar = ctx.AppFindBar(box, { editor: () => ed, ticksHost: () => ticksHost, readable: () => true, locked: () => locked, num: k => nums[k], label: () => "F3", words: () => words });
+
+(async () => {
+  // Tab order matches screen order and no "Both" sheet selector exists
+  const focusable = box.all(n => n.tagName === "TEXTAREA" || n.tagName === "BUTTON").map(n => n.id);
+  assert.deepEqual(focusable, ["findText", "findCase", "findWord", "findRegex", "findPrevious", "findNext", "findMore", "findList", "findClose", "findBy", "findReplace", "findReplaceAll"]);
+  assert.equal(box.byId("findSays").getAttribute("role"), "status");
+  assert.ok(!box.textContent.includes("Both"), "Part A leaves out Both completely");
+
+  // Search, count, ticks, Replace All button wording
+  bar.open();
+  const what = box.byId("findText"), by = box.byId("findBy"), says = box.byId("findSays");
+  const prev = box.byId("findPrevious"), next = box.byId("findNext"), more = box.byId("findMore"), listBtn = box.byId("findList"), closeBtn = box.byId("findClose");
+  const repAll = box.byId("findReplaceAll");
+  what.value = "one"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 4");
+  assert.equal(shownFound.length, 8);
+  assert.equal(prev.hidden, false); assert.equal(next.hidden, false); assert.equal(more.hidden, false); assert.equal(listBtn.hidden, false);
+  const ticks = () => ticksHost.all(n => n.tagName === "I");
+  assert.equal(ticks().length, 3, "4 matches across 3 lines produce 3 ticks");
+  assert.equal(ticks().filter(t => t.classList.contains("now")).length, 1);
+
+  // Replace All wording: plural and singular
+  bar.open(true); await new Promise(r => setTimeout(r, 10));
+  assert.equal(repAll.textContent, "Replace All 4 in the Text");
+  what.value = "x"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(repAll.textContent, "Replace 1 in the Text");
+
+  // Nothing found hides arrows, Replace (when not open) and List, keeps Close
+  more.click(); // close Replace row
+  what.value = "camel"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "Not found");
+  assert.equal(prev.hidden, true); assert.equal(next.hidden, true); assert.equal(more.hidden, true); assert.equal(listBtn.hidden, true);
+  assert.equal(closeBtn.hidden, false);
+  assert.equal(ticks().length, 0);
+
+  // Locked text refuses replace
+  what.value = "one"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  bar.open(true); by.value = "TWO"; locked = true;
+  box.byId("findReplace").click(); await new Promise(r => setTimeout(r, 10));
+  assert.ok(text.includes("One"), "locked text is not replaced");
+  repAll.click(); await new Promise(r => setTimeout(r, 10));
+  assert.ok(text.includes("One"), "locked text is not replace-all'd");
+  locked = false;
+
+  // Replace All is one step of Undo
+  repAll.click(); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "4 replaced");
+  assert.ok(!text.toLowerCase().includes("one"));
+  ed.undo();
+  assert.equal(text, "One two one\ntwo ONE\nx one\n");
+
+  // 5,000 matches: fast, counted accurately, ticks capped at <= 1 per pixel row
+  text = Array.from({ length: 5000 }, (_, i) => "word " + i).join("\n") + "\n";
+  sel = { from: 0, to: 0 };
+  const t0 = Date.now();
+  what.value = "word"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 20));
+  const elapsed = Date.now() - t0;
+  assert.equal(says.textContent, "1 of 5,000");
+  assert.equal(repAll.textContent, "Replace All 5,000 in the Text");
+  assert.ok(ticks().length > 0 && ticks().length <= ticksHost.clientHeight, "at most one tick per pixel row: " + ticks().length);
+  assert.equal(ticks().filter(t => t.classList.contains("now")).length, 1);
+  assert.ok(elapsed < 2000, "5,000 matches stayed fast: " + elapsed + " ms");
+
+  // Kazakh and Russian letters (ә ғ қ ң ө ұ ү һ і, and й as two characters: what is found today is found after)
+  const nfd = "и\u0306", nfc = "\u0439";
+  text = "Ә Ғ Қ Ң Ө Ұ Ү Һ І ә ғ қ ң ө ұ ү һ і\nҚала қалалар ҚАЛА\nма" + nfd + " ма" + nfd + "лар май\nОтчёт отчёт\n";
+  sel = { from: 0, to: 0 };
+  what.value = "ә ғ қ ң ө ұ ү һ і"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Kazakh letters case-insensitive");
+  box.byId("findWord").click(); await new Promise(r => setTimeout(r, 10));
+  what.value = "қала"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Kazakh whole word skips қалалар");
+  what.value = "ма" + nfd; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 1", "decomposed й whole word skips маи\u0306лар");
+  box.byId("findWord").click(); // word off
+  what.value = nfc; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 1", "composed й matches composed й only, as today");
+  what.value = "ОТЧЁТ"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Russian case-insensitive");
+
+  // Long failing expression: invalid syntax and worker timeout
+  box.byId("findRegex").click();
+  what.value = "(a+".repeat(20); what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(what.getAttribute("aria-invalid"), "true");
+  assert.ok(says.textContent && says.textContent !== "Not found");
+  assert.equal(ticks().length, 0);
+
+  // Worker timeout stops a long expression
+  let terminated = 0;
+  ctx.URL = { createObjectURL: () => "blob:x" }; ctx.Blob = class {};
+  ctx.Worker = class { postMessage() {} terminate() { terminated++; } };
+  const bar2 = ctx.AppFindBar(new Elem("div"), { editor: () => ed, readable: () => true, num: k => k === "findSeconds" ? 0.05 : nums[k], label: () => "", words: () => words });
+  bar2.open();
+  const w2 = bar2.isOpen && bar2; // keep reference
+  assert.ok(w2.isOpen());
+  const box2 = new Elem("div");
+  const bar3 = ctx.AppFindBar(box2, { editor: () => ed, readable: () => true, num: k => k === "findSeconds" ? 0.05 : nums[k], label: () => "", words: () => words });
+  bar3.open();
+  box2.byId("findRegex").click();
+  box2.byId("findText").value = "(a+)+b"; box2.byId("findText").dispatchEvent(new ctx.Event("input"));
+  await new Promise(r => setTimeout(r, 120));
+  assert.ok(terminated >= 1, "slow worker terminated");
+  assert.equal(box2.byId("findSays").textContent, "Stopped after 0.05 s");
+  bar2.close(); bar3.close();
+
+  // Esc closes bar, clears marks and ticks, returns focus to editor
+  const fBefore = focused;
+  const esc = { type: "keydown", key: "Escape", bubbles: true };
+  what.dispatchEvent(esc);
+  assert.equal(bar.isOpen(), false);
+  assert.equal(shownFound.length, 0);
+  assert.equal(ticks().length, 0);
+  assert.ok(focused > fBefore);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'''
+        done = subprocess.run([NODE, "-e", script, str(WEB)], env={**os.environ},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_focus_mode_escape_and_failed_build_while_find_is_open(self):
+        harness = (ROOT / "tests" / "web_app_harness.js").read_text(encoding="utf-8")
+        script = r'''
+(async () => {
+  let findOpen = true, closed = 0;
+  S.find = { isOpen: () => findOpen, close: () => { findOpen = false; closed++; } };
+  S.layout = "focus";
+  S.keys = pageKeys();
+  context.api.store = { set() {} };
+  const pressEsc = () => {
+    let prevented = 0;
+    onKey({ key: "Escape", code: "Escape", altKey: false, ctrlKey: false, shiftKey: false, metaKey: false,
+      target: { closest: () => null }, preventDefault() { prevented++; }, stopPropagation() {} });
+    return prevented;
+  };
+  assert.equal(pressEsc(), 1);
+  assert.equal(closed, 1, "first Esc closes the find bar");
+  assert.equal(S.layout, "focus", "and stays in focus mode");
+  pressEsc();
+  assert.equal(S.layout, "split", "second Esc leaves focus mode");
+
+  // Failed build in focus mode while find bar is open still reports the failure visibly
+  S.layout = "focus"; findOpen = true;
+  S.project = { main: "a.md", tree: [{ name: "a.md", kind: "markdown" }] };
+  S.tabs = ["a.md"]; S.cur = "a.md"; S.files["a.md"] = { text: "x", saved: "x" };
+  S.editor = { getText: () => "x", size: () => 1 };
+  context.api.stoppable = async () => true;
+  context.api.build = async () => ({ ok: false, failed: true, stopped: false, summary: "missing package", message: "missing package" });
+  await runBuild();
+  assert.match(document.querySelector("#toast").textContent, /missing package/);
+  const box = document.querySelector("#log").firstChild;
+  assert.ok(box && box.className === "outcome", "outcome banner stands over the build log too");
+  assert.ok(box.children.some(c => c.children[0] === "The PDF was not built."));
+  assert.ok(box.children.some(c => c.children[0] === "missing package"));
+  // A file that could not be saved still shows its notice while the find bar is open
+  S.files["a.md"].text = "edited"; S.files["a.md"].unsaved = "disk full";
+  renderNotice();
+  assert.equal(document.querySelector("#outsideNotice").hidden, false);
+  assert.match(document.querySelector("#outsideNotice").children[0].textContent, /not saved: disk full/);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'''
+        done = subprocess.run([NODE, "-e", harness + "\n" + script, str(WEB)], env={**os.environ, "PLATFORM": "Win32"},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
