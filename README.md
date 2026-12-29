@@ -93,16 +93,17 @@ Markdown with no front matter and no configuration.
 
 | Task | Command |
 | --- | --- |
-| Build a PDF (or open after building) | `pdfmd report.md` · `pdfmd report -p` |
+| Build a PDF, and open it when it is done | `pdfmd report.md` · `pdfmd report --open` |
 | Watch and rebuild on every save | `pdfmd report -w` |
-| Build a Word, HTML or slides file | `pdfmd report --to docx` · `--to html` · `--to slides` |
+| Build a Word or HTML file | `pdfmd report --to docx` · `--to html` |
+| Build slides: Beamer PDF, PowerPoint, web page | `pdfmd talk -p` · `--to pptx` · `--to revealjs -o talk.html` |
 | Build one section or part | `pdfmd thesis#methods` |
 | Build every document in a folder, or join them | `pdfmd notes -b` · `pdfmd chapters -r -o book.pdf` |
 | Check links, citations, figures and syntax | `pdfmd report --check` |
 | Inspect dependencies and effective settings | `pdfmd --doctor` · `pdfmd report --verbose` |
 | Embed source inside the PDF, then restore it | `pdfmd report --attach-source` · `pdfmd --restore report.pdf` |
 | Convert a PDF back to Markdown | `pdfmd paper.pdf --to md` |
-| Preview the web editor / JSON API | `pdfmd --serve` · `pdfmd --api GET /api/project` |
+| Open the studio in the browser / ask the JSON API | `pdfmd --serve` · `pdfmd --api GET /api/project` |
 | Read this version's manual offline | `pdfmd --doc` · `pdfmd --doc search PDFMD_NO_PROMPT` |
 
 For worked examples of these tasks, see [`docs/recipes.md`](docs/recipes.md). For unattended automation and the
@@ -121,7 +122,7 @@ You write on one side; the other shows the live view as you type, or the PDF tha
   and a PDF reader that also annotates.
 - **[Windows shell (`gui/win/README.md`)](gui/win/README.md)** — a native Windows desktop shell hosting the shared
   web UI over WebView2.
-- **[Web UI (`gui/web/README.md`)](gui/web/README.md)** — the same editor in your browser, served locally by
+- **[Web UI (`gui/web/README.md`)](gui/web/README.md)** — the studio: the same editor in your browser, served locally by
   `pdfmd --serve` (CodeMirror 6 and pdf.js):
 
 <p align="center">
