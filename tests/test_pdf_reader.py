@@ -116,6 +116,20 @@ class Reader(unittest.TestCase):
         with self.assertRaises(ApiError):
             sides("unknown")
 
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
+    def test_guides_keep_the_underlying_page_content(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        from pdfmd_serve.reader_print import impose
+
+        original = PdfReader(BytesIO(self.source)).pages[0].extract_text().split()[0]
+        for layout, copies in (("cut", 2), ("cut", 3), ("cut", 4), ("poster", 2)):
+            with self.subTest(layout=layout, copies=copies):
+                data = impose(self.source, dict(layout=layout, repeat=copies, pages="1"))
+                for page in PdfReader(BytesIO(data)).pages:
+                    self.assertIn(b" d", page.get_contents().get_data())
+                    self.assertIn(original, page.extract_text())
+
     def test_scope(self):
         for method, target in (("GET", "/api/project"), ("PUT", "/api/file"), ("POST", "/api/build"),
                                ("GET", "/api/pdf?path=other.pdf"), ("POST", "/api/pdf")):

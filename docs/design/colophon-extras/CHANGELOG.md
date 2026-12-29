@@ -14,6 +14,7 @@ Changing a setting discards the old preview before enabling output again.
 
 - Normal, two or four pages per sheet, Booklet, Cut up and Poster use the
   same pypdf layout code. Booklet adds blank pages after selection. Poster
+  keeps the source artwork under the dashed guides, as does Cut up. Poster
   uses a 10 mm overlap in PDF coordinates. Check mechanical margins on paper.
 - English, Russian and Kazakh reader controls switch without reloading the PDF.
   The shared reader catalogue includes tooltips and print prompts. Technical

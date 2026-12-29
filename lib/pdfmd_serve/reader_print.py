@@ -64,8 +64,9 @@ def _guides(sheet, vertical, horizontal):
     lines.extend(f"{x:g} 0 m {x:g} {h:g} l S" for x in vertical)
     lines.extend(f"0 {y:g} m {w:g} {y:g} l S" for y in horizontal)
     stream = DecodedStreamObject()
+    # A ContentStream with no dictionary keys can still contain drawing commands.
     content = sheet.get_contents()
-    stream.set_data((content.get_data() if content else b"") + ("\n" + "\n".join(lines) + "\nQ\n").encode())
+    stream.set_data((content.get_data() if content is not None else b"") + ("\n" + "\n".join(lines) + "\nQ\n").encode())
     sheet.replace_contents(stream)
 
 
