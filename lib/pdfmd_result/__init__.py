@@ -265,7 +265,8 @@ class Result:
         from .summary import summary
         first = self.failed_engines[0]
         reason = summary(self.engine_messages.get(first), folders)
-        source, line = next((place for (ident, _), place in self.warnings.items() if ident == "tex-error-location"), (None, None))
+        source, line = next((place for (ident, _), place in self.warnings.items()
+                             if ident in ("tex-error-location", "typst-error-location")), (None, None))
         return {"id": "engine-fallback", "summary": f"Built with {self.engine}, because {first} failed" + (f": {reason}" if reason else "."),
                 "source": self.path(source), "line": line}
 

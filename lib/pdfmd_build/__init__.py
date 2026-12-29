@@ -895,6 +895,9 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         result = None
         failed_families: set[str] = set()
         failed_engines: list[str] = []
+        last_failed_engine: str | None = None
+        last_failure_sources: list[Path] = []
+        core.BUILD.pop("original_error", None)
         error_sources = [md_path, *(chosen if partial else parts_inputs)]
         outcomes = dict.fromkeys(engines, "not reached because an earlier engine stopped the build") if cards else {}
 
@@ -1250,8 +1253,16 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                 break
             remaining = [e for e in engines[engine_index + 1:] if core.ENGINE_FAMILY.get(e, e) not in failed_families
                          and not (e == "typst" and pdfmd_install.typst_too_old())]
+            last_failed_engine = engine
+            if engine == "typst":
+                from pdfmd_tex.failure import typst_error_sources
+
+                failure_sources = typst_error_sources(error_sources, metadata_files, pandoc_options, cwd=pandoc_cwd)
+            else:
+                failure_sources = error_sources
+            last_failure_sources = failure_sources
             if core.chain_engine_failed(str(md_path), engine, result, remaining, debug,
-                                        sources=error_sources, metadata=metadata_files):
+                                        sources=failure_sources, metadata=metadata_files):
                 break
         if result is None:
             # Every engine was skipped: each shares an engine with one that failed already.
@@ -1262,6 +1273,13 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         flush_summary()
         result_event("writer", result.stderr)
         reason = result.stderr[-3000:]
+        if result.returncode != 0 and last_failed_engine == "typst":
+            from pdfmd_tex.failure import rewrite_typst_error
+
+            rewritten, _ = rewrite_typst_error(result.stderr, str(md_path), sources=last_failure_sources)
+            if rewritten != result.stderr:
+                core.BUILD["original_error"] = result.stderr[-3000:]
+                reason = rewritten[-3000:]
         if result.returncode and cards:
             attempts = "\n".join(f"  {engine}: {outcome}" for engine, outcome in outcomes.items())
             report = f"PDF engines:\n{attempts}"
@@ -1301,6 +1319,7 @@ def finish_build(result, seen: list[str], md_path: Path, metadata_files: list[Pa
         result = (result[0], result[1], full_text[-3000:])
     built = core.Built(result, core.BUILD["engine"], core.BUILD["failed"], core.BUILD["output"])
     built.diagnostics = full_text
+    built.original_error = core.BUILD.pop("original_error", None)
     built.wrote_output = wrote_output
     built.stopped = core.chain_stopped()
     return core.attach_time(built, md_path, metadata_files)

@@ -374,7 +374,9 @@ class BuildRecorder:
                 written += [f"source:    {key}" for key in sources]
             header[1:1] = written
             steps = time_breakdown(built) if built is not None else []
-            answer = built[2].strip() if built is not None and len(built) > 2 and isinstance(built[2], str) else ""
+            original = getattr(built, "original_error", None) if built is not None else None
+            answer = (original if isinstance(original, str) and original.strip() else
+                      built[2] if built is not None and len(built) > 2 and isinstance(built[2], str) else "").strip()
             text = "\n".join([*header, "", *steps, "",
                               "----- what pdfmd printed, and what it ran -----", *self.lines, "",
                               *(["----- what the build answered (the last 3000 characters of Pandoc's messages) -----", answer, ""]

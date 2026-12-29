@@ -50,6 +50,18 @@ SHOWN_LOCATIONS: set[tuple[str, str]] = set()
 
 
 LATEX_CONTEXT_RE = re.compile(r"(?m)^[ \t]*l\.(?P<line>\d+)[ \t]+(?P<context>.+)$")
+TEMP_TYPST_RE = re.compile(r"(?:^|[/\\])toPdfViaTempFile[^:/\\]*\.typ$")
+TYPST_BLOCK_RE = re.compile(
+    r"(?m)^(?P<header>error:[ \t]+[^\n]+)\n"
+    r"(?:(?P<note>[^\n]*)\n)?"
+    r"(?P<indent>[ \t]*)┌─[ \t]+(?P<file>[^\n]+?):(?P<line>\d+):(?P<col>\d+)[ \t]*\n"
+    r"(?P<body>(?:[ \t]*\d*[ \t]*│[^\n]*(?:\n|$))+)"
+)
+TYPST_TRACE_RE = re.compile(
+    r"(?m)^(?P<indent>[ \t]*)(?P<prefix>while including [^\n]+? at )"
+    r"(?P<file>[^\n]+?):(?P<line>\d+):(?P<col>\d+)[ \t]*\n"
+    r"(?P<snippet_line>[ \t]*(?P<snippet>[^\n]+))$"
+)
 
 
 def source_words(text: str) -> tuple[str, list[int], list[int]]:
@@ -115,6 +127,225 @@ def latex_error_location(label: str, stderr: str, *, sources=()) -> str | None:
     return f"near line {number} of {core.display_path(path)}: {context[:100]}"
 
 
+def _typst_failing_line(body: str, target_line: str) -> tuple[str, str]:
+    """Extract the failing line snippet and optional caret row from a Typst diagnostic body."""
+    lines = body.splitlines()
+    pattern = re.compile(rf"^[ \t]*{re.escape(target_line)}[ \t]*│(?: (?P<snippet>.*))?$")
+    caret_pattern = re.compile(r"^[ \t]*│(?P<carets>[^\n]*)$")
+    for index, line in enumerate(lines):
+        match = pattern.match(line)
+        if not match:
+            continue
+        snippet = match["snippet"] or ""
+        carets = ""
+        if index + 1 < len(lines):
+            next_match = caret_pattern.match(lines[index + 1])
+            if next_match and "^" in next_match["carets"]:
+                carets = next_match["carets"]
+        return snippet, carets
+    return "", ""
+
+
+def _resolve_real_typst_file(file_str: str, sources) -> Path | None:
+    """Return the existing non-temporary file named by a Typst diagnostic header, if any."""
+    if TEMP_TYPST_RE.search(file_str) or "tex2pdf." in file_str:
+        return None
+    raw = Path(file_str)
+    candidates = [raw] if raw.is_absolute() else [Path.cwd() / raw, *(Path(source).parent / raw for source in sources)]
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def typst_error_sources(sources, metadata_files=(), pandoc_options=(), cwd: Path | None = None) -> list[Path]:
+    """Collect document, parts, Obsidian embedded notes, Pandoc includes and metadata files for Typst line lookup."""
+    seen: set[str] = set()
+    ordered: list[Path] = []
+
+    def add(candidate: Path) -> None:
+        try:
+            if not candidate.is_file():
+                return
+            resolved = candidate.resolve()
+        except (OSError, RuntimeError):
+            return
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            ordered.append(resolved)
+
+    base_sources = [Path(item) for item in sources]
+    meta_list = [Path(item) for item in metadata_files]
+    for path in base_sources:
+        add(path)
+        if path.suffix.lower() in core.MARKDOWN_LIKE_SUFFIXES and path.is_file():
+            text = core.read_text_best_effort(path)
+            if "![[" in text:
+                try:
+                    from pdfmd_obsidian.notes import embedded_notes
+
+                    _, read_notes = embedded_notes(text, path, meta_list, path.parent)
+                except (OSError, ValueError, ImportError, RecursionError):
+                    read_notes = ()
+                for note in read_notes:
+                    add(Path(note))
+
+    if pandoc_options:
+        from pdfmd_config.pandoc_defaults import defaults_value, option_values
+
+        bases = [folder for folder in (cwd, base_sources[0].parent if base_sources else None, Path.cwd()) if folder is not None]
+        include_values: list[str] = []
+        for flag, short in (("include-in-header", "-H"), ("include-before-body", "-B"),
+                            ("include-after-body", "-A"), ("template", None)):
+            include_values.extend(option_values(list(pandoc_options), "--" + flag, short))
+        if option_values(list(pandoc_options), "--defaults", "-d"):
+            lookup_cwd = cwd or (base_sources[0].parent if base_sources else Path.cwd())
+            for key in ("include-in-header", "include-before-body", "include-after-body", "template"):
+                try:
+                    val = defaults_value(key, list(pandoc_options), lookup_cwd)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    continue
+                if isinstance(val, str):
+                    include_values.append(val)
+                elif isinstance(val, list):
+                    include_values.extend(item for item in val if isinstance(item, str))
+        for raw_name in include_values:
+            raw_path = Path(raw_name)
+            if raw_path.is_absolute():
+                add(raw_path)
+            else:
+                for base in bases:
+                    add(base / raw_path)
+
+    for path in meta_list:
+        add(path)
+    return ordered
+
+
+def typst_source_position(sources, snippet: str, carets: str = "") -> tuple[Path, int] | None:
+    """Locate a Typst failing line across sources, returning None unless matched at exactly one place."""
+    needle = snippet.strip()
+    if not needle:
+        return None
+    collapsed = re.sub(r"\s+", " ", needle)
+    indexed: list[tuple[Path, list[str]]] = []
+    for raw in sources:
+        path = Path(raw)
+        if not path.is_file():
+            continue
+        text = core.read_text_best_effort(path)
+        if text:
+            indexed.append((path, text.splitlines()))
+
+    hits = {
+        (path, lineno)
+        for path, lines in indexed
+        for lineno, line in enumerate(lines, 1)
+        if needle in line or (collapsed and collapsed in re.sub(r"\s+", " ", line.strip()))
+    }
+    if len(hits) == 1:
+        return hits.pop()
+    if len(hits) > 1:
+        return None
+
+    if carets and "^" in carets:
+        caret_row = carets[1:] if carets.startswith(" ") else carets
+        found = re.search(r"\^+", caret_row)
+        if found:
+            span = snippet[found.start():found.end()].strip()
+            candidates = (f"#{span}", span) if found.start() > 0 and snippet[found.start() - 1] == "#" else (span,)
+            for candidate in candidates:
+                if len(candidate) < 4:
+                    continue
+                span_hits = {
+                    (path, lineno)
+                    for path, lines in indexed
+                    for lineno, line in enumerate(lines, 1)
+                    if candidate in line
+                }
+                if len(span_hits) == 1:
+                    return span_hits.pop()
+                if len(span_hits) > 1:
+                    return None
+    return None
+
+
+def _rewrite_typst_block(match: re.Match, path: Path, number: int) -> str:
+    target_line = match["line"]
+    new_num = str(number)
+    old_width = max(len(match["indent"]) - 1, len(target_line), 1)
+    new_width = max(old_width, len(new_num))
+    note = f"{match['note']}\n" if match["note"] is not None else ""
+    header = f"{match['header']}\n{note}{' ' * (new_width + 1)}┌─ {core.display_path(path)}:{number}\n"
+    line_re = re.compile(rf"^[ \t]*{re.escape(target_line)}[ \t]*│")
+    other_num_re = re.compile(r"^[ \t]*\d+[ \t]*│")
+    blank_gutter_re = re.compile(r"^[ \t]*│")
+    rebuilt = [header]
+    for line in match["body"].splitlines(keepends=True):
+        if line_re.match(line):
+            _, sep, rest = line.partition("│")
+            rebuilt.append(f"{new_num:>{new_width}} {sep}{rest}")
+        elif other_num_re.match(line) or blank_gutter_re.match(line):
+            _, sep, rest = line.partition("│")
+            rebuilt.append(f"{' ' * new_width} {sep}{rest}")
+        else:
+            rebuilt.append(line)
+    return "".join(rebuilt)
+
+
+def typst_error_place(label: str, stderr: str, *, sources=()) -> tuple[Path, int, str, str] | None:
+    """The source file, line number, Typst line and snippet for the first Typst error block, if unambiguous."""
+    match = TYPST_BLOCK_RE.search(stderr)
+    if not match:
+        return None
+    candidate_paths = [Path(item) for item in (sources or (Path(label),))]
+    snippet, carets = _typst_failing_line(match["body"], match["line"])
+    real = _resolve_real_typst_file(match["file"], candidate_paths)
+    if real is not None:
+        return real, int(match["line"]), match["line"], snippet.strip()
+    location = typst_source_position(candidate_paths, snippet, carets)
+    if location is None:
+        return None
+    return location[0], location[1], match["line"], snippet.strip()
+
+
+def rewrite_typst_error(text: str, label: str, *, sources=()) -> tuple[str, tuple[Path, int, str, str] | None]:
+    """Replace temporary Typst filenames and line numbers with unique source locations."""
+    candidate_paths = [Path(item) for item in (sources or (Path(label),))]
+    first_place: tuple[Path, int, str, str] | None = None
+
+    def replace_block(match: re.Match) -> str:
+        nonlocal first_place
+        snippet, carets = _typst_failing_line(match["body"], match["line"])
+        real = _resolve_real_typst_file(match["file"], candidate_paths)
+        if real is not None:
+            if first_place is None:
+                first_place = (real, int(match["line"]), match["line"], snippet.strip())
+            return match.group(0)
+        location = typst_source_position(candidate_paths, snippet, carets)
+        if location is None:
+            return match.group(0)
+        if first_place is None:
+            first_place = (location[0], location[1], match["line"], snippet.strip())
+        return _rewrite_typst_block(match, location[0], location[1])
+
+    def replace_trace(match: re.Match) -> str:
+        if not (TEMP_TYPST_RE.search(match["file"]) or "tex2pdf." in match["file"]):
+            return match.group(0)
+        location = typst_source_position(candidate_paths, match["snippet"])
+        if location is None:
+            return match.group(0)
+        return f"{match['indent']}{match['prefix']}{core.display_path(location[0])}:{location[1]}\n{match['snippet_line']}"
+
+    rewritten = TYPST_BLOCK_RE.sub(replace_block, text)
+    rewritten = TYPST_TRACE_RE.sub(replace_trace, rewritten)
+    return rewritten, first_place
+
+
 def report_engine_failure(label: str, engine: str, result: subprocess.CompletedProcess,
                           remaining: list[str], debug: bool, stopped: str | None = None, *, sources=()) -> None:
     """Print why one PDF-engine attempt failed -- always, not just under --verbose.
@@ -148,6 +379,15 @@ def report_engine_failure(label: str, engine: str, result: subprocess.CompletedP
         tex_line = LATEX_CONTEXT_RE.search(details)["line"]
         emit("warning", "tex-error-location", f"      TeX line {tex_line}, {where}", file=sys.stderr,
              source=path, line=number)
+    elif where is None and engine == "typst":
+        typst_place = typst_error_place(label, details, sources=sources)
+        if typst_place is not None:
+            t_path, t_number, t_line, t_snippet = typst_place
+            t_where = f"line {t_number} of {core.display_path(t_path)}: {t_snippet[:100]}"
+            if (label, t_where) not in SHOWN_LOCATIONS:
+                SHOWN_LOCATIONS.add((label, t_where))
+                emit("warning", "typst-error-location", f"      Typst line {t_line}, {t_where}", file=sys.stderr,
+                     source=t_path, line=t_number)
     known = core.tex_failure_cause(result.stderr)
     if known is None and engine == "lualatex" and "Fatal error occurred" in result.stderr:
         known = probe_tex_cause(engine)                                  # the cause is in the console, not in Pandoc's text

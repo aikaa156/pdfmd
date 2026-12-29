@@ -12,6 +12,7 @@ from pdfmd_base import LOCKED_OUTPUT
 
 _AT_LINE = re.compile(r"l\.\d+\s")
 _COMMAND = re.compile(r"\\(?:[A-Za-z@]+|[^A-Za-z@\s])")
+_TEMP_TYPST = re.compile(r"(?:^|[/\\])toPdfViaTempFile[^:/\\]*\.typ(?::|$)")
 # Pandoc's words, Python's and the numbers of Windows (its words are in the language of the system)
 _REFUSED = re.compile(r"permission denied|resource busy|\[Errno 13\]|\[WinError (?:5|32|33)\]", re.IGNORECASE)
 
@@ -43,6 +44,11 @@ def summary(message, folders=(), outputs=()):
             commands = _COMMAND.findall(quoted)
             if commands:
                 text = f"Undefined control sequence: {commands[-1]}"
+    elif (typst := next((index for index, line in enumerate(lines) if line.startswith("error: ")), None)) is not None:
+        text = lines[typst][7:].strip()
+        place = next((line[2:].strip() for line in lines[typst + 1:] if line.startswith("┌─")), "")
+        if place and not _TEMP_TYPST.search(place):
+            text = f"{place}: {text}"
     else:
         text = lines[0].removeprefix("ERROR").strip()
         if text.endswith(":") and len(lines) > 1:    # "Error parsing YAML metadata at ...:", the reason is on the next line

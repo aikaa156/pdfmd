@@ -600,6 +600,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `typst-bibliography-snapshot` | [lib/pdfmd_lua/typst_path.lua](../../lib/pdfmd_lua/typst_path.lua) |
 | `typst-csl-old-pandoc` | [lib/pdfmd_bibliography/__init__.py](../../lib/pdfmd_bibliography/__init__.py) |
 | `typst-drive-separators` | [lib/pdfmd_lua/typst_path.lua](../../lib/pdfmd_lua/typst_path.lua) |
+| `typst-error-location` | [lib/pdfmd_tex/failure.py](../../lib/pdfmd_tex/failure.py) |
 | `typst-export-embedded` | [lib/pdfmd_lua/typst_path.lua](../../lib/pdfmd_lua/typst_path.lua) |
 | `typst-export-picture` | [lib/pdfmd_lua/typst.lua](../../lib/pdfmd_lua/typst.lua) |
 | `typst-font-fallback` | [lib/pdfmd_unicode/fonts_choice.py](../../lib/pdfmd_unicode/fonts_choice.py) |

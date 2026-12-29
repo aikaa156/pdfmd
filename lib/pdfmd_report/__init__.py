@@ -612,6 +612,8 @@ def _run(core, *, records, unread,
             result = None
             failed_families: set[str] = set()
             failed_engines: list[str] = []
+            last_failed_engine: str | None = None
+            last_failure_sources: list[Path] = []
             engines = core.chain_plan_build(files[0], metadata_files, engines, output, args.verbose)   # engine-fallback
             for engine_index, engine in enumerate(engines):
                 family = ENGINE_FAMILY.get(engine, engine)
@@ -800,8 +802,16 @@ def _run(core, *, records, unread,
                 failed_families.add(family)
                 failed_engines.append(engine)
                 remaining = [e for e in engines[engine_index + 1:] if ENGINE_FAMILY.get(e, e) not in failed_families]
+                last_failed_engine = engine
+                if engine == "typst":
+                    from pdfmd_tex.failure import typst_error_sources
+
+                    failure_sources = typst_error_sources(list(files), metadata_files, pandoc_options, cwd=pandoc_cwd)
+                else:
+                    failure_sources = files
+                last_failure_sources = failure_sources
                 if core.chain_engine_failed("REPORT", engine, result, remaining, args.debug,
-                                            sources=files, metadata=metadata_files):
+                                            sources=failure_sources, metadata=metadata_files):
                     break
         if result is not None and result.returncode == 0 and crop is not None:
             polish_pdf(output, list(files), args.verbose)
@@ -859,9 +869,19 @@ def _run(core, *, records, unread,
                 emit("normal", None, f"YAML  {display_path(metadata_file)}")
     AUTO_LOG.flush(shown=not args.verbose)
     report_ok = result.returncode == 0 and not report_strict_failed
-    report_answer = strict_message(report_problems) if report_strict_failed else result.stderr[-3000:]
+    shown_stderr = result.stderr
+    original_error = None
+    if result.returncode != 0 and target_format == "pdf" and last_failed_engine == "typst":
+        from pdfmd_tex.failure import rewrite_typst_error
+
+        rewritten, _ = rewrite_typst_error(result.stderr, "REPORT", sources=last_failure_sources)
+        if rewritten != result.stderr:
+            original_error = result.stderr[-3000:]
+            shown_stderr = rewritten
+    report_answer = strict_message(report_problems) if report_strict_failed else shown_stderr[-3000:]
     report_built = attach_time(Built((files[0], report_ok, report_answer), BUILD["engine"], BUILD["failed"],
                                     output if result.returncode == 0 else None), files[0], metadata_files)
+    report_built.original_error = original_error
     report_built.stopped = core.chain_stopped()
     report_built.wrote_output = result.returncode == 0
     result_event("build", report_built, None if export else target_format)
@@ -870,7 +890,7 @@ def _run(core, *, records, unread,
     if args.verbose:
         for line in time_breakdown(report_built):
             emit("verbose", None, line)
-    emit_outcome(result.stderr[-3000:], result.returncode == 0)
+    emit_outcome(shown_stderr[-3000:], result.returncode == 0)
     if report_strict_failed:
         emit("error", "report-failed", report_answer, counted=False)
     if recorder and (where := recorder.finish(report_built, wrote_output=result.returncode == 0)) and (args.verbose or not report_ok):

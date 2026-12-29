@@ -867,6 +867,9 @@ missing bibliographies, CSL files or Pandoc header and body includes. This cover
 selected by Pandoc defaults, with quoted or unquoted filenames in the error.
 The build returns the Pandoc error and keeps an existing PDF. When LaTeX's error context identifies a unique source
 location, pdfmd prints the TeX line alongside the original Markdown file and line, including in a parts build or report.
+When a Typst error's failing line matches a unique place in the document, its parts, report chapters, embedded notes or
+included files, pdfmd names that file and line instead of Pandoc's temporary `.typ` file (keeping Typst's original
+message in the full build record); ambiguous or unmapped errors keep Typst's own words.
 
 **Page numbers.** `pdfmd-options: {page-numbers: off}` suppresses running page numbers in LaTeX, Pandoc's Typst template and Calibre.
 This includes LaTeX PDF builds with natbib or biblatex.

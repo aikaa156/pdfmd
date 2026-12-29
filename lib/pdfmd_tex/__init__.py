@@ -216,7 +216,7 @@ def engine_failure_reason(stderr: str) -> str | None:
     """
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
     for line in lines:
-        if line.startswith("!"):
+        if line.startswith("!") or line.startswith("error:"):
             return line
     for line in lines:
         if line.startswith(("Error", "pandoc:", "pandoc.exe:")):

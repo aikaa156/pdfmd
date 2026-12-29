@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.51 (2026-12-29, Typst errors name the source line).
 True as of pdfmd 3.36.50 (2026-12-29, raw LaTeX left out in Typst).
 True as of pdfmd 3.36.49 (2026-12-29, unknown output endings).
 True as of pdfmd 3.36.13 (2026-12-28, restored kit preamble ordering and citation style placement).
@@ -439,10 +440,12 @@ that is not UTF-8 with one that says so (lib/pdfmd_view/piped.py, 3.35.115). To 
 Touches lib/pdfmd_routing, README, reference and security.md.
 
 ### Typst errors that name the source line
-Not built, agreed on 2026-12-29. A Typst error names the temporary file that Pandoc wrote (`toPdfViaTempFile42545-0.typ:161:1`, for a mistake on line 8 of the document; run on 3.36.46). The
-message is to name the document (or the part) and its line when pdfmd can tell it: the text of the failing line, which Typst prints, is looked for in the sources, and only a place that is
-found exactly once is named. Anything else keeps Typst's own words, without a guess. `TYPST_SOURCE_ERROR` in lib/pdfmd_chain/ already recognises such an error, and
-lib/pdfmd_result/summary.py does the like for LaTeX. The full record keeps the original message.
+Built (3.36.51, lib/pdfmd_tex/failure.py, lib/pdfmd_result/summary.py). When Typst reports an error in Pandoc's temporary file (`toPdfViaTempFile*.typ:<line>:<col>`), pdfmd looks for the
+failing line (falling back to the caret span only when the full line finds zero hits and the span has at least four characters) across the document, parts, report chapters, Obsidian embedded
+notes, Pandoc includes (`-H`/`-B`/`-A`/`--template` and `--defaults` equivalents) and metadata files. Only a place found exactly once is named: the displayed error replaces the temporary
+path and gutter line number (keeping caret alignment), `report_engine_failure()` emits `typst-error-location` with `source` and `line`, and `summary.py` formats `<file>:<line>: <error>` (or
+`<error>` without a temp filename when unmapped). Real included `.typ` files already named by Typst keep their path and line verbatim. Ambiguous or unmapped errors keep Typst's own words, and
+the full build record always preserves Typst's original message.
 
 ### Known faults of the cache, folders and names
 Not built: repairs. Seen on 25 December 2026 while other faults were repaired; run unless said.

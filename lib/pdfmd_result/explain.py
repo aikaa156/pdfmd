@@ -798,6 +798,9 @@ def catalogue():
         "tex-repair-packages tex-repaired",
         "TeX reported a compilation problem or a repair attempt.",
         "Inspect the first TeX error with --verbose and correct the source or missing package.")
+    add("typst-error-location",
+        "Typst reported an error in a generated file that pdfmd matched to a unique line in the sources.",
+        "Check the named source file and line, and inspect the full build record for Typst's original message.")
     add("tex-input-shadow",
         "A local TeX file shadows another file on the search path.",
         "Rename the unintended local file and check TeX input directories.")

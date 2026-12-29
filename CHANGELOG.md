@@ -1,5 +1,37 @@
 # Changelog — pdfmd.py
 
+## v3.36.51 — 2026-12-29
+
+Pre-edit state: commit `16fae6af`.
+
+**Typst errors now name the document's own line.** When Typst failed on a raw `{=typst}`
+block or inline snippet, Pandoc reported the line in its temporary file
+(`toPdfViaTempFile*.typ:159:1`). Added `typst_error_sources()`,
+`typst_source_position()`, `typst_error_place()` and `rewrite_typst_error()` in
+`lib/pdfmd_tex/failure.py` to match the failing line (or, when the full line has zero
+hits, the caret span of at least four characters) across the document, parts, report
+chapters, Obsidian embedded notes, Pandoc includes (`-H`/`-B`/`-A`/`--template` and
+`--defaults` equivalents) and metadata files. Only a match found at exactly one place is
+named; ambiguous or unmapped errors keep Typst's own words unchanged, and real `.typ`
+files already named by Typst (such as `#include "helper.typ"`) keep their path and line
+verbatim.
+
+The displayed error replaces the temporary filename and gutter line number while keeping
+caret alignment, `report_engine_failure()` emits `typst-error-location` (with `source`
+and `line`, deduplicated via `SHOWN_LOCATIONS`, documented in
+`lib/pdfmd_result/explain.py` and matched by `notice()` in
+`lib/pdfmd_result/__init__.py`), `engine_failure_reason()` prefers Typst's `error:` line
+over `Error producing PDF.`, and `lib/pdfmd_result/summary.py` formats
+`<file>:<line>: <error>` (omitting `toPdfViaTempFile*.typ` when unmapped). Both
+`lib/pdfmd_build/__init__.py` and `lib/pdfmd_report/__init__.py` preserve Typst's
+original message on `built.original_error` so `BuildRecorder.finish()` keeps the
+unrewritten diagnostic in the full build record.
+
+Tests: added `tests/test_typst_errors.py` (unit tests requiring no Pandoc/Typst plus
+CLI tests for the line-8 reproduction, full build record preservation, `--json`,
+ambiguous duplicates, `parts: auto`, `-r` `route` and `patch`, `-H head.typ`, Obsidian
+embedded notes and Typst `#include`). Not verified on Windows.
+
 ## v3.36.50 — 2026-12-29
 
 Pre-edit state: commit `486634b9`.
