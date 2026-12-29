@@ -61,6 +61,18 @@
     } catch { box.replaceChildren(el("span", "dim", ctx.words.noPreview)); }
   }
 
+  // The payload comes only from this window's project tree.
+  let dragged = null;
+  function draggable(node, path) {
+    node.draggable = true;
+    node.ondragstart = e => {
+      dragged = path;
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("application/x-colophon-project", path);
+    };
+    node.ondragend = () => { dragged = null; };
+  }
+
   function panel(ctx) {
     const { api, words: w } = ctx;
     const status = el("div", "cvStatus"), pages = el("div", "cvPages"), bar = el("div", "cvBar");
@@ -96,9 +108,10 @@
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
     function draw() {
       const strip = el("div", "cvStrip");
-      row(formats, stars, counts, ctx.limit()).forEach((ids, i) => {
+      (formats.length === 1 ? [[formats[0].id]] : row(formats, stars, counts, ctx.limit())).forEach((ids, i) => {
         if (!ids.length) return;
-        const group = el("div", "cvGroup", el("small", "", i ? w.used : "★ " + w.starred));
+        const group = el("div", "cvGroup");
+        if (formats.length > 1) group.append(el("small", "", i ? w.used : "★ " + w.starred));
         for (const id of ids) {
           const f = formats.find(item => item.id === id);
           const b = button("cvFormat", title(f), () => run(f));
@@ -112,10 +125,8 @@
         strip.append(group);
       });
       bar.replaceChildren(strip);
-      if (formats.length === 1) {
-        if (!strip.childElementCount) strip.append(button("cvFormat", title(formats[0]), () => run(formats[0])));
-        return;
-      }
+      observer?.disconnect();
+      if (formats.length === 1) return;
       const more = button("cvMore cvFormat", w.more, () => pick(more));
       more.prepend(el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))));
       const next = button("cvNext", "›", () => {
@@ -140,7 +151,6 @@
         next.textContent = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1 ? "‹" : "›";
       };
       strip.onscroll = resize;
-      observer?.disconnect();
       observer = new ResizeObserver(resize);
       observer.observe(strip);
     }
@@ -227,6 +237,15 @@
       pages.replaceChildren(card(path));
       draw();
     }
+    tab.ondragover = e => {
+      if (dragged && !running) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+    };
+    tab.ondrop = e => {
+      if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
+      e.preventDefault();
+      show(dragged);
+      dragged = null;
+    };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return show(path);
@@ -237,7 +256,7 @@
     };
     return tab;
   }
-  const api = { panel, binary, choices, row, make };
+  const api = { panel, binary, choices, row, make, draggable };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);

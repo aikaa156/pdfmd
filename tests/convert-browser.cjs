@@ -1,4 +1,4 @@
-// From the checkout, node tests/convert-browser.cjs PYTHON [SCREENSHOT_FOLDER]. Needs Playwright and Pandoc.
+// From the checkout, node tests/convert-browser.cjs PYTHON [SCREENSHOT_FOLDER]. Needs Playwright, Pandoc and a PDF engine. On Windows use an ASCII temporary directory for the Office filter.
 const {chromium}=require('playwright'), fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),rl=require('node:readline'),assert=require('node:assert/strict');
 async function test(){
 const py=process.argv[2]||'python',out=process.argv[3];
@@ -22,7 +22,7 @@ await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.contin
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
-await page.locator('.tab.on').waitFor();
+await page.locator('#tabs .tab.on').waitFor();
 await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
@@ -36,7 +36,7 @@ assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
 assert.match(fs.readFileSync(path.join(project,'report-3.txt'),'utf8'),/Rates of reaction/);
 if(out)await page.screenshot({path:path.join(out,'convert-35.png')});
 await tab.locator('[role=status] button').click();
-await page.locator('.tab.on').getByText('report-3.txt').waitFor();
+await page.locator('#tabs .tab.on').getByText('report-3.txt').waitFor();
 await page.locator('.tab').getByText('Convert').click();
 assert.equal(await tab.locator('.cvPaper').count(),2);
 const more=tab.getByText('More',{exact:true});
@@ -60,11 +60,26 @@ assert.ok(await tab.locator('.cvStrip').evaluate(e=>e.scrollLeft>0));
 await more.click();
 assert.ok(await search.isVisible());
 await search.press('Escape');
+await page.setViewportSize({width:1480,height:840});
 await page.reload();
-await page.locator('.tab.on').waitFor();
+await page.locator('#tabs .tab.on').waitFor();
 await page.locator('#side .row').filter({hasText:'report.md'}).first().click({button:'right'});
 await page.locator('.mi').getByText('Convert',{exact:true}).click();
 await tab.getByText('Jira',{exact:true}).waitFor();
+await tab.getByText('PDF',{exact:true}).click();
+await tab.locator('canvas').waitFor({timeout:45000}).catch(async e=>{
+  throw Error((await tab.locator('[role=status]').innerText())+' '+e.message);
+});
+assert.ok(fs.readFileSync(path.join(project,'report.pdf')).subarray(0,5).equals(Buffer.from('%PDF-')));
+if(out)await page.screenshot({path:path.join(out,'convert-03.png')});
+await tab.getByText('Word',{exact:true}).click();
+await page.waitForFunction(()=>!document.querySelector('.cvStatus').textContent.includes('Converting'),null,{timeout:30000});
+assert.match(await tab.locator('.cvStatus').innerText(),/report[.]docx/);
+const docx=page.locator('#side .row').filter({hasText:'report.docx'}).first();
+await docx.dragTo(tab.locator('.cvPages'));
+await tab.locator('.cvPage').getByText('report.docx',{exact:true}).waitFor();
+assert.equal(await tab.locator('.cvFormat').count(),1);
+await tab.getByText('PDF',{exact:true}).waitFor();
 assert.deepEqual(errors,[]);
 console.log('Convert tab passed');
 }finally{if(browser)await browser.close();server.kill()}

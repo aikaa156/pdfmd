@@ -999,6 +999,7 @@
       panel.append(el("h3", {}, "Files"));
       fileTree(panel);
       if (treeNote(S.project)) panel.append(el("div", { className: "dim small", style: "padding:6px 12px" }, treeNote(S.project)));
+      if (file()?.view === "convert") return;
       const outline = S.cur ? await api.outline(S.cur).catch(() => []) : [];      // a file that is gone has none
       const live = S.cur ? headings(file().text) : outline;
       if (S.cur) panel.append(el("h3", {}, "Outline"));
@@ -1050,7 +1051,13 @@
         r.classList.add("dir"); panel.append(r);
         if (open) walk(sub, path + "/", depth + 1);
       }
-      for (const n of d.files.sort((a, b) => byName(a.name, b.name))) panel.append(row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14)), n.kind === "markdown" && pinButton(panel.lastChild, n.name), panel.lastChild.addEventListener("contextmenu", e => rowMenu(e, n));
+      for (const n of d.files.sort((a, b) => byName(a.name, b.name))) {
+        const item = row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14);
+        panel.append(item);
+        if (n.kind === "markdown") pinButton(item, n.name);
+        if (file()?.view === "convert" && AppConvert.choices(S.exports, n.name).length) AppConvert.draggable(item, n.name);
+        item.addEventListener("contextmenu", e => rowMenu(e, n));
+      }
     };
     walk(root, "", 0);
   }
@@ -1324,7 +1331,7 @@
     return n && AppKeys.parse(S.commands.commands["window.tabs"].winNumbers + "+" + n) === key ? (n === "9" ? "tabLast" : "tab" + n) : undefined;
   };
   function onKey(e) {
-    if (document.body.inert) return;
+    if (document.body.inert || e.target.closest?.(".cvPicker")) return;
     if (S.waiting) { e.preventDefault(); e.stopPropagation(); S.waiting(e); return; }          // a new shortcut is being pressed (settings)
     if (pops.length && menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === "Escape" && S.layout === "focus") setLayout("split");
