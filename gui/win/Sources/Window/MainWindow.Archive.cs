@@ -45,7 +45,8 @@ public partial class MainWindow
     {
         var other = Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault(w => w != this && w._archive is { } open && OpenArchives.Same(open, archive));
         if (other is not null) { if (!IsSmoke) other.Activate(); return; }
-        await OpenFolderAsync(Path.GetDirectoryName(Path.GetFullPath(archive))!, null, archive: Path.GetFullPath(archive));
+        // Started from a folder that is always there: the archive's own may be gone while pdfmd still has text of it.
+        await OpenFolderAsync(Path.GetTempPath(), null, archive: Path.GetFullPath(archive));
     }
 
     /// <summary>The server has it open.</summary>
@@ -76,6 +77,7 @@ public partial class MainWindow
     private async Task<bool> SettleArchiveAsync(string what)
     {
         var ask = false;
+        string? beside = null;
         while (true)
         {
             if (_closed || _archive is null) return true;
@@ -97,11 +99,18 @@ public partial class MainWindow
                     var saved = await SaveArchiveAsync();
                     if (saved is null) return true;               // Close Anyway: what has reached pdfmd waits for the next start
                     if (saved == false) return false;             // the page says why
+                    var first = ArchiveName;
+                    if (_serve is { HasExited: false } serve) FollowArchive(ServerCall.Text(await ServerCall.TellAsync(serve.Info, HttpMethod.Get, "/api/mdz", null, SaveLimit), "file"));
+                    if (ArchiveName != first) beside = $"Another program had changed “{first}”, so your text was saved beside it, as “{ArchiveName}”.";
                 }
                 else discard = true;
             }
             if (!MayEndBuild(what)) return false;
-            if (await EndArchiveAsync(discard)) return true;
+            if (await EndArchiveAsync(discard))
+            {
+                if (beside is not null) Inform(beside);      // the page said so too, but it goes with the window
+                return true;
+            }
             ask = true;                                           // typed after the last save, or the file is gone
         }
     }
@@ -219,7 +228,7 @@ public partial class MainWindow
                 if (left.Any(a => OpenArchives.Same(a, archive)))
                 {
                     var window = this;
-                    if (_folder is not null || _closed)
+                    if (_folder is not null || _starting || _closed)
                     {
                         window = another?.Invoke() ?? new MainWindow(new CommandLineTarget(null, null, null));
                         window.Show();
@@ -265,7 +274,9 @@ public partial class MainWindow
         if (_closed || _archive != archive) return;
         if (held is null) { await SayAsync($"pdfmd does not answer now, so {Path.GetFileName(file)} was not opened"); return; }
         if (held == true) { await SayAsync($"{ArchiveName} is open to read only: choose Enable Editing first"); return; }
-        OpenOutside(file, OwnApp.IsDocument(file) && !OwnApp.CanHoldMacros(file) && _mark.PutOn(file));
+        // Marked whatever becomes of it: one that is only shown in Explorer is a double click away from running.
+        if (!_mark.PutOn(file)) { await SayAsync($"{Path.GetFileName(file)} was not opened: Windows could not mark it as a file from the internet"); return; }
+        OpenOutside(file, OwnApp.IsDocument(file) && !OwnApp.CanHoldMacros(file));
     }
 
     // ---------- a copy for sharing --------------------------------------------------------------------------------------------------------------

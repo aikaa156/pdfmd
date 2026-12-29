@@ -101,6 +101,8 @@ internal static class SelfTest
                 OpenArchives.Remember(@"C:\x\two.mdz");
                 Equal(1, OpenArchives.All().Count, "after a broken file");
                 Equal(1, Directory.GetFiles(dir).Length, "files in the folder");
+                using (new FileStream(AppPaths.ArchivesFile, FileMode.Open, FileAccess.Read, FileShare.None)) OpenArchives.Remember(@"C:\x\three.mdz");
+                Equal(1, OpenArchives.All().Count, "a list that another program holds is not written over");
             }
             finally { Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", before); Directory.Delete(dir, true); }
         });
@@ -110,12 +112,15 @@ internal static class SelfTest
             var dir = Scratch();
             try
             {
+                static bool Marked(string file) => ArchiveSmoke.Mark(file).Contains("ZoneId=3");
                 string marked = Path.Combine(dir, "a.mdz"), plain = Path.Combine(dir, "b.mdz"), word = Path.Combine(dir, "c.docx"), other = Path.Combine(dir, "d.docx");
                 foreach (var file in new[] { marked, plain, word, other }) File.WriteAllText(file, "x");
                 using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /c echo [ZoneTransfer]> \"" + marked + ":Zone.Identifier\"")
                     { UseShellExecute = false, CreateNoWindow = true })!) made.WaitForExit(20000);
                 True(DownloadMark.Of(marked).PutOn(word), "the mark was put on");
                 True(DownloadMark.Of(plain).PutOn(other), "nothing had to be put on");
+                True(!Marked(other), "a file of an unmarked archive stays unmarked");
+                True(DownloadMark.Of(Path.Combine(dir, "gone.mdz")).PutOn(other) && Marked(other), "an archive that is gone counts as from the internet");
                 using (var read = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /c more < \"" + word + ":Zone.Identifier\"")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
                     True(read.StandardOutput.ReadToEnd().Contains("[ZoneTransfer]"), "the file has the mark");

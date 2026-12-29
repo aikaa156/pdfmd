@@ -79,7 +79,9 @@ internal static class ArchiveSmoke
         var place = Path.Combine(root, "My files & more");
         Directory.CreateDirectory(place);
         var file = Path.Combine(place, "Отчёт.mdz");
-        Pack(file, ("report.md", "# Hi\n\ntext\n"), ("old.docx", "PK"));
+        Pack(file, ("report.md", "# Hi\n\ntext\n"), ("old.docx", "PK"), ("macros.doc", "PK"));
+        File.WriteAllText(Path.Combine(root, "zone.txt"), "[ZoneTransfer]\r\nZoneId=3\r\n");
+        Cmd("type \"" + Path.Combine(root, "zone.txt") + "\" > \"" + file + ":Zone.Identifier\"");
 
         // opening
         var a = await Opened(file);
@@ -94,6 +96,9 @@ internal static class ArchiveSmoke
         checks.Check("Enable Editing works", await Editing(a), await Bar(a));
         await a.EvalAsync("window.NATIVE.post({type:'openFile',path:'old.docx'});0");
         checks.Check("then its Word file opens in Word", await Smoke.WaitUntil(() => a.OutsideFiles.Contains("old.docx opens"), Short), string.Join(", ", a.OutsideFiles));
+        await a.EvalAsync("window.NATIVE.post({type:'openFile',path:'macros.doc'});0");
+        checks.Check("one that can hold macros is only shown, and both carry the mark of the download",
+            await Smoke.WaitUntil(() => a.OutsideFiles.Contains("macros.doc in its folder"), Short) && new[] { "old.docx", "macros.doc" }.All(n => Mark(Path.Combine(a.Folder!, n)).Contains("ZoneId=3")), string.Join(", ", a.OutsideFiles));
         checks.Check("typing makes the window unsaved, and the file stays as it was", await Typed(a, "Mine. ") && Inside(file) == "# Hi\n\ntext\n" && a.Title == "Отчёт.mdz *", a.Title + ", " + Inside(file));
         var asked = new List<string>();
         var says = MessageBoxResult.Cancel;
@@ -167,6 +172,54 @@ internal static class ArchiveSmoke
         checks.Check("Save writes the first and opens the second", Inside(file).StartsWith("Before the crash. ", StringComparison.Ordinal) && f.Archive == second && await Text(f) == "# Second\n" && OpenArchives.All().SequenceEqual(new[] { second }),
             f.Title + ", " + string.Join(", ", OpenArchives.All()));
 
+        // another program changes the file meanwhile
+        asked.Clear();
+        await Editing(f);
+        await Typed(f, "Mine too. ");
+        Pack(second, ("report.md", "# Theirs\n"));
+        await f.OpenFileAsync(file);
+        await Smoke.WaitUntil(() => f.Archive == file && f.CurrentFile == "report.md", Long);
+        var copies = Directory.GetFiles(place, "second*.mdz").Where(p => p != second).ToArray();
+        checks.Check("a save beside another program's file says where the text is, although the page goes",
+            Inside(second) == "# Theirs\n" && copies.Length == 1 && Inside(copies[0]).StartsWith("Mine too. ", StringComparison.Ordinal) && f.InformedForSmoke.Any(t => t.Contains(Path.GetFileName(copies[0]))),
+            string.Join(", ", copies.Select(Path.GetFileName)) + " | " + string.Join(" | ", f.InformedForSmoke));
+
+        // another folder is chosen while an .mdz with text from a crash is still starting
+        await Typed(f, "Left behind. ");
+        await Smoke.WaitUntil(() => Has(f.Folder, "Left behind. "), Short);
+        f.CloseForSmoke();
+        await Gone(f);
+        var plain = Path.Combine(root, "plain");
+        Directory.CreateDirectory(plain);
+        File.WriteAllText(Path.Combine(plain, "other.md"), "# Other\n");
+        var g = Window();
+        g.AnswerForSmoke = Answer;
+        g.Show();
+        await g.StartAsync();
+        var slow = g.OpenArchiveAsync(file);
+        await g.OpenFolderAsync(plain, "other.md");
+        await slow;
+        await Smoke.WaitUntil(() => g.CurrentFile == "other.md", Long);
+        await Task.Delay(1000);
+        checks.Check("the folder that was chosen last is the one that is open", g.Archive is null && g.Folder == plain && g.Title.StartsWith("other.md", StringComparison.Ordinal), g.Title + ", " + g.Archive);
+        g.Close();
+        checks.Check("the .mdz that it overtook stays remembered", await Gone(g) && OpenArchives.All().SequenceEqual(new[] { file }), string.Join(", ", OpenArchives.All()));
+
+        // the folder of the archive is not there any more
+        var moved = place + " (away)";
+        Directory.Move(place, moved);
+        f = Window();
+        f.AnswerForSmoke = Answer;
+        f.Show();
+        await f.StartAsync();
+        await f.ReopenArchivesAsync(() => Window());
+        checks.Check("text of an archive whose folder is gone is still offered", await Smoke.WaitUntil(() => f.CurrentFile == "report.md", Long) && (await Text(f)).StartsWith("Left behind. ", StringComparison.Ordinal), f.Title + " " + await Smoke.EvalString(f, "document.body.innerText.slice(0,200)"));
+        Directory.Move(moved, place);
+        says = MessageBoxResult.No;
+        await f.OpenFileAsync(second);
+        await Smoke.WaitUntil(() => f.Archive == second && f.CurrentFile == "report.md", Long);
+        says = MessageBoxResult.Yes;
+
         // a copy for sharing that the server does not have, and a file that is no archive
         var shared = Path.Combine(place, "for you.mdz");
         string? proposed = null;
@@ -194,6 +247,19 @@ internal static class ArchiveSmoke
             to.Write(bytes, 0, bytes.Length);
         }
     }
+
+    private static string Cmd(string line)
+    {
+        using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /s /c \"" + line + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        _ = run.StandardError.ReadToEndAsync();
+        var said = run.StandardOutput.ReadToEnd();
+        run.WaitForExit(20000);
+        return said;
+    }
+
+    /// <summary>The mark of a download that a file carries, as Windows' own tools see it.</summary>
+    internal static string Mark(string file) => Cmd("more < \"" + file + ":Zone.Identifier\"");
 
     private static string Inside(string file)
     {

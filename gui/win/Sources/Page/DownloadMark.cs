@@ -9,31 +9,33 @@ public sealed class DownloadMark
 {
     private const string Stream = ":Zone.Identifier";
     private readonly byte[]? _data;
-    private readonly bool _known;
 
-    private DownloadMark(byte[]? data, bool known) { _data = data; _known = known; }
+    private DownloadMark(byte[]? data) => _data = data;
 
-    public static readonly DownloadMark None = new(null, true);
+    public static readonly DownloadMark None = new(null);
 
-    /// <summary>What <paramref name="file"/> carries. A disk without streams (FAT) can hold no mark; one that cannot be read counts as unknown.</summary>
+    /// <summary>What a file gets when nobody can say where its archive came from: the mark of the internet.</summary>
+    private static readonly DownloadMark Internet = new(System.Text.Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n"));
+
+    /// <summary>What <paramref name="file"/> carries. A disk without streams (FAT) can hold no mark. One that cannot be read, or whose file is gone, counts as from the internet.</summary>
     public static DownloadMark Of(string file)
     {
+        if (!File.Exists(file)) return Internet;
         using var handle = Open(file, 0x80000000, 7, 3);                                          // read; others may do anything; it must be there
-        if (handle.IsInvalid) return Marshal.GetLastWin32Error() is 2 or 123 ? None : new(null, false);      // no such stream; no such name on this disk
+        if (handle.IsInvalid) return Marshal.GetLastWin32Error() is 2 or 123 ? None : Internet;   // no such stream; no such name on this disk
         try
         {
             using var stream = new FileStream(handle, FileAccess.Read);
             using var all = new MemoryStream();
             stream.CopyTo(all);
-            return new(all.ToArray(), true);
+            return new(all.ToArray());
         }
-        catch (IOException) { return new(null, false); }
+        catch (IOException) { return Internet; }
     }
 
-    /// <summary>Puts the mark on another file; false when that cannot be done, or when nobody knows whether there was one.</summary>
+    /// <summary>Puts the mark on another file; false when that cannot be done.</summary>
     public bool PutOn(string file)
     {
-        if (!_known) return false;
         if (_data is null) return true;
         using var handle = Open(file, 0x40000000, 0, 2);                                          // write; for itself; made anew
         if (handle.IsInvalid) return false;

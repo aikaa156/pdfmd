@@ -81,8 +81,8 @@ File, Open… in the page (Ctrl+Shift+O) opens any file that the window can show
 `pdfmd --serve FILE.mdz`, from pdfmd 3.36.20 on. The window goes by the file's name and never shows the folder that pdfmd unpacked it into. Leaving it asks Save, Don't Save or Cancel by the
 file's name. Windows ends the server by force, so the window tells pdfmd before that whether the folder can go; what it could not say leaves the text with pdfmd. The open files are
 remembered (`open-archives.json`), and the next start asks pdfmd what a crash left of them and opens it. A save has no time limit, but after `SaveTimeoutSeconds` a second Close
-offers to close anyway. A copy for sharing goes where the dialog says. A file of the archive for another app carries the archive's download mark, so that Word opens it as
-protected; one that can hold macros, or that cannot be marked, is only shown in Explorer, and while the archive is open to read only no other program gets one.
+offers to close anyway. A copy for sharing goes where the dialog says. A file of the archive for another app gets the archive's download mark first, so that Word opens it as
+protected; one that can hold macros is only shown in Explorer, one that cannot be marked not even there, and while the archive is open to read only no other program gets one.
 
 Building is the page's and the server's, as in a browser: Build, Stop, the log, the PDF and Export As go through `POST /api/build`.
 The window only hears that a build runs (`building` in the page's state) and asks before it closes, or opens another folder, over
@@ -149,8 +149,8 @@ It is not signed, so Windows SmartScreen warns when it is started.
 runs the checks that need no window: the command line, pdfmd's location and child environment,
 window placement, settings, key bindings, the files that may open in their own app and the child job.
 
-`--smoke-mdz` opens, edits, saves and closes an `.mdz` in windows outside the screen: a stranger's file, Cancel, Don't Save, a crash and the next start, a save that never ends, a file that
-is no archive. It needs pdfmd but no Pandoc, and pdfmd's data lies in its scratch folder too. By hand: the three dialogs (Open…, the question at closing, the copy for sharing), dropping
+`--smoke-mdz` opens, edits, saves and closes an `.mdz` in windows outside the screen: a stranger's file, Cancel, Don't Save, a crash and the next start, a save that never ends, a save
+beside another program's file, a folder chosen while an archive still starts, an archive whose folder is gone, a file that is no archive. It needs pdfmd but no Pandoc, and pdfmd's data lies in its scratch folder too. By hand: the three dialogs (Open…, the question at closing, the copy for sharing), dropping
 an `.mdz` onto the text and onto the preview, Open with in Explorer, and signing out of Windows with unsaved text.
 
 `--smoke` runs a real page through `pdfmd --serve`, saves an edit, builds through the page's own Build and checks the page's PDF and Log tabs, the engine passed to pdfmd, a failed build, Stop, and closing over a build;

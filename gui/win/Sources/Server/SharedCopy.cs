@@ -17,6 +17,7 @@ internal static class SharedCopy
             throw new IOException(ServerCall.Text(ServerCall.Parsed(await answer.Content.ReadAsStringAsync()), "error") ?? $"pdfmd gave no copy ({(int)answer.StatusCode}).");
         var beside = Path.Combine(Path.GetDirectoryName(place)!, ".colophon-" + Guid.NewGuid().ToString("N") + ".tmp");
         var made = false;
+        var replaces = File.Exists(place);
         try
         {
             using (var file = new FileStream(beside, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
@@ -26,10 +27,17 @@ internal static class SharedCopy
                 if (answer.Content.Headers.ContentLength is { } whole && whole != file.Length) throw new IOException("The copy did not arrive whole.");
                 file.Flush(true);
             }
-            if (File.Exists(place)) File.Replace(beside, place, null);
-            else File.Move(beside, place);
+            PutInPlace(beside, place);
             made = false;
         }
-        finally { if (made) { try { File.Delete(beside); } catch { } } }
+        finally { if (made && (!replaces || File.Exists(place))) { try { File.Delete(beside); } catch { } } }      // never the only one that is left
+    }
+
+    /// <summary>Moves a finished file to its place in one step. Windows can fail halfway through a replacement, with the old file gone and the new one still under its other name.</summary>
+    internal static void PutInPlace(string beside, string place)
+    {
+        if (!File.Exists(place)) { File.Move(beside, place); return; }
+        try { File.Replace(beside, place, null); }
+        catch (IOException) when (!File.Exists(place) && File.Exists(beside)) { File.Move(beside, place); }
     }
 }

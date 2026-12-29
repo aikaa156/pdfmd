@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private bool _closingApproved;
     private bool _leaving;          // the page is being asked, or the question is open: a second close or another folder waits for that answer
     private int _saveCalls;
+    private int _openings;
+    private bool _starting;      // a project is chosen and its server is not there yet
     private bool _closed;
     private bool _pageGone;      // the page's process ended: there is no text left to ask about
     private bool _dirty;
@@ -245,7 +247,7 @@ public partial class MainWindow : Window
     internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false, string? archive = null)
     {
         var full = Path.GetFullPath(folder);
-        if (!Directory.Exists(full))
+        if (archive is null && !Directory.Exists(full))
         {
             ShowError("That folder does not exist", full);
             return;
@@ -253,8 +255,10 @@ public partial class MainWindow : Window
 
         if (!afterSaveAs && !await MayLeaveAsync(archive is null ? "opening another folder" : "opening another file")) return;
 
+        var turn = ++_openings;      // a server takes seconds to start, and another folder can be chosen meanwhile: only the newest opening counts
+        _starting = true;
         StopServe();
-        _folder = full;
+        _folder = archive is null ? full : null;
         _currentFile = null;
         _project = new DirectoryInfo(full).Name;
         _archive = null;
@@ -267,14 +271,17 @@ public partial class MainWindow : Window
         try
         {
             var reader = file?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
-            _serve = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
+            var started = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
                                                    Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null, archive);
-            if (_closed)
+            if (_closed || turn != _openings)
             {
-                if (archive is not null) await ServerCall.TellAsync(_serve.Info, System.Net.Http.HttpMethod.Delete, "/api/mdz", new { }, SaveLimit);      // nothing was typed in it
-                StopServe();
+                // Refused when it holds text of an earlier crash: then the next start offers it.
+                if (archive is not null && !HasEnded(await ServerCall.TellAsync(started.Info, System.Net.Http.HttpMethod.Delete, "/api/mdz", new { }, SaveLimit)))
+                    OpenArchives.Remember(started.Info.Archive ?? archive);
+                started.Dispose();
                 return;
             }
+            _serve = started;
             if (archive is not null) ArchiveOpened(_serve.Info.Archive!, _serve.Info.Root ?? full);
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
@@ -287,6 +294,7 @@ public partial class MainWindow : Window
             _pageGone = false;
             await GiveNativeScriptAsync(Web.CoreWebView2);
             if (_closed) { StopServe(); return; }
+            if (turn != _openings) return;
             Web.CoreWebView2.Navigate(url);
             if (_serve.JobWarning is not null)
                 Status("pdfmd --serve is not tied to this window: it keeps running if Colophon crashes (" + _serve.JobWarning + ").");
@@ -294,18 +302,19 @@ public partial class MainWindow : Window
         }
         catch (ArchiveRefusedException refused)
         {
+            if (_closed || turn != _openings) return;
             _serve = null;
             _folder = null;
-            if (_closed) return;
             ShowError("“" + Path.GetFileName(archive) + "” was not opened", refused.Message);
         }
         catch (Exception ex)
         {
+            if (_closed || turn != _openings) return;
             _serve = null;
-            if (_closed) return;
             ShowError("The studio could not start", ex.Message);
             Status("pdfmd --serve did not start.", openButton: true);
         }
+        finally { if (turn == _openings) _starting = false; }
     }
 
     /// <summary>WebView2 says that one of its processes ended. Without this the window would show a dead page and say nothing.</summary>

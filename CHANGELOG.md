@@ -13,7 +13,11 @@ Don't Save or Cancel, and what a crash leaves is opened again at the next start
 server by force, so the window tells pdfmd before that whether the unpacked folder can go;
 what it could not say leaves the text with pdfmd. A save has no limit, but a second Close
 after `SaveTimeoutSeconds` offers to close anyway. A file of the archive for another app
-gets the archive's download mark; one that can hold macros is only shown in Explorer.
+gets the archive's download mark first; one that can hold macros is only shown in
+Explorer, and one that cannot be marked is not handed over. When a save had to go beside
+another program's change, the window says so before it closes. Of two projects opened
+quickly one after the other the last one counts, and text that a crash left is offered
+even when the folder of its archive is gone.
 
 **A copy for sharing is saved on Windows**, from a folder too: the page handed it to the
 window, which did nothing with it. The dialog names the place, and the file is written
@@ -23,7 +27,8 @@ The installer offers Colophon in "Open with" for `.mdz`, as it does for PDFs.
 
 Tests: `--selftest` has four more checks (which file is an archive, what is remembered,
 the download mark, a copy for sharing against a stand-in server that refuses, breaks off
-or answers) and `--smoke-mdz` is new. Compiled on a Mac, where neither can run: **both are
+or answers) and `--smoke-mdz` is new. A second agent read the code; what it found is repaired
+in this entry. Compiled on a Mac, where neither can run: **both are
 still to be run on Windows**, and the dialogs, dropping a file and Explorer by hand. The
 server's answers were tried against pdfmd itself, also after it was killed.
 

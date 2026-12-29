@@ -241,7 +241,7 @@ the place that the panel gave, never over a file that is open, with the permissi
 
 The Windows window (Colophon 0.6.37, `gui/win/Sources/Window/MainWindow.Archive.cs`, `--smoke-mdz`) follows the same rules, with these differences. One window holds one project, so opening another file
 leaves the archive first, with the same question. The server is ended by force there and tidies nothing up by itself, so every way out tells pdfmd first; without a page the window asks
-`DELETE /api/mdz` itself, which pdfmd refuses while there is unsaved text. The download mark is the stream `Zone.Identifier`. A server that stops is not started again by itself. Signing out of Windows
+`DELETE /api/mdz` itself, which pdfmd refuses while there is unsaved text. The download mark is the stream `Zone.Identifier`; every file that is handed over gets it, and one that cannot be marked is not even shown. A server that stops is not started again by itself. Signing out of Windows
 is not handled: the text that has reached pdfmd waits for the next start.
 
 ### What `--attach-source` and `--restore` give
