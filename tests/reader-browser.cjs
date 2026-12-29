@@ -40,6 +40,12 @@ if(layout){
   await password.fill('ключ ');await password.press('Enter');
   await page.locator('.pdfPage canvas').first().waitFor();
   assert.equal(await password.count(),0);
+  assert.ok(await page.getByTitle('Pen',{exact:true}).isDisabled());
+  await page.getByTitle('Contents',{exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Bookmarks'}).count(),0);
+  // The original is valid apart from its missing trailer marker. Let pdf.js recover it.
+  fs.writeFileSync(pdf,original.subarray(0,original.lastIndexOf('%%EOF')));
+  await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
   assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,decodeURIComponent(location.href)]).includes('ключ')),false);
   fs.writeFileSync(pdf,original);await page.reload();
 }
@@ -49,10 +55,12 @@ if(layout){
   await page.emulateMedia({colorScheme:'dark'});
   await page.waitForTimeout(100);assert.equal(await scheme(),'dark');
   await page.setViewportSize({width:720,height:580});
-  assert.equal(await page.locator('.pdfBar .zoom').isVisible(),false);
+  await page.locator('.pdfBar .zoom').waitFor({state:'hidden'});
   await page.getByTitle('Reader settings').click();
   const menu=page.locator('.readerSettings');
-  await menu.getByLabel('Look').selectOption('light');
+  assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('/'));
+  await menu.getByRole('radio',{name:'Light',exact:true}).check();
+  await menu.getByLabel('Language').selectOption('en');
   assert.equal(await scheme(),'light');
   const before=await menu.locator('.zoom').innerText();
   await menu.getByTitle('Larger').click();
@@ -61,6 +69,7 @@ if(layout){
   await page.setViewportSize({width:1440,height:900});
   await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
   assert.equal(await scheme(),'light');
+  assert.ok((await page.getByTitle('Go to a page',{exact:true}).innerText()).includes('of'));
 }
 const scope=await page.evaluate(async()=>Promise.all(['/api/project','/api/raw?path=neighbour.pdf','/api/pdf?path=neighbour.pdf'].map(async p=>(await fetch(p)).status)));
 console.log("Project and sibling access",scope);
@@ -204,10 +213,14 @@ const top=await page.locator('.pdfPages').boundingBox();
 await page.keyboard.press('Control+f');
 assert.deepEqual(await page.locator('.pdfPages').boundingBox(),top);await page.locator('.pdfFind input').fill('acid');
 await page.waitForFunction(()=>document.querySelector('.pdfFind').textContent.includes('1 of 4'));
+await page.waitForSelector('.readerTicks i.now');
+await page.keyboard.press('Enter');assert.match(await page.locator('.pdfFind').innerText(),/2 of 4/);
+await page.keyboard.press('Shift+Enter');assert.match(await page.locator('.pdfFind').innerText(),/1 of 4/);
 await page.keyboard.press('Escape');await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByRole('button',{name:'Pages',exact:true}).click({timeout:5000});
 await page.locator('.readerSide canvas').first().waitFor({timeout:3000});
 assert.equal(await page.locator('.readerThumb[aria-current=page]').count(),1);
+assert.equal(await page.locator('.readerTicks i').count(),0);
 assert.equal((await page.locator('.readerSide').boundingBox()).width,196);
 await page.getByRole('button',{name:'Bookmarks'}).click();
 await page.setViewportSize({width:900,height:740});
@@ -259,4 +272,4 @@ assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select'
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>test(false)).catch(e=>{console.error(e.message.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})

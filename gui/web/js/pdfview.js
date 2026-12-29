@@ -43,7 +43,7 @@
       const paints = tool === "highlight" || tool === "pen", t = tool === "pen" ? "pen" : "highlight";
       for (const id in buttons) { buttons[id].classList.toggle("on", id === tool); buttons[id].setAttribute("aria-pressed", id === tool); buttons[id].disabled = id !== "select" && !canMark(); }
       swatches.replaceChildren(...palette(t).map(c => { const b = el("button", { type: "button", title: "Colour " + c, disabled: !paints, onclick: () => { o.store.set("pdf.colour." + t, c); showBar(); } }, el("i", {})); b.firstChild.style.background = c; b.classList.toggle("on", paints && c === colourOf(t)); return b; }));
-      undoBtn.disabled = !done.length || !canMark(); for (const b of zoomSays.parentNode.querySelectorAll("button")) b.disabled = !scale; zoomSays.textContent = scale ? Math.round(100 * scale / UNIT) + " %" : ""; list.dataset.tool = tool;
+      undoBtn.disabled = !done.length || !canMark(); pageSays.disabled = !scale; for (const b of zoomSays.parentNode.querySelectorAll("button")) b.disabled = !scale; zoomSays.textContent = scale ? Math.round(100 * scale / UNIT) + " %" : ""; list.dataset.tool = tool;
     }
     function setTool(id) { choose(null); tool = id !== "select" && !canMark() ? "select" : id; showBar(); }
     // One line above the pages: why this PDF takes no marks, or what became of them.
@@ -184,7 +184,7 @@
         const index = current();
         o.pageChanged?.(index);
         const page = el("b", {textContent:String(index + 1)});
-        const of = {ru:"из", kk:"/"}[navigator.language.split("-")[0]] || "of";
+        const of = o.shortPage?.matches ? "/" : {ru:"из", kk:"/"}[o.locale?.() || navigator.language.split("-")[0]] || "of";
         pageSays.replaceChildren(page, el("span", {textContent:of + " " + pages.length}));
       } else pageSays.textContent = pages.length ? (current() + 1) + " / " + pages.length : "";
     };
@@ -559,7 +559,7 @@
           canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
           await page.render({ canvas, viewport: view }).promise;
         } catch { canvas.remove(); }
-      }, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
+      }, refreshPage: showPage, refreshTools: showBar, zoom: step, setTool, find, next, askPage, travel, get found() { return { hits, at, says: foundSays.textContent }; }, get tool() { return tool; }, get marks() { return [...marks.values()]; }, get chosen() { return chosen; }, get pages() { return pages; }, get scale() { return scale; }, canUndo: () => done.length > 0,
       shown() { if (doc) { resize(); nearby(); } },
       close() { closed = true; clearTimeout(timer); clearTimeout(resize.t); document.removeEventListener("pointerup", outside); document.removeEventListener("selectionchange", selecting); document.removeEventListener("pointerup", restful); document.removeEventListener("pointercancel", restful); watch.disconnect(); pages.forEach(drop); doc?.destroy(); box.remove(); },
     };

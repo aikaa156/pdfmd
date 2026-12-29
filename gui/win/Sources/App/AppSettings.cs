@@ -5,6 +5,9 @@ namespace ColophonWin;
 
 public sealed class AppSettings
 {
+    /// <summary>Recent PDFs in the empty reader, for this session only. Default 3, zero hides the list.</summary>
+    public int ReaderRecentFiles { get; set; } = 3;
+
     public int ServerStartTimeoutSeconds { get; set; } = 20;
     public int SaveTimeoutSeconds { get; set; } = 15;
 

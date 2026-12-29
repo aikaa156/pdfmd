@@ -29,6 +29,43 @@ public partial class MainWindow
 
     private List<MainWindow>? _readers;
     private static MainWindow? _frontReader;
+    private static readonly List<string> RecentReaders = new();
+    private string[] _recentChoices = Array.Empty<string>();
+    private bool _emptyReader;
+
+    private async Task EmptyReaderAsync()
+    {
+        if (_leaving || _starting || _serve == null || _emptyReader) return;
+        _leaving = true;
+        try
+        {
+            if (!await ConfirmCloseAsync() || _closed || _readers?.Count != 1) return;
+            var folder = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "reader-empty"));
+            _emptyReader = true;
+            _target = new CommandLineTarget(null, null, null);
+            _recentChoices = RecentReaders.Where(File.Exists).ToArray();
+            // Keep the normal origin checks. Serve only the UI, scoped to an absent PDF
+            // in a dedicated directory, with no access to the previous document.
+            await OpenFolderAsync(folder.FullName, Guid.NewGuid().ToString("N") + ".pdf", afterSaveAs: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status("Could not open the empty reader.");
+        }
+        finally { _leaving = false; }
+    }
+
+    private async Task FillReaderAsync(string path)
+    {
+        if (!_emptyReader || _starting || !File.Exists(path) ||
+            !Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return;
+        var target = CommandLineTarget.Parse(new[] { path });
+        if (target.Folder == null || target.File == null) return;
+        _target = target;
+        _emptyReader = false;
+        await OpenFolderAsync(target.Folder, target.File, afterSaveAs: true);
+    }
+
     private static string Preference => Path.Combine(AppPaths.DataDir, "reader-windows.txt");
     internal static bool PreferTabs => !File.Exists(Preference);
 
@@ -46,6 +83,11 @@ public partial class MainWindow
     {
         var other = forceTab || PreferTabs ? group ?? _frontReader : null;
         if (other?._closed == true || other?._leaving == true || other?._readers == null) other = null;
+        if (other?._emptyReader == true && target.Folder != null && target.File != null)
+        {
+            await other.FillReaderAsync(Path.Combine(target.Folder, target.File));
+            return;
+        }
         var next = new MainWindow(target);
         if (other?.IsSmoke == true) { next.IsSmoke = true; next.ShowInTaskbar = false; next.ShowActivated = false; }
         next.JoinReader(other);
@@ -90,6 +132,15 @@ public partial class MainWindow
     {
         if (_readers == null || !_webReady || _closed) return;
         SetReaderVisible(IsVisible);
+        if (_emptyReader)
+        {
+            var empty = new {
+                tabs = Array.Empty<object>(), active = -1, preferTabs = PreferTabs,
+                recent = _recentChoices.Select(path => new { name = Path.GetFileName(path), folder = Path.GetFileName(Path.GetDirectoryName(path)) })
+            };
+            _ = EvalAsync("window.readerTabs?.(" + JsonSerializer.Serialize(empty) + ");0");
+            return;
+        }
         var state = new {
             tabs = _readers.Select(w => new { name = w._target.File, dirty = w._dirty }),
             active = _readers.IndexOf(this), preferTabs = PreferTabs
@@ -128,6 +179,7 @@ public partial class MainWindow
         var pick = new Microsoft.Win32.OpenFileDialog { Filter = "PDF documents|*.pdf", CheckFileExists = true };
         if (pick.ShowDialog(this) != true || !Path.GetExtension(pick.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return;
         if (!IsSmoke) Application.Current.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        if (_emptyReader) { await FillReaderAsync(pick.FileName); return; }
         if (_readers == null && PreferTabs && ReaderHub.ForwardOrListen(pick.FileName)) return;
         await OpenReaderAsync(CommandLineTarget.Parse(new[] { pick.FileName }), _readers == null ? null : this, forceTab);
         if (_target.Folder == null && _folder == null) { _closingApproved = true; Close(); }
@@ -136,13 +188,25 @@ public partial class MainWindow
     private async Task ReaderCommand(string? command, JsonElement data)
     {
         if (_readers == null || _leaving || !IsVisible) return;
-        if (command == "openFolder" || command == "add")
+        if (command == "opened" && !_emptyReader && _target.Folder != null && _target.File != null)
+        {
+            var path = Path.Combine(_target.Folder, _target.File);
+            RecentReaders.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+            RecentReaders.Insert(0, path);
+            var limit = Math.Max(0, _settings.ReaderRecentFiles);
+            if (RecentReaders.Count > limit) RecentReaders.RemoveRange(limit, RecentReaders.Count - limit);
+        }
+        else if (command == "recent" && _emptyReader && data.TryGetProperty("index", out var n) &&
+                 n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var at) && at >= 0 && at < _recentChoices.Length)
+            await FillReaderAsync(_recentChoices[at]);
+        else if (command == "openFolder" || command == "add")
         {
             await PickReader(command == "add");
         }
+        else if (command == "lastTab" && _readers.Count == 1) await EmptyReaderAsync();
         else if (command == "reveal" && _target.Folder != null && _target.File != null)
             OpenOutside(Path.Combine(_target.Folder, _target.File), false);
-        else if (command == "saveAs") await SaveReaderAsAsync();
+        else if (command == "saveAs" && !_emptyReader) await SaveReaderAsAsync();
         else if (command == "switch" && data.TryGetProperty("index", out var i) && i.ValueKind == JsonValueKind.Number &&
                  i.TryGetInt32(out var index) && index >= 0 && index < _readers.Count) SwitchReader(_readers[index]);
         else if (command == "closeTab" && data.TryGetProperty("index", out var id) &&
@@ -150,7 +214,8 @@ public partial class MainWindow
         {
             var target = _readers[tab];
             if (target != this) SwitchReader(target);
-            target.Close();
+            if (_readers.Count == 1) await EmptyReaderAsync();
+            else target.Close();
         }
         else if (command == "detach" && _readers.Count > 1) LeaveReaders(true);
         else if (command == "closeWindow") Close();

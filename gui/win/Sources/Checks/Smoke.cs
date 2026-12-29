@@ -119,6 +119,15 @@ internal static class Smoke
                 log?.WriteLine("Another launch reached a tab and switched back");
             }
             finally { arrived.CloseForSmoke(); }
+            var previous = first.ServePid;
+            var recentCount = new AppSettings().ReaderRecentFiles;
+            if (recentCount != 3) return 49;
+            await first.EvalAsync("document.querySelector('.readerSlot button:last-child').click();0");
+            if (!await WaitUntilBool(first, "!!document.querySelector('.readerDrop') && !document.querySelector('.readerTab,.pdfPages,.seg')", true, 15)) return 46;
+            if (first.ServePid == previous || !await WaitUntilBool(first, "document.querySelectorAll('.readerRecent button').length > 0 && document.querySelectorAll('.readerRecent button').length <= " + recentCount, true, 4)) return 47;
+            await first.EvalAsync("document.querySelector('.readerRecent button').click();0");
+            if (!await WaitUntilBool(first, "!!document.querySelector('.pdfPage canvas')", true, 20)) return 48;
+            log?.WriteLine("Closing the last tab released its server and a recent PDF reopened");
             return 0;
         }
         finally { first.CloseForSmoke(); second.CloseForSmoke(); }
