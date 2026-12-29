@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.60 (2026-12-29, marked PDFs kept before rebuild).
 True as of pdfmd 3.36.51 (2026-12-29, Typst errors name the source line).
 True as of pdfmd 3.36.50 (2026-12-29, raw LaTeX left out in Typst).
 True as of pdfmd 3.36.49 (2026-12-29, unknown output endings).
@@ -599,10 +600,11 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
   with the warning `output-kept`. pdfmd knows its outputs by the build records (`written:`, the file and its contents). Where no record is left
   (`build-log: off`, more than `keep` later builds, a file copied or edited since) it cannot know, so it keeps a copy: a needless copy loses nothing. An
   identical copy is not made twice, and these copies are never pruned. `pdfmd --share` follows the same two rules.
-- Agreed on 2026-12-29, not built: a PDF with somebody's own marks is kept too, with a word about it; a setting switches it off. A PDF whose contents are those the build record
-  names has no marks in it; of any other one pdfmd looks for marks (annotations that are not links or form fields), and one that it cannot read counts as marked. A PDF without marks gets no copy.
-  Skim keeps its notes beside the contents, in the extended attribute `net_sourceforge_skim-app_notes`: the checksum does not see them, and `shutil.copy2` leaves them behind on the Mac
-  (tried), so the attribute is looked for and copied by itself. An identical copy is not made twice.
+- Built (3.36.60, `lib/pdfmd_output/keep.py`): a PDF with somebody's own marks is kept too, with `output-pdf-marked`; `keep-marked-pdf: false` switches it off.
+  Skim notes (`net_sourceforge_skim-app_*` extended attributes on macOS) are checked even when the PDF's checksum matches the build record, and copied onto the backup
+  (a failure refuses the overwrite). Otherwise a PDF matching the build record skips inspection; any other PDF is checked for annotations other than `/Link` and `/Widget`
+  (`pypdf`), and one that cannot be read (corrupt, encrypted, or without `pypdf`) counts as marked. A PDF without marks gets no copy, and identical copies (matching bytes
+  and Skim attributes) are not made twice.
 - Not covered: a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
   export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.
 - Built (3.36.49, lib/pdfmd_output/__init__.py): without `-t`/`--to`, an output ending that neither pdfmd nor Pandoc knows is an error naming the nearest known

@@ -145,6 +145,7 @@ UNSET = {
     "disabled": "nothing switched off",
     "options.ok-delimiter": ">",
     "options.rewrite": "on (the old file is replaced)", "options.rewrite-name": "{stem} ({n}){ext}",
+    "options.keep-marked-pdf": "on (a marked PDF is copied to the backup folder first)",
     "options.editor": "the built-in editor", "options.preset": "metadata.yaml", "options.global-metadata": "on",
 }
 
@@ -167,7 +168,7 @@ FOLDER_OPTIONS = frozenset({
     "options.pandoc-path", "options.typst-path", "options.chrome-path", "options.tesseract-path",
     "options.soffice-path", "options.dot-path", "options.mmdc-path", "options.poppler-path",
     "options.ghostscript-path", "options.mutool-path",
-    "options.global-metadata", "options.preset", "options.rewrite", "options.rewrite-name", "options.fallback", "options.missing", "options.citation-engine",
+    "options.global-metadata", "options.preset", "options.rewrite", "options.rewrite-name", "options.keep-marked-pdf", "options.fallback", "options.missing", "options.citation-engine",
     "options.numbered-references", "options.csl-fallback", "options.fullcite-list", "options.attach-bibliography", "options.pdf-engine", "options.engine-fallback", "options.tex-repair", "options.pandoc-memory", "options.css-scope", "options.indent", "options.paragraph-spacing", "options.bibliography-indent",
     "options.typst-line-spacing", "options.figure-fit", "options.page-numbers",
     "options.bibliography-line-spacing",
@@ -995,6 +996,10 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.rewrite-name", "The name of the numbered copy",
              "A template with {n} (1, 2, ...), {stem}, {ext} (with its dot) and {date}: `{stem} ({n}){ext}`, `{stem}-{n}{ext}`, "
              "`{stem}_{date}-{n}{ext}`. No folders.", "Output"),
+        choice("options.keep-marked-pdf", "Keep a copy of a marked PDF before a build replaces it", on_off, "",
+               "On (default): before overwriting a PDF with marks (annotations other than links or form fields), Skim notes, "
+               "or one that cannot be read to check for marks, copy it to the backup folder (preserving Skim extended "
+               "attributes on macOS). Off: replace it without keeping a copy.", "Output"),
         # -- what a build prints
         choice("options.json-paths", "Paths in the JSON build result",
                (("absolute", "absolute paths"), ("home", "use ~/ under the home folder"),

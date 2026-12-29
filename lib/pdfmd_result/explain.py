@@ -87,6 +87,9 @@ def catalogue():
     add("output-kept",
         "No build record says that pdfmd wrote the file that this output replaced, so a copy of it was kept.",
         "Nothing is lost: the message names the copy. Choose another name with -o to leave such a file alone.")
+    add("output-pdf-marked",
+        "The PDF being replaced has marks (annotations other than links or form fields), Skim notes, or could not be read to check for marks, so a copy was kept.",
+        "Nothing is lost: the message names the copy (with Skim notes preserved on macOS). Set keep-marked-pdf: false to turn this off, or pass -o to write elsewhere.")
     add("config-duplicate",
         "A settings file gives one key twice, and the last one counts.",
         "Remove one of the two lines.")

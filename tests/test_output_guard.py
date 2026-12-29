@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401
@@ -425,6 +426,278 @@ class FromPdf(Project):
         done = self.run_pdfmd("plain.txt", "--text-to-markdown", "-o", "mine.md")
         self.assertEqual(done.returncode, 0, done.said)
         self.assertEqual(self.copies(), ["mine\n"])
+
+
+def _make_pdf_bytes(*subtypes: str, password: str | None = None) -> bytes:
+    """Build a valid 1-page PDF containing annotations of the given ``/Subtype`` names."""
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, FloatObject, NameObject, TextStringObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=200, height=200)
+    if subtypes:
+        annots = ArrayObject()
+        for subtype in subtypes:
+            annot = DictionaryObject({
+                NameObject("/Type"): NameObject("/Annot"),
+                NameObject("/Subtype"): NameObject("/" + subtype),
+                NameObject("/Rect"): ArrayObject([FloatObject(10), FloatObject(10), FloatObject(50), FloatObject(30)]),
+                NameObject("/Contents"): TextStringObject(f"note {subtype}"),
+            })
+            annots.append(writer._add_object(annot))
+        page[NameObject("/Annots")] = annots
+    if password is not None:
+        writer.encrypt(password)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+class MarkedPdf(Project):
+    """A PDF with somebody's marks (or unreadable, or with Skim notes) is kept before a rebuild."""
+
+    def native(self, *arguments):
+        return (*arguments, "-e", "inkmd", "--to", "pdf")
+
+    def kept_bytes(self, folder=".backups"):
+        place = self.folder / folder
+        return [path.read_bytes() for path in sorted(place.iterdir())] if place.is_dir() else []
+
+    def kept_files(self, folder=".backups"):
+        place = self.folder / folder
+        return sorted(place.iterdir()) if place.is_dir() else []
+
+    def _has_pypdf(self):
+        try:
+            import pypdf  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+    def test_build_record_match_with_no_skim_skips_pypdf(self):
+        import pdfmd  # noqa: F401 -- puts lib/ on the path
+        from pdfmd_output import keep
+
+        first = self.run_pdfmd(*self.native("notes.md"))
+        self.assertEqual(first.returncode, 0, first.said)
+        target = self.folder / "notes.pdf"
+        self.assertTrue(target.is_file())
+        with mock.patch.object(keep, "pdfmd_wrote", return_value=True), \
+                mock.patch.object(keep, "skim_attributes", return_value={}), \
+                mock.patch.object(keep, "pdf_marks_status", side_effect=AssertionError("should not inspect PDF")):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+        self.assertEqual(self.kept_files(), [])
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_unmarked_pdf_without_record_gets_no_copy(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        for label, subtypes in (("plain", ()), ("links and widgets", ("Link", "Widget"))):
+            with self.subTest(label=label):
+                data = _make_pdf_bytes(*subtypes)
+                (self.folder / "notes.pdf").write_bytes(data)
+                done = self.run_pdfmd(*self.native("notes.md"), log="off")
+                self.assertEqual(done.returncode, 0, done.said)
+                self.assertNotIn("output-pdf-marked", done.said)
+                self.assertNotIn("WARN", done.said)
+                self.assertEqual(self.kept_files(), [])
+
+    def test_marked_pdf_subtypes_are_kept_and_deduplicated(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        for subtype in ("Highlight", "Text", "FreeText", "Ink", "Stamp", "Square", "Underline", "StrikeOut"):
+            with self.subTest(subtype=subtype):
+                if (self.folder / ".backups").exists():
+                    shutil.rmtree(self.folder / ".backups")
+                data = _make_pdf_bytes(subtype)
+                (self.folder / "notes.pdf").write_bytes(data)
+                done = self.run_pdfmd(*self.native("notes.md"), "--strict", "--json", log="off")
+                self.assertEqual(done.returncode, 0, done.said)
+                record = json.loads(done.stdout)
+                self.assertIn("output-pdf-marked", [item["id"] for item in record["warnings"]])
+                self.assertEqual(self.kept_bytes(), [data])
+                # Second rebuild over identical marked PDF does not duplicate the backup copy.
+                (self.folder / "notes.pdf").write_bytes(data)
+                again = self.run_pdfmd(*self.native("notes.md"), log="off")
+                self.assertEqual(again.returncode, 0, again.said)
+                self.assertIn("has marks in it", again.stderr)
+                self.assertEqual(self.kept_bytes(), [data])
+
+    def test_edited_after_build_with_marks_is_kept(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        first = self.run_pdfmd(*self.native("notes.md"))
+        self.assertEqual(first.returncode, 0, first.said)
+        marked = _make_pdf_bytes("Highlight")
+        (self.folder / "notes.pdf").write_bytes(marked)
+        second = self.run_pdfmd(*self.native("notes.md"))
+        self.assertEqual(second.returncode, 0, second.said)
+        self.assertIn("has marks in it", second.stderr)
+        self.assertEqual(self.kept_bytes(), [marked])
+
+    def test_corrupt_and_encrypted_pdfs_count_as_marked(self):
+        corrupt = b"%PDF-1.4\ncorrupt\n"
+        (self.folder / "notes.pdf").write_bytes(corrupt)
+        done = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertIn("could not be read", done.stderr)
+        self.assertEqual(self.kept_bytes(), [corrupt])
+
+        if self._has_pypdf():
+            shutil.rmtree(self.folder / ".backups")
+            try:
+                encrypted = _make_pdf_bytes(password="secret")
+            except (ImportError, NotImplementedError):
+                self.skipTest("pypdf encryption backend unavailable")
+            (self.folder / "notes.pdf").write_bytes(encrypted)
+            done_enc = self.run_pdfmd(*self.native("notes.md"), log="off")
+            self.assertEqual(done_enc.returncode, 0, done_enc.said)
+            self.assertIn("could not be read", done_enc.stderr)
+            self.assertEqual(self.kept_bytes(), [encrypted])
+
+    def test_missing_pypdf_counts_as_marked(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        data = b"%PDF-1.4\n%%EOF\n"
+        target = self.folder / "notes.pdf"
+        target.write_bytes(data)
+        with mock.patch.object(pdfmd, "pypdf", None), \
+                mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                mock.patch.object(keep, "skim_attributes", return_value={}):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+        self.assertIn("could not be read", stderr.getvalue())
+        self.assertEqual(self.kept_bytes(), [data])
+
+    def test_skim_xattrs_mocked_cross_platform_and_failure_refuses_overwrite(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base import UsageError, xattr
+        from pdfmd_output import keep
+
+        data = b"%PDF-1.4\n%%EOF\n"
+        target = self.folder / "notes.pdf"
+        target.write_bytes(data)
+        store: dict[Path, dict[str, bytes]] = {
+            target: {
+                "net_sourceforge_skim-app_notes": b"notes-v1",
+                "net_sourceforge_skim-app_notes#S": b"notes-s",
+                "net_sourceforge_skim-app_frag-0": b"frag0",
+            },
+        }
+
+        def fake_list(path):
+            return tuple(store.get(Path(path), ()))
+
+        def fake_get(path, name):
+            return store.get(Path(path), {}).get(name)
+
+        def fake_set(path, name, value):
+            store.setdefault(Path(path), {})[name] = value
+
+        # Even when pdfmd_wrote() is True, Skim xattrs trigger keeping a copy!
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(keep, "pdfmd_wrote", return_value=True), \
+                mock.patch.object(xattr, "list_xattrs", side_effect=fake_list), \
+                mock.patch.object(xattr, "get_xattr", side_effect=fake_get), \
+                mock.patch.object(xattr, "set_xattr", side_effect=fake_set):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+            self.assertIn("Skim", stderr.getvalue())
+            copies = self.kept_files()
+            self.assertEqual(len(copies), 1)
+            self.assertEqual(store[copies[0]], store[target])
+
+            # Same PDF + same Skim notes -> no duplicate copy
+            with contextlib.redirect_stderr(io.StringIO()):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+            self.assertEqual(len(self.kept_files()), 1)
+
+            # Same PDF + changed Skim notes -> second copy!
+            store[target]["net_sourceforge_skim-app_notes"] = b"notes-v2"
+            with contextlib.redirect_stderr(io.StringIO()):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+            copies = self.kept_files()
+            self.assertEqual(len(copies), 2)
+            self.assertEqual({store[c]["net_sourceforge_skim-app_notes"] for c in copies}, {b"notes-v1", b"notes-v2"})
+
+        # Simulated set_xattr failure cleans up partial backup and raises UsageError.
+        shutil.rmtree(self.folder / ".backups")
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(keep, "pdfmd_wrote", return_value=True), \
+                mock.patch.object(xattr, "list_xattrs", side_effect=fake_list), \
+                mock.patch.object(xattr, "get_xattr", side_effect=fake_get), \
+                mock.patch.object(xattr, "set_xattr", side_effect=OSError(1, "denied")):
+            with self.assertRaises(UsageError) as caught:
+                keep.guard([target], self.folder / "notes.md", "pdf")
+        self.assertIn("could not keep", str(caught.exception))
+        self.assertEqual(self.kept_files(), [])
+        self.assertEqual(target.read_bytes(), data)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+    def test_skim_xattrs_real_macos_preserved_on_backup(self):
+        from pdfmd_base import xattr
+
+        # First build so the build record matches notes.pdf bytes!
+        first = self.run_pdfmd(*self.native("notes.md"))
+        self.assertEqual(first.returncode, 0, first.said)
+        target = self.folder / "notes.pdf"
+        original_bytes = target.read_bytes()
+        skim_data = b"bplist00-fake-skim-notes"
+        xattr.set_xattr(target, "net_sourceforge_skim-app_notes", skim_data)
+        xattr.set_xattr(target, "net_sourceforge_skim-app_notes#S", b"summary")
+
+        second = self.run_pdfmd(*self.native("notes.md"))
+        self.assertEqual(second.returncode, 0, second.said)
+        self.assertIn("has Skim notes", second.stderr)
+        copies = self.kept_files()
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(copies[0].read_bytes(), original_bytes)
+        self.assertEqual(xattr.get_xattr(copies[0], "net_sourceforge_skim-app_notes"), skim_data)
+        self.assertEqual(xattr.get_xattr(copies[0], "net_sourceforge_skim-app_notes#S"), b"summary")
+
+    def test_keep_marked_pdf_setting_turns_it_off(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        marked = _make_pdf_bytes("Highlight")
+        # Front matter
+        self.write("notes.md", "---\npdfmd-options:\n  keep-marked-pdf: false\n---\n\n" + DOCUMENT)
+        (self.folder / "notes.pdf").write_bytes(marked)
+        done = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertNotIn("output-pdf-marked", done.said)
+        self.assertEqual(self.kept_files(), [])
+        # Folder .pdfmd/config.yaml
+        self.write("notes.md", DOCUMENT)
+        self.write(".pdfmd/config.yaml", "options:\n  keep-marked-pdf: false\n")
+        (self.folder / "notes.pdf").write_bytes(marked)
+        done_folder = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done_folder.returncode, 0, done_folder.said)
+        self.assertNotIn("output-pdf-marked", done_folder.said)
+        self.assertEqual(self.kept_files(), [])
+
+    def test_keep_marked_pdf_in_batch_and_report(self):
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        marked = _make_pdf_bytes("Text")
+        self.write("a.md", "---\nchapter: 1\n---\n\n" + DOCUMENT)
+        (self.folder / "a.pdf").write_bytes(marked)
+        batch = self.run_pdfmd("-b", *self.native("a.md"), log="off")
+        self.assertEqual(batch.returncode, 0, batch.said)
+        self.assertIn("has marks in it", batch.stderr)
+        self.assertEqual(self.kept_bytes(), [marked])
+        shutil.rmtree(self.folder / ".backups")
+        if not PANDOC:
+            self.skipTest("needs Pandoc for -r")
+        (self.folder / "book.pdf").write_bytes(marked)
+        report = self.run_pdfmd("-r", *self.native("a.md"), "-o", "book.pdf", log="off")
+        self.assertEqual(report.returncode, 0, report.said)
+        self.assertIn("has marks in it", report.stderr)
+        self.assertEqual(self.kept_bytes(), [marked])
 
 
 if __name__ == "__main__":

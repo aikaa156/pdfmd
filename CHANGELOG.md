@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.60 — 2026-12-29
+
+Pre-edit state: commit `4234954e`.
+
+**A PDF with marks or Skim notes is now kept before a rebuild replaces it.** Previously,
+`guard()` in `lib/pdfmd_output/keep.py` skipped all existing PDFs unless
+`--allow-overwrite` gave up a project file, silently losing annotations or Skim notes.
+Added `keep_marked_pdf_wanted()`, `skim_attributes()`, and `pdf_marks_status()` in
+`lib/pdfmd_output/keep.py`. When `keep-marked-pdf` is on (the default; registered in
+`lib/pdfmd_setup/registry.py` and `inventory.py`, also settable per folder and document):
+Skim extended attributes (`net_sourceforge_skim-app_*` on macOS) are checked even when the
+PDF bytes match the build record; otherwise a matching build record skips PDF parsing; any
+other PDF is checked via `pypdf` for annotations whose `/Subtype` is not `/Link` or
+`/Widget`, and an unreadable PDF (corrupt, encrypted, malformed `/Annots`, or missing
+`pypdf`) counts as marked. Clean PDFs get no copy. Marked PDFs are copied to the backup
+folder with warning `output-pdf-marked` (outside `--strict`), deduplicating only when both
+file bytes and Skim extended attributes match. `keep_copy()` copies Skim extended
+attributes strictly via `pdfmd_base.xattr.set_xattr()`; if copying fails, the partial
+backup is removed and the overwrite is refused.
+
+Tests: added `MarkedPdf` in `tests/test_output_guard.py` (build-record fast path, clean
+plain/link/widget PDFs, marked subtypes and deduplication, edited-after-build, corrupt,
+encrypted, missing `pypdf`, mocked cross-platform Skim notes with changed-notes and
+failure paths, real macOS Skim xattr preservation, `keep-marked-pdf: false` in front
+matter and `.pdfmd/config.yaml`, batch and report builds). Not verified on Windows or
+Linux.
+
 ## v3.36.59 — 2026-12-29
 
 Pre-edit state: commit `0bd25dbe`.

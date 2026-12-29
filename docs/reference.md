@@ -5367,7 +5367,11 @@ Over any other file but a PDF that pdfmd did not write (`pdfmd lat.rst --to gfm`
 you corrected in Word since the last build) the output is written, and the old file is first copied to the backup folder of [`--backup`](#automatic-source-backups---backup-v380-formats-v390), `.backups/` beside it. The warning `output-kept` names the copy.
 pdfmd knows its own outputs by the build records (`build-log`): a second build over its own output says nothing. With
 `build-log: off` or `failed`, or when the output was edited or its record is gone, it cannot know, and keeps a copy. These copies
-are not pruned. A PDF is replaced without one: marks that you made in it are lost. `--share` follows the same rules.
+are not pruned. A PDF with marks (annotations other than links or form fields), Skim notes (`net_sourceforge_skim-app_*` extended
+attributes on macOS, checked even when the PDF bytes match the build record and copied onto the backup), or a PDF that cannot be read
+to check for marks (including encrypted PDFs or when `pypdf` is unavailable) is copied to the backup folder first with the warning
+`output-pdf-marked`. A PDF without marks gets no copy. Set `keep-marked-pdf: false` (under `pdfmd-options:`, in `.pdfmd/config.yaml`,
+or in `--setup`) to replace marked PDFs without keeping a copy. `--share` follows the same rules.
 
 ### Check a document before you build it
 

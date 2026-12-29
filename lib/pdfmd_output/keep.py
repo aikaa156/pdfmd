@@ -1,9 +1,10 @@
 """What is at an output's place before a build writes there (docs/design/routes.md, "An output over a file of the project").
 
 `guard()` is asked once per build, before anything is written. A file that the build reads (its settings, a preamble, bibliography,
-style, template, filter or part), or a settings file of any project, is refused; `--allow-overwrite` passes that for one run. Any other file but
-a PDF that pdfmd did not write itself (a text, a Word file with somebody's corrections, a picture), and any file that `--allow-overwrite`
-gives up, is copied to the backup folder beside it first.
+style, template, filter or part), or a settings file of any project, is refused; `--allow-overwrite` passes that for one run. Any other file
+that pdfmd did not write itself (a text, a Word file with somebody's corrections, a picture), a PDF with somebody's marks (or Skim notes,
+or one that cannot be read to check for marks), and any file that `--allow-overwrite` gives up, is copied to the backup folder beside it
+first. `keep-marked-pdf: false` switches the PDF marks check off.
 
 pdfmd knows its own outputs by the build records (`written:`, the file and its contents). Without a record (`build-log: off`, a
 record that is gone, a copied file) an output counts as somebody's work: that side loses nothing. Paths are compared as files, so
@@ -24,6 +25,8 @@ from pdfmd_log import emit
 from pdfmd_output import stale
 
 SETTINGS_NAMES = ("metadata.yaml", "metadata.yml")
+SKIM_XATTR_PREFIX = "net_sourceforge_skim-app_"
+IGNORED_PDF_ANNOT_SUBTYPES = frozenset({"Link", "Widget"})
 SNIFF = 64 * 1024                # bytes read to tell text from other data; a file-format question, not a setting
 # the keys, at any depth of a front matter, metadata or Pandoc defaults file, whose value names a file that a build reads
 NAMING_KEYS = {
@@ -241,21 +244,91 @@ def pdfmd_wrote(path: Path, document: Path) -> bool:
     return bool(record.output_sources([path], roots, first=build_record_folders(document)))
 
 
-def keep_copy(path: Path, document: Path, metadata_files) -> Path:
+def keep_marked_pdf_wanted(document: Path, metadata_files) -> bool:
+    """Whether to keep a copy of a marked PDF before a build replaces it (`keep-marked-pdf`, default on)."""
+    value = core.first_pdfmd_option(document, list(metadata_files), "keep-marked-pdf")
+    parsed = core.option_flag(value) if value is not None else None
+    return True if parsed is None else parsed
+
+
+def skim_attributes(path: Path) -> dict[str, bytes]:
+    """Return all Skim extended attributes (`net_sourceforge_skim-app_*`) on ``path`` (macOS only)."""
+    if sys.platform != "darwin":
+        return {}
+    from pdfmd_base.xattr import get_xattr, list_xattrs
+
+    found: dict[str, bytes] = {}
+    for name in list_xattrs(path):
+        if name.startswith(SKIM_XATTR_PREFIX):
+            value = get_xattr(path, name)
+            if value is not None:
+                found[name] = value
+    return found
+
+
+def pdf_marks_status(path: Path) -> str:
+    """Inspect embedded annotations of ``path``: ``"clean"``, ``"marked"``, or ``"unreadable"``."""
+    pypdf = getattr(core, "pypdf", None)
+    if pypdf is None:
+        return "unreadable"
+    import logging
+
+    pypdf_logger = logging.getLogger("pypdf")
+    previous_level = pypdf_logger.level
+    pypdf_logger.setLevel(logging.ERROR)
+    try:
+        reader = pypdf.PdfReader(str(path))
+        if reader.is_encrypted and not reader.decrypt(""):
+            return "unreadable"
+        for page in reader.pages:
+            raw_annots = page.get("/Annots")
+            if raw_annots is None:
+                continue
+            annots = raw_annots.get_object() if hasattr(raw_annots, "get_object") else raw_annots
+            if annots is None:
+                continue
+            if not isinstance(annots, list):
+                return "unreadable"
+            for ref in annots:
+                annot = ref.get_object() if hasattr(ref, "get_object") else ref
+                if not isinstance(annot, dict):
+                    return "marked"
+                subtype = str(annot.get("/Subtype", "")).lstrip("/")
+                if subtype not in IGNORED_PDF_ANNOT_SUBTYPES:
+                    return "marked"
+        return "clean"
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError,
+            NotImplementedError, pypdf.errors.PyPdfError):
+        return "unreadable"
+    finally:
+        pypdf_logger.setLevel(previous_level)
+
+
+def keep_copy(path: Path, document: Path, metadata_files, *, skim: dict[str, bytes] | None = None) -> Path:
     """The copy of ``path`` in its backup folder, an identical one that is there already or a new one. The folder and the names are
     those of `--backup`; `keep: 0`, `enabled: false` and the pruning are for a document's own history and do not count here."""
     options = core.resolve_backup_options(document, list(metadata_files), True)
     folder = core.backup_directory(path, options)
     if options.get("_backup_dir_refused"):
         raise OSError(f"{core.display_path(folder)} leads outside the project")
+    source_skim = skim_attributes(path) if skim is None else skim
     template = core.backup_template(options["format"])
     folder.mkdir(parents=True, exist_ok=True)
     kept, _ = core.deferred("pdfmd_history.backups", "backup_snapshots")(folder, path, template)
     for copy in reversed(kept):
-        if filecmp.cmp(copy, path, shallow=False):
+        if filecmp.cmp(copy, path, shallow=False) and skim_attributes(copy) == source_skim:
             return copy
     target = core.backup_target(folder, template, path, options=options)
     shutil.copy2(path, target)
+    if source_skim:
+        from pdfmd_base.xattr import set_xattr
+
+        try:
+            for name, value in source_skim.items():
+                set_xattr(target, name, value)
+        except OSError:
+            target.unlink(missing_ok=True)
+            raise
     return target
 
 
@@ -286,8 +359,8 @@ def refuse(destinations, document: Path, target: str | None, **project) -> set[P
 
 
 def guard(destinations, document: Path, target: str, *, metadata_files=(), sources=(), **project) -> None:
-    """Refuse a file of the project, then keep a copy of every other file that is about to be replaced and that pdfmd did not write; of a
-    PDF only when `--allow-overwrite` gives it up."""
+    """Refuse a file of the project, then keep a copy of every other file that is about to be replaced and that pdfmd did not write,
+    and of any PDF with marks, Skim notes, or that cannot be read to check for marks (unless `keep-marked-pdf` is off)."""
     destinations = [path for path in dict.fromkeys(map(Path, destinations)) if path.is_file()]
     for path in destinations:
         if _identity(path) in {_identity(source) for source in (document, *sources)}:
@@ -297,7 +370,39 @@ def guard(destinations, document: Path, target: str, *, metadata_files=(), sourc
                              "Give another name with -o, or another folder.")
     given_up = refuse(destinations, document, target, metadata_files=metadata_files, sources=sources, **project)
     for path in destinations:
-        if path not in given_up and _start(path).startswith(b"%PDF-") or not path.stat().st_size or pdfmd_wrote(path, document):
+        if not path.stat().st_size:
+            continue
+        if path not in given_up and _start(path).startswith(b"%PDF-"):
+            if not keep_marked_pdf_wanted(document, metadata_files):
+                continue
+            skim = skim_attributes(path)
+            written = pdfmd_wrote(path, document)
+            if written and not skim:
+                continue
+            status = "clean" if written else pdf_marks_status(path)
+            if status == "clean" and not skim:
+                continue
+            if status == "marked" and skim:
+                reason = "has marks and Skim notes"
+            elif status == "unreadable" and skim:
+                reason = "could not be read to check for marks and has Skim notes"
+            elif skim:
+                reason = "has Skim notes"
+            elif status == "marked":
+                reason = "has marks in it"
+            else:
+                reason = "could not be read to check for marks"
+            try:
+                copy = keep_copy(path, document, metadata_files, skim=skim)
+            except OSError as error:
+                stale.forget(path)
+                raise UsageError(f"{core.display_path(path)} {reason}, and pdfmd could not keep it before the {target} output "
+                                 f"replaces it ({error}). Give another name with -o, or another folder.") from None
+            emit("warning", "output-pdf-marked", f"WARN  {core.display_path(path)}: {reason}; "
+                 f"the {target} output replaces it, and the old file is kept as {core.display_path(copy)} "
+                 "(keep-marked-pdf: false turns this off)", file=sys.stderr, source=path)
+            continue
+        if pdfmd_wrote(path, document):
             continue
         try:
             copy = keep_copy(path, document, metadata_files)

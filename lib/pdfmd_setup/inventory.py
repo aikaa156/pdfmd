@@ -333,6 +333,7 @@ OPTIONS: dict[str, str | Omitted] = {
     "path-style": "options.path-style", "path-up": "options.path-up",
     "json-paths": "options.json-paths", "found-style": "options.found-style", "ok-delimiter": "options.ok-delimiter",
     "rewrite": "options.rewrite", "rewrite-name": "options.rewrite-name", "rewrite_name": "options.rewrite-name",
+    "keep-marked-pdf": "options.keep-marked-pdf",
     "preset": "options.preset", "global-metadata": "options.global-metadata",
     "editor": "options.editor",
     "stamp.enabled": "options.stamp.enabled", "stamp.mode": "options.stamp.mode", "stamp.store": "options.stamp.store",
@@ -374,7 +375,7 @@ OPTIONS: dict[str, str | Omitted] = {
 # The feature (pdfmd_help topic) of the rows no flag sets, by key prefix; a row's flags give the rest. A row whose
 # features are all switched off (`disabled:`) leaves the setup screen.
 ROW_TOPICS = {
-    "options.pagecite": "output", "options.figure-fit": "output",
+    "options.pagecite": "output", "options.figure-fit": "output", "options.keep-marked-pdf": "output",
     "options.pandoc-defaults-attribution-max-": "debug",
     "options.rst-defaults-max-": "debug",
     "options.wikilink-heading-max-": "markdown", "options.obsidian-vault-max-": "markdown",

@@ -410,6 +410,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `output-kept` | [lib/pdfmd_output/keep.py](../../lib/pdfmd_output/keep.py) |
 | `output-large` | [lib/pdfmd_build/results.py](../../lib/pdfmd_build/results.py) |
 | `output-locked` | [lib/pdfmd_report/__init__.py](../../lib/pdfmd_report/__init__.py) |
+| `output-pdf-marked` | [lib/pdfmd_output/keep.py](../../lib/pdfmd_output/keep.py) |
 | `output-preserved` | [lib/pdfmd_routing/output.py](../../lib/pdfmd_routing/output.py) |
 | `output-stale` | [lib/pdfmd_output/stale.py](../../lib/pdfmd_output/stale.py) |
 | `outside-bibliography-raw-tex` | [lib/pdfmd_bibliography/sources.py](../../lib/pdfmd_bibliography/sources.py) |
