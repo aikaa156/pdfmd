@@ -80,8 +80,8 @@ internal static class Smoke
             first.ReaderFullscreen(false);
             if (first.WindowState != original || !first.TitleBar.IsVisible) return 13;
             log?.WriteLine("Reader full screen and restore passed");
-            if (!await WaitUntilBool(first, "!!document.querySelector('[aria-label=\"Reader settings\"]')", true, 2)) return 3;
-            await first.EvalAsync("document.querySelector('[aria-label=\"Reader settings\"]').click();document.querySelector('#readerTabs').click();0");
+            if (!await WaitUntilBool(first, "!!document.querySelector('[data-control=more]')", true, 2)) return 3;
+            await first.EvalAsync("document.querySelector('[data-control=more]').click();document.querySelector('#readerTabs').click();0");
             if (!await WaitUntil(() => !MainWindow.PreferTabs, 3)) return 4;
             await first.EvalAsync("document.querySelector('#readerTabs').click();0");
             if (!await WaitUntil(() => MainWindow.PreferTabs, 3)) return 7;
