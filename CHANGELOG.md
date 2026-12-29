@@ -1,5 +1,12 @@
 # Changelog — pdfmd.py
 
+## v3.36.86a — 2026-12-29 — Colophon 0.6.52
+
+Pre-edit state: commit `7eae7348`.
+
+- The first window says what git is for in other words: "History and backups for your texts.
+  Needed for some kits, too." GitHub is not promised, since Colophon does not work with it yet.
+
 ## v3.36.86 — 2026-12-29 — Colophon 0.6.51
 
 Pre-edit state: commit `33e9c413`.

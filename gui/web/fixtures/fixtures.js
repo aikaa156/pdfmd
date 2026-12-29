@@ -4867,7 +4867,7 @@ window.FIXTURES = {
    "programs": {
     "pandoc": "The important one: citations, templates, web pages and e-books. And if somebody demands a .docx, it will look a lot like your PDF.",
     "pandocWithout": "Without it there are no Word files, web pages, e-books or live view. PDFs still work, only simpler: no citations, templates or numbered figures.",
-    "git": "Remembers earlier versions of a folder, and works with GitHub.",
+    "git": "History and backups for your texts. Needed for some kits, too.",
     "typst": "Makes a PDF in about a second. Enough for most texts.",
     "tectonic": "A lightweight TeX. Downloads the parts that a text needs."
    }
