@@ -282,16 +282,22 @@
 .reader .printPrompt button { padding:8px 14px; border:1px solid var(--line); border-radius:7px; }
 .reader .printPrompt button:last-child:not(:only-child) { background:var(--accent); color:var(--onAccent); }
 .printPrompt button:disabled { opacity:.45; }
-.paperDiagram { width:146px; height:205px; margin:10%; background:white; box-shadow:0 5px 20px #0002; color:#0a64d8; text-align:center; font:80px/180px sans-serif; }
+.paperDiagram { width:min(440px,95%); filter:drop-shadow(0 7px 9px #17172422); }
+.feedArrow { stroke:#0964db; stroke-width:5px; stroke-linecap:round; stroke-linejoin:round; }
+.printPrompt > button { align-self:start; }
+.printPicture .testPair { display:flex; gap:10px; padding:0; background:transparent; justify-content:center; }
+.testPair span { display:grid; place-content:center; width:74px; height:104px; white-space:normal; line-height:30px;
+  padding:0 24px; box-sizing:border-box; background:white; border:1px solid #d5d5dd; }
+.testPair .opposite { transform:rotate(180deg); }
 .reader .sheetSettings header { margin-bottom:2px; }
-.sheetSettings > select, .printerOptions select { margin-bottom:4px; }
+.reader .sheetSettings select { margin-bottom:2px; }
 .reader .sheetSettings select { appearance:auto; }
 .sheetSettings > .printerOptions { margin-bottom:0; }
 .reader .sheetLayouts [aria-pressed=true] { background:color-mix(in srgb,var(--accent) 13%,transparent); }
 .reader .sheetToggle input[type=checkbox] { border:none; }
 .reader .sheetSettings .sheetToggle { margin-top:5px; }
-.copyStepper { position:relative; }
-.copyStepper input { appearance:textfield; text-align:center; padding:7px 30px; background:var(--field); }
+.copyStepper { position:relative; align-self:start; }
+.copyStepper input { display:block; appearance:textfield; text-align:center; padding:7px 30px; background:var(--field); }
 .copyStepper input::-webkit-inner-spin-button { appearance:none; }
 .reader .copyStepper button { position:absolute; bottom:1px; width:34px; height:32px; border-radius:6px; font-size:17px; color:var(--fg); }
 .copyStepper button:first-of-type { left:1px; }

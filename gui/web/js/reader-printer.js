@@ -117,12 +117,37 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
       else submit(plan.backs, false, exit);
     });
     const flip = button(t(drawer ? "Rear feed" : "Paper drawer"), () => stack(test,drawer ? "rear" : "drawer"));
-    const diagram = el("div","paperDiagram",drawer ? "↑" : "↓");
+    const diagram = el("div","paperDiagram");
+    const feedArt = drawer ? `
+      <path d="M103 59L129 19H290L317 59" fill="white"/>
+      <rect x="56" y="56" width="308" height="186" rx="18" fill="#fafafd"/>
+      <path d="M89 58h242l-15 17H104zm4 144h234v14H93z" fill="#38383d"/>
+      <path d="M93 216h234l37 102H56z" fill="#dcdce2"/>
+      <path d="M56 318h308v22q0 10-10 10H66q-10 0-10-10z" fill="#fafafd"/>
+      <path d="M184 332h52" stroke-width="9" stroke-linecap="round"/>
+      <path d="M328 36C431 45 449 225 365 260l19-23m-19 23 28 9" class="feedArrow"/>` : `
+      <rect x="136" y="17" width="148" height="152" fill="white"/>
+      <path d="M210 55v54l-18-18m18 18 18-18" class="feedArrow"/>
+      <rect x="56" y="141" width="308" height="122" rx="18" fill="#fafafd"/>
+      <path d="M105 151h210" stroke="#a6aaba" stroke-width="5"/>
+      <path d="M101 229h218l26 128H75z" fill="#d1d2d9"/>
+      <rect x="94" y="221" width="232" height="26" rx="6" fill="#1b1b21"/>
+      <path d="M328 301C431 287 418 77 303 80l21-18m-21 18 20 14" class="feedArrow"/>`;
+    diagram.innerHTML = `<svg viewBox="0 0 440 380" fill="none" stroke="#d5d5dd" aria-hidden="true">
+      ${feedArt}
+      <circle cx="336" cy="${drawer ? 109 : 183}" r="6" fill="#47b472"/>
+      <path d="M86 ${drawer ? 109 : 183}h45" stroke-width="9" stroke-linecap="round"/>
+      <g transform="translate(0,${drawer ? -9 : 0})">
+        <path d="M129 232h162l23 101H106z" fill="white"/>
+        <path d="M142 245h65m-67 10h115m-117 10h130m-132 10h97m-99 10h135m-137 10h74m-76 10h123m-125 10h144"
+          stroke="#a5aaba" stroke-width="2.5"/>
+      </g></svg>`;
     show("stack", "Put the stack back", [sheetCount(test ? 1 : plan.backs.length), t("Wait for the printer to finish."),
-      t(instructions),t("Keep the sheets in order.")].join(" "), [proceed], [diagram,flip]);
+      t(instructions),t("Keep the sheets in order.")].join(" "), [proceed], [diagram]);
+    prompt.querySelector("footer").before(flip);
     // Enter at the end of the previous step must not feed the next side.
     flip.hidden = !test;
-    if (test) flip.focus(); else prompt.querySelector("button").focus();
+    if (test) flip.focus(); else prompt.querySelector("footer button").focus();
   }
   function trial(feed) { submit([{test:1}], false, () => stack(true,feed)); }
   function compare(feed) {
@@ -134,14 +159,17 @@ window.readerPrinter = function ({panel, settings, preview, el, button, t, store
       resume();
     });
     done.disabled = true;
-    const cards = [["same","Arrows point one way","↑ 1    ↑ 2"],["opposite","Arrows point different ways","↑ 1    ↓ 2"],
-      ["single","All on one side","↑ 1 2    —"]].map(([value,text,sample]) => {
+    const cards = [["same","Arrows point one way"],["opposite","Arrows point different ways"],
+      ["single","All on one side"]].map(([value,text]) => {
       const card = button(t(text), () => {
         chosen = value;
         for (const b of cards) b.setAttribute("aria-pressed", String(b === card));
         done.disabled = value === "single";
       });
-      card.prepend(el("strong","",sample)); return card;
+      const pair = el("strong","testPair");
+      pair.append(el("span","",value === "single" ? "↑ 1 2" : "↑ 1"),
+        el("span",value, value === "single" ? "" : "↑ 2"));
+      card.prepend(pair); return card;
     });
     show("compare","Test sheet", t("Turn it like a book page. Choose the matching picture. If both numbers are on one side, try again."),
       [again,done], cards);

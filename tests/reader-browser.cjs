@@ -388,6 +388,10 @@ if(!layout){
   assert.ok(await printing.getByLabel('Copies',{exact:true}).isDisabled());
   await devices([{name:'Mock rear',paper:['A4','Letter'],duplex:false},{name:'Mock duplex',paper:['Letter'],duplex:true}]);
   assert.ok(await printing.locator("footer").evaluate(f=>f.offsetHeight<=36),"The print actions fit on one line");
+  assert.ok(await printing.locator('.copyStepper').evaluate(e=>{
+    const center=b=>b.getBoundingClientRect().top+b.offsetHeight/2;
+    return Math.abs(center(e.querySelector('button'))-center(e.querySelector('input')))<2;
+  }),'Copy buttons are centred on the field');
   await printing.getByRole('button',{name:'More copies'}).click();
   assert.equal(await printing.getByLabel('Copies',{exact:true}).inputValue(),'2');
   await printing.getByRole('button',{name:'Fewer copies'}).click();
@@ -419,6 +423,10 @@ if(!layout){
   const trial=await sendJob();
   assert.equal(trial.count,1);
   await complete(trial);
+  assert.equal(await printing.locator('.printPicture svg').count(),1);
+  await printing.getByText('Paper drawer').click();
+  assert.ok(await printing.getByText(/printed side up/).count());
+  await printing.getByText('Rear feed').click();
   await printing.getByRole('button',{name:'Continue'}).click();
   const second=await native.evaluate(()=>said.filter(m=>m.command==='printSheets').at(-1));
   assert.notEqual(second.id,trial.id);
