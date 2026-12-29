@@ -335,18 +335,32 @@ class AttachAndRestore(unittest.TestCase):
                         self.assertEqual((back / item.name).read_text(encoding="utf-8").strip(), item.read_text(encoding="utf-8").strip())
         self.assertTrue(filters.is_file())
 
+    def test_a_line_through_a_folder_that_does_not_travel_is_not_kept(self):
+        (self.root / "client").mkdir()
+        (self.root / "more.yaml").write_text("lang: en-GB\n", encoding="utf-8")
+        document = self.root / "d.md"
+        document.write_text("---\ntitle:   'T'\npdfmd-options: {yaml: client/../more.yaml}\n---\n\nText.\n", encoding="utf-8")
+        pdf = self.attach(document, metadata=[self.root / "more.yaml"])
+        self.assertNotIn("client", json.dumps(self.manifest(pdf)))
+        back = self.restore(pdf)                                   # the only metadata file beside it: a build finds it by itself
+        self.assertNotIn("yaml:", (back / "d.md").read_text(encoding="utf-8"))
+        self.assertTrue((back / "more.yaml").is_file())
+
     def test_a_line_from_a_manifest_names_only_files_that_came_back(self):
         from pdfmd_attach.own_options import checked, put_back
 
         there = {"lua": {"f.lua", "sub/g.lua"}, "preamble": {"x.tex"}}
         for given, left in (({"lua-filter": "f.lua"}, {"lua-filter": "f.lua"}), ({"lua-filter": "x.tex"}, {}), ({"lua-filter": ["f.lua", "other.lua"]}, {}),
-                            ({"lua-filter": "/tmp/f.lua"}, {}), ({"lua-filter": "../f.lua"}, {}), ({"lua-filter": "sub/../f.lua"}, {"lua-filter": "sub/../f.lua"}),
+                            ({"lua-filter": "/tmp/f.lua"}, {}), ({"lua-filter": "../f.lua"}, {}), ({"lua-filter": "sub/../f.lua"}, {}), ({"lua-filter": "./f.lua"}, {"lua-filter": "./f.lua"}),
+                            ({"lua-filter": "sub/./g.lua"}, {"lua-filter": "sub/./g.lua"}), ({"embed": ["lua", "Name"]}, {}), ({"embed": "Name"}, {}), ({"embed": True}, {"embed": True}),
+                            ({"embed": {"lua": "ref", "preamble": False}}, {"embed": {"lua": "ref", "preamble": False}}), ({"embed": {"lua": "Name"}}, {}), ({"embed": [["lua"]]}, {}),
                             ({"lua-filter": "..\\f.lua"}, {}), ({"lua-filter": ""}, {}), ({"lua-filter": {"a": 1}}, {}), ({"lua-filter": [1]}, {}), ({"preamble": False}, {"preamble": False}),
                             ({"pandoc-args": ["--lua-filter=f.lua"], "typst-path": "x.tex", "kit": "x"}, {}), ({"metadata": {"lua": "f.lua", "kit": "x"}}, {"metadata": {"lua": "f.lua"}}),
                             ({"embed": {"a": 1}}, {}), ("text", {}), (None, {})):
             with self.subTest(given):
                 self.assertEqual(checked(given, "doc.md", there), left)
         self.assertEqual(checked({"lua-filter": "../f.lua"}, "part/doc.md", there), {"lua-filter": "../f.lua"})
+        self.assertEqual(checked({"lua-filter": "../part/../f.lua"}, "part/doc.md", there), {})
         self.assertEqual(put_back({"toc": True, "preamble": "a.tex"}, {"preamble": "x.tex", "embed": True}), {"toc": True, "preamble": "a.tex", "embed": True})
 
     def test_front_matter_that_was_edited_in_the_attachment_wins(self):

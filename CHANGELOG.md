@@ -14,6 +14,8 @@ finds by itself was not used any more.
   nothing wrote them down. The manifest keeps them now (`own_options`,
   `lib/pdfmd_attach/own_options.py`), only when every file a line names is in the source under that
   name; a place outside the document's folder is still not stored.
+  Nor is a way through another folder and back (`folder/../x.tex`), as that folder does not
+  travel with the document, or an `embed:` with a word pdfmd does not know.
 - `--restore` puts a line back only when the files it names came back in the same run and as what
   the line calls them: a manifest may come from somebody else, and a Lua filter is code.
 - With these lines back, the front matter comes back as it was written, spacing included, where it

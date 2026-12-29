@@ -127,7 +127,7 @@ is low priority.
 - [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
 - [ ] Fix: tracebacks on odd values, and two untrue messages of `--share` and a failed build [routes.md: Known faults of the cache, folders and names]
-- [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
+- [ ] Fix: a restored copy lacks a picture from outside the document's folder, a filter with `embed: {lua: ref|off}` and the line of the second of two files with one name; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon for Windows, before the next release, in this order

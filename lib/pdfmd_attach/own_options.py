@@ -23,6 +23,27 @@ def _names(value) -> list[str] | None:
     return value if isinstance(value, list) and all(isinstance(item, str) for item in value) else None
 
 
+def _steps_back(name: str) -> bool:
+    """`folder/../x.tex`: the folder need not be there after a restore, and its name is nowhere else in the source."""
+    parts = [part for part in name.split("/") if part not in ("", ".")]
+    return ".." in parts[next((index for index, part in enumerate(parts) if part != ".."), len(parts)):]
+
+
+def _known_embed(value) -> bool:
+    """Whether an `embed:` value has only words that pdfmd knows (parse_embed_option passes over the others)."""
+    from pdfmd_assemble.embed import EMBED_ALL, LUA_MODES
+
+    switches = {"true", "yes", "on", "false", "no", "off", "none", "all"}
+    if value is None or isinstance(value, bool):
+        return True
+    if isinstance(value, str):
+        return value.strip().casefold() in switches
+    if isinstance(value, list):
+        return all(isinstance(item, str) and item in EMBED_ALL for item in value)
+    return isinstance(value, dict) and all(
+        key in EMBED_ALL and (item is None or isinstance(item, bool) or isinstance(item, str) and item in switches.union(LUA_MODES)) for key, item in value.items())
+
+
 def checked(options, document: str, files: dict[str, set[str]]) -> dict:
     """The lines of ``options`` that may stand in the document again. ``document`` is its own path, ``files`` the paths of the files that
     are there, by kind; both as the manifest writes them, relative to its folder."""
@@ -31,12 +52,12 @@ def checked(options, document: str, files: dict[str, set[str]]) -> dict:
     def held(value, kind: str) -> bool:
         names = _names(value)
         return names is not None and all(
-            name and "\\" not in name and posixpath.normpath(posixpath.join(folder, name)) in files.get(kind, ()) for name in names)
+            name and "\\" not in name and not _steps_back(name) and posixpath.normpath(posixpath.join(folder, name)) in files.get(kind, ()) for name in names)
 
     if not isinstance(options, dict):
         return {}
     kept = {key: value for key, value in options.items() if key in _FLAT and held(value, _FLAT[key])}
-    if "embed" in options and _names(options["embed"]) is not None:
+    if "embed" in options and _known_embed(options["embed"]):
         kept["embed"] = options["embed"]
     grouped = options.get("metadata")
     if isinstance(grouped, dict):
