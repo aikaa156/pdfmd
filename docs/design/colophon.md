@@ -210,7 +210,7 @@ editor's preview pane already does. Nothing native is laid over the page.
   its own scrolling and a divider between; `FolderServer.swift` starts one `pdfmd --serve` per folder when the first sidebar
   opens and ends it with the last. The outline is worked out in the client, because it follows the typing; the rule and its
   cases are shared (`tests/fixtures/outline-cases.json`). A click on a file goes to its tab or opens one; what is neither
-  text, PDF nor web page opens in its own app when it is a picture, a film or an office document, and is only shown in the
+  text, PDF, web page nor picture opens in its own app when it is a film or an office document, and is only shown in the
   Finder otherwise, so that a click never starts a program that came with a folder.
   Insert and Format (Colophon 0.5.3): what each command puts into the text stands in `commands.json`, what it does to the text
   in `gui/web/js/insert.js` and `Insert.swift`, with one file of cases for both (`tests/fixtures/insert-cases.json`). Chosen
@@ -1093,6 +1093,12 @@ Read from the code; not run unless said.
 - A Markdown file of 8 MB (measured, 28 December 2026): opening it, its outline and its place in the project take 0.4 s at most each. Its live render ends
   after 60 s with "pandoc did not answer", since Pandoc needs 17 s for each MB; another small request waits up to 1.8 s meanwhile, while pdfmd prepares and reads
   the text. The server that answered nothing for a long time was not seen again. See "Live view: long texts and pictures from elsewhere".
+
+### Pictures in the Mac's windows
+Built (Colophon 0.6.36, `gui/mac/Sources/Picture/`): a window that shows a picture of any kind that macOS reads (PNG, JPEG, GIF, BMP, TIFF, HEIC, WebP, AVIF ...), with zoom and the pages
+of a TIFF, and never writes into it. It is a document window like the PDF's: tabs, Open With, and a picture that is written again is shown again. ImageIO calls a half-written file complete, so
+the end marks of PNG and JPEG are looked for before a reload. Later, by the author's wish: marks as in a PDF, together with Mark Up in the Mac's PDF window; turning, cropping and editing,
+perhaps as a kit, are not designed.
 
 ### Live view: long texts and pictures from elsewhere
 Not built, agreed on 2026-12-29.

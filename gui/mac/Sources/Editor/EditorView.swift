@@ -1113,12 +1113,14 @@ final class DocController: NSDocumentController {
     override func typeForContents(of url: URL) throws -> String {
         if isPDFFile(url) { return "PDF document" }
         if isHTMLFile(url), Settings.int("htmlOpenAs") != 1 { return "HTML document" }
+        if isPictureFile(url) { return PictureViewerDocument.typeName }
         return "Markdown and text"
     }
     override func documentClass(forType typeName: String) -> AnyClass? {
         switch typeName {
         case "PDF document": return PDFViewerDocument.self
         case "HTML document": return HTMLViewerDocument.self
+        case PictureViewerDocument.typeName: return PictureViewerDocument.self
         default: return EditorDocument.self
         }
     }

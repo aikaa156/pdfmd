@@ -42,9 +42,9 @@ for (i, a) in args.enumerated() where a == "--set" && i + 1 < args.count {
 }
 
 if args.contains("--fonts") { print(monospacedFamilies().joined(separator: "\n")); exit(0) }
-if let i = args.firstIndex(of: "--menus") {   // the menu bar as text, one line an item: title, key, action, tag; for one kind of window (text, pdf, html, studio) or, without, all of it
+if let i = args.firstIndex(of: "--menus") {   // the menu bar as text, one line an item: title, key, action, tag; for one kind of window (text, pdf, html, picture, studio) or, without, all of it
     _ = NSApplication.shared
-    let app = AppDelegate(), kinds = i + 1 < args.count ? [args[i + 1]] : ["text", "pdf", "html", "studio"]
+    let app = AppDelegate(), kinds = i + 1 < args.count ? [args[i + 1]] : ["text", "pdf", "html", "picture", "studio"]
     app.buildMenus()
     func walk(_ m: NSMenu, _ depth: Int) {
         for i in m.items where !i.isHidden {
@@ -110,6 +110,7 @@ if let i = args.firstIndex(of: "--smoke-mdz"), i + 1 < args.count { ArchiveSmoke
 if args.contains("--smoke-export") { ExportSmoke.run(); exit(0) }
 if args.contains("--smoke-studio") { StudioSmoke.run(); exit(0) }
 if args.contains("--smoke-html") { HTMLSmoke.run(); exit(0) }
+if args.contains("--smoke-picture") { PictureSmoke.run(); exit(0) }
 if args.contains("--smoke-preview") { PreviewSmoke.run(args) }
 if args.contains("--smoke-web") { WebSmoke.run(); exit(0) }
 if args.contains("--smoke-syntax") { SyntaxSmoke.run() }

@@ -302,7 +302,7 @@ enum Smoke {
         // the menu bar shows the commands of the window in front, and a key stands on one item only
         func visible(_ m: NSMenu) -> [NSMenuItem] { m.items.filter { !$0.isHidden }.flatMap { [$0] + ($0.submenu.map(visible) ?? []) } }
         for (kind, menus, there, gone) in [("text", "Colophon File Edit View Insert Format Window Help", "Wrap Lines", "Thumbnails"), ("pdf", "Colophon File Edit View Window Help", "Thumbnails", "Wrap Lines"),
-                                           ("html", "Colophon File Edit View Window Help", "Show Source", "Build"), ("studio", "Colophon File Edit View Insert Format Window Help", "Calculation", "Show Preview")] {
+                                           ("html", "Colophon File Edit View Window Help", "Show Source", "Build"), ("picture", "Colophon File Edit View Window Help", "Next Page", "Show Source"), ("studio", "Colophon File Edit View Insert Format Window Help", "Calculation", "Show Preview")] {
             app.showCommands(for: kind)
             let tops = NSApp.mainMenu!.items.filter { !$0.isHidden }, all = visible(NSApp.mainMenu!), titles = all.map(\.title)
             check("\(kind): its menus and commands", tops.compactMap { $0.submenu?.title }.joined(separator: " ") == menus && titles.contains(there) && !titles.contains(gone), "\(tops.compactMap { $0.submenu?.title })")
@@ -322,7 +322,7 @@ enum Smoke {
             go(NSApp.mainMenu!)
             return on
         }
-        for kind in ["text", "pdf", "html", "studio"] {
+        for kind in ["text", "pdf", "html", "picture", "studio"] {
             let on = refreshed(kind)
             check("\(kind): New, Open… and Open Folder in Studio… can be chosen", ["New", "Open…", "Open Folder in Studio…"].allSatisfy(on.contains), "\(on)")
         }

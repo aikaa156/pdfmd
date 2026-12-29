@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLE = json.loads((ROOT / "gui" / "web" / "commands.json").read_text(encoding="utf-8"))
 WEB = ROOT / "gui" / "web"
 PAGE = (WEB / "js" / "app.js").read_text(encoding="utf-8")
-KINDS = ("text", "pdf", "html", "studio", "browser")
+KINDS = ("text", "pdf", "html", "picture", "studio", "browser")
 PUTS = {"text", "lines", "heading", "shift"}             # what an Insert or Format command puts into the text, see gui/web/js/insert.js
 MAC = (ROOT / "gui" / "mac" / "Sources" / "App" / "Commands.swift").read_text(encoding="utf-8")
 

@@ -1,6 +1,6 @@
 import Foundation
 
-let appVersion = "0.6.35"
+let appVersion = "0.6.36"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:
@@ -88,6 +88,11 @@ enum Settings {
         Item(key: "htmlReloadDebounceMs", value: 300, label: "Reload pause (ms)", help: "when the HTML file changes on disk it is shown again after it has stayed unchanged for this long", tab: "HTML"),
         Item(key: "htmlCoverMs", value: 150, label: "Keep the old page for (ms)", help: "after a reload the old picture of the page stays on the screen this long after the new one has loaded (0 = at once: the page may blink)", tab: "HTML"),
         Item(key: "htmlZoomStepPercent", value: 10, label: "Zoom step (%)", help: "each Zoom In or Zoom Out changes the size of the page by this many percent", tab: "HTML"),
+        Item(key: "pictureOpenAs", value: 0, label: "A picture in the list of files opens in", help: "0 = Colophon, 1 = the app that macOS has for it. File > Open always shows it in Colophon", tab: "Pictures", kind: .choice([0, 1])),
+        Item(key: "pictureZoomStepPercent", value: 25, label: "Zoom step (%)", help: "each Zoom In makes the picture larger by this many percent, each Zoom Out takes the same step back", tab: "Pictures"),
+        Item(key: "pictureZoomMinPercent", value: 1, label: "Smallest zoom (%)", help: "a picture is not shown smaller than this", tab: "Pictures"),
+        Item(key: "pictureZoomMaxPercent", value: 6400, label: "Largest zoom (%)", help: "a picture is not shown larger than this", tab: "Pictures"),
+        Item(key: "pictureReloadDebounceMs", value: 300, label: "Reload pause (ms)", help: "when the picture's file changes on disk it is shown again after it has stayed unchanged for this long", tab: "Pictures"),
         // the preview at the space bar: the same defaults stand in gui/web/preview/defaults.json (--smoke-preview compares them)
         Item(key: "previewSize", value: 15, label: "Size of the text (px)", help: "the size of the text in Finder's preview at the space bar", tab: "Preview"),
         Item(key: "previewLineHeight", value: 1.5, label: "Line height", help: "the height of a line in the preview, as a multiple of the size of its letters", tab: "Preview"),

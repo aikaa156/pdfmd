@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.46c — 2026-12-29 — Colophon 0.6.36
+
+Pre-edit state: commit `d9ed75a7`.
+
+**Colophon for the Mac shows pictures itself.** A click on a PNG, JPEG, GIF, BMP, TIFF,
+HEIC, WebP or AVIF in the list of files opened Preview; it opens a tab in Colophon now,
+and so do File > Open and Open With. The window only shows: nothing is written into the
+file. It has pinch, Zoom In and Out, Actual Size and Zoom to Fit, the pages of a TIFF
+(Next Page, Previous Page), moving GIFs, Copy, and light squares behind see-through parts.
+A photo stands as the camera was held, and a picture with a resolution has the size that
+the resolution gives. A picture that is written again is shown again at the same zoom.
+macOS calls a half-written PNG or JPEG complete and draws the rest black, so the marks at
+a file's end are looked for before a reload; the other kinds have no such mark.
+
+New settings, on a page of their own: `pictureOpenAs` (1 = a click in the list opens the
+picture's own app, as before), `pictureZoomStepPercent`, `pictureZoomMinPercent`,
+`pictureZoomMaxPercent` and `pictureReloadDebounceMs`. Colophon stays an "Alternate" for
+these files, so Preview keeps its place in the Finder. Not built: marks, turning,
+cropping, printing.
+
+Tests: `pdfmdedit --smoke-picture` (40 checks, no window is shown), and the checks of the
+tabs, the list of files, the settings, HTML windows and the command line;
+tests/test_command_table.py knows the new kind of window. WebP and AVIF are checked by
+name only, since macOS writes neither here. Not verified by hand on the screen.
+
 ## v3.36.46b — 2026-12-29
 
 Pre-edit state: commit `c61aa34b`.

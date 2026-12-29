@@ -231,7 +231,7 @@ final class PreferencesController: NSWindowController, NSTableViewDataSource, NS
 
     /// A row for each command that can have a key, under the name of its menu.
     private func shortcutGroups() -> [SettingsGroup] {
-        let windows = ["text": "text", "pdf": "PDF", "html": "HTML", "studio": "studio"]
+        let windows = ["text": "text", "pdf": "PDF", "html": "HTML", "picture": "picture", "studio": "studio"]
         var groups: [(String, [SettingsRow])] = []
         for r in Shortcuts.rows {
             let field = KeyField()

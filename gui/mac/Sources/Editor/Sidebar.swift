@@ -280,10 +280,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     enum Way { case here, otherApp, finder }
 
-    /// Where a file of the list opens: text, PDF and web pages here; pictures, films and office documents in their own app. Anything else is only shown in the
+    /// Where a file of the list opens: text, PDF, web pages and pictures here; films, office documents and pictures that macOS cannot read in their own app. Anything else is only shown in the
     /// Finder: a click must not start a program that came with somebody's folder.
     static func way(for url: URL) -> Way {
         if isPDFFile(url) || isHTMLFile(url) || WebStudioController.isArchive(url) { return .here }
+        if isPictureFile(url), Settings.int("pictureOpenAs") != 1 { return .here }
         let type = UTType(filenameExtension: url.pathExtension)
         if let type, [.image, .audiovisualContent].contains(where: { type.conforms(to: $0) }), !type.conforms(to: .svg) { return .otherApp }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return .finder }

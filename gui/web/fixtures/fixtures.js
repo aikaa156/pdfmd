@@ -3696,7 +3696,8 @@ window.FIXTURES = {
     "in": [
      "text",
      "pdf",
-     "html"
+     "html",
+     "picture"
     ]
    },
    "file.closeTab": {
@@ -4063,14 +4064,16 @@ window.FIXTURES = {
     "title": "Next Page",
     "mac": "⌥⌘Down",
     "in": [
-     "pdf"
+     "pdf",
+     "picture"
     ]
    },
    "view.previousPage": {
     "title": "Previous Page",
     "mac": "⌥⌘Up",
     "in": [
-     "pdf"
+     "pdf",
+     "picture"
     ]
    },
    "view.back": {

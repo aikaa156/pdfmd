@@ -117,6 +117,7 @@ struct CommandTable {
         case is WebStudioController: return "studio"
         case is PDFWindowController: return "pdf"
         case is HTMLWindowController: return "html"
+        case is PictureWindowController: return "picture"
         default: return "text"
         }
     }

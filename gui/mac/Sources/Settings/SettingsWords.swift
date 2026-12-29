@@ -16,6 +16,7 @@ enum SettingsWords {
         Page(id: "Studio", title: "Result", symbol: "rectangle.split.2x1"),
         Page(id: "PDF", title: "PDF", symbol: "doc.richtext"),
         Page(id: "HTML", title: "HTML", symbol: "globe"),
+        Page(id: "Pictures", title: "Pictures", symbol: "photo"),
         Page(id: "Preview", title: "Space Bar", symbol: "eye"),
         Page(id: "Popup", title: "Equations", symbol: "function"),
     ]
@@ -51,6 +52,7 @@ enum SettingsWords {
     static let names: [String: [String]] = [
         "textKit": ["Newer (the system's)", "Older"],
         "htmlOpenAs": ["Web page", "Text"],
+        "pictureOpenAs": ["Colophon", "Its own app"],
         "startupWindow": ["Text only", "Text and result"],
         "studioPaneMode": ["Live view", "PDF of the last build"],
         "pdfSidebarMode": ["Thumbnails", "Table of contents"],
@@ -104,6 +106,7 @@ enum SettingsWords {
         "theme": "", "themeDark": "Themes of CotEditor work here too.",
         "themeCanvas": "Text, background, cursor and selection. Otherwise only the colours of the syntax.",
         "themeWindow": "The window is dark around a dark theme and light around a light one, whatever the system has.",
+        "pictureOpenAs": "Its own app is the one that Finder opens it with. File > Open always shows it in Colophon.",
         "htmlOpenAs": "", "htmlAutoReload": "It stays at the same place on the page. Otherwise it waits for Reload.",
         "startupWindow": "As the last one was: showing or hiding the result changes this.", "studioPaneMode": "The live view follows your typing; the PDF is what Build made.",
         "studioFollow": "Whichever of the two is moved, the other one follows. Also in the View menu.",

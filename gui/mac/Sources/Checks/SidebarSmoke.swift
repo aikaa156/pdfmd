@@ -44,7 +44,7 @@ enum SidebarSmoke {
         try! Data([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]).write(to: dir.appendingPathComponent("program"))
         try! Data([0x89, 0x50, 0x4e, 0x47, 0, 0]).write(to: dir.appendingPathComponent("figures/a.png"))
         try! Data([0x50, 0x4b, 3, 4, 0, 0]).write(to: dir.appendingPathComponent("letter.docx"))
-        for (name, way) in [("report.md", SidebarController.Way.here), ("run.command", .here), ("program", .finder), ("figures/a.png", .otherApp), ("letter.docx", .otherApp), ("refs.bib", .here)] {
+        for (name, way) in [("report.md", SidebarController.Way.here), ("run.command", .here), ("program", .finder), ("figures/a.png", .here), ("figures/film.mov", .otherApp), ("letter.docx", .otherApp), ("refs.bib", .here)] {
             check("a click on \(name) opens it \(way)", SidebarController.way(for: dir.appendingPathComponent(name)) == way, "\(SidebarController.way(for: dir.appendingPathComponent(name)))")
         }
 

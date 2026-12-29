@@ -21,7 +21,7 @@ extension Settings {
              "popFormatKeep", "popErrorsListed", "popPdfmdLines", "popLogLookahead", "highlightMarginLines",
              "findListMost", "pdfSidebarWidth", "pdfThumbnailWidth", "popPngScale", "popInkScale", "studioRestartLimit", "studioReopenTries":
             upper = intMax
-        case "statusDelayMs", "highlightDelayMs", "scrollDelayMs", "htmlReloadDebounceMs", "htmlCoverMs",
+        case "statusDelayMs", "highlightDelayMs", "scrollDelayMs", "htmlReloadDebounceMs", "htmlCoverMs", "pictureReloadDebounceMs",
              "studioPreviewDelayMs", "studioScrollDelayMs", "pdfReloadDebounceMs", "pdfReloadCoverMs",
              "diskChangeDelayMs", "popRenderDelayMs", "popPreambleDelayMs":
             // Dispatch converts milliseconds (including Int milliseconds) to signed 64-bit nanoseconds.
@@ -45,7 +45,7 @@ extension Settings {
              "popFormatTimeoutS", "popMaxWidthCm", "popPngScale", "popInkScale", "popWidth", "popHeight",
              "popPaneHeight", "popEditorHeight", "popPreviewMinHeight", "studioPaneWidth",
              "studioMinEditorWidth", "studioMinPaneWidth", "sidebarWidth", "sidebarMinWidth", "sidebarFilesPercent", "pdfZoomMinPercent", "pdfZoomMaxPercent",
-             "htmlZoomStepPercent", "pdfZoomStepPercent":
+             "htmlZoomStepPercent", "pdfZoomStepPercent", "pictureZoomStepPercent", "pictureZoomMinPercent", "pictureZoomMaxPercent":
             exclusiveLower = true
         default: break
         }
