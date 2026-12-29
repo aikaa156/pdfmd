@@ -77,10 +77,19 @@ def remember(path: Path, *, sources=()):
             outputs.before[path] = fingerprint(path), tuple(sources)
 
 
+def _same_destination(known: Path, path: Path) -> bool:
+    if known == path.absolute():
+        return True
+    try:
+        return known.resolve() == path.resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
 def forget(path: Path):
     """A build that leaves somebody's file alone says nothing about an earlier build of it."""
     if (outputs := CURRENT.get()) is not None:
-        for known in [known for known in outputs.before if known == path.absolute() or known.resolve() == path.resolve()]:
+        for known in [known for known in outputs.before if _same_destination(known, path)]:
             del outputs.before[known]
 
 

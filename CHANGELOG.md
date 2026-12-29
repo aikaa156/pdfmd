@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.82 — 2026-12-29
+
+Pre-edit state: commit `43298d6f`.
+
+**Kept backups before overwriting a marked PDF or foreign file are now written atomically
+and safely under concurrent builds.** Previously, a full disk mid-copy left a half-written
+file in `.backups/`, two builds in the same second overwrote each other's backup, a
+read-only marked PDF with Skim notes failed to copy on macOS, and a 0-byte PDF with Skim
+notes was skipped. Audited all 3 `except Exception` handlers in `lib/pdfmd_output/`.
+
+- Narrowed `rewrite_wanted()` and `rewrite_template()` (`lib/pdfmd_output/__init__.py`) to
+  `(OSError, ValueError, RuntimeError)` and rejected NUL/newline in `rewrite-name`; kept
+  `pdf_marks_status()` broad with a comment (third-party `pypdf`; fail-safe `"unreadable"`
+  keeps a copy). Remaining `except Exception` in `lib/` outside `lib/pdfmd_inkmd/`: 56.
+- Hardened `keep.py` and `stale.py`: atomic temp-file + `fsync` + Skim xattrs before
+  `copystat` + exclusive publish (`os.link`; a disk without hard links renames) in
+  `keep_copy()`; skipped unreadable old backups in dedupe; fail-safe `pdfmd_wrote()` and
+  `keep_marked_pdf_wanted()` on damaged records/options; fixed `None`-identity checks in
+  `is_settings_file()` and `guard()`; kept 0-byte files with Skim notes; forgot all
+  destinations from `stale` on `guard()`/`refuse()` aborts; guarded cyclic/DAG YAML in
+  `named_files()`/`_strings()`.
+- Tests: `OutputHardening` in `tests/test_output_guard.py` (13 tests) and 1,660 damaged
+  inputs replayed (0 regressions; 10/10 concurrent clashes and `ENOSPC` leftovers fixed).
+  Not verified: Windows, Linux and link-less filesystems.
+
 ## v3.36.81 — 2026-12-29
 
 Pre-edit state: commit `e09e619b`.

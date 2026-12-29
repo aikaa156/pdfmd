@@ -239,7 +239,7 @@ def rewrite_wanted(md_path: Path, metadata_files: list[Path]) -> bool:
         return core.REWRITE_CLI
     try:
         value = core.first_pdfmd_option(md_path, metadata_files, "rewrite")
-    except Exception:
+    except (OSError, ValueError, RuntimeError):  # unreadable, non-UTF-8 or cyclic option source; keep.guard() still protects existing files
         return True
     return True if value is None else str(value).strip().casefold() not in ("false", "no", "off", "0")
 
@@ -248,12 +248,12 @@ def rewrite_template(md_path: Path, metadata_files: list[Path]) -> str:
     """`rewrite-name`: the numbered copy's name; it must have {n} and no folder, else the default with a WARN."""
     try:
         value = core.first_pdfmd_option(md_path, metadata_files, "rewrite-name", "rewrite_name")
-    except Exception:
+    except (OSError, ValueError, RuntimeError):
         value = None
     if value in (None, ""):
         return REWRITE_NAME
     template = str(value)
-    if "{n}" not in template or re.search(r"[\\/]", template):
+    if "{n}" not in template or re.search(r"[\\/\x00\r\n]", template):
         emit("warning", "rewrite-name-invalid", f"WARN  rewrite-name '{template}' needs {{n}} and no folder; using {REWRITE_NAME}", file=sys.stderr)
         return REWRITE_NAME
     return template

@@ -581,8 +581,12 @@ class MarkedPdf(Project):
         data = b"%PDF-1.4\n%%EOF\n"
         target = self.folder / "notes.pdf"
         target.write_bytes(data)
-        store: dict[Path, dict[str, bytes]] = {
-            target: {
+        def key_of(path):
+            st = Path(path).stat()
+            return (st.st_dev, st.st_ino)
+
+        store: dict[tuple[int, int], dict[str, bytes]] = {
+            key_of(target): {
                 "net_sourceforge_skim-app_notes": b"notes-v1",
                 "net_sourceforge_skim-app_notes#S": b"notes-s",
                 "net_sourceforge_skim-app_frag-0": b"frag0",
@@ -590,13 +594,13 @@ class MarkedPdf(Project):
         }
 
         def fake_list(path):
-            return tuple(store.get(Path(path), ()))
+            return tuple(store.get(key_of(path), ()))
 
         def fake_get(path, name):
-            return store.get(Path(path), {}).get(name)
+            return store.get(key_of(path), {}).get(name)
 
         def fake_set(path, name, value):
-            store.setdefault(Path(path), {})[name] = value
+            store.setdefault(key_of(path), {})[name] = value
 
         # Even when pdfmd_wrote() is True, Skim xattrs trigger keeping a copy!
         with mock.patch.object(sys, "platform", "darwin"), \
@@ -610,7 +614,7 @@ class MarkedPdf(Project):
             self.assertIn("Skim", stderr.getvalue())
             copies = self.kept_files()
             self.assertEqual(len(copies), 1)
-            self.assertEqual(store[copies[0]], store[target])
+            self.assertEqual(store[key_of(copies[0])], store[key_of(target)])
 
             # Same PDF + same Skim notes -> no duplicate copy
             with contextlib.redirect_stderr(io.StringIO()):
@@ -618,12 +622,12 @@ class MarkedPdf(Project):
             self.assertEqual(len(self.kept_files()), 1)
 
             # Same PDF + changed Skim notes -> second copy!
-            store[target]["net_sourceforge_skim-app_notes"] = b"notes-v2"
+            store[key_of(target)]["net_sourceforge_skim-app_notes"] = b"notes-v2"
             with contextlib.redirect_stderr(io.StringIO()):
                 keep.guard([target], self.folder / "notes.md", "pdf")
             copies = self.kept_files()
             self.assertEqual(len(copies), 2)
-            self.assertEqual({store[c]["net_sourceforge_skim-app_notes"] for c in copies}, {b"notes-v1", b"notes-v2"})
+            self.assertEqual({store[key_of(c)]["net_sourceforge_skim-app_notes"] for c in copies}, {b"notes-v1", b"notes-v2"})
 
         # Simulated set_xattr failure cleans up partial backup and raises UsageError.
         shutil.rmtree(self.folder / ".backups")
@@ -1006,6 +1010,321 @@ class MarkedPdf(Project):
                         contextlib.redirect_stderr(stderr):
                     keep.guard([user_pdf], self.folder / "notes.md", "pdf")
                 self.assertIn("has marks in it", stderr.getvalue())
+
+
+class OutputHardening(Project):
+    """Error narrowing, fail-safe backup writes, concurrency and damaged inputs in lib/pdfmd_output/."""
+
+    def kept_files(self, folder=".backups"):
+        place = self.folder / folder
+        return sorted(place.iterdir()) if place.is_dir() else []
+
+    @unittest.skipIf(os.name == "nt", "Windows renames and never links")
+    def test_a_disk_without_hard_links_keeps_the_copy_all_the_same(self):
+        import errno
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+        marked = self.folder / "marked.pdf"
+        for code in (errno.EPERM, errno.EIO, errno.EINVAL, errno.ENOENT):       # a cloud or network folder may give any
+            with self.subTest(code=errno.errorcode[code]):
+                marked.write_bytes(b"%PDF-1.4 " + str(code).encode())
+                with mock.patch.object(os, "link", side_effect=OSError(code, "no links here")):
+                    copy = keep.keep_copy(marked, self.folder / "notes.md", [])
+                self.assertEqual(copy.read_bytes(), marked.read_bytes())
+                self.assertEqual([item.name for item in copy.parent.iterdir() if item.name.endswith(".part")], [])
+
+    def test_rewrite_handlers_propagate_bugs_and_handle_io_errors(self):
+        import pdfmd
+        import pdfmd_output
+
+        doc = self.folder / "notes.md"
+        with mock.patch.object(pdfmd, "first_pdfmd_option", side_effect=TypeError("bug")):
+            with self.assertRaises(TypeError):
+                pdfmd_output.rewrite_wanted(doc, [])
+            with self.assertRaises(TypeError):
+                pdfmd_output.rewrite_template(doc, [])
+
+        for exc in (OSError("unreadable"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
+                    ValueError("circular"), RuntimeError("symlink loop")):
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(pdfmd, "first_pdfmd_option", side_effect=exc):
+                self.assertTrue(pdfmd_output.rewrite_wanted(doc, []))
+                self.assertEqual(pdfmd_output.rewrite_template(doc, []), pdfmd_output.REWRITE_NAME)
+
+        for bad in ("{n}\x00.pdf", "{n}\n.pdf", "{n}\r.pdf"):
+            with self.subTest(template=bad), mock.patch.object(pdfmd, "first_pdfmd_option", return_value=bad):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(pdfmd_output.rewrite_template(doc, []), pdfmd_output.REWRITE_NAME)
+                self.assertIn("rewrite-name", err.getvalue())
+
+    def test_enospc_mid_copy_leaves_no_partial_backup_and_refuses_overwrite(self):
+        import errno
+        import pdfmd  # noqa: F401
+        from pdfmd_base import UsageError
+        from pdfmd_output import keep
+
+        data = b"%PDF-1.4\n" + b"X" * 4096
+        target = self.folder / "notes.pdf"
+        target.write_bytes(data)
+
+        def partial_copy2(src, dst, *args, **kwargs):
+            Path(dst).write_bytes(Path(src).read_bytes()[:32])
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def partial_copyfileobj(src, dst, *args, **kwargs):
+            dst.write(src.read(32))
+            dst.flush()
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with mock.patch.object(shutil, "copy2", side_effect=partial_copy2), \
+                mock.patch.object(shutil, "copyfileobj", side_effect=partial_copyfileobj), \
+                mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                mock.patch.object(keep, "pdf_marks_status", return_value="marked"), \
+                mock.patch.object(keep, "skim_attributes", return_value={}):
+            with self.assertRaises(UsageError) as caught:
+                keep.guard([target], self.folder / "notes.md", "pdf")
+        self.assertIn("could not keep", str(caught.exception))
+        self.assertEqual(self.kept_files(), [])
+        self.assertEqual(target.read_bytes(), data)
+
+    def test_concurrent_keep_copy_preserves_both_copies(self):
+        import threading
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        bdir = self.folder / ".backups"
+        bdir.mkdir()
+        self.write("notes.md", f"---\npdfmd-options:\n  backup:\n    dir: '{bdir.as_posix()}'\n---\n\n" + DOCUMENT)
+        dir_a, dir_b = self.folder / "a", self.folder / "b"
+        dir_a.mkdir()
+        dir_b.mkdir()
+        data_a = b"%PDF-1.4\n" + b"A" * 200_000
+        data_b = b"%PDF-1.4\n" + b"B" * 200_000
+        src_a, src_b = dir_a / "notes.pdf", dir_b / "notes.pdf"
+        src_a.write_bytes(data_a)
+        src_b.write_bytes(data_b)
+
+        barrier = threading.Barrier(2)
+        results: list[Path | None] = [None, None]
+        errors: list[BaseException | None] = [None, None]
+
+        def worker(idx: int, src: Path):
+            try:
+                barrier.wait(timeout=5)
+                results[idx] = keep.keep_copy(src, self.folder / "notes.md", [])
+            except BaseException as exc:  # noqa: BLE001
+                errors[idx] = exc
+
+        t1 = threading.Thread(target=worker, args=(0, src_a))
+        t2 = threading.Thread(target=worker, args=(1, src_b))
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+        self.assertEqual(errors, [None, None])
+        self.assertIsNotNone(results[0])
+        self.assertIsNotNone(results[1])
+        self.assertNotEqual(results[0], results[1])
+        contents = {path.read_bytes() for path in self.kept_files()}
+        self.assertEqual(contents, {data_a, data_b})
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod")
+    def test_unreadable_same_size_old_backup_does_not_block_new_copy(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        target = self.folder / "notes.pdf"
+        first_data = b"%PDF-1.4\nAAAA\n"
+        second_data = b"%PDF-1.4\nBBBB\n"
+        target.write_bytes(first_data)
+        first_copy = keep.keep_copy(target, self.folder / "notes.md", [])
+        first_copy.chmod(0o000)
+        self.addCleanup(first_copy.chmod, 0o644)
+        target.write_bytes(second_data)
+        second_copy = keep.keep_copy(target, self.folder / "notes.md", [])
+        self.assertNotEqual(second_copy, first_copy)
+        self.assertEqual(second_copy.read_bytes(), second_data)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+    def test_readonly_pdf_with_skim_xattrs_is_kept(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base import xattr
+        from pdfmd_output import keep
+
+        data = b"%PDF-1.4\n%%EOF\n"
+        target = self.folder / "notes.pdf"
+        target.write_bytes(data)
+        xattr.set_xattr(target, "net_sourceforge_skim-app_notes", b"ro-skim")
+        target.chmod(0o444)
+        self.addCleanup(target.chmod, 0o644)
+        stderr = io.StringIO()
+        with mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                mock.patch.object(keep, "pdf_marks_status", return_value="marked"), \
+                contextlib.redirect_stderr(stderr):
+            keep.guard([target], self.folder / "notes.md", "pdf")
+        copies = self.kept_files()
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(copies[0].read_bytes(), data)
+        self.assertEqual(xattr.get_xattr(copies[0], "net_sourceforge_skim-app_notes"), b"ro-skim")
+        copies[0].chmod(0o644)
+
+    def test_zero_byte_pdf_with_skim_xattrs_is_kept(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base import xattr
+        from pdfmd_output import keep
+
+        target = self.folder / "notes.pdf"
+        target.write_bytes(b"")
+
+        def key_of(path):
+            st = Path(path).stat()
+            return (st.st_dev, st.st_ino)
+
+        store = {key_of(target): {"net_sourceforge_skim-app_notes": b"zero-skim"}}
+
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                mock.patch.object(xattr, "list_xattrs", side_effect=lambda p: tuple(store.get(key_of(p), ()))), \
+                mock.patch.object(xattr, "get_xattr", side_effect=lambda p, n: store.get(key_of(p), {}).get(n)), \
+                mock.patch.object(xattr, "set_xattr", side_effect=lambda p, n, v: store.setdefault(key_of(p), {}).__setitem__(n, v)):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                keep.guard([target], self.folder / "notes.md", "pdf")
+        copies = self.kept_files()
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(store.get(key_of(copies[0])), {"net_sourceforge_skim-app_notes": b"zero-skim"})
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod")
+    def test_unreadable_marked_pdf_and_readonly_backup_folder_refuse_overwrite(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base import UsageError
+        from pdfmd_output import keep
+
+        # Unreadable PDF refuses overwrite regardless of keep-marked-pdf
+        for setting in ("true", "false"):
+            with self.subTest(keep_marked_pdf=setting):
+                sub = self.folder / f"unr_{setting}"
+                sub.mkdir()
+                doc = sub / "notes.md"
+                doc.write_text(f"---\npdfmd-options:\n  keep-marked-pdf: {setting}\n---\n\n" + DOCUMENT, encoding="utf-8")
+                target = sub / "notes.pdf"
+                target.write_bytes(b"%PDF-1.4\nmarked\n")
+                target.chmod(0o000)
+                self.addCleanup(target.chmod, 0o644)
+                with self.assertRaises(UsageError) as caught:
+                    keep.guard([target], doc, "pdf")
+                self.assertIn("could not keep", str(caught.exception))
+
+        # Read-only backup folder refuses overwrite
+        sub_ro = self.folder / "ro_bdir"
+        sub_ro.mkdir()
+        doc_ro = sub_ro / "notes.md"
+        doc_ro.write_text(DOCUMENT, encoding="utf-8")
+        target_ro = sub_ro / "notes.pdf"
+        target_ro.write_bytes(b"%PDF-1.4\nmarked\n")
+        bdir = sub_ro / ".backups"
+        bdir.mkdir()
+        bdir.chmod(0o555)
+        self.addCleanup(bdir.chmod, 0o755)
+        with mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                mock.patch.object(keep, "pdf_marks_status", return_value="marked"):
+            with self.assertRaises(UsageError) as caught:
+                keep.guard([target_ro], doc_ro, "pdf")
+        self.assertIn("could not keep", str(caught.exception))
+        self.assertEqual(target_ro.read_bytes(), b"%PDF-1.4\nmarked\n")
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod")
+    def test_multi_destination_guard_failure_forgets_all_destinations_from_stale(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base import UsageError
+        from pdfmd_output import keep, stale
+
+        first = self.folder / "a.png"
+        second = self.folder / "b.png"
+        first.write_bytes(b"first\n")
+        second.write_bytes(b"second\n")
+        second.chmod(0o000)
+        self.addCleanup(second.chmod, 0o644)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(UsageError):
+                with stale.track():
+                    stale.remember(first, sources=(self.folder / "notes.md",))
+                    stale.remember(second, sources=(self.folder / "notes.md",))
+                    keep.guard([first, second], self.folder / "notes.md", "png")
+        self.assertNotIn("earlier build", stderr.getvalue())
+
+    def test_is_settings_file_ignores_missing_path_when_config_missing(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        self.assertFalse(keep.is_settings_file(self.folder / "does_not_exist.txt"))
+
+    def test_damaged_build_record_with_nul_falls_safe_to_keep_copy(self):
+        import pdfmd
+        from pdfmd_buildinfo import record as rec_mod
+        from pdfmd_output import keep
+
+        doc = self.folder / "notes.md"
+        out = self.folder / "notes.txt"
+        out.write_bytes(b"precious\n")
+        bdir = self.folder / pdfmd.LOCAL_CACHE_DIRNAME / "builds" / "notes"
+        bdir.mkdir(parents=True)
+        okey = rec_mod.output_key(out)
+        ofp = rec_mod.output_fingerprint(out)
+        (bdir / "20261229-120000-ok.log").write_bytes(
+            f"pdfmd build record\nwritten:   {okey} {ofp}\ndocument:  /tmp/\x00evil\n".encode("utf-8")
+        )
+        self.assertFalse(keep.pdfmd_wrote(out, doc))
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            keep.guard([out], doc, "txt")
+        self.assertIn("no record of writing", stderr.getvalue())
+        self.assertEqual([p.read_bytes() for p in self.kept_files()], [b"precious\n"])
+
+    def test_named_files_and_files_read_survive_cyclic_and_dag_yaml(self):
+        import time
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        cyc_list: list = []
+        cyc_list.append(cyc_list)
+        cyc_dict: dict = {}
+        cyc_dict["preamble"] = cyc_dict
+        self.assertEqual(list(keep.named_files({"preamble": cyc_list})), [])
+        self.assertEqual(list(keep.named_files(cyc_dict)), [])
+
+        doc = self.folder / "cyclic.md"
+        doc.write_text("---\ntitle: &a [*a]\npreamble: &p [*p]\n---\n\nBody.\n", encoding="utf-8")
+        self.assertIsInstance(keep.files_read(doc, [".pdf"]), dict)
+
+        lines = ["---", "a1: &a1 ['x.tex', 'y.tex']"]
+        for lv in range(2, 26):
+            lines.append(f"a{lv}: &a{lv} [*a{lv - 1}, *a{lv - 1}]")
+        lines += ["preamble: *a25", "---", "Body."]
+        dag_doc = self.folder / "dag.md"
+        dag_doc.write_text("\n".join(lines), encoding="utf-8")
+        t0 = time.perf_counter()
+        self.assertIsInstance(keep.files_read(dag_doc, [".tex"]), dict)
+        self.assertLess(time.perf_counter() - t0, 1.0)
+
+    def test_pdf_marks_status_kept_broad_on_arbitrary_pypdf_errors(self):
+        import zlib
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        try:
+            import pypdf
+        except ImportError:
+            self.skipTest("needs pypdf")
+        target = self.folder / "notes.pdf"
+        target.write_bytes(b"")
+        self.assertEqual(keep.pdf_marks_status(target), "unreadable")
+        target.write_bytes(_make_pdf_bytes())
+        for exc in (KeyError("k"), TypeError("t"), AttributeError("a"), NotImplementedError("n"),
+                    ValueError("v"), zlib.error("z"), RecursionError("r"), OSError("o")):
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(pypdf, "PdfReader", side_effect=exc):
+                self.assertEqual(keep.pdf_marks_status(target), "unreadable")
 
 
 if __name__ == "__main__":

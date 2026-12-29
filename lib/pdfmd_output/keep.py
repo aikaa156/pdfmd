@@ -12,11 +12,13 @@ links and the letter case of a disk make no difference. Read through `core`: the
 
 from __future__ import annotations
 
+import errno
 import filecmp
 import os
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from stat import S_ISREG
 
@@ -75,29 +77,39 @@ def _key(name) -> str:
     return str(name).strip().rstrip("+=").replace("_", "-").casefold()
 
 
-def _strings(value):
+def _strings(value, _seen: set[int] | None = None):
     if isinstance(value, str):
         yield value
-    elif isinstance(value, (list, tuple)):
-        for item in value:
-            yield from _strings(item)
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _strings(item)
+    elif isinstance(value, (list, tuple, dict)):
+        seen = set() if _seen is None else _seen
+        marker = id(value)
+        if marker in seen:
+            return
+        seen.add(marker)
+        items = value.values() if isinstance(value, dict) else value
+        for item in items:
+            yield from _strings(item, seen)
 
 
-def named_files(data):
+def named_files(data, _seen: set[int] | None = None):
     """(kind, name) for every file that a mapping of settings names."""
+    if not isinstance(data, (dict, list)):
+        return
+    seen = set() if _seen is None else _seen
+    marker = id(data)
+    if marker in seen:
+        return
+    seen.add(marker)
     if isinstance(data, dict):
         for key, value in data.items():
             kind = NAMING_KEYS.get(_key(key))
             if kind is not None and not (isinstance(value, dict) and _key(key) in NO_NAMES_WITHIN):
                 yield from ((kind, name) for name in _strings(value))
             if isinstance(value, (dict, list)):
-                yield from named_files(value)
-    elif isinstance(data, list):
+                yield from named_files(value, seen)
+    else:
         for item in data:
-            yield from named_files(item)
+            yield from named_files(item, seen)
 
 
 def _text_settings(path: Path):
@@ -147,9 +159,18 @@ def _found_by_name(suffixes, document: Path, folders: list[Path], sources, metad
         from pdfmd_bibliography.discovery import candidates, cited_keys
 
         if cited_keys([file for file in sources if is_text(file)], []):
-            yield from (("bibliography", file) for file in automatic_styles(candidates(sources, metadata_files), (document.parent,)))
+            found_bibs = list(candidates(sources, metadata_files))
+            try:
+                bibs = automatic_styles(found_bibs, (document.parent,))
+            except (OSError, RuntimeError, ValueError):  # fail safe: damaged build record treats standing files as project files
+                bibs = [file for file in found_bibs if file.is_file()]
+            yield from (("bibliography", file) for file in bibs)
     named = [folder / f"{name}{suffix}" for folder in places for name in (stem, "template") for suffix in suffixes]
-    for file in automatic_styles(named, places):
+    try:
+        templates = automatic_styles(named, places)
+    except (OSError, RuntimeError, ValueError):
+        templates = [file for file in named if file.is_file()]
+    for file in templates:
         if is_text(file) and takes_the_text(file, []):
             yield "template", file
 
@@ -163,7 +184,7 @@ def is_settings_file(path: Path) -> bool:
         if name in SETTINGS_NAMES or name == "config.yaml" and folder == FOLDER_DIR.casefold():
             return True
     here = _identity(path)
-    return any(own is not None and _identity(own) == here for own in (core.config_path(), core.global_metadata_file()))
+    return here is not None and any(own is not None and _identity(own) == here for own in (core.config_path(), core.global_metadata_file()))
 
 
 def files_read(document: Path, suffixes, *, sources=(), metadata_files=(), preambles=(), parts=(), pandoc_options=(),
@@ -241,19 +262,28 @@ def pdfmd_wrote(path: Path, document: Path) -> bool:
     if record is None:
         return False
     local = core.LOCAL_CACHE_DIRNAME / "builds"
-    roots = {core.cache_root() / "builds", core.load_package("pdfmd_profile").record_cache_root() / "builds",
-             *(folder / local for folder in (document.parent, path.parent, Path.cwd()))}
-    return bool(record.output_sources([path], roots, first=build_record_folders(document)))
+    try:
+        roots = {core.cache_root() / "builds", core.load_package("pdfmd_profile").record_cache_root() / "builds",
+                 *(folder / local for folder in (document.parent, path.parent, Path.cwd()))}
+        return bool(record.output_sources([path], roots, first=build_record_folders(document)))
+    except (OSError, RuntimeError, ValueError):  # fail safe: a damaged record or broken path never proves pdfmd wrote it
+        return False
 
 
 def _mdz_root(document: Path) -> Path | None:
     """The unpacked root of an `.mdz` archive holding ``document``, or ``None`` for an ordinary file."""
-    doc = Path(document).resolve()
+    try:
+        doc = Path(document).resolve()
+    except (OSError, RuntimeError):
+        return None
     for env_name in ("PDFMD_MDZ_HELD", "PDFMD_MDZ_FOREIGN"):
         raw = os.environ.get(env_name)
         if not raw:
             continue
-        root = Path(raw).resolve()
+        try:
+            root = Path(raw).resolve()
+        except (OSError, RuntimeError):
+            continue
         if doc == root or root in doc.parents:
             return root
     for above in doc.parents:
@@ -274,18 +304,25 @@ def keep_marked_pdf_wanted(document: Path, metadata_files) -> bool:
     """
     root = _mdz_root(document)
     if root is None:
-        value = core.first_pdfmd_option(document, list(metadata_files), "keep-marked-pdf")
+        try:
+            value = core.first_pdfmd_option(document, list(metadata_files), "keep-marked-pdf")
+        except (OSError, ValueError, RuntimeError):  # fail safe: unreadable option source keeps marked PDFs protected
+            return True
         parsed = core.option_flag(value) if value is not None else None
         return True if parsed is None else parsed
     from pdfmd_base import spelling
     from pdfmd_config import option_layers
 
     names = spelling.spellings("keep-marked-pdf")
-    for _where, origin, options, global_layer in option_layers(document, list(metadata_files)):
+    try:
+        layers = option_layers(document, list(metadata_files))
+    except (OSError, ValueError, RuntimeError):  # fail safe: keep marked PDFs protected
+        return True
+    for _where, origin, options, global_layer in layers:
         if not global_layer and origin is not None:
             try:
                 resolved = Path(origin).resolve()
-            except OSError:
+            except (OSError, RuntimeError):
                 continue
             if resolved == root or root in resolved.parents:
                 continue
@@ -366,10 +403,69 @@ def pdf_marks_status(path: Path) -> str:
                 if subtype not in IGNORED_PDF_ANNOT_SUBTYPES:
                     return "marked"
         return "clean" if found_pages else "unreadable"
-    except Exception:  # noqa: BLE001 -- fail safe: any reader, crypto or dependency error counts as unreadable
+    except Exception:  # noqa: BLE001 -- third-party pypdf raises PdfReadError, PdfStreamError, EmptyFileError, LimitReachedError, DependencyError, ValueError, KeyError, TypeError, AttributeError, NotImplementedError, zlib.error, RecursionError and OSError on damaged PDFs; fail safe ("unreadable" = keep a copy)
         return "unreadable"
     finally:
         pypdf_logger.setLevel(previous_level)
+
+
+def _publish_exclusive(temp: Path, folder: Path, template: str, named: Path, options: dict) -> Path:
+    """Publish ``temp`` to a free backup name without ever overwriting a concurrent build's copy."""
+    last_target: Path | None = None
+    while True:
+        target = core.backup_target(folder, template, named, options=options)
+        if target == last_target:
+            raise FileExistsError(errno.EEXIST, "Backup target already exists", str(target))
+        last_target = target
+        if os.name == "nt":
+            try:
+                os.rename(temp, target)
+                return target
+            except FileExistsError:
+                continue
+        try:
+            os.link(temp, target)
+        except FileExistsError:
+            continue
+        except OSError:           # a disk without hard links (FAT, a cloud or network folder), whatever code it gives
+            if target.exists() or target.is_symlink():
+                continue
+            os.replace(temp, target)
+            return target
+        temp.unlink(missing_ok=True)
+        return target
+
+
+def _write_kept_copy(path: Path, folder: Path, template: str, named: Path, options: dict,
+                     source_skim: dict[str, bytes]) -> Path:
+    """Write ``path`` and its Skim xattrs via a temporary file in ``folder``, then publish atomically."""
+    fd, raw_temp = tempfile.mkstemp(prefix=f".{named.name}.", suffix=".part", dir=folder)
+    temp = Path(raw_temp)
+    try:
+        try:
+            dst = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with dst, path.open("rb") as src:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if source_skim:
+            from pdfmd_base.xattr import set_xattr
+
+            for name, value in source_skim.items():
+                set_xattr(temp, name, value)
+        shutil.copystat(path, temp)
+        return _publish_exclusive(temp, folder, template, named, options)
+    except BaseException:
+        try:
+            if os.name == "nt" and temp.exists():
+                os.chmod(temp, 0o600)
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def keep_copy(path: Path, document: Path, metadata_files, *, skim: dict[str, bytes] | None = None) -> Path:
@@ -386,20 +482,20 @@ def keep_copy(path: Path, document: Path, metadata_files, *, skim: dict[str, byt
     folder.mkdir(parents=True, exist_ok=True)
     kept, _ = core.deferred("pdfmd_history.backups", "backup_snapshots")(folder, named, template)
     for copy in reversed(kept):
-        if filecmp.cmp(copy, path, shallow=False) and skim_attributes(copy) == source_skim:
-            return copy
-    target = core.backup_target(folder, template, named, options=options)
-    shutil.copy2(path, target)
-    if source_skim:
-        from pdfmd_base.xattr import set_xattr
-
         try:
-            for name, value in source_skim.items():
-                set_xattr(target, name, value)
+            same = filecmp.cmp(copy, path, shallow=False)
         except OSError:
-            target.unlink(missing_ok=True)
-            raise
-    return target
+            with path.open("rb"):     # propagate if `path` itself is unreadable; skip unreadable/vanished older backup
+                pass
+            continue
+        if same and skim_attributes(copy) == source_skim:
+            return copy
+    return _write_kept_copy(path, folder, template, named, options, source_skim)
+
+
+def _forget_all(destinations) -> None:
+    for item in destinations:
+        stale.forget(item)
 
 
 def standing(destinations) -> list[Path]:
@@ -410,7 +506,8 @@ def standing(destinations) -> list[Path]:
 def refuse(destinations, document: Path, target: str | None, **project) -> set[Path]:
     """Stop when one of the ``destinations`` is a file of the project; with `--allow-overwrite` return those instead. Without a
     ``target`` its name comes from the file's ending."""
-    destinations = standing(destinations)
+    all_destinations = list(dict.fromkeys(map(Path, destinations)))
+    destinations = standing(all_destinations)
     if not destinations:
         return set()
     read = files_read(document, sorted({path.suffix for path in destinations if path.suffix}), **project)
@@ -421,7 +518,7 @@ def refuse(destinations, document: Path, target: str | None, **project) -> set[P
         if what is None:
             continue
         if not core.ALLOW_OVERWRITE_CLI:
-            stale.forget(path)
+            _forget_all(all_destinations)
             raise UsageError(f"{core.display_path(path)} is {what}; the {target or core.format_from_output(path) or 'new'} output would "
                              "replace it. Give another name with -o, or another folder (--allow-overwrite writes over it in this run).")
         given_up.add(path)
@@ -432,15 +529,21 @@ def guard(destinations, document: Path, target: str, *, metadata_files=(), sourc
     """Refuse a file of the project, then keep a copy of every other file that is about to be replaced and that pdfmd did not write,
     and of any PDF with marks, Skim notes, or that cannot be read to check for marks (unless `keep-marked-pdf` is off)."""
     destinations = [path for path in dict.fromkeys(map(Path, destinations)) if path.is_file()]
+    source_ids = {identity for source in (document, *sources) if (identity := _identity(source)) is not None}
     for path in destinations:
-        if _identity(path) in {_identity(source) for source in (document, *sources)}:
+        if (identity := _identity(path)) is not None and identity in source_ids:
             if target == core.ASSEMBLED_FORMAT:
                 return                                      # refused with words of its own
+            _forget_all(destinations)
             raise UsageError(f"{core.display_path(path)} is the source itself; the {target} output would replace it. "
                              "Give another name with -o, or another folder.")
     given_up = refuse(destinations, document, target, metadata_files=metadata_files, sources=sources, **project)
     for path in destinations:
-        if not path.stat().st_size:
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            continue
+        if not size and not skim_attributes(path):
             continue
         if path not in given_up and _start(path).startswith(b"%PDF-"):
             if not keep_marked_pdf_wanted(document, metadata_files):
@@ -465,7 +568,7 @@ def guard(destinations, document: Path, target: str, *, metadata_files=(), sourc
             try:
                 copy = keep_copy(path, document, metadata_files, skim=skim)
             except OSError as error:
-                stale.forget(path)
+                _forget_all(destinations)
                 raise UsageError(f"{core.display_path(path)} {reason}, and pdfmd could not keep it before the {target} output "
                                  f"replaces it ({error}). Give another name with -o, or another folder.") from None
             emit("warning", "output-pdf-marked", f"WARN  {core.display_path(path)}: {reason}; "
@@ -477,7 +580,7 @@ def guard(destinations, document: Path, target: str, *, metadata_files=(), sourc
         try:
             copy = keep_copy(path, document, metadata_files)
         except OSError as error:
-            stale.forget(path)
+            _forget_all(destinations)
             raise UsageError(f"pdfmd has no record of writing {core.display_path(path)} as it is now, and could not keep it before the {target} output "
                              f"replaces it ({error}). Give another name with -o, or another folder.") from None
         emit("warning", "output-kept", f"WARN  {core.display_path(path)}: pdfmd has no record of writing this file as it is now; "
