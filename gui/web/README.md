@@ -91,6 +91,11 @@ instead and fetches `GET /api/share` itself, for its own panel; what the person 
 A line above the text explains what is not obvious once to each person (`HINTS` in `js/app.js`); `GET` and `PUT /api/hints` remember which
 were read, in `studio/hints.json` of the same folder. Bare pdfmd uses its ranking as usual.
 
+The first window (`js/setup.js`, `css/setup.css`; `index.html?setup=1`) offers the programs that pdfmd can use. `AppSetup.start` is what happens, without the DOM, and
+`AppSetup.dialog` draws it. Its rows, sizes and first ticks come from the server (`/api/programs`), its words from `words/en.json`; a test fails on a word that is missing or that
+nothing says. It asks how far a download is every `downloadLookMs` (500 ms). A shell that can pick a file or a folder says so (`__colophonHost.pick`), is asked with
+`{type: "pick", kind, name}` and answers with `appPicked(path)`; it is told how the window was left with `{type: "setup", left}`.
+
 The placeholder `APP` stands for the product name (undecided).
 
 ## What is in it

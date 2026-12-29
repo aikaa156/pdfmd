@@ -101,6 +101,7 @@
     { key: "findListMost", kind: "number", default: "1000", tab: "Editor", help: "the find bar's List shows at most this many matches; all of them are counted and replaced" },
     { key: "autosaveDelayMs", kind: "number", default: "1000", tab: "Editor", help: "a changed file is saved after a pause of this many milliseconds in the typing (0 = only when you save); not while lines wait for your choice that another program changed too" },
     { key: "autosaveRetryMs", kind: "number", default: "5000", tab: "Editor", help: "a file that could not be saved by itself (no answer, a full disk) is tried again after this many milliseconds (0 = at the next change)" },
+    { key: "downloadLookMs", kind: "number", default: "500", tab: "Editor", help: "how often the window with the programs asks how far a download is, in milliseconds" },
     { key: "serverAnswerMs", kind: "number", default: "5000", tab: "Editor", help: "when pdfmd's server has not answered a save, or a look at a file, for this many milliseconds, the page says so and tries again (0 = it waits as long as it takes)" },
     { key: "outsideMarks", kind: "flag", default: "1", tab: "Editor", help: "1 = the lines that another program changed in an open file have a bar at their edge; a click on it shows what stood there, with Put Back and Keep (0 = they are taken without a sign; lines that you changed too are always shown in both versions)" },
     { key: "outsideWholeFilePercent", kind: "number", default: "60", tab: "Editor", help: "when another program changed more than this share of the lines, no line is marked: a notice says so and offers the comparison (100 = the lines are always marked)" },
@@ -240,6 +241,13 @@
     history: async () => ({ note: "History is not connected to the core yet.", isRepo: false, edits: [], builds: [], diff: {} }),
     diff: async () => null,
     checks: async () => ({ note: "Checks are not connected to the core yet.", items: [] }),
+    words: async () => { try { const r = await fetch("words/en.json"); return r.ok ? await r.json() : F.words.en; } catch { return F.words.en; } },      // what the first window says
+    // The programs pdfmd can use (js/setup.js): the list with its folder and queue; what of it is on this computer (slower: each one is started once); the downloads
+    programs: () => call("GET", "/api/programs"), programsFound: () => call("GET", "/api/programs/found"), programsQueue: () => call("GET", "/api/programs/queue"),
+    getPrograms: ids => call("POST", "/api/programs", { get: ids }),    // by their ids, never an address. 409 `needs`, 507 `no-room`
+    stopProgram: id => call("DELETE", "/api/programs?id=" + encodeURIComponent(id)),
+    placeProgram: (id, path) => call("PUT", "/api/programs/place", { id, path }),         // {state: yours|old|other, version, file}: one that a person has already
+    programsFolder: path => call("PUT", "/api/programs/folder", { path }),
     syntaxes: async () => { try { const r = await fetch("syntax/syntaxes.json"); return r.ok ? await r.json() : null; } catch { return null; } },   // the table the editor colours by (a static file of the page)
     build: (opts, onLine) => {
       const t0 = performance.now();
@@ -264,6 +272,15 @@
 
   // ---- the API: one function per planned endpoint -----------------------------------------------------------------------------
   const demoBuilt = Object.create(null);
+  // The first window's demo: nothing is on this computer, and a download is a number that grows at every look
+  const MB = 1e6, demoFolder = { path: "~/Programs", short: "~/Programs", free: 41000 * MB, writable: true, plain: true }, demoQueue = [];
+  const demoRow = (id, goal, name, start, download, disk, needs = []) => ({ id, goal, name, start, needs, path: id + "-path", size: { download: download * MB, disk: disk * MB }, fetchable: true });
+  const demoPrograms = [demoRow("pandoc", "base", "Pandoc", "ticked", 46, 251), demoRow("git", "base", "Git", "shown", 38, 110), demoRow("typst", "pdf", "Typst", "ticked", 22, 45, ["pandoc"]), demoRow("tectonic", "pdf", "Tectonic", "shown", 20, 60, ["pandoc"])];
+  const demoList = () => ({ queue: demoQueue.map(q => ({ ...q })) });
+  const demoStep = () => {
+    const q = demoQueue.find(x => x.state === "fetching") || demoQueue.find(x => x.state === "waiting"); if (!q) return;
+    q.state = "fetching"; q.done = Math.min(q.total, q.done + 4 * MB); if (q.done === q.total) q.state = "done";
+  };
   const fixture = {
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
@@ -282,6 +299,11 @@
     createFile: (name, text = "") => { F.files[name] = { text }; if (!F.project.tree.some(n => n.name === name)) F.project.tree.push({ name, kind: "markdown" }); F.outline[name] = F.outline[name] || []; F.preview[name] = F.preview[name] || ""; return later({ ok: true }); },   // POST /file (new)
     writeFile: (p, text) => { F.files[p].text = text; return later({ ok: true, mtime: new Date().toISOString() }); },   // PUT /file (409 on a newer mtime)
     fileIcons: () => later(F.fileIcons),                               // fileicons.json, as syntaxes
+    words: () => later(F.words.en),                                    // words/en.json, as syntaxes
+    programs: () => later({ system: "windows", folder: demoFolder, drives: [], programs: demoPrograms, ...demoList() }), programsFound: () => later({ found: {} }),      // /api/programs
+    programsQueue: () => { demoStep(); return later(demoList()); }, placeProgram: () => later({ state: "other", file: "" }), programsFolder: () => later(demoFolder),
+    getPrograms: ids => { demoPrograms.filter(p => ids.includes(p.id)).forEach(p => demoQueue.push({ id: p.id, state: "waiting", done: 0, total: p.size.download })); return later(demoList()); },
+    stopProgram: id => { const at = demoQueue.findIndex(q => q.id === id); if (at >= 0) demoQueue.splice(at, 1); return later(demoList()); },
     commands: () => later(F.commands),                                 // commands.json, as syntaxes
     document: () => later(null),                                       // GET /document?path=
     outline: p => later(F.outline[p] || []),                           // GET /outline?path=

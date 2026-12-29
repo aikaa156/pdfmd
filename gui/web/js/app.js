@@ -1705,6 +1705,7 @@
   }
   const launch = location.search && new URLSearchParams(location.search);
   if (launch && launch.get("reader") === "1") { window.openReader(launch.get("open")); return; }
+  if (launch && launch.get("setup") === "1") { AppSetup.open(api, $("#dialog"), el).catch(e => toast(e.message)); return; }
   start();
   window.__app = S;    // for the self-test only
   if (location.hash.startsWith("#selftest")) document.head.append(el("script", { src: "js/selftest.js" }));

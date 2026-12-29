@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.86 — 2026-12-29 — Colophon 0.6.51
+
+Pre-edit state: commit `33e9c413`.
+
+- Colophon's first window, in the page: `index.html?setup=1` shows the programs that pdfmd can
+  use, with Pandoc and Typst ticked and git and Tectonic not, their sizes, what is on the
+  computer already, the folder they go to with its free space, and the downloads with Stop for
+  each. What it says when Pandoc is unticked, a program is too old, blocked, damaged or does not
+  start, when the room or the internet is missing, and when a person shows a program they have.
+  `gui/web/js/setup.js` keeps what happens apart from the drawing; the rows come from the
+  server, the words from `gui/web/words/en.json`.
+- Nothing opens it yet: the server's answers (`/api/programs`) and the native windows that show
+  it the first time are not built. The demo page answers with invented programs.
+- New setting of the page: `downloadLookMs` (500), how often it asks how far a download is.
+- Tests: `tests/test_web_setup.py` (12, under node). Every state was looked at in light and dark
+  in Edge without a window. Not verified: Windows, the Mac app, a real server.
+
 ## v3.36.85 — 2026-12-29
 
 Pre-edit state: commit `caeb387c`.

@@ -12,7 +12,7 @@
     markBrackets: ["Matching brackets", "With the cursor beside ( [ or {, both of the pair are marked."], markSameWords: ["The same word elsewhere", "With a word selected, its other places on the screen are marked."],
     pairMarkOpacity: ["Strength of these marks (%)"], bracketScanChars: ["Look for a bracket within (characters)", "0: in the whole text."],
     focusHint: ["Say how to leave focus mode"], focusLeaveButton: ["Leave button in focus mode", "In the corner at the bottom right. Esc leaves it as well."],
-    autosaveDelayMs: ["Save after a pause of (ms)", "0: only when you save."], autosaveRetryMs: ["Try a failed save again after (ms)", "0: at the next change."], serverAnswerMs: ["Say that pdfmd does not answer after (ms)", "0: wait as long as it takes."],
+    autosaveDelayMs: ["Save after a pause of (ms)", "0: only when you save."], autosaveRetryMs: ["Try a failed save again after (ms)", "0: at the next change."], downloadLookMs: ["Look at a download every (ms)", ""], serverAnswerMs: ["Say that pdfmd does not answer after (ms)", "0: wait as long as it takes."],
     outsideMarks: ["Mark the changed lines", "A sign at the edge shows what stood there, with Put Back and Keep. Lines that both of you changed are always shown."],
     outsideWholeFilePercent: ["A file counts as rewritten above (%)", "Then no line is marked, and a notice offers the comparison."], outsideMarkOpacity: ["Ground of changed lines (%)", "0: only the sign at their edge."],
     outsideCardLines: ["Rows shown of the other version", "A longer one scrolls."], diskCheckMs: ["Look at the file every (ms)", "0: only when you come back to the window."],
