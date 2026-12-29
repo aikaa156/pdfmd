@@ -174,7 +174,7 @@ is low priority.
 - [ ] Inventory Colophon commands and endpoints, then close the backward-compatible JSON API parity gaps and add documentation and option search [agents.md: JSON API parity for Colophon]
 - [ ] Colophon: opt-in in-app Claude panel using the user's credentials; consider an MCP route [agents.md: In-app Claude panel]
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
-- [ ] Colophon: the file icons on Windows too; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
+- [ ] Colophon: the file icons on Windows too, together with the installer; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the other files pdfmd reads (`.qmd`, `.tex`, `.typ`, `.bib` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: the live view's time limit as a setting, a question before a long text, a button that shows pictures from elsewhere [colophon.md: Live view: long texts and pictures from elsewhere]
