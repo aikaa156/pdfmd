@@ -61,6 +61,9 @@ class MdzLatexSmokeTests(unittest.TestCase):
     def setUp(self):
         if not shutil.which("kpsewhich"):
             self.skipTest("kpsewhich is not installed")
+        version = subprocess.run(["kpsewhich", "--version"], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=60)
+        if "miktex" in version.stdout.lower():
+            self.skipTest("MiKTeX does not read TEXMFHOME: a folder of one's own is registered with it, which a test does not do")
         self.engine = _latex_engine()
         if self.engine is None:
             self.skipTest("neither pdflatex nor lualatex is installed")

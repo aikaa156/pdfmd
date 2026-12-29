@@ -787,7 +787,7 @@ class RealCode(Checks):
 
     @unittest.skipUnless(shutil.which("latexmk") and shutil.which("xelatex"), "needs latexmk")
     def test_the_settings_of_latexmk_count_where_latexmk_built_it(self):
-        self.write(".latexmkrc", f'$pdf_mode = 5; open(my $f, ">>", "{self.ran}"); print $f "ran\\n"; close $f;\n')
+        self.write(".latexmkrc", f'$pdf_mode = 5; open(my $f, ">>", "{self.ran.as_posix()}"); print $f "ran\\n"; close $f;\n')
         for engine, times in (("latexmk", 2), ("xelatex", 0)):
             with self.subTest(engine):
                 self.ran.unlink(missing_ok=True)

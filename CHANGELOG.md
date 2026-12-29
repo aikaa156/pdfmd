@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.46b — 2026-12-29
+
+Pre-edit state: commit `c61aa34b`.
+
+Tests only, for GitHub's Windows job with LaTeX. The settings file of latexmk that a test
+writes names a path with `/`: with `\`, Perl read escape signs in it. The two tests that
+pack a package of the person's own TeX tree are skipped with MiKTeX, which does not read
+`TEXMFHOME`; they run with TeX Live as before. Tried by hand on that machine: from a
+folder that is registered with MiKTeX the package is packed into an `.mdz` and into a
+shared one, and the archive builds when the folder is gone.
+
 ## v3.36.46a — 2026-12-29
 
 Pre-edit state: commit `cf0b08b4`.
