@@ -10,6 +10,7 @@ of the build's stamp and history that sat beside them in pdfmd.py, `gather_stamp
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -92,7 +93,7 @@ VSCODE_TASKS = """{
 def init_vscode_command(args) -> int:
     """`pdfmd --init-vscode`: a .vscode/tasks.json with pdfmd tasks, in the current folder; never overwrites one."""
     target = Path.cwd() / ".vscode" / "tasks.json"
-    if target.exists():
+    if os.path.lexists(target):
         emit("note", "edit-tasks-exist", f"NOTE  {core.display_path(target)} exists; nothing was written. The tasks to add:\n{VSCODE_TASKS}")
         return 1
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -126,16 +127,89 @@ def tree_stamp(folder: Path, ignore: set[Path]) -> dict[str, float]:
     return stamp
 
 
+_BUILD_AUX_SUFFIXES = (".aux", ".log", ".out", ".toc", ".bbl", ".blg", ".fls", ".fdb_latexmk", ".synctex.gz")
+
+
+def _is_readonly(path: Path) -> bool:
+    """Whether ``path`` (following symlinks) exists and is not writable."""
+    target = Path(os.path.realpath(path)) if path.is_symlink() else path
+    return target.exists() and (not os.access(target, os.W_OK) or not (target.stat().st_mode & 0o222))
+
+
+def source_snapshot(folder: Path, ignore: set[Path], baseline: set[str] | None = None) -> dict[str, str]:
+    """SHA-256 of every file under ``folder``, hidden ones too, without ``ignore``, backups and, of what is not in
+    ``baseline``, the housekeeping of builds and editors."""
+    found: dict[str, str] = {}
+    if not folder.is_dir():
+        return found
+    for item in sorted(folder.rglob("*")):
+        try:
+            if not item.is_file() or item in ignore:
+                continue
+            rel = item.relative_to(folder)
+            parts = rel.parts
+            if any(part == ".backups" or part.startswith(".pdfmd-") for part in parts):
+                continue
+            key = rel.as_posix()
+            if baseline is not None and key not in baseline:       # new: what a build or an editor leaves is no edit
+                hidden = next((part for part in parts if part.startswith(".")), ".pdfmd")
+                if hidden != ".pdfmd" or item.name.startswith(".") or item.name.lower().endswith(_BUILD_AUX_SUFFIXES):
+                    continue
+            found[key] = hashlib.sha256(item.read_bytes()).hexdigest()
+        except (OSError, ValueError):
+            pass
+    return found
+
+
+def _keep_edited_source(folder: Path, pdf: Path, exclude: set[Path]) -> Path | None:
+    """Copy edited source beside ``pdf`` as ``NAME.edited/`` (or ``NAME.edited-2/`` ...), never overwriting.
+    Returns the kept folder, or None when the folder beside ``pdf`` cannot be written."""
+    parent = pdf.parent
+    stem = pdf.stem
+    exclude_resolved = {item.resolve() for item in exclude}
+
+    def skip(directory: str, names: list[str]) -> list[str]:
+        base = Path(directory)
+        return [name for name in names if (base / name).resolve() in exclude_resolved or name == ".backups"]
+
+    for index in range(1, 10000):
+        candidate = parent / (f"{stem}.edited" if index == 1 else f"{stem}.edited-{index}")
+        if os.path.lexists(candidate):
+            continue
+        try:
+            candidate.mkdir(exist_ok=False)
+        except FileExistsError:
+            continue
+        except OSError:
+            return None
+        try:
+            shutil.copytree(folder, candidate, dirs_exist_ok=True, symlinks=True, ignore=skip)
+            return candidate
+        except OSError:
+            shutil.rmtree(candidate, ignore_errors=True)
+            return None
+    return None
+
+
 def deliver_edited_pdf(built: Path, pdf: Path) -> Path:
-    """Put the rebuilt PDF in place of ``pdf``, keeping the old one in `.backups/` beside it; the new file is written
-    beside it first and renamed over it, so a failure leaves the old PDF as it was. Returns the backup."""
+    """Put the rebuilt PDF in place of ``pdf``, keeping the old one in `.backups/` beside it; both the backup and the
+    replacement are written atomically, so a failure leaves the old PDF as it was. Returns the backup."""
+    if _is_readonly(pdf):
+        raise PermissionError(errno.EACCES, "File is read-only", str(pdf))
     folder = pdf.parent / ".backups"
     folder.mkdir(parents=True, exist_ok=True)
-    backup = folder / f"{pdf.stem}.{datetime.now().strftime('%Y%m%d-%H%M%S')}{pdf.suffix}"
-    shutil.copy2(pdf, backup)
-    staged = pdf.with_name(f".{pdf.name}.edit.tmp")
-    shutil.copy2(built, staged)
-    os.replace(staged, pdf)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = folder / f"{pdf.stem}.{stamp}{pdf.suffix}"
+    counter = 1
+    while os.path.lexists(backup):
+        backup = folder / f"{pdf.stem}.{stamp}-{counter}{pdf.suffix}"
+        counter += 1
+    core.atomic_write_bytes(backup, pdf.read_bytes())
+    try:
+        shutil.copystat(pdf, backup)
+    except OSError:
+        pass
+    core.atomic_write_bytes(pdf, built.read_bytes())
     return backup
 
 
@@ -152,12 +226,17 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
     pdf = pdf.resolve()
     try:
         attachments = core.read_pdf_attachments(pdf)
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, ValueError, zlib.error, OSError...) on damaged or encrypted PDFs
         emit("error", "edit-pdf-read", f"ERROR  {core.display_path(pdf)}: not readable as a PDF ({error})", file=sys.stderr)
         return 1
     if core.ATTACH_MANIFEST not in attachments:
         emit("error", "edit-source-missing", f"ERROR  {core.display_path(pdf)} carries no pdfmd source, so there is nothing to edit "
               "(pdfmd --check-source says which PDFs do; build with --attach-source)", file=sys.stderr)
+        return 1
+    if _is_readonly(pdf):
+        emit("error", "edit-pdf-readonly",
+             f"ERROR  {core.display_path(pdf)} is read-only; make it writable (or restore it with `pdfmd --restore {pdf.name}`) before editing.",
+             file=sys.stderr)
         return 1
     external = editor_command(args)
     if external is None:
@@ -171,22 +250,32 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
                   file=sys.stderr)
             return 1
     work = Path(tempfile.mkdtemp(prefix="pdfmd-edit-"))
+    folder = work / "source"
+    restored = False
+    delivered = False
+    original_snapshot: dict[str, str] = {}
+    baseline_paths: set[str] = set()
+    made: Path | None = None
+    document: Path | None = None
+    chapters: list[Path] = []
     try:
-        folder = work / "source"
-        manifest = json.loads(attachments[core.ATTACH_MANIFEST].decode("utf-8"))
+        manifest = core.deferred("pdfmd_restore", "read_source_manifest")(pdf, attachments)
+        if manifest is None:
+            return 1
         single = manifest.get("mode") != "report"
         # one document: the source as the ONE file it is (metadata, preamble, text files, bibliography and style inside it);
         # a report is its chapters, edited as files (v3.28.40)
         if core.restore_from_pdf(pdf, folder, single=single) != 0:
             return 1
         if single:
-            unknown = [block["name"] for block in core.parse_embedded_blocks(attachments[manifest.get("source", core.ATTACH_SOURCE)]
-                                                                         .decode("utf-8"))
+            source_key = manifest.get("source")
+            raw_source = attachments.get(source_key if isinstance(source_key, str) else core.ATTACH_SOURCE, b"")
+            source_text = raw_source.decode("utf-8", errors="replace") if isinstance(raw_source, bytes) else ""
+            unknown = [block["name"] for block in core.parse_embedded_blocks(source_text)
                        if block["type"] == "lua-filter" and block["sha256"] not in core.trusted_hashes()]
             if unknown and "--trust-embedded" not in passed:
                 emit("note", "edit-filter", f"NOTE  the source embeds the Lua filter {', '.join(unknown)}, which this machine's pdfmd has not "
                       "written: a build skips it unless you add --trust-embedded (read it first)")
-        chapters: list[Path] = []
         with core.restore_chain(manifest):
             main_where = core.restore_target_name(str(manifest.get("name") or ""))
             chapter_where = [core.restore_target_name(str(chunk.get("path") or "")) for chunk in manifest.get("chunks") or []]
@@ -212,9 +301,13 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
             made = document.with_suffix(".pdf")
         edited = chapters or [document]
         state = {"built": None, "ok": False}
+        original_snapshot = source_snapshot(folder, {made})
+        baseline_paths = set(original_snapshot)
+        restored = True
 
         def digest() -> str:
-            return hashlib.sha256(b"\0".join(item.read_bytes() for item in edited)).hexdigest()
+            snap = source_snapshot(folder, {made}, baseline_paths)
+            return hashlib.sha256(json.dumps(sorted(snap.items())).encode("utf-8")).hexdigest()
 
         original = digest()
 
@@ -278,14 +371,49 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
                 answer = "n"
             if answer in ("n", "no"):
                 kept = pdf.with_name(f"{pdf.stem}.edited{pdf.suffix}")
-                shutil.copy2(made, kept)
+                try:
+                    core.atomic_write_bytes(kept, made.read_bytes())
+                except OSError as error:
+                    emit("error", "edit-deliver-failed",
+                         f"ERROR  could not write {core.display_path(kept)} ({error}); {core.display_path(pdf)} is as it was.",
+                         file=sys.stderr)
+                    return 1
+                delivered = True
                 print(f"SAVED     {kept.name}  ({pdf.name} was not changed)")
                 return 0
-        backup = deliver_edited_pdf(made, pdf)
+        try:
+            backup = deliver_edited_pdf(made, pdf)
+        except OSError as error:
+            emit("error", "edit-deliver-failed",
+                 f"ERROR  could not replace {core.display_path(pdf)} ({error}); {core.display_path(pdf)} is as it was.",
+                 file=sys.stderr)
+            return 1
+        delivered = True
         print(f"REPLACED  {pdf.name}  (rebuilt with its source; the old one: {core.display_path(backup)})")
         return 0
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        ignore = {made} if made is not None else set()
+        if restored and not delivered and source_snapshot(folder, ignore, baseline_paths) != original_snapshot:
+            kept_dir = _keep_edited_source(folder, pdf, ignore)
+            rel_doc = document.relative_to(folder) if document is not None and document.is_relative_to(folder) else None
+            if kept_dir is not None:
+                hint = (f"pdfmd -r {core.display_path(kept_dir)}" if chapters
+                        else f"pdfmd {core.display_path(kept_dir / rel_doc)}" if rel_doc is not None
+                        else f"pdfmd {core.display_path(kept_dir)}")
+                emit("note", "edit-kept",
+                     f"KEPT      edited source in {core.display_path(kept_dir)} (continue editing there and rebuild with `{hint}`)",
+                     file=sys.stderr)
+                shutil.rmtree(work, ignore_errors=True)
+            else:
+                hint = (f"pdfmd -r {core.display_path(folder)}" if chapters
+                        else f"pdfmd {core.display_path(document)}" if document is not None
+                        else f"pdfmd {core.display_path(folder)}")
+                emit("note", "edit-kept",
+                     f"KEPT      edited source in {core.display_path(folder)} "
+                     f"(could not move beside {core.display_path(pdf)}; copy it out or rebuild with `{hint}`)",
+                     file=sys.stderr)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def put_outside_blocks(document: Path, folder: Path, manifest: dict) -> list[str]:
@@ -306,7 +434,10 @@ def put_outside_blocks(document: Path, folder: Path, manifest: dict) -> list[str
                 where = core.restore_target_name(place) if core.outside_folder(place) else None
                 if where is None:
                     continue
-                target = folder / where
+                try:
+                    target = core.deferred("pdfmd_assemble.paths", "confined_destination")(folder, str(where))
+                except (OSError, RuntimeError, ValueError):
+                    continue
                 if not target.is_file() or target.read_bytes() != data:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     core.atomic_write_bytes(target, data)
@@ -314,14 +445,33 @@ def put_outside_blocks(document: Path, folder: Path, manifest: dict) -> list[str
     return written
 
 
+def _manifest_dict(attachments: dict[str, bytes]) -> dict | None:
+    """Decode the manifest attachment as a JSON object, or None when damaged or wrong-typed."""
+    raw = attachments.get(core.ATTACH_MANIFEST)
+    if not isinstance(raw, bytes):
+        return None
+    try:
+        loaded = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
 def source_carried(attachments: dict[str, bytes]) -> set[str]:
     """What a PDF's attached source carries, by name: its files (attachments and the text files held as blocks of its text)
     and the embedded data blocks (bibliography, style, filters, history)."""
-    manifest = json.loads(attachments[core.ATTACH_MANIFEST].decode("utf-8"))
-    names = {name[len(core.EXTRA_PREFIX):] for name in attachments if name.startswith(core.EXTRA_PREFIX)}
-    names |= {item["path"] for item in manifest.get("extras") or [] if item.get("inline")}
-    text = attachments.get(manifest.get("source", core.ATTACH_SOURCE), b"").decode("utf-8", errors="replace")
-    names |= {block["path"] or block["name"] for block in core.parse_embedded_blocks(text) if block["type"] != "file"}
+    manifest = _manifest_dict(attachments) or {}
+    names = {name[len(core.EXTRA_PREFIX):] for name in attachments
+             if isinstance(name, str) and name.startswith(core.EXTRA_PREFIX)}
+    extras = manifest.get("extras")
+    if isinstance(extras, list):
+        names |= {item["path"] for item in extras
+                  if isinstance(item, dict) and item.get("inline") and isinstance(item.get("path"), str)}
+    source_key = manifest.get("source")
+    raw = attachments.get(source_key if isinstance(source_key, str) else core.ATTACH_SOURCE, b"")
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else ""
+    names |= {block["path"] or block["name"] for block in core.parse_embedded_blocks(text)
+              if block["type"] != "file" and isinstance(block["path"] or block["name"], str)}
     return {name.replace("__up__", "..") for name in names}
 
 
@@ -330,10 +480,12 @@ def source_lost(before: dict[str, bytes], rebuilt: Path) -> str | None:
     longer carries; else the reason it carries no source."""
     try:
         after = core.read_pdf_attachments(rebuilt)
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (PyPdfError, KeyError, AttributeError, TypeError, NotImplementedError, ValueError, zlib.error, OSError...) on damaged or encrypted PDFs
         return f"the rebuilt PDF cannot be read ({error})"
     if core.ATTACH_MANIFEST not in after or core.ATTACH_SOURCE not in after:
         return "the rebuilt PDF does not carry its source"
+    if _manifest_dict(after) is None:
+        return "the rebuilt PDF has an unreadable source manifest"
     lost = sorted(source_carried(before) - source_carried(after))
     return f"lost: {', '.join(lost[:6])}{' and %d more' % (len(lost) - 6) if len(lost) > 6 else ''}" if lost else None
 

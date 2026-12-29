@@ -164,13 +164,16 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `edit-attachment-loss` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-build` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-chapters` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
+| `edit-deliver-failed` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-editor-missing` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-empty-folder` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-file-count` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-filter` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
+| `edit-kept` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-package` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-pdf-package` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-pdf-read` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
+| `edit-pdf-readonly` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-pypdf` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |
 | `edit-read` | [lib/pdfmd_edit/__init__.py](../../lib/pdfmd_edit/__init__.py) |
 | `edit-rebuild` | [lib/pdfmd_edit/command.py](../../lib/pdfmd_edit/command.py) |

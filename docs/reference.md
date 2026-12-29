@@ -5499,7 +5499,9 @@ pdfmd --edit lecture          # nano-like full screen; Ctrl-B saves and builds, 
 ```
 
 `pdfmd --edit` (alpha) opens the Markdown file in a plain full-screen editor with the build one key away: Ctrl-S
-saves, Ctrl-B saves and builds (what pdfmd said stays at the bottom), Ctrl-P opens the result, Ctrl-W / F3 find,
+saves (preserving UTF-8 BOM, symlinks and per-line CRLF/LF endings, refusing read-only files and asking before
+overwriting a file changed on disk by another program), Ctrl-B saves and builds (what pdfmd said stays at the bottom),
+Ctrl-P opens the result, Ctrl-W / F3 find,
 Ctrl-G go to a line, Ctrl-K / Ctrl-U cut and paste a line, Ctrl-Z / Ctrl-Y undo and redo, Ctrl-X leaves (asking once
 when there are unsaved changes); F1 lists them. Options given beside it (`pdfmd --edit lecture -e lualatex`) are used
 for the build, and a name that does not exist yet starts a new file. It is deliberately rough: a base for what comes later.
@@ -5514,12 +5516,16 @@ pdfmd --edit report.pdf --editor "code --wait"   # your own: the folder is watch
 
 A document is edited as the ONE file its source is: the text with its metadata, preamble, bibliography and style, and the `.tex`
 and CSV files it reads, as blocks after the text (`<!-- pdfmd-at: ... -->` comments say on which line each one is); only what
-is not text (your package, pictures, files in sibling folders) is beside it. You edit that file; Ctrl-B (or each save with
+is not text (your package, pictures, files in sibling folders) is beside it. A read-only PDF is refused before any editor
+opens. You edit that file; Ctrl-B (or each save with
 `--editor`) builds it, and when you leave, `report.pdf` is replaced by the rebuilt one, which carries the source again, and
-the old one is kept in `.backups/` beside it. Before it is replaced pdfmd checks that the rebuilt PDF still carries its source
+the old one is kept in `.backups/` beside it (with its original modification time). Before it is replaced pdfmd checks that the rebuilt PDF still carries its source
 and everything the old one carried; a PDF without its source is refused (yours stays as it was), and what is missing is named.
-The temporary folder is removed when you leave. For the files it was made from, `pdfmd --restore report.pdf` (or `--unpack`). Nothing
-changes when you leave without editing, or when the last version does not build. The options of the first build are the
+The temporary folder is removed when you leave without changes or after the PDF (or `report.edited.pdf`) is written; whenever
+any file in the restored folder changed and the PDF was not replaced (failed build, lost source, write error or Ctrl-C), the
+edited source is kept beside the PDF as `report.edited/` (`report.edited-2/`, never overwriting), or left in the temporary
+folder if that folder cannot be written. For the files it was made from, `pdfmd --restore report.pdf` (or `--unpack`). Nothing
+changes when you leave without editing. The options of the first build are the
 ones the document and its metadata record; the command-line ones are the ones you give now, and the global metadata of
 `pdfmd --setup` is this machine's (a rebuild on another one can differ). A book built with `-r` is edited as a book: your editor gets every
 chapter file and each save rebuilds all of them in the order the book was built (the built-in editor opens the first chapter and names the

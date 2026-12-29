@@ -11,11 +11,15 @@ Ctrl-K cut line, Ctrl-U paste, Ctrl-Z undo, Ctrl-Y redo, Ctrl-X exit.
 
 from __future__ import annotations
 
+import difflib
+import errno
+import hashlib
+import os
 import re
-import tempfile
 import threading
 from pathlib import Path
 from typing import Callable
+from pdfmd_base import atomic_write_bytes
 from pdfmd_log import emit
 
 HELP = """\
@@ -37,20 +41,93 @@ def available() -> bool:
     return True
 
 
-def save_text(path: Path, text: str) -> None:
-    """Write `text` to `path` through a temporary file in the same folder, so a failure cannot cut the file in half."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=path.parent, delete=False,
-                                     prefix=f".{path.name}.", suffix=".tmp") as handle:
-        handle.write(text)
-        temporary = Path(handle.name)
-    try:
-        if path.exists():
-            temporary.chmod(path.stat().st_mode & 0o777)
-        temporary.replace(path)
-    except OSError:
-        temporary.unlink(missing_ok=True)
-        raise
+def split_line_ends(text: str) -> tuple[list[str], list[str], str, bool]:
+    """Split ``text`` into (lines without endings, per-line endings, majority ending, mixed).
+
+    Untouched lines can later keep their original endings while edited or inserted lines use
+    the more frequent kind (``\\r\\n`` only when CRLF strictly outnumbers LF).
+    """
+    lines: list[str] = []
+    eols: list[str] = []
+    crlf = lf = 0
+    *ended, last = text.split("\n")          # not splitlines(): a form feed or a lone CR is inside a line, as in the editor
+    for line in ended:
+        if line.endswith("\r"):
+            lines.append(line[:-1])
+            eols.append("\r\n")
+            crlf += 1
+        else:
+            lines.append(line)
+            eols.append("\n")
+            lf += 1
+    if last:
+        lines.append(last)
+        eols.append("")
+    default_eol = "\r\n" if crlf > lf else "\n"
+    return lines, eols, default_eol, bool(crlf and lf)
+
+
+def join_line_ends(text: str, orig_lines: list[str], orig_eols: list[str], default_eol: str) -> str:
+    """Reapply per-line endings from ``orig_lines``/``orig_eols`` to untouched lines in ``text``."""
+    if not text:
+        return ""
+    if len({end for end in orig_eols if end}) < 2:           # one kind only: nothing to compare
+        return text.replace("\r\n", "\n").replace("\n", default_eol)
+    trailing = text.endswith("\n")
+    new_lines = text.replace("\r\n", "\n").split("\n")
+    if trailing:
+        new_lines.pop()
+    # Only what lies between the first and the last change is compared, and with difflib's shortcut for lines that are
+    # everywhere (blank ones): without it a document of 20,000 lines took half a minute at every save.
+    shorter, head = min(len(orig_lines), len(new_lines)), 0
+    while head < shorter and orig_lines[head] == new_lines[head]:
+        head += 1
+    tail = 0
+    while tail < shorter - head and orig_lines[-1 - tail] == new_lines[-1 - tail]:
+        tail += 1
+    old_end, new_end = len(orig_lines) - tail, len(new_lines) - tail
+    matcher = difflib.SequenceMatcher(None, orig_lines[head:old_end], new_lines[head:new_end])
+    changes = [("equal", 0, head, 0, head),
+               *((tag, i1 + head, i2 + head, j1 + head, j2 + head) for tag, i1, i2, j1, j2 in matcher.get_opcodes()),
+               ("equal", old_end, len(orig_lines), new_end, len(new_lines))]
+    out: list[str] = []
+    last_index = len(new_lines) - 1
+    for tag, i1, i2, j1, j2 in changes:
+        if tag == "equal":
+            for offset in range(j2 - j1):
+                line = new_lines[j1 + offset]
+                eol = orig_eols[i1 + offset]
+                if j1 + offset == last_index:
+                    out.append(line + ((eol or default_eol) if trailing else ""))
+                else:
+                    out.append(line + (eol or default_eol))
+        elif tag in ("replace", "insert"):
+            for idx in range(j1, j2):
+                line = new_lines[idx]
+                out.append(line + ("" if idx == last_index and not trailing else default_eol))
+    return "".join(out)
+
+
+def _check_writable(path: Path) -> Path:
+    """Resolve symlinks and refuse to replace an existing read-only file."""
+    target = Path(os.path.realpath(path)) if path.is_symlink() else path
+    if target.exists() and (not os.access(target, os.W_OK) or not (target.stat().st_mode & 0o222)):
+        raise PermissionError(errno.EACCES, "File is read-only", str(path))
+    return target
+
+
+def save_text(path: Path, text: str, *, newline: str | None = "\n", bom: bool = False) -> None:
+    """Write `text` to `path` atomically (preserving symlinks, mode, line endings and BOM)."""
+    target = _check_writable(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if newline is None:
+        body = text
+    elif newline != "\n":
+        body = text.replace("\r\n", "\n").replace("\n", newline)
+    else:
+        body = text
+    data = (b"\xef\xbb\xbf" if bom else b"") + body.encode("utf-8")
+    atomic_write_bytes(path, data)
 
 
 def find_from(text: str, needle: str, start: int) -> int | None:
@@ -77,7 +154,15 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
     from prompt_toolkit.widgets import TextArea
 
     try:
-        original = path.read_text(encoding="utf-8-sig") if path.exists() else ""
+        raw = path.read_bytes() if path.exists() else None
+        if raw is None:
+            original, has_bom, orig_lines, orig_eols, default_eol, mixed, disk_hash = "", False, [], [], "\n", False, None
+        else:
+            has_bom = raw.startswith(b"\xef\xbb\xbf")
+            decoded = (raw[3:] if has_bom else raw).decode("utf-8")
+            orig_lines, orig_eols, default_eol, mixed = split_line_ends(decoded)
+            original = decoded.replace("\r\n", "\n")
+            disk_hash = hashlib.sha256(raw).hexdigest()
     except (OSError, UnicodeDecodeError) as error:
         emit("error", "edit-read", f"ERROR  cannot read {path}: {error}")
         return 1
@@ -90,7 +175,11 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
     except ImportError:
         pass
 
-    state = {"mode": "edit", "saved": original, "message": "", "build": [], "output": None, "building": False,
+    no_force = object()
+    state = {"mode": "edit", "saved": original, "disk_hash": disk_hash, "force_hash": no_force,
+             "orig_lines": orig_lines, "orig_eols": orig_eols,
+             "message": "Mixed line endings (untouched lines keep theirs)" if mixed else "",
+             "build": [], "output": None, "building": False,
              "clip": "", "find": "", "quit_asked": False}
     build_worker = None
     editor = TextArea(text=original, scrollbar=True, line_numbers=True, wrap_lines=True, lexer=lexer,
@@ -136,11 +225,28 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
 
     def write_out() -> bool:
         try:
-            save_text(path, editor.text)
+            current_raw = path.read_bytes() if path.exists() else None
         except OSError as error:
             state["message"] = f"Cannot save: {error}"
             return False
+        current_hash = hashlib.sha256(current_raw).hexdigest() if current_raw is not None else None
+        if current_hash != state["disk_hash"] and state["force_hash"] != current_hash:
+            state["force_hash"] = current_hash
+            state["message"] = f"{path.name} changed on disk since it was opened: ^S again overwrites it."
+            return False
+        joined = join_line_ends(editor.text, state["orig_lines"], state["orig_eols"], default_eol)
+        try:
+            save_text(path, joined, newline=None, bom=has_bom)
+        except OSError as error:
+            state["message"] = f"Cannot save: {error}"
+            return False
+        written = (b"\xef\xbb\xbf" if has_bom else b"") + joined.encode("utf-8")
+        new_lines, new_eols, _, _ = split_line_ends(joined)
         state["saved"] = editor.text
+        state["orig_lines"] = new_lines
+        state["orig_eols"] = new_eols
+        state["disk_hash"] = hashlib.sha256(written).hexdigest()
+        state["force_hash"] = no_force
         state["message"] = f"Saved {path.name}"
         state["quit_asked"] = False
         return True
@@ -259,7 +365,7 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
         def work():
             try:
                 ok, said, made = build(path)
-            except Exception as error:  # noqa: BLE001 -- the editor must survive a failed build
+            except Exception as error:  # noqa: BLE001 -- arbitrary caller build callback in a UI worker thread; letting an error escape would leave state["building"] stuck True and corrupt the full-screen terminal
                 ok, said, made = False, f"The build failed: {error}", None
             lines = [line for line in said.splitlines() if line.strip()] or ["(no output)"]
             state["build"] = lines

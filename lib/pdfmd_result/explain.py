@@ -339,6 +339,12 @@ def catalogue():
     add("edit-pdf-read edit-read edit-source-missing",
         "The editor could not read the document or recover its source.",
         "Check file access and use the original Markdown if the PDF has no source.")
+    add("edit-pdf-readonly edit-deliver-failed",
+        "The target PDF or destination folder could not be written.",
+        "Check permissions and free disk space, or restore the PDF to a writable folder.")
+    add("edit-kept",
+        "The edited source was kept because the PDF was not replaced.",
+        "Continue editing in the named folder and rebuild from there.")
     add("edit-tasks-exist",
         "An editor task file already exists.",
         "Review the existing tasks before changing the editor configuration.")

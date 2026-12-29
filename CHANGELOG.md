@@ -1,5 +1,43 @@
 # Changelog — pdfmd.py
 
+## v3.36.81 — 2026-12-29
+
+Pre-edit state: commit `e09e619b`.
+
+**`pdfmd --edit report.pdf` no longer deletes the edited text when the last version does
+not build.** The temporary folder with the restored source was removed on every way out:
+after a failed build, a rebuilt PDF without its source, a full disk or Ctrl-C the person's
+work was gone. It is kept beside the PDF as `report.edited/` now. The 3 `except Exception`
+handlers in `lib/pdfmd_edit/` are read (all stay, with comments), and the built-in editor
+keeps what it did not change.
+
+- Kept all 3 `except Exception` handlers with comments: the worker-thread build callback
+  in `pdfmd_edit.run()` and the two `read_pdf_attachments()` calls in `edit_pdf_command()`
+  and `source_lost()` (third-party `pypdf` raises `PyPdfError`, `KeyError`, `AttributeError`,
+  `TypeError`, `NotImplementedError`, `ValueError` and `OSError` on damaged PDFs).
+- Hardened `save_text()` and `pdfmd_edit.run()` to preserve per-line CRLF/LF endings via
+  `SequenceMatcher` (untouched lines keep theirs, edited/new lines use the majority kind,
+  mixed files are noted in the status line), UTF-8 BOMs and symlinks, refuse read-only
+  files, write atomically (`atomic_write_bytes()`, no leaked `.part` on `ENOSPC`), and
+  ask before overwriting a file changed on disk by another program.
+- Prevented text loss in `edit_pdf_command()`: refuses a read-only PDF before opening any
+  editor (`edit-pdf-readonly`), hashes every source file in the restored folder (catching
+  `.bib`/`.tex`/picture edits), catches delivery `OSError` (`edit-deliver-failed`), and
+  keeps edited source beside the PDF as `NAME.edited/` (`NAME.edited-2/`, never
+  overwriting) or leaves the temp folder in place (`edit-kept`) on any undelivered exit
+  (failed build, lost source, `ENOSPC`, read-only folder or Ctrl-C).
+- `deliver_edited_pdf()` refuses read-only PDFs, keeps distinct same-second backups with
+  original mtime (`shutil.copystat`) and atomic writes; `.edited.pdf` uses
+  `atomic_write_bytes()`; `init_vscode_command()` checks `os.path.lexists()`. Validated
+  manifests in `edit_pdf_command()` (`read_source_manifest()`) and hardened
+  `source_carried()`/`source_lost()`. Updated `docs/reference.md`, `explain.py` and
+  `docs/generated/diagnostics.md`.
+- Tests: `EditSafetyAndErrorHandlers` in `tests/test_edit.py`, 1,260 damaged inputs (112
+  tracebacks gone, none new), 8 tries of `--edit` with a real editor script, and 40,000
+  random texts whose line ends are put back. Hidden files of the source (`.pdfmd/`, `.kit`)
+  count as edited too, and a document of 20,000 lines is saved at once (a first version
+  took half a minute). Not verified: Windows and Linux.
+
 ## v3.36.80 — 2026-12-29
 
 Pre-edit state: commit `55d200fc`.
