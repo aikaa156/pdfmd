@@ -70,6 +70,52 @@ class Reader(unittest.TestCase):
         self.assertEqual(self.core.handle("PUT", "/api/pdf", dict(payload, printOptions={}, exportOnly=False))[0], 400)
         self.assertEqual(self.file.read_bytes(), original)
 
+    @unittest.skipUnless(HAS_PYPDF, "needs pypdf")
+    def test_print_sides_keep_page_order_and_pad_after_selection(self):
+        from io import BytesIO
+        from pypdf import PdfReader, PdfWriter
+        from pypdf.generic import ArrayObject, DictionaryObject, NameObject, RectangleObject, TextStringObject
+        from pdfmd_serve.reader_print import impose
+
+        source = PdfWriter()
+        for n in range(1, 9):
+            page = source.add_blank_page(200, 300)
+            note = DictionaryObject({NameObject("/Subtype"): NameObject("/FreeText"),
+                                     NameObject("/Contents"): TextStringObject(str(n)),
+                                     NameObject("/Rect"): RectangleObject([30, 80, 40, 90])})
+            page[NameObject("/Annots")] = ArrayObject([source._add_object(note)])
+        stream = BytesIO()
+        source.write(stream)
+
+        def sides(layout, **opts):
+            data = impose(stream.getvalue(), dict(layout=layout, **opts))
+            return PdfReader(BytesIO(data)).pages
+
+        def order(sheets):
+            return ["".join(a.get_object()["/Contents"] for a in sheet.get("/Annots", [])) for sheet in sheets]
+
+        two = sides("two", pages="1-5")
+        self.assertEqual(order(two), ["12", "34", "5"])
+        self.assertGreater(two[0].mediabox.width, two[0].mediabox.height)
+        four = sides("four")
+        self.assertEqual(order(four), ["1234", "5678"])
+        cells = [a.get_object()["/Rect"] for a in four[0]["/Annots"]]
+        self.assertLess(cells[0][0], cells[1][0])
+        self.assertGreater(cells[0][1], cells[2][1])
+        self.assertEqual(order(sides("booklet")), ["81", "27", "63", "45"])
+        self.assertEqual(order(sides("booklet", pages="2,4,6")), ["2", "46"])
+        for n in (2, 3, 4):
+            cut = sides("cut", pages="2", repeat=n)
+            self.assertEqual(order(cut), ["2" * n])
+            self.assertIn(b" d", cut[0].get_contents().get_data())
+        tiles = sides("poster", pages="1")
+        self.assertEqual(len(tiles), 4)
+        self.assertIn(b" d", tiles[0].get_contents().get_data())
+        with self.assertRaises(ApiError):
+            sides("cut", repeat=1000)
+        with self.assertRaises(ApiError):
+            sides("unknown")
+
     def test_scope(self):
         for method, target in (("GET", "/api/project"), ("PUT", "/api/file"), ("POST", "/api/build"),
                                ("GET", "/api/pdf?path=other.pdf"), ("POST", "/api/pdf")):

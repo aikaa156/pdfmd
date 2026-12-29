@@ -78,8 +78,8 @@ def save(studio, query: dict, body: dict) -> tuple[int, dict]:
         if "printOptions" in body:
             if body.get("exportOnly") is not True:
                 raise ApiError(400, "print", "Print requires a copy.")
-            from .reader_print import normal
-            data = normal(data, body["printOptions"])
+            from .reader_print import impose
+            data = impose(data, body["printOptions"])
         if body.get("exportOnly") is True:
             return 200, {"copy": base64.b64encode(data).decode("ascii")}
         if data != old:
