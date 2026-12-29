@@ -1,5 +1,5 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.88 and Colophon 0.6.54 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, and job-backed `/api/programs*` server routes built; first window wiring and installer remain open).
+True as of pdfmd 3.36.89 and Colophon 0.6.56 (2026-12-29: checked Pandoc download, mandatory checksums, `programs.json` with git, the downloads as jobs, and the first window on Windows built; the installer and the Mac's first window remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
@@ -50,8 +50,8 @@ Built (3.36.88, `lib/pdfmd_install/__init__.py` `fetch_program()` and `lib/pdfmd
 ### The first window
 Partly built. The window itself is in the page (`gui/web/js/setup.js`, its words in `gui/web/words/en.json`, shown by `index.html?setup=1`; tests/test_web_setup.py), and the server's answers it relies
 on are there (`/api/programs*`, 3.36.88). Open: the Mac, and its rows under File > Kits…. On Windows the shell opens it at the first start without a file, picks files for it and says in its bar how far
-a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; `--selftest` passes on Windows, `--smoke-setup` has not been run there). "Start Writing" leads to the page that opens a
-folder or a PDF: a new text without a folder (`pdfmd --serve-new`) is not built on Windows. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
+a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; `--selftest` passes on Windows, `--smoke-setup` has not been run there). "Start Writing" leads to a new, empty
+text (3.36.89; [colophon.md: What the first use showed]). It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
 - One column: Pandoc (ticked), git (not ticked), for PDFs Typst (ticked) and Tectonic (not ticked). TinyTeX, LibreOffice and the lines under More follow when they can be fetched: **a row stands there only when
   Colophon can fetch that program.**
 - Without Pandoc the rows that need it lose their box and say so. Programs that are there already show a tick and their version; one that is too old is offered again.

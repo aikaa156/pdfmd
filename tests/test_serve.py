@@ -2211,6 +2211,8 @@ class CommandLine(unittest.TestCase):
         done = self.pdfmd("--api", "POST", "/api/file", "-", input='{"path": "b.md", "text": "# B\\n"}')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual((self.folder / "b.md").read_text(encoding="utf-8"), "# B\n")
+        done = self.pdfmd("--api", "POST", "/api/file", "-", input='\ufeff{"path": "marked.md", "text": "x"}')      # as .NET may send it
+        self.assertEqual(done.returncode, 0, done.stdout)
         self.assertEqual(self.pdfmd("--api", "GET").returncode, 2)
         self.assertEqual(self.pdfmd("--api", "FETCH", "/api/project").returncode, 2)
 

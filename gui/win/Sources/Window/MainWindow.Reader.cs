@@ -180,8 +180,14 @@ public partial class MainWindow
         if (pick.ShowDialog(this) != true || !Path.GetExtension(pick.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return;
         if (!IsSmoke) Application.Current.ShutdownMode = ShutdownMode.OnLastWindowClose;
         if (_emptyReader) { await FillReaderAsync(pick.FileName); return; }
-        if (_readers == null && PreferTabs && ReaderHub.ForwardOrListen(pick.FileName)) return;
+        if (_readers == null && PreferTabs && ReaderHub.ForwardOrListen(pick.FileName)) { CloseEmpty(); return; }
         await OpenReaderAsync(CommandLineTarget.Parse(new[] { pick.FileName }), _readers == null ? null : this, forceTab);
+        CloseEmpty();
+    }
+
+    /// <summary>A window that has shown nothing yet goes when the PDF is in another one.</summary>
+    private void CloseEmpty()
+    {
         if (_target.Folder == null && _folder == null) { _closingApproved = true; Close(); }
     }
 

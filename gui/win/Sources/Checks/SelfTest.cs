@@ -140,6 +140,36 @@ internal static class SelfTest
             finally { Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", before); Directory.Delete(dir, true); }
         });
 
+        Check("texts that wait: one that is open is left alone, an empty one goes, the others are here at the next start", () =>
+        {
+            var dir = Scratch();
+            var before = Environment.GetEnvironmentVariable("COLOPHON_DATA_DIR");
+            Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", Path.Combine(dir, "data"));
+            try
+            {
+                string Text(string name, string words)
+                {
+                    var folder = Directory.CreateDirectory(Path.Combine(dir, name + Guid.NewGuid().ToString("N"))).FullName;
+                    File.WriteAllText(Path.Combine(folder, "untitled.md"), words);
+                    WaitingTexts.Remember(folder);
+                    return folder;
+                }
+                string written = Text("written", "# Привет\n"), blank = Text("blank", ""), open = Text("open", "x"), picture = Text("picture", "");
+                File.WriteAllText(Path.Combine(picture, "a.png"), "x");
+                WaitingTexts.Remember(Path.Combine(dir, "not there"));
+                using (var held = WaitingTexts.Hold(open))
+                {
+                    Equal(true, held is not null, "the first one gets it");
+                    Equal(true, WaitingTexts.Hold(open) is null, "nobody else does");
+                    Equal(string.Join("|", written, picture), string.Join("|", WaitingTexts.Left()), "what is left");
+                }
+                Equal(false, Directory.Exists(blank), "the folder of the empty one");
+                Equal(string.Join("|", written, open, picture), string.Join("|", WaitingTexts.All()), "the list afterwards");
+                Equal(3, WaitingTexts.Left().Count, "with the window that had one gone");
+            }
+            finally { Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", before); Directory.Delete(dir, true); }
+        });
+
         Check("the mark of a download goes from an .mdz to its file, and Office files that can hold macros are known", () =>
         {
             var dir = Scratch();

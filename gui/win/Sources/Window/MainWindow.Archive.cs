@@ -229,11 +229,12 @@ public partial class MainWindow
                 if (left.Any(a => OpenArchives.Same(a, archive)))
                 {
                     var window = this;
-                    if (_folder is not null || _starting || _closed)
+                    if (_folder is not null && !IsBlankText || _starting || _closed)
                     {
                         window = another?.Invoke() ?? new MainWindow(new CommandLineTarget(null, null, null));
                         window.Show();
-                        await window.StartAsync();
+                        await window.StartAsync(archive: archive);
+                        continue;
                     }
                     if (!window._closed && window._webReady) await window.OpenArchiveAsync(archive);
                 }

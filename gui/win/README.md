@@ -47,12 +47,15 @@ Mac app's:
   itself, `.Page` (what it exchanges with the page), and `.Closing` (saving and asking before a folder or the window goes).
 - `Server/`: `pdfmd --serve`, and the job object that ends it and its builds with the window.
 - `Page/`: the page's kept settings, the addresses it may open, and the files it may give to their own app.
-- `Checks/`: `--selftest`, `--smoke`, `--smoke-mdz` and `--smoke-setup`.
+- `Checks/`: `--selftest`, `--smoke`, `--smoke-mdz`, `--smoke-unsaved` and `--smoke-setup`.
 
 The first start without a file shows the page `?setup=1` in a small window (`SetupWindow`): the programs that pdfmd can use. Its server (`FirstStart`)
 lives on while a program is being fetched, and the bar below the page says how far it is. `first-start.txt` in the data folder says that it was shown;
 Colophon that ends during a download shows it again. A pdfmd without `/api/programs` has no such window, and Colophon opens as always.
 `--smoke-setup` opens it outside the screen and leaves it.
+
+Without a file Colophon opens on a new, empty text (`MainWindow.Unsaved`; `pdfmd --serve-new`), which waits in a folder of pdfmd's until it has a place. The first save, and closing with something in it, ask
+where it belongs; the same window goes on there. The open ones stand in `waiting-texts.json` of the data folder: what a crash left opens again at the next start, each text in a window of its own.
 
 ## Build and run
 
@@ -140,6 +143,9 @@ window placement, settings, key bindings, the files that may open in their own a
 `--smoke-mdz` opens, edits, saves and closes an `.mdz` in windows outside the screen: a stranger's file, Cancel, Don't Save, a crash and the next start, a save that never ends, a save
 beside another program's file, a folder chosen while an archive still starts, an archive whose folder is gone, a file that is no archive. It needs pdfmd but no Pandoc, and pdfmd's data lies in its scratch folder too. By hand: the three dialogs (Open…, the question at closing, the copy for sharing), dropping
 an `.mdz` onto the text and onto the preview, Open with in Explorer, and signing out of Windows with unsaved text.
+
+`--smoke-unsaved` takes a new text through its first save with a picture, Cancel, Don't Save, a crash and the next start, and another folder in its place, also against the real pdfmd and in a scratch folder.
+By hand: the question and the Save dialog, and how it looks.
 
 `--smoke` runs a real page through `pdfmd --serve`, saves an edit, builds through the page's own Build and checks the page's PDF and Log tabs, the engine passed to pdfmd, a failed build, Stop, and closing over a build;
 it uses a scratch project and never a real document. `--smoke-crash` simulates a crash for the job-object check

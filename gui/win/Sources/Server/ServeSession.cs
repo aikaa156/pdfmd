@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace ColophonWin;
 
-/// <summary><paramref name="Archive"/> and <paramref name="Root"/>, its working folder, are named for an .mdz.</summary>
-public sealed record ServeInfo(string Url, int Port, string Token, string? Archive = null, string? Root = null);
+/// <summary><paramref name="Archive"/> and <paramref name="Root"/>, its working folder, are named for an .mdz, <paramref name="Folder"/> for a text without a place.</summary>
+public sealed record ServeInfo(string Url, int Port, string Token, string? Archive = null, string? Root = null, string? Folder = null);
 
 /// <summary>pdfmd said why it does not open the .mdz, or it is one that cannot.</summary>
 public sealed class ArchiveRefusedException(string message) : Exception(message);
@@ -57,11 +57,12 @@ public sealed class ServeSession : IDisposable
         get { try { return Process.ExitCode; } catch { return -1; } }
     }
 
+    /// <param name="text">A text without a place: its folder, or "" for a new one. pdfmd is started elsewhere, since Windows removes no folder that a program works in.</param>
     public static async Task<ServeSession> StartAsync(string folder, int timeoutSeconds, CancellationToken cancellation,
-                                                      int errorCharacters = 20000, string? readerFile = null, string? archive = null)
+                                                      int errorCharacters = 20000, string? readerFile = null, string? archive = null, string? text = null)
     {
         var command = PdfmdLocator.Find();
-        var arguments = new[] { "--serve", archive ?? folder };
+        var arguments = text == "" ? new[] { "--serve-new" } : new[] { "--serve", text ?? archive ?? folder };
         var start = PdfmdLocator.StartInfo(command, folder, arguments);
         if (readerFile != null) start.Environment["PDFMD_READER_FILE"] = readerFile;
         else start.Environment.Remove("PDFMD_READER_FILE");
@@ -129,7 +130,7 @@ public sealed class ServeSession : IDisposable
             var port = root.GetProperty("port").GetInt32();
             var token = root.GetProperty("token").GetString();
             if (!string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(token))
-                _started.TrySetResult(new ServeInfo(url!, port, token!, Named(root, "archive"), Named(root, "root")));
+                _started.TrySetResult(new ServeInfo(url!, port, token!, Named(root, "archive"), Named(root, "root"), Named(root, "folder")));
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or NotSupportedException)
         {

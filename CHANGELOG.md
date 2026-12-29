@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.89 — 2026-12-29 — Colophon 0.6.56
+
+Pre-edit state: commit `7c611b21`.
+
+**Colophon on Windows opens on a new, empty text.** "Start Writing" in the first window led to
+a page that asked for a folder or a PDF; so did every start without a file. That page is gone.
+
+- A text without a place (`pdfmd --serve-new`, which the Mac has had since 3.35.223) works on
+  Windows too: the live view, a build and a pasted picture need no folder first. Save, and
+  closing with something written, ask where the text belongs; it goes there with its pictures,
+  and the same window goes on in that folder with its tabs. Don't Save takes it away. An empty
+  text closes without a question.
+- What a crash left opens again at the next start, each text in a window of its own. The list is
+  `waiting-texts.json` in Colophon's data folder; a second Colophon leaves a text alone that
+  another one has open. If pdfmd stops or the page crashes, the window says that the text is kept.
+- Colophon ends with its last window, not with its first one: a second window, as one with an
+  `.mdz` from a crash, was closed with the first without its question.
+- `pdfmd --api METHOD PATH -` takes JSON with a byte order mark in front, as .NET may send it.
+- Code: `MainWindow.Unsaved.cs`, `WaitingTexts.cs`; the list of open archives and this one share
+  `PathList.cs`.
+- Tests: the byte order mark in `tests/test_serve.py`; a check in `--selftest`; new
+  `--smoke-unsaved` against the real pdfmd. The page's steps were tried in a browser with the real
+  server on a Mac. The Windows part is compiled only: not yet run on Windows. The real Pandoc
+  download that 3.36.88 left open has ended well since.
+
 ## v3.36.88 — 2026-12-29 — Colophon 0.6.55
 
 Pre-edit state: commit `5e35212d`.

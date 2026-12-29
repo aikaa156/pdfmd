@@ -67,7 +67,9 @@ public partial class MainWindow : Window
     internal string? Folder => _folder;
     internal Microsoft.Web.WebView2.Core.CoreWebView2? Browser => _webReady ? Web.CoreWebView2 : null;
 
-    public async Task StartAsync()
+    /// <param name="left">How the window of the first start was left; "folder" and "pdf" ask for one.</param>
+    /// <param name="text">The folder of a text that waits since a crash.</param>
+    internal async Task StartAsync(string left = "", string? text = null, string? archive = null)
     {
         try
         {
@@ -83,9 +85,15 @@ public partial class MainWindow : Window
         }
 
         if (_closed) return;
-        if (_target.Archive is { } archive) await OpenArchiveAsync(archive);
+        if ((archive ?? _target.Archive) is { } open) await OpenArchiveAsync(open);
         else if (_target.Folder is not null) await OpenFolderAsync(_target.Folder, _target.File);
-        else ShowWelcome();
+        else
+        {
+            if (left == "folder") await ChooseFolderAsync();
+            else if (left == "pdf") await PickReader(false);
+            if (_closed || _folder is not null || _starting) return;
+            await OpenTextAsync(text ?? WaitingTexts.Left().FirstOrDefault());
+        }
     }
 
     private async Task InitializeWebAsync()
@@ -224,8 +232,8 @@ public partial class MainWindow : Window
         await OpenFolderAsync(dialog.SelectedPath, null);
     }
 
-    /// <summary>Where the person is: beside an .mdz, never in the folder that pdfmd unpacked it into.</summary>
-    private string? PersonsFolder => _archive is not null ? Path.GetDirectoryName(_archive) : _folder;
+    /// <summary>Where the person is: beside an .mdz, never in the folder that pdfmd unpacked it into or keeps a new text in.</summary>
+    private string? PersonsFolder => _archive is not null ? Path.GetDirectoryName(_archive) : _unsaved ? null : _folder;
 
     /// <summary>File, Open… in the page: any file that the window can show.</summary>
     private async Task ChooseFileAsync()
@@ -244,7 +252,7 @@ public partial class MainWindow : Window
         else await OpenFolderAsync(target.Folder, target.File);
     }
 
-    internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false, string? archive = null)
+    internal async Task OpenFolderAsync(string folder, string? file, bool afterSaveAs = false, string? archive = null, string? text = null)
     {
         var full = Path.GetFullPath(folder);
         if (archive is null && !Directory.Exists(full))
@@ -253,17 +261,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!afterSaveAs && !await MayLeaveAsync(archive is null ? "opening another folder" : "opening another file")) return;
+        if (!afterSaveAs && text is null && !await MayLeaveAsync(archive is null ? "opening another folder" : "opening another file")) return;
 
         var turn = ++_openings;      // a server takes seconds to start, and another folder can be chosen meanwhile: only the newest opening counts
         _starting = true;
         StopServe();
-        _folder = archive is null ? full : null;
+        _folder = archive is null && text is null ? full : null;
         _currentFile = null;
-        _project = new DirectoryInfo(full).Name;
+        _project = text is null ? new DirectoryInfo(full).Name : null;
         _archive = null;
         _mark = DownloadMark.None;
-        _pageSpoke = false;
+        _unsaved = _pageSpoke = _pageReady = false;
         TakeBar(false, null);
         _dirty = _building = false;
         Status("Starting pdfmd --serve …");
@@ -272,17 +280,23 @@ public partial class MainWindow : Window
         {
             var reader = file?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
             var started = await ServeSession.StartAsync(full, Math.Max(3, _settings.ServerStartTimeoutSeconds), CancellationToken.None,
-                                                   Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null, archive);
+                                                   Math.Max(1000, _settings.ServerErrorCharacters), reader ? file : null, archive, text);
             if (_closed || turn != _openings)
             {
                 // Refused when it holds text of an earlier crash: then the next start offers it.
                 if (archive is not null && !HasEnded(await ServerCall.TellAsync(started.Info, System.Net.Http.HttpMethod.Delete, "/api/mdz", new { }, SaveLimit)))
                     OpenArchives.Remember(started.Info.Archive ?? archive);
+                if (started.Info.Folder is { } made)
+                {
+                    if (WaitingTexts.IsBlank(made)) await DropTextAsync(started, made);
+                    LetTextGo();
+                }
                 started.Dispose();
                 return;
             }
             _serve = started;
             if (archive is not null) ArchiveOpened(_serve.Info.Archive!, _serve.Info.Root ?? full);
+            if (text is not null) TextOpened(_serve.Info.Folder, text);
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
             var url = _serve.Info.Url;
@@ -325,7 +339,8 @@ public partial class MainWindow : Window
         {
             _pageGone = true;
             TakeBar(false, null);
-            Status(_archive is null ? "The page crashed. What was not saved is lost. Open the folder again to go on."
+            Status(_unsaved ? "The page crashed. What has reached pdfmd is kept: start Colophon again to go on."
+                : _archive is null ? "The page crashed. What was not saved is lost. Open the folder again to go on."
                 : "The page crashed. What has reached pdfmd is kept: open " + ArchiveName + " again to go on.", openButton: true);
         }
         else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
@@ -341,7 +356,8 @@ public partial class MainWindow : Window
         var last = _serve?.LastErrorLine() ?? "";
         Dispatcher.BeginInvoke(() =>
         {
-            Status($"pdfmd --serve stopped (exit status {code})." + (last.Length > 0 ? " Its last message: " + last : ""), openButton: true);
+            Status($"pdfmd --serve stopped (exit status {code})." + (last.Length > 0 ? " Its last message: " + last : "") +
+                (_unsaved ? " The text is kept, and is here again the next time Colophon starts." : ""), openButton: true);
         });
     }
 
@@ -364,7 +380,6 @@ public partial class MainWindow : Window
 
     private void HideStatus() => StatusBar.Visibility = Visibility.Collapsed;
 
-    private const string WelcomeLine = "Open a PDF or a folder.";
     private string? _installing;      // the line about a download, as long as it stands in the bar
 
     /// <summary>How far a program is that is still being fetched, in the bar below the page. What else the bar has to say is more important and stays.</summary>
@@ -372,32 +387,10 @@ public partial class MainWindow : Window
     {
         if (_closed) return;
         var ours = _installing is not null && StatusText.Text == _installing;
-        var welcome = StatusBar.Visibility == Visibility.Visible && _folder is null && _archive is null && OpenButton.Visibility == Visibility.Visible
-            && (ours || StatusText.Text == WelcomeLine);
-        if (!ours && !welcome && StatusBar.Visibility == Visibility.Visible) return;
+        if (!ours && StatusBar.Visibility == Visibility.Visible) return;
         _installing = line;
-        if (welcome) StatusText.Text = line ?? WelcomeLine;      // its buttons stay
-        else if (line is not null) Status(line);
+        if (line is not null) Status(line);
         else if (ours) HideStatus();
-    }
-
-    /// <summary>What was chosen in the window of the first start.</summary>
-    internal async Task GoOnAsync(string left)
-    {
-        if (_closed) return;
-        if (left == "folder") await ChooseFolderAsync();
-        else if (left == "pdf") await PickReader(false);
-    }
-
-    private void ShowWelcome()
-    {
-        if (!_webReady) return;
-        Web.CoreWebView2.NavigateToString(Page(
-            "Colophon",
-            "<p>Open a PDF to read and annotate it, or a folder to work in Studio.</p>" +
-            "<p><b>" + System.Net.WebUtility.HtmlEncode(_settings.OpenFolderChord.Label) + "</b> opens a folder; so does File, Open Folder… inside the studio.</p>" +
-            "<p class='dim'>The page is served by <code>pdfmd --serve</code> on 127.0.0.1. Its server stops with this window.</p>"));
-        Status(WelcomeLine, openButton: true);
     }
 
     private void ShowError(string title, string detail)

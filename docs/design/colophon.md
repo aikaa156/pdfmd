@@ -490,7 +490,10 @@ Larger:
     `--api POST /api/unsaved` copies the text and what was put in to its place; not over HTTP, since the page shows other people's text and must not write outside its folder. `DELETE /api/unsaved` takes the folder away.
   - The Mac (`Web/Unsaved.swift`): Save opens the system's panel with the title as the name. The same window then goes on in the folder there, by the way that a restarted server takes (the undo steps end there).
     Closing and quitting ask; Don't Save takes the folder away; a text that was open in a crash opens again at the next start. Back in a plain window the text is unsaved as before; with pictures it asks for its place first.
-  - Not built: the same in the Windows shell. A bare browser has no such panel and always starts in a folder.
+  - Windows (3.36.89, `gui/win/Sources/Window/MainWindow.Unsaved.cs`, `--smoke-unsaved`, not yet run on Windows): the same, and a start without a file always opens such a text; the page that asked for a folder or a PDF is gone.
+    The same web view goes on at the new place: it takes the tabs' names from the old page and reads the texts from the disk (`appMoved`). A text is held open by a name in Windows, so a second Colophon does not take it.
+    An empty text gives its window to an `.mdz` that a crash left.
+  - A bare browser has no such panel and always starts in a folder.
 - The Mac's PDF window has no marking tools; they are in the studio's viewer. Agreed (26 December 2026): a switch in that window (Mark Up) between PDFKit, for reading, and our own viewer, which will grow more.
 - Agreed (26 December 2026): another file in the result's place, such as a manual or a book beside the text: Open Beside the Text in the file list. Only there, not in the sidebar. After our viewer is in the result pane.
 

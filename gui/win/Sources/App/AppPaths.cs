@@ -30,6 +30,7 @@ public static class AppPaths
     public static string WindowFile => Path.Combine(DataDir, "window.json");
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string ArchivesFile => Path.Combine(DataDir, "open-archives.json");
+    public static string WaitingTextsFile => Path.Combine(DataDir, "waiting-texts.json");
     public static string FirstStartFile => Path.Combine(DataDir, "first-start.txt");
     public static string PageStorageFile => Path.Combine(DataDir, "page-settings.json");
 }

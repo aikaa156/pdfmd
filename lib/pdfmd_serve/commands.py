@@ -329,7 +329,8 @@ def api_command(words: list[str], *, profile=None) -> int:
         print("--api takes METHOD PATH [JSON]: pdfmd --api GET /api/project", file=sys.stderr)
         return 2
     try:
-        body = (sys.stdin.read() if words[2] == "-" else words[2]).encode("utf-8") if len(words) == 3 else None
+        # some programs, .NET's among them, put a byte order mark before what they send
+        body = (sys.stdin.read().lstrip("\ufeff") if words[2] == "-" else words[2]).encode("utf-8") if len(words) == 3 else None
     except OSError as error:
         print(f"--api: {error}", file=sys.stderr)
         return 2

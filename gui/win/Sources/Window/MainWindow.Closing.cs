@@ -32,7 +32,7 @@ public partial class MainWindow
     {
         if (_leaving) return false;
         _leaving = true;
-        try { return _archive is not null ? await SettleArchiveAsync(what) : await AskToLeaveAsync(what) && MayEndBuild(what); }
+        try { return _unsaved ? await SettleTextAsync(what) : _archive is not null ? await SettleArchiveAsync(what) : await AskToLeaveAsync(what) && MayEndBuild(what); }
         finally { _leaving = false; }
     }
 
@@ -148,7 +148,7 @@ public partial class MainWindow
         _leaving = true;
         try
         {
-            if (!(_archive is not null ? await SettleArchiveAsync("closing") : await ConfirmCloseAsync() && MayEndBuild("closing"))) return;
+            if (!(_unsaved ? await SettleTextAsync("closing") : _archive is not null ? await SettleArchiveAsync("closing") : await ConfirmCloseAsync() && MayEndBuild("closing"))) return;
             _closingApproved = true;
             WindowPlacement.Save(this);
         }
@@ -165,6 +165,7 @@ public partial class MainWindow
         FlushPageSettings();
         _theme.Dispose();
         StopServe();
+        LetTextGo();
         try { Web.Dispose(); } catch { }
         base.OnClosed(e);
     }

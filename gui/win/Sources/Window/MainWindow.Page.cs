@@ -54,7 +54,8 @@ public partial class MainWindow
                 else if (command == "closeWindow") Close();      // asks about unsaved text and a running build, as the window's own button does
                 return;
             }
-            if (type == "ready" && _readers != null) { ReportReaders(); return; }
+            if (type == "ready") { _pageReady = true; if (_readers != null) ReportReaders(); return; }
+            if (type == "place") { await SaveTextAsync(); return; }
             if (_readers != null && type == "openFile") return;
             if (_readers == null && type == "shared")
             {
@@ -111,7 +112,7 @@ public partial class MainWindow
 
     private void UpdateTitle()
     {
-        var file = string.IsNullOrEmpty(_currentFile) || _archive is not null ? null : _currentFile;      // an .mdz goes by its own name
+        var file = string.IsNullOrEmpty(_currentFile) || _archive is not null || _unsaved ? null : _currentFile;      // an .mdz goes by its own name, a new text by none
         var project = _archive is not null ? ArchiveName : string.IsNullOrEmpty(_project) ? null : _project;
         var name = file is not null && project is not null ? $"{file} — {project}" : file ?? project ?? "Colophon";
         Title = _dirty ? name + " *" : name;
