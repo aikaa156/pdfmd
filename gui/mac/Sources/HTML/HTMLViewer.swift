@@ -250,7 +250,6 @@ final class HTMLWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: min(860, screenHeight - 90)),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.takePlace(named: "pdfmdedit.htmlwindow")
         window.tabbingIdentifier = AppDelegate.tabGroup
         super.init(window: window)
         shouldCascadeWindows = false            // `stepAside` does it
@@ -266,6 +265,7 @@ final class HTMLWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
+        window.takePlace(named: "pdfmdedit.htmlwindow")
         if let url = document.fileURL { page.load(url, readAccess: url.deletingLastPathComponent()) }
     }
 

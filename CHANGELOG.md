@@ -1,5 +1,34 @@
 # Changelog — pdfmd.py
 
+## v3.36.72e — 2026-12-29 — Colophon 0.6.46
+
+Pre-edit state: commit `2c0d1ae9`.
+
+**The Mac's PDF window opens like a reader, and every window remembers its size.**
+
+- A PDF opens as large as reads well and never above 100 % by itself, by the rule that the
+  page's viewer has (`pdfOpenFit`, new value 3 "Automatic", the default; before, a page
+  filled the window's width). It follows the window.
+- The page being read and a zoom chosen by hand are remembered for each file, for the
+  latest 200 (`pdfRememberFiles`; 0 = none). Files are named by a fingerprint of their
+  path, not by the path.
+- The percentage stood in grey under the title. It is in the bar now, between the two
+  magnifiers, in place of the button Fit Width: a press shows sizes, the three fits and
+  Other… for any number.
+- **No window's size or place was ever remembered** (texts, PDFs, HTML files, pictures,
+  the studio): AppKit's `setFrameAutosaveName` was called on the window, and the window
+  controller made after it took the name away. `WindowPlace.swift` keeps the frame itself
+  now, also when several windows of a kind are open. It is set after the toolbar, which
+  made a window taller each time.
+- Switch to Studio in a PDF, HTML or picture window opens the studio on that file, a PDF
+  in the page's own viewer; before, it showed whatever that folder had open last.
+- Tests: `--smoke-pdf` (the rule, a typed zoom, the menu, page and zoom after opening
+  again, the limit of files, the size of the next window for a PDF and a text),
+  `--smoke-web` (the switch, with the real page). Run too: `--smoke-picture`,
+  `--smoke-html`, `--smoke-tabs`, `--smoke-untitled`, `--smoke-prefs`, `--smoke-live`.
+- Not verified by hand: the look of the bar on the screen, pinching, a second screen. Not
+  built: the page's reader alone on the Mac, without the studio around it.
+
 ## v3.36.72d — 2026-12-29
 
 Pre-edit state: commit `11895db1`.

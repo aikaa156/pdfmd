@@ -166,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// of `parts/`), and the editor window closes. An unsaved new file has no folder: its text opens in the studio as it is, whose first save
     /// asks where it belongs (Unsaved.swift), and the editor closes once the page has taken the text.
     /// Studio -> plain text: the page saves the file it is on, which opens in an editor window, and the studio window closes.
-    /// A PDF or HTML window is not converted: it only gets the studio of its folder beside it.
+    /// A PDF or HTML window is not converted: the studio of its folder opens beside it, on that file.
     @objc func switchMode(_ sender: Any?) {
         guard Self.maySwitch(NSApp.keyWindow) else { return }
         if let studio = NSApp.keyWindow?.windowController as? WebStudioController { backToPlain(from: studio); return }
@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         guard let editor = doc as? EditorDocument else {
-            if let url = doc.fileURL { openStudio(near: url, markdown: false) }
+            if let url = doc.fileURL { openStudio(near: url) }
             return
         }
         if let url = editor.fileURL {
@@ -198,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func moveSavedToStudio(_ doc: EditorDocument, url: URL) {
-        openStudio(near: url, markdown: true) { ok in
+        openStudio(near: url) { ok in
             Self.finishSavedHandover(doc, url: url, opened: ok)
         }
     }
@@ -278,10 +278,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return URL(fileURLWithPath: last)
     }
 
-    /// The studio of the project that `file` belongs to, on that file when it is one the page can edit.
-    func openStudio(near file: URL, markdown: Bool, done: ((Bool) -> Void)? = nil) {
+    /// The studio of the project that `file` belongs to, on that file: a text to edit, a PDF in the page's own viewer (with the marks), a picture.
+    func openStudio(near file: URL, done: ((Bool) -> Void)? = nil) {
         let folder = StudioServer.projectFolder(of: file)
-        WebStudioController.open(folder: folder, file: markdown ? StudioServer.path(of: file, in: folder) : nil, done: done)
+        WebStudioController.open(folder: folder, file: StudioServer.path(of: file, in: folder), done: done)
     }
 
     static let studioFolderHint = "Choose a folder to open as a project."

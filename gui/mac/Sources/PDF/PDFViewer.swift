@@ -141,6 +141,14 @@ final class PDFViewerDocument: NSDocument {
 /// PDFKit scrolls to a place also where the pages stand beside each other, but "go to this page", which its thumbnails, Next Page and Previous Page
 /// use, only counts there and moves nothing: such a page is gone to by its upper left corner.
 final class PagesView: PDFView {
+    /// Called when the pages have more or less room, after they were laid out in it.
+    var roomChanged: (() -> Void)?
+    override func setFrameSize(_ size: NSSize) {
+        let new = size != frame.size
+        super.setFrameSize(size)
+        if new { layoutSubtreeIfNeeded(); roomChanged?() }
+    }
+
     private var beside: Bool { displayDirection == .horizontal && displayMode == .singlePageContinuous }
 
     override func go(to page: PDFPage) {
@@ -211,8 +219,8 @@ final class SidebarSplit: NSSplitView {
     }
 }
 
-/// The window: thumbnails on the left, the pages on the right, the toolbar (sidebar, zoom, fit, search) above, and the page
-/// and zoom in the subtitle.
+/// The window: thumbnails on the left, the pages on the right, the toolbar (sidebar, zoom, search) above, and the page
+/// in the subtitle.
 final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitViewDelegate, PDFDocumentDelegate, NSMenuItemValidation {
     private(set) var pdfView: PDFView = PagesView()
     private let pages = NSView()   // holds the PDFView (two of them for a moment during a reload)
@@ -238,7 +246,6 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.tabbingIdentifier = AppDelegate.tabGroup
-        window.takePlace(named: "pdfmdedit.pdfwindow")
         super.init(window: window)
         shouldCascadeWindows = false            // `stepAside` does it
 
@@ -269,10 +276,17 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
+        window.takePlace(named: "pdfmdedit.pdfwindow")
 
         applySettings()
+        window.contentView?.layoutSubtreeIfNeeded()     // the zoom and the place go by the size of the window
+        let kept = document.fileURL.flatMap(PDFPlaces.of)
+        chosen = kept?.fit
         replace(document.pdf!, keepingPlace: false)
+        if let kept { put(pdfView, page: kept.page, at: kept.point) }
         let nc = NotificationCenter.default
+        for what in [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification] { nc.addObserver(self, selector: #selector(keepPlace), name: what, object: window) }
+        nc.addObserver(self, selector: #selector(keepPlace), name: NSApplication.willTerminateNotification, object: nil)
         if Trace.on {
             Trace.watchStalls()
             pdfView.postsFrameChangedNotifications = true
@@ -288,7 +302,7 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
             nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in Trace.log("window became key") }
         }
         nc.addObserver(self, selector: #selector(placeChanged), name: .PDFViewPageChanged, object: nil)   // from whichever PDFView is current
-        nc.addObserver(self, selector: #selector(placeChanged), name: .PDFViewScaleChanged, object: nil)
+        nc.addObserver(self, selector: #selector(scaleChanged(_:)), name: .PDFViewScaleChanged, object: nil)
         nc.addObserver(self, selector: #selector(settingsChanged), name: Settings.changed, object: nil)
         placeChanged()
     }
@@ -388,6 +402,7 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
 
     private func configure(_ view: PDFView) {
         view.displaysPageBreaks = true
+        (view as? PagesView)?.roomChanged = { [weak self, weak view] in if let self, view === self.pdfView { self.roomChanged() } }
         view.backgroundColor = Palette.desk
         let gutter = CGFloat(max(0, Settings.number("pdfPageSideGutterPt")))   // PDFKit's own gap left and right of the pages, which kept the divider off the page
         let m = view.pageBreakMargins
@@ -453,13 +468,50 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
         if fits { view.autoScales = true }
     }
 
-    /// The first fit when a file is opened: the page's width, the whole page, or the page's real size.
-    private func applyOpenFit() {
-        switch Settings.int("pdfOpenFit") {
-        case 1: fitPage(nil)
-        case 2: actualSize(nil)
-        default: fitWidth(nil)
+    // MARK: the zoom that is kept
+
+    /// How large the pages are: a rule that follows the window, or a size (1 = 100%).
+    enum Fit: Equatable { case automatic, width, page, scale(CGFloat) }
+    private(set) var fit = Fit.automatic
+    /// The one chosen by hand for this file; nil as long as the setting decides.
+    private var chosen: Fit?
+    private var arranging = 0           // the zoom is being set here, not by the person's fingers
+
+    private var openFit: Fit { [0: Fit.width, 1: .page, 2: .scale(1)][Settings.int("pdfOpenFit")] ?? .automatic }
+
+    private func choose(_ wanted: Fit) { chosen = wanted; apply(wanted) }
+
+    private func apply(_ wanted: Fit) {
+        fit = wanted
+        arranging += 1; defer { arranging -= 1; placeChanged() }
+        switch wanted {
+        case .width: pdfView.autoScales = true          // follows the window by itself
+        case .automatic where [.twoUp, .twoUpContinuous].contains(pdfView.displayMode): pdfView.autoScales = true
+        case .scale(let s): setScale(s)
+        case .automatic, .page:
+            guard let p = currentPageSize(), p.width > 0, p.height > 0 else { return }
+            let a = available()
+            setScale(wanted == .page ? min(a.width / p.width, a.height / p.height) : Self.automaticScale(page: p, room: a))
         }
+    }
+
+    /// The reader's rule, the same as the page's (`gui/web/js/pdfview.js`): never above 100%; an upright page takes three quarters of the window and at least what a narrow window has, one that lies is seen whole.
+    static func automaticScale(page p: CGSize, room a: CGSize) -> CGFloat {
+        max(0.05, min(1, p.width > p.height ? min((a.width - 96) / p.width, (a.height - 40) / p.height) : max(0.75 * a.width, min(800, a.width - 48)) / p.width))
+    }
+
+    private func roomChanged() { if arranging == 0, [.automatic, .page].contains(fit) { apply(fit) } }
+
+    /// Two fingers on the pages, or PDFKit's own menu: a size chosen by hand.
+    @objc private func scaleChanged(_ note: Notification) {
+        if arranging == 0, note.object as? PDFView === pdfView, !pdfView.autoScales { fit = .scale(pdfView.scaleFactor); chosen = fit }
+        placeChanged()
+    }
+
+    /// For the next time this file is opened: the page being read and the zoom that was chosen.
+    @objc func keepPlace() {
+        guard let url = (document as? NSDocument)?.fileURL, let doc = pdfView.document, let page = pdfView.currentPage else { return }
+        PDFPlaces.keep(url, PDFPlaces.Place(fit: chosen, page: doc.index(for: page), point: pdfView.currentDestination?.point ?? .zero))
     }
 
     // MARK: the document
@@ -469,6 +521,7 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
     /// again one by one (a blink, and a snapshot of a PDFView comes out white), so the new document goes into a second PDFView
     /// under the first, and the first is taken away `pdfReloadCoverMs` later.
     func replace(_ doc: PDFDocument, keepingPlace: Bool = true) {
+        arranging += 1; defer { arranging -= 1 }
         let old = pdfView
         var pageIndex = 0
         var point = CGPoint.zero
@@ -517,18 +570,11 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
             view.autoScales = false
             view.scaleFactor = scale
             view.layoutDocumentView()
-            if let page = doc.page(at: min(pageIndex, doc.pageCount - 1)) {
-                // `go` puts the point a few points off (the margin around a page): look where it landed and correct once
-                view.go(to: PDFDestination(page: page, at: point))
-                if let got = view.currentDestination?.point, abs(got.y - point.y) < 40 {
-                    view.go(to: PDFDestination(page: page, at: CGPoint(x: 2 * point.x - got.x, y: 2 * point.y - got.y)))
-                }
-                scrollIntoMargin(view, wantedY: point.y)
-            }
+            put(view, page: pageIndex, at: point)
             if auto { view.autoScales = true }
             if !lastQuery.isEmpty { search(lastQuery, jump: false) }   // the matches belonged to the old file
         } else {
-            applyOpenFit()
+            apply(chosen ?? openFit)
         }
         if let leaving {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(overlap)) {
@@ -538,6 +584,17 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
             }
         }
         placeChanged()
+    }
+
+    /// Shows this point of a page at the top of the window.
+    private func put(_ view: PDFView, page index: Int, at point: CGPoint) {
+        guard let doc = view.document, let page = doc.page(at: max(0, min(index, doc.pageCount - 1))) else { return }
+        // `go` puts the point a few points off (the margin around a page): look where it landed and correct once
+        view.go(to: PDFDestination(page: page, at: point))
+        if let got = view.currentDestination?.point, abs(got.y - point.y) < 40 {
+            view.go(to: PDFDestination(page: page, at: CGPoint(x: 2 * point.x - got.x, y: 2 * point.y - got.y)))
+        }
+        scrollIntoMargin(view, wantedY: point.y)
     }
 
     /// The file changed on disk and was not reloaded, or it was reloaded now: the subtitle says which.
@@ -554,7 +611,7 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
             parts.append("Page \(doc.index(for: page) + 1) of \(doc.pageCount)")
             contents.reveal(page: doc.index(for: page))
         }
-        parts.append("\(Int((pdfView.scaleFactor * 100).rounded()))%")
+        zoomItem?.title = Self.percent(pdfView.scaleFactor)
         if (document as? PDFViewerDocument)?.changedOnDisk == true { parts.append("file changed, ⌘R to reload") }
         if !lastQuery.isEmpty {
             if searching { parts.append("searching… \(matches.count)") }
@@ -573,9 +630,21 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
 
     private var zoomStep: CGFloat { 1 + CGFloat(max(1, Settings.number("pdfZoomStepPercent"))) / 100 }
 
-    @objc func zoomIn(_ sender: Any?) { setScale(pdfView.scaleFactor * zoomStep) }
-    @objc func zoomOut(_ sender: Any?) { setScale(pdfView.scaleFactor / zoomStep) }
-    @objc func actualSize(_ sender: Any?) { setScale(1) }
+    @objc func zoomIn(_ sender: Any?) { choose(.scale(pdfView.scaleFactor * zoomStep)) }
+    @objc func zoomOut(_ sender: Any?) { choose(.scale(pdfView.scaleFactor / zoomStep)) }
+    @objc func actualSize(_ sender: Any?) { choose(.scale(1)) }
+    @objc func fitAutomatically(_ sender: Any?) { choose(.automatic) }
+    @objc private func setPercent(_ sender: NSMenuItem) { choose(.scale(CGFloat(sender.tag) / 100)) }
+    @objc private func askPercent(_ sender: Any?) {
+        let least = Settings.int("pdfZoomMinPercent"), most = Settings.int("pdfZoomMaxPercent")
+        window?.ask("Zoom", hint: "\(least) to \(most) percent", value: String(Self.percent(pdfView.scaleFactor).dropLast())) { [weak self] answer in self?.setZoom(answer) ?? false }
+    }
+    /// A size as it is typed: "130", "130 %", "87,5".
+    func setZoom(_ typed: String) -> Bool {
+        guard let n = Double(typed.replacingOccurrences(of: "%", with: "").replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), n.isFinite, n > 0 else { return false }
+        choose(.scale(CGFloat(n / 100))); return true
+    }
+    static func percent(_ scale: CGFloat) -> String { "\(Int((scale * 100).rounded()))%" }
 
     /// The area a page may take: the view without the margins around the pages.
     private func available() -> CGSize {
@@ -590,15 +659,8 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
         return page.rotation % 180 == 0 ? b.size : CGSize(width: b.height, height: b.width)
     }
 
-    @objc func fitWidth(_ sender: Any?) {
-        pdfView.autoScales = true   // follows the window when it is resized
-    }
-
-    @objc func fitPage(_ sender: Any?) {
-        guard let p = currentPageSize(), p.width > 0, p.height > 0 else { return }
-        let a = available()
-        setScale(min(a.width / p.width, a.height / p.height))
-    }
+    @objc func fitWidth(_ sender: Any?) { choose(.width) }
+    @objc func fitPage(_ sender: Any?) { choose(.page) }
 
     @objc func toggleThumbnails(_ sender: Any?) {
         Settings.set("pdfThumbnails", Settings.flag("pdfThumbnails") ? 0 : 1)   // every PDF window follows (settingsChanged)
@@ -737,11 +799,24 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
     private static let sidebarID = NSToolbarItem.Identifier("pdf.sidebar")
     private static let zoomOutID = NSToolbarItem.Identifier("pdf.zoomOut")
     private static let zoomInID = NSToolbarItem.Identifier("pdf.zoomIn")
-    private static let fitID = NSToolbarItem.Identifier("pdf.fit")
+    private static let zoomID = NSToolbarItem.Identifier("pdf.zoom")
+    private var zoomItem: NSMenuToolbarItem?
+
+    /// The sizes behind the percentage in the bar.
+    private func zoomMenu() -> NSMenu {
+        let menu = NSMenu()
+        func row(_ title: String, _ action: Selector, _ tag: Int = 0) { let i = menu.addItem(withTitle: title, action: action, keyEquivalent: ""); i.target = self; i.tag = tag }
+        row("Automatic", #selector(fitAutomatically(_:))); row("Fit Width", #selector(fitWidth(_:))); row("Zoom to Fit", #selector(fitPage(_:)))
+        menu.addItem(.separator())
+        for n in [50, 75, 100, 125, 150, 200, 300, 400] { row("\(n)%", #selector(setPercent(_:)), n) }
+        menu.addItem(.separator())
+        row("Other…", #selector(askPercent(_:)))
+        return menu
+    }
     private static let searchID = NSToolbarItem.Identifier("pdf.search")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.sidebarID, Self.zoomOutID, Self.zoomInID, Self.fitID, .flexibleSpace, Self.searchID]
+        [Self.sidebarID, Self.zoomOutID, Self.zoomID, Self.zoomInID, .flexibleSpace, Self.searchID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -762,7 +837,11 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
         case Self.sidebarID: return button("sidebar.left", "Sidebar", #selector(toggleThumbnails(_:)))
         case Self.zoomOutID: return button("minus.magnifyingglass", "Zoom Out", #selector(zoomOut(_:)))
         case Self.zoomInID: return button("plus.magnifyingglass", "Zoom In", #selector(zoomIn(_:)))
-        case Self.fitID: return button("arrow.up.left.and.arrow.down.right", "Fit Width", #selector(fitWidth(_:)))
+        case Self.zoomID:
+            let item = NSMenuToolbarItem(itemIdentifier: id)
+            item.label = "Zoom"; item.toolTip = "Zoom"; item.title = Self.percent(pdfView.scaleFactor); item.menu = zoomMenu(); item.isBordered = true
+            zoomItem = item
+            return item
         case Self.searchID:
             let item = NSSearchToolbarItem(itemIdentifier: id)
             item.searchField.target = self
@@ -827,7 +906,11 @@ final class PDFWindowController: NSWindowController, NSToolbarDelegate, NSSplitV
         case #selector(reloadFile(_:)):
             item.title = "Reload"
         case #selector(fitPage(_:)):
+            item.state = fit == .page ? .on : .off
             item.title = "Zoom to Fit"   // command-9 is "Last Tab" in the other windows (the same menu item)
+        case #selector(fitWidth(_:)): item.state = fit == .width ? .on : .off
+        case #selector(fitAutomatically(_:)): item.state = fit == .automatic ? .on : .off
+        case #selector(setPercent(_:)): if case .scale(let s) = fit, Int((s * 100).rounded()) == item.tag { item.state = .on } else { item.state = .off }
         case #selector(resetSidebarWidth(_:)):
             return Settings.flag("pdfThumbnails")
         case #selector(showPages(_:)):

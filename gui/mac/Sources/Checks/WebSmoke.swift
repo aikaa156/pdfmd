@@ -1,4 +1,5 @@
 import Cocoa
+import PDFKit
 import WebKit
 
 /// `pdfmdedit --smoke-web`: the web studio window (never shown on screen) with the page of `gui/web` in a real WKWebView, which is Safari's
@@ -407,6 +408,17 @@ enum WebSmoke {
         check("... chosen, it is copied beside the document and linked", PDFSmoke.wait(10) { (js(live, written) as? String ?? "").contains("![](images/10-intro-1.png)") } && fm.contentsEqual(atPath: elsewhere.path, andPath: dir.appendingPathComponent("parts/images/10-intro-1.png").path), "\(js(live, "document.querySelector('#toast').textContent") ?? "") \(js(live, "!!document.querySelector('#attachFile')") ?? "") \(js(live, written) ?? "nil")")
         live.filesAnswer = nil
         _ = js(live, "window.__app.editor.setText(\(JSONEncoder.quoted(textWas)), window.__app.cur)")
+
+        // Switch to Studio in a PDF window: this file, in the page's own viewer
+        let looked = dir.appendingPathComponent("look.pdf"), pages = PDFDocument()
+        for i in 0..<2 { let i2 = NSImage(size: NSSize(width: 300, height: 400), flipped: false) { NSColor.white.setFill(); $0.fill(); return true }; if let p = PDFPage(image: i2) { pages.insert(p, at: i) } }
+        pages.write(to: looked)
+        var arrived: Bool?
+        AppDelegate().openStudio(near: looked) { arrived = $0 }
+        check("the studio of a PDF's folder opens on the PDF, in the page's viewer", PDFSmoke.wait(15) { arrived != nil && js(live, "window.__app.cur === 'look.pdf' && !document.querySelector('#viewer').hidden && document.querySelectorAll('#viewer .pdfPage').length === 2") as? Bool == true } && arrived == true,
+              "\(js(live, "window.__app.cur + ' ' + document.querySelector('#viewer').innerHTML.slice(0, 160)") ?? "")")
+        _ = js(live, "void window.appCloseTab('look.pdf')"); _ = PDFSmoke.wait(3) { js(live, "window.__app.tabs.includes('look.pdf')") as? Bool == false }; try? fm.removeItem(at: looked)
+        _ = js(live, "void window.appOpen('parts/10-intro.md')"); _ = PDFSmoke.wait(5) { js(live, "window.__app.cur") as? String == "parts/10-intro.md" }
 
         let same = WebStudioController.open(folder: dir)
         check("the same folder again brings the same window forward", same === live)

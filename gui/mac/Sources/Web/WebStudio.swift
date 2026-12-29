@@ -160,8 +160,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         window.tabbingMode = .disallowed        // its tabs are the project's, inside the page; the system's tab bar is for documents
         window.isReleasedWhenClosed = false
         window.contentView = web
-        window.center()
-        if !Settings.checking { window.setFrameAutosaveName("WebStudio") }
+        window.takePlace(named: "WebStudio")
         super.init(window: window)
         window.delegate = self
         WebStudioController.all.append(self)

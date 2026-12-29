@@ -1,6 +1,6 @@
 import Foundation
 
-let appVersion = "0.6.45"
+let appVersion = "0.6.46"
 
 /// Every number that changes the editor's behaviour is a setting here, never a constant in the code
 /// (the repository's "no hardcoded thresholds" rule). They live in the app's UserDefaults, so there are two ways to change one:
@@ -143,7 +143,8 @@ enum Settings {
         Item(key: "pdfPageSideGutterPt", value: 0, label: "Gap beside the pages (pt)", help: "the dark gap left and right of the pages (PDFKit's own is about 4); 0 puts the page against the sidebar's divider line when it fills the width", tab: "PDF"),
         Item(key: "pdfDividerGrabPt", value: 8, label: "Sidebar divider: grab width (pt)", help: "how wide the strip is that catches the mouse to resize the sidebar (the line drawn stays thin)", tab: "PDF"),
         Item(key: "pdfContentsOpenLevels", value: 2, label: "Contents: levels shown", help: "levels of the table of contents open when a file is opened: 1 = only the top entries, 2 = their children too", tab: "PDF"),
-        Item(key: "pdfOpenFit", value: 0, label: "Zoom when a file is opened", help: "0 = fit the page's width, 1 = fit the whole page, 2 = actual size (100%)", tab: "PDF", kind: .choice([0, 1, 2])),
+        Item(key: "pdfOpenFit", value: 3, label: "Zoom when a file is opened", help: "3 = as large as reads well, never above 100%; 0 = fit the page's width, 1 = fit the whole page, 2 = actual size (100%). A zoom chosen by hand is remembered for the file", tab: "PDF", kind: .choice([3, 0, 1, 2])),
+        Item(key: "pdfRememberFiles", value: 200, label: "PDFs remembered", help: "of how many PDFs the page being read and the zoom chosen by hand are remembered; 0 = none, each opens at its first page", tab: "PDF"),
         Item(key: "pdfDisplayMode", value: 1, label: "Page layout", help: "1 = pages one below the other, 4 = one beside the other, scrolling sideways, 0 = one page at a time, 3 = two pages side by side, scrolling, 2 = two pages side by side", tab: "PDF", kind: .choice([1, 4, 0, 3, 2])),
         Item(key: "pdfZoomStepPercent", value: 25, label: "Zoom step (%)", help: "each Zoom In or Zoom Out changes the size by this many percent", tab: "PDF"),
         Item(key: "pdfZoomMinPercent", value: 10, label: "Smallest zoom (%)", help: "the page cannot be shown smaller than this", tab: "PDF"),

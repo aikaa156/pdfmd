@@ -161,7 +161,6 @@ final class PictureWindowController: NSWindowController, NSToolbarDelegate, NSMe
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: min(700, screenHeight - 90)),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.takePlace(named: "pdfmdedit.picturewindow")
         window.tabbingIdentifier = AppDelegate.tabGroup
         super.init(window: window)
         shouldCascadeWindows = false            // `stepAside` does it
@@ -186,6 +185,7 @@ final class PictureWindowController: NSWindowController, NSToolbarDelegate, NSMe
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
+        window.takePlace(named: "pdfmdedit.picturewindow")
         let centre = NotificationCenter.default
         watchers.append(centre.addObserver(forName: NSView.frameDidChangeNotification, object: scroll, queue: nil) { [weak self] _ in self?.fitAgain() })
         watchers.append(centre.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: scroll, queue: nil) { [weak self] _ in self?.fit = .chosen })

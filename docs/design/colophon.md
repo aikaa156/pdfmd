@@ -665,6 +665,14 @@ layouts (0.5.89): View > Page Layout has the choices of the setting `pdfDisplayM
 read stays. "One beside the other" (value 4) is PDFKit's scrolling mode with `displayDirection = .horizontal`; PDFKit does
 not scroll there for "go to this page", so `PagesView` goes to the page's upper left corner.
 - A title of the contents that is cut shows whole over its row under the pointer (0.5.92, macOS's expansion tooltip).
+- Built (Colophon 0.6.46), how a file opens on the Mac: the reader's rule for the size, as in `gui/web/js/pdfview.js` (`automaticScale`: never above 100 % by itself, an upright page takes three
+  quarters of the window and at least what a narrow one has, a page that lies is seen whole; two pages side by side fill the width). It follows the window; a zoom chosen by hand ends that and is
+  remembered for the file with the page being read (`PDFPlaces.swift`, the latest `pdfRememberFiles`, 200; files are named by a fingerprint of their path). The percentage stands in the bar as a menu
+  with sizes, the fits and a field for any number; its steps are a fixed list. 100 % is one point of the page to one of the screen, as in Preview and Skim; the page counts 96 to the inch.
+- Built (0.6.46): Switch to Studio in a PDF, HTML or picture window opens the studio of the folder on that file, a PDF in the page's viewer. Not built: the reader alone on the Mac, without a studio around it
+  ("Standalone PDF reader").
+- A trap: `setFrameAutosaveName` on a window does nothing when a window controller is made for it afterwards (the controller sets its own, empty one), so until 0.6.46 no window's size was remembered;
+  and a toolbar that is added after the frame was set makes the window taller each time. `WindowPlace.swift` keeps the frame itself.
 - Not built: a breadcrumb of the current section, and the sidebar mode remembered per file.
 
 ### PDF viewer: background, sidebar and horizontal scrolling

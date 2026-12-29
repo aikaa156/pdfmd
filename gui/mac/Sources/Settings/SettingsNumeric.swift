@@ -17,7 +17,7 @@ extension Settings {
         var lower = 0.0
         var exclusiveLower = false
         switch key {
-        case "lineNumberMinDigits", "statusSliceChars", "pdfContentsOpenLevels", "pdfReloadRetries",
+        case "lineNumberMinDigits", "statusSliceChars", "pdfContentsOpenLevels", "pdfReloadRetries", "pdfRememberFiles",
              "popFormatKeep", "popErrorsListed", "popPdfmdLines", "popLogLookahead", "highlightMarginLines",
              "findListMost", "pdfSidebarWidth", "pdfThumbnailWidth", "popPngScale", "popInkScale", "studioRestartLimit", "studioReopenTries":
             upper = intMax

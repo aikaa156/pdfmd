@@ -87,8 +87,64 @@ enum PDFSmoke {
         c.window?.contentView?.layoutSubtreeIfNeeded()
         var view: PDFView { c.pdfView }   // a reload puts the new document in a new PDFView
         check("page count", view.document?.pageCount == pages)
-        check("subtitle names page and zoom", (c.window?.subtitle ?? "").hasPrefix("Page 1 of \(pages)"), c.window?.subtitle ?? "")
-        check("opened fitted to the width (autoScales)", view.autoScales)
+        func bar(_ c: PDFWindowController) -> NSMenuToolbarItem? { c.window?.toolbar?.items.first { $0.itemIdentifier.rawValue == "pdf.zoom" } as? NSMenuToolbarItem }
+        check("the subtitle names the page, the bar the zoom", c.window?.subtitle == "Page 1 of \(pages)" && bar(c)?.title == PDFWindowController.percent(view.scaleFactor), "\(c.window?.subtitle ?? "") \(bar(c)?.title ?? "none")")
+        do {        // how large a file opens
+            let upright = CGSize(width: 595, height: 842), lying = CGSize(width: 842, height: 595)
+            func size(_ p: CGSize, _ w: CGFloat, _ h: CGFloat) -> CGFloat { PDFWindowController.automaticScale(page: p, room: CGSize(width: w, height: h)) }
+            check("automatic: never above 100%, nearly the whole of a narrow window, a page that lies whole",
+                  size(upright, 1400, 900) == 1 && abs(size(upright, 500, 900) - 452 / 595) < 0.001 && abs(size(lying, 900, 500) - 460 / 595) < 0.001 && abs(size(lying, 600, 900) - 504 / 842) < 0.001)
+            let page = view.document!.page(at: 0)!.bounds(for: .cropBox).size
+            func right() -> Bool { abs(view.scaleFactor - PDFWindowController.automaticScale(page: page, room: view.documentView?.enclosingScrollView?.contentSize ?? .zero)) < 0.02 }
+            check("a file opens so, not as wide as the window", c.fit == .automatic && !view.autoScales && right(), "\(view.scaleFactor)")
+            c.window?.setContentSize(NSSize(width: 560, height: 700)); c.window?.contentView?.layoutSubtreeIfNeeded(); spin(0.1)
+            check("... and follows the window", c.fit == .automatic && view.scaleFactor < 1 && right(), "\(view.scaleFactor)")
+            c.window?.setContentSize(NSSize(width: 1000, height: 800)); c.window?.contentView?.layoutSubtreeIfNeeded(); spin(0.1)
+            check("... back again", right() && bar(c)?.title == PDFWindowController.percent(view.scaleFactor), "\(view.scaleFactor)")
+            let typed = c.setZoom("87,5 %"), at = view.scaleFactor
+            check("a zoom can be typed", typed && abs(at - 0.875) < 0.001 && !c.setZoom("wide") && !c.setZoom("-3") && !c.setZoom("nan") && abs(view.scaleFactor - 0.875) < 0.001, "\(at)")
+            let rows = bar(c)?.menu.items ?? []
+            if let i = rows.firstIndex(where: { $0.title == "150%" }) { bar(c)?.menu.performActionForItem(at: i) }
+            let ticked = rows.filter { !$0.isSeparatorItem && c.validateMenuItem($0) && $0.state == .on }.map(\.title)
+            check("... or taken from the menu, which ticks it", abs(view.scaleFactor - 1.5) < 0.001 && ticked == ["150%"], "\(ticked)")
+        }
+        var held: [NSDocument] = []         // a window does not keep its document
+        do {        // the next time a file is opened
+            c.fitWidth(nil); c.go(toPage: 3); spin(0.2); c.keepPlace()
+            func again(_ url: URL) -> PDFWindowController? {
+                let d = PDFViewerDocument(); try? d.read(from: url, ofType: "PDF document"); d.fileURL = url
+                let c = PDFWindowController(document: d); d.addWindowController(c); held.append(d)
+                c.window?.setContentSize(NSSize(width: 1000, height: 800)); c.window?.contentView?.layoutSubtreeIfNeeded(); spin(0.2); return c
+            }
+            func page(_ c: PDFWindowController?) -> Int { c.flatMap { c in c.pdfView.currentPage.flatMap { c.pdfView.document?.index(for: $0) } } ?? -1 }
+            let second = again(doc1)
+            check("a file opens again at its page, with the zoom that was chosen", second?.fit == .width && page(second) == 2, "\(String(describing: second?.fit)) page \(page(second))")
+            second?.setZoom("130"); second?.go(toPage: 2); spin(0.2); second?.keepPlace()
+            let third = again(doc1)
+            check("... a size too", third.map { abs($0.pdfView.scaleFactor - 1.3) < 0.001 } == true && page(third) == 1, "\(third?.pdfView.scaleFactor ?? 0) page \(page(third))")
+            check("a file never seen opens at its first page, by the setting", again(shorter).map { $0.fit == .automatic && page($0) == 0 } == true)
+            check("no path is written down", !"\(Settings.store.dictionary(forKey: "pdfPlaces") ?? [:])".contains("doc.pdf"))
+            Settings.store.set(1, forKey: "pdfRememberFiles")
+            PDFPlaces.keep(shorter, .init(fit: nil, page: 1, point: .zero))
+            check("only so many files are remembered", PDFPlaces.of(doc1) == nil && PDFPlaces.of(shorter)?.page == 1)
+            Settings.store.set(0, forKey: "pdfRememberFiles")
+            check("... or none", PDFPlaces.of(shorter) == nil)
+            Settings.store.removeObject(forKey: "pdfRememberFiles"); Settings.store.removeObject(forKey: "pdfPlaces")
+            check("the studio is asked for this file", StudioServer.path(of: doc1, in: StudioServer.projectFolder(of: doc1)) == "doc.pdf")
+        }
+        do {        // the window's size, for every kind
+            func text() -> NSWindow? { let d = EditorDocument(); held.append(d); d.makeWindowControllers(); return d.windowControllers.first?.window }
+            func pdf() -> NSWindow? { let d = PDFViewerDocument(); try? d.read(from: shorter, ofType: "PDF document"); let c = PDFWindowController(document: d); d.addWindowController(c); held.append(d); return c.window }
+            for (kind, make) in [("a PDF", pdf), ("a text", text)] {
+                guard let a = make(), let b = make() else { check("\(kind): two windows", false); continue }
+                a.setFrame(NSRect(x: 60, y: 90, width: 700, height: 560), display: false); PlaceKeeper.of(a)?.keep()
+                b.setFrame(NSRect(x: 40, y: 80, width: 640, height: 520), display: false); PlaceKeeper.of(b)?.keep()
+                let next = make(), one = next?.frame ?? .zero; if let next { PlaceKeeper.of(next)?.keep() }
+                let after = make()?.frame ?? .zero
+                check("\(kind) opens as large as the last one was, also after two were open, and does not grow", one.size == NSSize(width: 640, height: 520) && after == one, "\(one) \(after)")
+            }
+            held.forEach { $0.close() }
+        }
         check("Save is disabled for a read-only document", !doc.validateUserInterfaceItem(NSMenuItem(title: "", action: #selector(NSDocument.save(_:)), keyEquivalent: "")))
 
         // reading the file moves its access time and macOS then reports "changed": that must not reload (it looped, every 1.5 s)

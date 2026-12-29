@@ -1,13 +1,32 @@
 import Cocoa
 
-extension NSWindow {
-    /// The frame that the last window of this kind had, else the middle of the screen, and from now on this window's is remembered. Only one window at a time can hold the name, and AppKit
-    /// gives the remembered frame to that one alone: the others are given it here.
-    func takePlace(named name: String) {
-        if Settings.checking { return }
-        if !setFrameUsingName(name) { center() }
-        setFrameAutosaveName(name)
+/// Remembers the frame of a window for the next one of its kind. AppKit's own way (`setFrameAutosaveName`) did nothing here: a window controller takes the name away again when it is
+/// made, and only one window at a time can have a name.
+final class PlaceKeeper: NSObject {
+    private weak var window: NSWindow?
+    private let key: String
+    private static var mark = 0
+
+    fileprivate init(_ window: NSWindow, _ name: String) {
+        self.window = window; key = "NSWindow Frame " + name
+        super.init()
+        objc_setAssociatedObject(window, &Self.mark, self, .OBJC_ASSOCIATION_RETAIN)
+        for what in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification] { NotificationCenter.default.addObserver(self, selector: #selector(changed), name: what, object: window) }
     }
+    static func of(_ window: NSWindow) -> PlaceKeeper? { objc_getAssociatedObject(window, &mark) as? PlaceKeeper }
+
+    fileprivate func take() { if let window, let kept = Settings.store.string(forKey: key) { window.setFrame(from: kept) } else { window?.center() } }
+    @objc private func changed() {          // not while it is dragged larger, nor before it is on the screen
+        guard let window, window.isVisible, !window.inLiveResize, !window.isMiniaturized, !window.styleMask.contains(.fullScreen) else { return }
+        keep()
+    }
+    func keep() { if let window { Settings.store.set(window.frameDescriptor, forKey: key) } }
+}
+
+extension NSWindow {
+    /// The frame that the last window of this kind had, else the middle of the screen, and from now on this window's is remembered. To be called when the window has its toolbar: one that
+    /// comes later makes the window taller, each time it is opened.
+    func takePlace(named name: String) { PlaceKeeper(self, name).take() }
 
     /// A window that would open exactly over another one of the app steps aside, down and to the right by the height of a title bar, and starts again at the top or the left where the
     /// screen ends. The controllers have
