@@ -859,7 +859,8 @@ another format exports instead of saving the source, so that export is noticed. 
 popup with the common formats first, an engine popup under PDF, the pdfmd command shown) stays proposed, not chosen.
 
 ### History panel
-Not built. The author's wish of 26 December 2026, which goes before the older points below where they differ:
+Not built, after the next release (2026-12-29): first the view over what is kept today (list, comparison, restore), then copies by themselves, then git.
+The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
 - A version is kept by itself: every so many minutes when something changed (1, 15, 30 or any number), and before every build. Each of these is a setting.
 - The user can take a version, or a file, out of the history for good, and say what never enters it.
 - The pictures the document uses go in (2026-12-26; they were to stay out at first), so that a deleted one comes back with its version. Git keeps bytes that are
@@ -1145,11 +1146,25 @@ Partly built, agreed on 2026-12-29.
   that stand in the text then; an address written later waits for the button again, since it would be asked for letter by letter while it is typed. They stay until the window is closed.
   The page's policy lets it reach nobody but pdfmd's server, so that fetches them (`lib/pdfmd_serve/web_picture.py`): by a POST that a text cannot make, from public addresses only (checked
   by number, after every redirect too), told apart by their first bytes, within `serve-picture-mb` and `serve-picture-seconds`. The button works in a protected `.mdz` as well.
-- Not built: a picture of this computer from outside the project's folder stays hidden, without a word.
+- Not built: a picture of this computer from outside the project's folder stays hidden, without a word. A strip names the folder and offers to copy the picture into the project's picture
+  folder and to change its address in one step of Undo; never in a protected `.mdz`. The same copying can keep pictures from the web.
+- Not built: for a long text the live view shows the chapter with the cursor instead of asking (it replaces the question above), with Show All; from two chapters on, Split into Files… by `pdfmd --split`.
 
 ### Search in the live view
 Not built, agreed on 2026-12-29 as something for later. ⌘F searches the text, or the PDF when that is in front; the live view has no search of its own. Proposal: the same find bar over the live view when the caret is there or
 the result stands alone, with matches marked as in the PDF, and without replacing. The marks must survive the next render, which replaces the view's content.
+Since 2026-12-29 decided: one search looks in the text and in the live view, with its bar in the bottom row; what stands in both counts once and moves both, what stands in one counts too. The output PDF comes later.
+
+### Colours as variables, and one strip
+Not built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
+- Missing: the marks of a search (`--found`, `--found-now` and their ticks), the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
+  made from `--accent` instead. The PDF reader sets its own light colours and takes the page's; its rules get a file of their own first.
+- The lines above a sheet (an opened `.mdz`, web pictures, the live view's notice) become one part: icon, one sentence, one or two buttons, one strip for a sheet. Its × folds it into its icon in the sheet's corner and never
+  dismisses it for good; a strip about text that could be lost has no ×.
+
+### PDF reader: states, look and menu
+Not built: a field for a password (`pdfview.js` ends the loading today), a sentence for a file that is broken, empty or no PDF at all, a window with nothing open, the dark look, the page being read marked in the page list, the
+zoom inside the menu of a narrow window. After the colour picker: one box of options for the toolbar and for the pens at the side.
 
 ### Text between two lines of dashes that is no header
 Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc

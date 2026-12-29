@@ -217,6 +217,8 @@ Not built. The pinned 3.5.1 is bundled (`lib/pdfmd_config/templates/`, with lice
 ### First-use question for installed kits that start a program
 Not built, agreed on 2026-12-29. A kit that the person installed and that starts another program asks once, before the first time; the answer is remembered for that kit.
 It is the same question as for fetched kits (below), and a kit whose program changed is asked about again.
+The question shows the program's full path and the whole command. Both answers are remembered with the program's and the command's SHA-256. After a no the build goes on with the next engine and says so. A document cannot
+answer it, and where nobody can answer the program is not started.
 
 ### First-use prompt for fetched kits
 Not built. Today `--install kit:SOURCE` runs nothing, names the kit's Lua files and an engine card's whole command in a

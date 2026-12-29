@@ -1,0 +1,70 @@
+# Design: Colophon's installer, first window and programs (draft 1, public-safe body)
+True as of pdfmd 3.36.83 and Colophon 0.6.47 (2026-12-29: agreed; nothing of it is built).
+Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
+
+## 1. Current truth (one screen)
+- There is no published installer for Colophon. An earlier one for Windows carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
+- **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
+- What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
+  server's jobs (lib/pdfmd_serve/jobs.py).
+- What stands in the way: `--install pandoc` needs pip, which the packed Python lacks; a Typst download without a listed checksum goes through with a NOTE.
+- Nothing may cost money: no signature on Windows until 4.0, no store.
+
+## 2. Order of work
+Before the next release: the checked Pandoc, the list, the jobs, the first window, the installer, in this order. The live view without Pandoc, the programs under More, removal and the Mac come after it.
+Nobody outside tries Colophon on Windows with the installer before it is built; then contributors do.
+
+### Pandoc as a checked download
+Not built. Pandoc comes from its GitHub release into the tools folder, as Typst does, for Windows, macOS and Linux, with the SHA-256 that GitHub lists.
+- **No download without a checksum.** When GitHub lists none (offline, rate limit), the install stops and says so; that goes for Typst and every other program too.
+- `--install pandoc` and the groups that hold it (`core`, `core:tex`) use it. The pip package stays usable where somebody has it.
+- After the download the program is started once with `--version`. One that does not start is reported with the reason that is known: damaged, broken, no room, blocked by the system.
+
+### One list of programs
+Not built. `programs.json`, one list that `--install`, `--doctor`, the first window and the Kits page read. Nobody keeps a second list; a test holds that every row in the first window is in it.
+- A row: id, goal, name, size for each system, way (checked download, Python package, the program's own installer, only a link), address or package, what it needs, licence, and whether it is ticked, shown or left out at the start.
+- The words stand in the page's file of words, not in the list.
+- **git is a row**: after Pandoc and before the programs for PDFs, not ticked. On Windows it is MinGit from Git for Windows' release (about 40 MB, checked); on a Mac Apple's own installer is opened, since
+  git comes with Apple's command line tools. pdfmd needs git for kits from outside GitHub, and later for History; whoever leaves it out gets the same offer there.
+
+### Downloads as jobs
+Not built. The server fetches programs as jobs, one after another: bytes so far, Stop for each, a reason when one fails (the others go on). Closing the window stops nothing. Only programs of the list can be
+asked for, by their id, never an address from the page. The free space is looked at first.
+
+### The first window
+Not built. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
+- One column: Pandoc (ticked), git (not ticked), for PDFs Typst (ticked) and Tectonic (not ticked). TinyTeX, LibreOffice and the lines under More follow when they can be fetched: **a row stands there only when
+  Colophon can fetch that program.**
+- Without Pandoc the rows that need it lose their box and say so. Programs that are there already show a tick and their version; one that is too old is offered again.
+- One folder for all downloads, always in sight with its free space; Change… picks another. TeX fails in a path with letters outside English or with spaces, so the choice avoids one.
+- "I Have It Already…" for each program: a file or folder is picked, started with `--version` and kept as the program's `-path` setting. git, Tectonic, TeX, Calibre and qpdf have no such setting yet.
+  What a person showed is never changed, updated or removed.
+- A program that the system refuses to start is said to be blocked, with what still works. Nothing advises switching a protection off.
+- As long as the live view needs Pandoc, the window does not say otherwise.
+
+### The Windows installer
+Not built. Inno Setup, one page, no choice of folder, no page at the end: Colophon opens by itself. For the person who runs it, without an administrator.
+- The packed Python is closed to every other one on the PC (its `._pth` file names all its folders); archives are taken only with the SHA-256 written down for them; pdfmd is packed from a commit, not from the working tree.
+- Open With for the file types that are ticked, never the default program; only `.mdz`, `.kit` and `.hst` may become Colophon's own. The cheaper form is Inno's own list of tasks.
+- WebView2 comes by Microsoft's small bootstrapper when it is missing.
+- An update asks nothing again. Whether Colophon asks about unsaved texts when the installer closes it is tried first.
+
+### The programs under More
+Not built, after the release: TinyTeX (somebody has to run `tlmgr install` for a missing package; pdfmd names the command), LibreOffice and Calibre by their own installers, the Python packages (pip run from its
+own wheel, since the packed Python has none), Mermaid inside the page. First the fault that `--doctor` sees RDKit in pdfmd's own Python folder and a build does not.
+
+### Removal and the Mac
+Not built, after the release. Removing leaves texts always and settings unless ticked; downloaded programs go unless a pdfmd in the terminal uses them, and shown ones stay. On the Mac, Python and pdfmd have to be
+inside the app first; then a disk image with the steps for opening an unsigned app.
+
+### The live view without Pandoc
+Not built, after the release, and before search and long texts in the live view, which change the same place. The page's own reader (`gui/web/preview`) draws the live view and a plain PDF when Pandoc is missing. It
+lacks the title block, jumping between text and view, and print styles. Nothing new may need the built-in renderer, which leaves the wheel at 4.0.
+
+## 3. Work that contributors do by themselves
+On Windows, one pull request for each piece, without version numbers and changelog entries: memory with many PDF tabs; the reader's states and dark look; the print window (colophon.md: "PDF reader: states,
+look and menu", "Standalone PDF reader", "Print preview and output"). None of it holds up a release. Left alone by them: the reader's box of tool options and the pens at the side until the colour picker is
+there, everything of this file, the live view, History, and editing Markdown in the rendered view (not before 0.7).
+
+## 4. Rules not to re-ask
+The installer carries no Pandoc and no Typst. No download without a checksum. No signature that costs money. No Kazakh interface for now; no Russian words before the author has read them.

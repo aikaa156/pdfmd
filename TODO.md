@@ -129,6 +129,15 @@ is low priority.
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
+## Colophon for Windows, before the next release, in this order
+
+- [ ] `--install pandoc` as a checked download, and no download without a checksum [colophon-setup.md: Pandoc as a checked download]
+- [ ] `programs.json`, one list for `--install`, `--doctor` and Colophon, with git in it [colophon-setup.md: One list of programs]
+- [ ] Programs fetched by the server as jobs, with progress and Stop [colophon-setup.md: Downloads as jobs]
+- [ ] Colophon's first window [colophon-setup.md: The first window]
+- [ ] The new Windows installer, which only copies [colophon-setup.md: The Windows installer]
+- [ ] **later**, after the release: TinyTeX, LibreOffice and the rest under More; removal, then the Mac; the live view without Pandoc [colophon-setup.md: The programs under More; Removal and the Mac; The live view without Pandoc]
+
 ## Colophon, agreed on 2026-11-16, in this order
 
 - [ ] Strict builds as a choice beside Build, not first [colophon.md: Strict builds]
@@ -175,9 +184,12 @@ is low priority.
 - [ ] Colophon: the file icons on Windows too, together with the installer; settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
-- [ ] Colophon: the live view's time limit as a setting, a question before a long text, a word about a picture from outside the project's folder [colophon.md: Live view: long texts and pictures from elsewhere]
+- [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]
-- [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file, search in the live view [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file] [colophon.md: Search in the live view]
+- [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
+- [ ] Colophon: one search for the text and the live view [colophon.md: Search in the live view]
+- [ ] Colophon: every colour a variable, and one strip that folds, for page and reader [colophon.md: Colours as variables, and one strip]
+- [ ] Colophon's PDF reader: password, broken and empty states, dark look, menu (contributors), then the box of options [colophon.md: PDF reader: states, look and menu]
 - [ ] A kit that starts a program asks once before the first time [kits.md: First-use question for installed kits that start a program]
 - [ ] Colophon: a sentence between two lines of dashes is not coloured as a header, in all three readers of the syntax table [colophon.md: Text between two lines of dashes that is no header]
 - [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]
