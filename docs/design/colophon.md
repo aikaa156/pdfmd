@@ -1069,8 +1069,7 @@ Partly built: the pickers in the status bar ("Typing like CotEditor").
 ### Windows shell: what is left
 Partly verified by hand (the settings panel, search, printing and marks in a PDF, selecting text; 26 December 2026). Left to try on screen: open a folder, edit, save, the
 close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
-Seen on a screen 1280 wide (Colophon 0.6.38, 29 December 2026), not fixed: the tab in front shows "s…" for `sample.md` with free space beside it; the window's least width (720) is more than half of such a
-screen, so two windows do not fit side by side.
+The window can be made 560 wide (0.6.39; 720 before), so that it takes half of a screen 1280 wide; the number is fixed in `MainWindow.xaml`.
 
 ### Untested edge cases in the Swift code
 Not verified. Touching selection ranges in LF-only text, a failed preview-cache removal that is never retried, editing

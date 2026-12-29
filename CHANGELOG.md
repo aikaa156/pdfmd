@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.52a — 2026-12-29 — Colophon 0.6.39
+
+Pre-edit state: commit `186ed77f`.
+
+**Colophon says why something is missing in the live view, and shows the name of its only
+tab.** pdfmd's warnings about a live view (a Mermaid diagram that stayed as code because
+`mmdc` is not installed, with the command that installs it) came with every answer of the
+server, and the page dropped them. They stand in the strip above the live view now: the
+first one, how many more there are, and all of them when the pointer is on it. The page
+also remembers them with the text they belong to, so they come back with its tab.
+
+A tab that was alone lost 48 pixels of its name ("s…" for `sample.md`), however wide the
+window was: the room was measured from the row of tabs, which is only as wide as its tabs.
+The Windows window can be made 560 wide instead of 720, so that it fits half of a screen
+1280 wide.
+
+Tests: three checks in the page's own self-test, seen to fail before; the page drawn at
+1280, 640 and 560 without a window. Not verified by hand: the Windows window at its new
+least width, and the strip in both apps.
+
 ## v3.36.52 — 2026-12-29
 
 Pre-edit state: commit `37a66f21`.

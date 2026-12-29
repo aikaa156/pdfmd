@@ -21,6 +21,7 @@
     for (let i = 0; i < 40 && !(S.cur && $("#live").children.length); i++) await sleep(50);
     S.settings.autosaveDelayMs = "0";           // nothing is saved by itself here, except where that is what is checked
     check("starts on the main file, with its tab", S.cur === "report.md" && $$("#tabs .tab").length === 1);
+    { const name = $("#tabs .tab.on .name"); check("the name of a tab that is alone is shown whole", name.scrollWidth <= name.clientWidth, name.clientWidth + " of " + name.scrollWidth); }
     check("the editor is CodeMirror and holds the file", S.editor.kind === "codemirror" && S.editor.getText().includes("# Introduction") && S.editor.lineCount() > 40);
     check("the live view shows the pandoc render with source positions", $$("#live [data-pos]").length > 10 && $("#live h1").textContent === "Introduction");
     // the colours: the syntax table's roles, on the text the table's rules colour (a heading, a front matter key, a fenced block that rules do not reach into)
@@ -561,6 +562,15 @@
       const kept = S.tabs; S.tabs = ["small.png", "report.md"]; await window.appOpen("report.md"); window.appCommand("file.closeTab"); await soon(() => S.cur === "small.png"); await sleep(60); check("... nor the text of a tab that was closed", S.cur === "small.png" && !$("#live").textContent.includes("report.md"), S.cur + ": " + $("#live").textContent);
       api.renderLive = real; S.tabs = kept.filter(p => p !== "report.md"); for (const p of order) await window.appOpen(p); await window.appOpen(start); window.appCommand("view.reload"); await sleep(200);
       delete S.files["small.png"]; S.tabs = order; await window.appOpen(start); $(`#viewSeg [data-view=${view}]`).click(); window.appCommand({ editor: "view.editorOnly", preview: "view.previewOnly" }[layout] || "view.split"); }
+
+    // what pdfmd says about a live view stands above it, for its own file only
+    { const real = api.renderLive, start = S.cur, order = [...S.tabs], strip = $("#liveBanner"), says = { "report.md": ["WARN  diagram: left as code: `mmdc` is not installed", "NOTE  a second thing"], "notes.md": [] };
+      api.renderLive = async path => { api.lastRender = { live: true, warnings: says[path] }; return "<p>" + path + "</p>"; };
+      const shows = async path => { await window.appOpen(path); window.appCommand("view.reload"); await soon(() => $("#live").textContent === path); await sleep(20); return strip.hidden ? "" : strip.textContent; };
+      const first = await shows("report.md"), all = strip.title, none = await shows("notes.md");
+      check("a warning of the live view is shown above it, the others when the pointer is on it", first === "diagram: left as code: `mmdc` is not installed (and 1 more)" && all.endsWith("a second thing"), first + " / " + all);
+      check("... and is gone with a file that has none", none === "" && strip.title === "", none);
+      api.renderLive = real; S.tabs = order; await window.appOpen(start); window.appCommand("view.reload"); await sleep(200); }
 
     // an answer of the live view that comes late: for a file that is no longer in front, or after the answer to a newer text
     { const real = api.renderLive, start = S.cur, order = [...S.tabs], wait = { "notes.md": 300, "report.md": 20 }, shown = () => $("#live").textContent;

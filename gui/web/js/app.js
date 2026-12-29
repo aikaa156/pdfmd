@@ -567,7 +567,7 @@
     for (const [id, key, one] of [["stLines", "lines", "line"], ["stWords", "words", "word"], ["stChars", "characters", "character"]])
       $("#" + id).textContent = all ? (part ? said(part[key]) + " of " : "") + said(all[key]) + " " + (all[key] === 1 ? one : key) : "";
   }
-  function banner(msg) { const b = $("#liveBanner"); b.hidden = !msg; b.textContent = msg || ""; }
+  function banner(msg, all = "") { const b = $("#liveBanner"); b.hidden = !msg; b.textContent = msg || ""; b.title = all; }
   // A CSV file's preview is its table (the same cells a document's `.csv` block would show); another file that is not Markdown has none.
   function renderOther(text) {
     const live = $("#live"); banner("");
@@ -606,7 +606,9 @@
     const another = S.renderedFor !== path;
     const made = harmless(html); if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); $("#liveView").scrollTop = top; liveBlocks = null;
-    const st = api.lastRender; banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
+    const st = api.lastRender, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
+    if (says.length) banner(says[0] + (says.length > 1 ? ` (and ${says.length - 1} more)` : ""), says.join("\n"));
+    else banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
     S.renderedFor = S.cur; S.lastHtml = html;
     if (S.channel) S.channel.postMessage({ html });
     mirror(S.editor.selection());

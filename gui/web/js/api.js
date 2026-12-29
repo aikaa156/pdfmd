@@ -223,10 +223,10 @@
     outline: async p => (await call("GET", "/api/outline?path=" + encodeURIComponent(p))).items,
     renderLive: async (p, text, unchanged, force) => {
       if (!/\.(md|markdown)$/i.test(p)) { api.lastRender = { live: true, kept: 0, rendered: 0 }; return ""; }
-      if (!force && lastHtml[p] && lastHtml[p].text === text) return lastHtml[p].html;
+      if (!force && lastHtml[p] && lastHtml[p].text === text) { api.lastRender = lastHtml[p].stats; return lastHtml[p].html; }
       const r = await call("POST", "/api/render", { path: p, text });
       api.lastRender = { live: true, kept: 0, rendered: 1, seconds: r.seconds, warnings: r.warnings };
-      lastHtml[p] = { text, html: r.html };
+      lastHtml[p] = { text, html: r.html, stats: api.lastRender };
       return r.html;
     },
     exports: async () => { try { return (await call("GET", "/api/formats")).formats; } catch { return F.exports; } },      // an older core has no such answer
