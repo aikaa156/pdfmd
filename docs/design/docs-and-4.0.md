@@ -95,7 +95,8 @@ docs mentions, importers) with core-versus-kit decisions, and a compile-every-ki
   rendered sibling invalidates the cached index so the next visit can update its link. Hosting is later work.
 - The `README.md` header uses the animated mark (`scripts/brand_gif.py` -> `docs/brand/logo.gif`: fan out, close up
   on the `#`, fold back) with a flat navy (`#22304A`) tile background; the dark-blue gradient squircle stays reserved
-  for the macOS Dock app icon (`docs/brand/mark.svg`, `.icns`).
+  for the macOS Dock app icon (`docs/brand/mark.svg`, `.icns`). Colophon for Windows has the sheets with no tile
+  (`gui/win/Resources/colophon.ico`, made by `scripts/build_win_icon.py`).
 - `docs/windows.md` is wired into `pdfmd --doc` (`lib/pdfmd_docs/reader.py`).
 - The `examples` CI job builds `examples/` on Windows, macOS and Linux (`.github/workflows/test.yml`).
 - `docs/site/` exists: a parts book (`site.md` plus `parts/`) with its rules, queue, outline and page templates. Build

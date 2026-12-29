@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.52b — 2026-12-29 — Colophon 0.6.40
+
+Pre-edit state: commit `6f74edf8`.
+
+**Colophon for Windows has its icon**, in the taskbar, in Explorer and on the uninstall
+entry; until now Windows showed its picture for a program without one. It is the Mac's three
+sheets without the tile behind them, as large as the square allows: on a dark taskbar the
+tile was hardly seen and only made the sheets small. Ten sizes from 256 to 16 pixels. From
+40 pixels down the page has a grey edge, for white windows, and a bolder `#`; 16 pixels
+has a drawing of its own. `scripts/build_win_icon.py` makes
+`gui/win/Resources/colophon.ico` from `docs/brand/`.
+
+The icons of the file types are still not built for Windows.
+
 ## v3.36.52a — 2026-12-29 — Colophon 0.6.39
 
 Pre-edit state: commit `186ed77f`.

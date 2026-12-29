@@ -9,6 +9,7 @@
     <AssemblyName>colophon-win</AssemblyName>
     <RootNamespace>ColophonWin</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\colophon.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>12.0</LangVersion>
