@@ -36,11 +36,25 @@ await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByText('Reagents',{exact:true}).first().waitFor();
 await page.getByRole("button",{name:"Contents",exact:true}).click();
 if(layout){
+assert.equal(await page.locator('.pageNo b').innerText(),'1','initial vertical page');
+assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pdfPage')].every((p,i,a)=>
+  !i || p.offsetTop > a[i-1].offsetTop)),'vertical page offsets must increase for virtual rendering');
+assert.equal(await page.locator('.pdfPage').last().locator('canvas').count(),0);
 const zoom = page.locator('.zooms .zoom');
 assert.equal(await zoom.innerText(), '100 %', 'Open at natural size on a wide screen');
 const desk = page.locator('.pdfPages');
 const sheet = page.locator('.pdfPage').first();
 assert.equal(Math.round((await sheet.boundingBox()).y - (await desk.boundingBox()).y), 20);
+const last=await page.locator('.pdfPage').count();
+for (const target of [last,1]) {
+  await page.getByTitle('Go to a page',{exact:true}).click();
+  await page.locator('input.pageNo').fill(String(target));
+  await page.keyboard.press('Enter');
+  const active=page.locator('.pdfPage').nth(target-1);
+  await active.locator('canvas').waitFor();
+  assert.ok(await active.evaluate(el=>el.getBoundingClientRect().top < innerHeight && el.getBoundingClientRect().bottom > 0));
+  assert.equal(await page.locator('.pdfPage').nth(target===1?last-1:0).locator('canvas').count(),0);
+}
 await page.getByTitle('Larger',{exact:true}).click();
 await page.reload();
 await page.locator('.readerSpread canvas').first().waitFor();
@@ -91,6 +105,21 @@ await page.keyboard.press('Escape');
 const r=await page.locator('.pdfPage canvas').first().boundingBox();
 await page.mouse.move(r.x+131,r.y+194);await page.mouse.down();await page.mouse.move(r.x+244,r.y+199,{steps:14});await page.mouse.up();
 await page.waitForFunction(()=>window.appDirty());
+// A hidden reader drops page bitmaps without losing history or drawing again on resize.
+await page.evaluate(()=>window.readerVisible?.(false));
+assert.equal(await page.locator('.pdfPage canvas').count(),0,'inactive reader retained canvases');
+const originalSize=page.viewportSize();
+await page.setViewportSize({width:1100,height:760});
+await page.waitForTimeout(250);
+assert.equal(await page.locator('.pdfPage canvas').count(),0,'hidden resize rendered a page');
+await page.setViewportSize(originalSize);
+await page.evaluate(()=>{
+  window.readerVisible(true);
+  window.readerVisible(false);
+  window.readerVisible(true);
+});
+await page.waitForSelector('.pdfPage canvas');
+assert.ok(await page.evaluate(()=>window.appDirty()));
 await page.keyboard.press('Control+z');assert.equal(await page.evaluate(()=>window.appDirty()),false);
 await page.keyboard.press('Control+y');assert.equal(await page.evaluate(()=>window.appDirty()),true);
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
@@ -187,4 +216,4 @@ assert.equal(await page.locator('.pdfPages').getAttribute('data-tool'), 'select'
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(false).then(()=>test(true)).catch(e=>{console.error(e.message.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>test(false)).catch(e=>{console.error(e.message.split('http')[0].slice(0,500));process.exitCode=1})

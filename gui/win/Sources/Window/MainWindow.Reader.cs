@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using Microsoft.Web.WebView2.Core;
 
 namespace ColophonWin;
 
@@ -65,15 +66,30 @@ public partial class MainWindow
             next.WindowState = WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
             next.Show();
             Hide();
+            SetReaderVisible(false);
         }
         _frontReader = next;
         if (!IsSmoke) next.Activate();
         next.ReportReaders();
     }
 
+    private void SetReaderVisible(bool visible)
+    {
+        if (!_webReady || _closed) return;
+        // Keep scripts available for pending saves, messages and close confirmation.
+        try
+        {
+            var level = visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+            if (Web.CoreWebView2.MemoryUsageTargetLevel != level) Web.CoreWebView2.MemoryUsageTargetLevel = level;
+        }
+        catch (NotImplementedException) { } // Older WebView2 runtimes lack this hint.
+        _ = EvalAsync(visible ? "window.readerVisible?.(true);0" : "window.readerVisible?.(false);0");
+    }
+
     private void ReportReaders()
     {
         if (_readers == null || !_webReady || _closed) return;
+        SetReaderVisible(IsVisible);
         var state = new {
             tabs = _readers.Select(w => new { name = w._target.File, dirty = w._dirty }),
             active = _readers.IndexOf(this), preferTabs = PreferTabs

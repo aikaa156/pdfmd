@@ -72,7 +72,8 @@
 .reader .pdfPages { background:#e3e3e7; padding:20px 24px; overflow:auto; }
 .reader .pdfPages::-webkit-scrollbar { width:12px; height:12px; }
 .reader .pdfPages::-webkit-scrollbar-thumb { background:#9a9aa2bf; border:3px solid transparent; border-radius:12px; background-clip:padding-box; }
-.reader .pdfPages[data-flow=vertical] .readerSpread { position:relative; left:var(--scroll-center,0); }
+/* Keep page offsets relative to the scroll container for jumps and nearby rendering. */
+.reader .pdfPages[data-flow=vertical] .readerSpread > .pdfPage { left:var(--scroll-center,0); }
 .reader .pdfPage { box-shadow:0 0 0 1px rgba(20,20,40,.07),0 1px 2px rgba(20,20,40,.08),0 8px 26px rgba(20,20,40,.10); }
 .reader .readerParams > .noteSize { display:none; }
 /* Measure against the actual count of pages and visible colour swatches. */
