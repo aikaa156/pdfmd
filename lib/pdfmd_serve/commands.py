@@ -201,7 +201,7 @@ def serve_core(folder: Path, *, archive=None):
     from pdfmd_serve import Core
     from pdfmd_filters.hidden import preview_heading_ids
     from pdfmd_result.api import build_command
-    from .core import MAX_FILE_MB, MAX_FILES, SETTINGS_SECONDS
+    from .core import MAX_FILE_MB, MAX_FILES, PICTURE_MB, PICTURE_SECONDS, SETTINGS_SECONDS
     from .unsaved import is_unsaved
     options = core.config_options()         # read before the folder becomes the working one: the setup's own settings, not a project's
 
@@ -212,6 +212,7 @@ def serve_core(folder: Path, *, archive=None):
 
     folder = folder.expanduser().resolve()
     os.chdir(folder)
+    picture_ms = limit("serve-picture-seconds", PICTURE_SECONDS, 1000)          # half a second is a time too, not 0
     keep, read = limit("serve-settings-seconds", SETTINGS_SECONDS), time.monotonic()
 
     def read_settings():
@@ -245,6 +246,7 @@ def serve_core(folder: Path, *, archive=None):
                 metadata_order=core.pandoc_metadata_order, title_options=title_options,
                 heading_ids=preview_heading_ids, max_files=limit("serve-max-files", MAX_FILES),
                 max_file_bytes=limit("serve-max-file-mb", MAX_FILE_MB, 1024 * 1024),
+                max_picture_bytes=limit("serve-picture-mb", PICTURE_MB, 1024 * 1024), picture_seconds=None if picture_ms is None else picture_ms / 1000,
                 build_command=build_command, document_of=serve_document_of, pdf_of=serve_pdf_of, pins=core.data_root() / "studio" / "main",
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,

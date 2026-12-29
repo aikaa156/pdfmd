@@ -109,7 +109,7 @@ class Protected(Served):
         """A new endpoint is refused in a protected archive until somebody decides that it may answer."""
         from pdfmd_serve import archive, core
         open_ones = {route for route in core.ROUTES.keys() | core.EXCERPT_ROUTES.keys() if route[0] != "GET" and route in archive.WHILE_PROTECTED}
-        self.assertEqual(open_ones, {("PUT", "/api/project"), ("POST", "/api/render"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
+        self.assertEqual(open_ones, {("PUT", "/api/project"), ("POST", "/api/render"), ("POST", "/api/picture"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
 
     def test_editing_is_allowed_and_the_code_still_held(self):
         state = self.ask("PUT", "/api/mdz", {"editing": True})

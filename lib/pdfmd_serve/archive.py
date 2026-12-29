@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .core import ApiError
 
-WHILE_PROTECTED = frozenset({("PUT", "/api/project"), ("POST", "/api/render"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
+WHILE_PROTECTED = frozenset({("PUT", "/api/project"), ("POST", "/api/render"), ("POST", "/api/picture"), ("PUT", "/api/tabs"), ("PUT", "/api/hints"), ("PUT", "/api/mdz"), ("DELETE", "/api/mdz")})
 LINKS = ("keep", "remove", "regular")
 
 

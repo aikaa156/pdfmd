@@ -269,6 +269,7 @@ OPTIONS: dict[str, str | Omitted] = {
     "serve-max-request-mb": "options.serve-max-request-mb",
     "serve-max-files": "options.serve-max-files", "serve-max-file-mb": "options.serve-max-file-mb",
     "serve-settings-seconds": "options.serve-settings-seconds",
+    "serve-picture-mb": "options.serve-picture-mb", "serve-picture-seconds": "options.serve-picture-seconds",
     "engine-card-timeout": "options.engine-card-timeout",
     "engine-error-scan-kib": "options.engine-error-scan-kib",
     "mdz-max-files": "options.mdz-max-files",

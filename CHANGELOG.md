@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.55 — 2026-12-29 — Colophon 0.6.43
+
+Pre-edit state: commit `46e3caa7`.
+
+**Show Pictures: the live view shows a text's pictures from the web when you say so.** They
+were left out without a word (a README opened with broken badges), because the page may
+reach nobody but pdfmd's own server. A strip above the live view now says how many there
+are and from which sites, with one button.
+
+- Nothing is asked before the button, also in somebody else's `.mdz`: whoever keeps a
+  picture would learn that the text was opened. The button gets the pictures that stand in
+  the text then; an address written later waits for the button again.
+- pdfmd fetches them (`POST /api/picture`, `lib/pdfmd_serve/web_picture.py`), which a text
+  cannot ask for by itself. The request says nothing about you. This computer and its own
+  network are never asked: a name is looked up once and the connection goes to the number
+  that was checked, again after every redirect. The type comes from the first bytes.
+- New settings: `serve-picture-mb` (20) and `serve-picture-seconds` (15, for all of one
+  picture); 0 fetches none, a negative number is no limit.
+
+Tests: `tests/test_web_picture.py` (addresses, redirects, types, size, a server that sends a
+byte now and then), `tests/test_mdz_browser.py` (a stranger's file asks for nothing; the
+button; the next render). Three pictures were fetched from two real sites over https and
+looked at in the light look. Not seen: the dark look, the Mac's and the Windows window.
+Behind a proxy that has to be used, no picture is fetched. A picture from outside the
+project's folder stays hidden.
+
 ## v3.36.54a — 2026-12-29 — Colophon 0.6.42
 
 Pre-edit state: commit `49864aa8`.

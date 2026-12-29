@@ -105,6 +105,43 @@ class InABrowser(unittest.TestCase):
         self.assertEqual(seen["scripts"], [])
         self.assertIn("Enable Editing", seen["bar"])
 
+    def test_pictures_from_the_web_wait_for_the_button(self):
+        """A stranger's text asks for nothing by itself. The button has pdfmd fetch the pictures, which refuses this computer; what it brings is shown, and stays for the next render."""
+        asked = []
+
+        class Canary(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+        canary = HTTPServer(("127.0.0.1", 0), Canary)
+        threading.Thread(target=canary.serve_forever, daemon=True).start()
+        self.addCleanup(canary.server_close)
+        self.addCleanup(canary.shutdown)
+        here = f"http://127.0.0.1:{canary.server_address[1]}"
+        archive = self.root / "web.mdz"
+        with zipfile.ZipFile(archive, "w") as made:
+            made.writestr("report.md", f"# Badges\n\n![Build]({here}/a.png) <picture><source srcset=\"{here}/dark.png\"><img src=\"{here}/b.png\" srcset=\"{here}/b2.png 2x\"></picture>\n\n![Own](own.png)\n\n"
+                                       f"<img src=\"/api/picture?url={here}/c.png\">\n")
+            made.writestr("own.png", b"\x89PNG\r\n\x1a\n")
+        seen = self.in_page(archive, '''
+          const strip = $("#liveWeb"), web = () => document.querySelectorAll("#live img[data-web]").length;
+          await soon(() => !strip.hidden); const seen = {before: strip.textContent, waiting: web(), alt: [...document.querySelectorAll("#live img[data-web]")].map(i => i.alt)};
+          press("#liveWeb", "Show Pictures"); await soon(() => /Try Again/.test(strip.textContent)); seen.refused = strip.textContent;
+          const real = window.api.webPicture, wanted = [], c = Object.assign(document.createElement("canvas"), {width: 60, height: 20}); c.getContext("2d").fillRect(0, 0, 60, 20);
+          window.api.webPicture = async url => { wanted.push(new URL(url).pathname); return URL.createObjectURL(await new Promise(r => c.toBlob(r))); };
+          press("#liveWeb", "Try Again"); await soon(() => strip.hidden && [...document.querySelectorAll("#live img[src^=blob]")].filter(i => i.naturalWidth === 60).length === 2); seen.wanted = wanted.sort();
+          window.appCommand("reload"); await new Promise(r => setTimeout(r, 1500)); seen.after = [web(), document.querySelectorAll("#live img[src^=blob]").length, wanted.length, strip.hidden];
+          return seen;''')
+        self.assertEqual(asked, [])
+        self.assertIn("2 pictures from the web are not shown (127.0.0.1", seen["before"])
+        self.assertEqual((seen["waiting"], seen["alt"]), (2, ["Build", "Picture"]))
+        self.assertIn("own network", seen["refused"])
+        self.assertEqual((seen["wanted"], seen["after"]), (["/a.png", "/b.png"], [0, 2, 2, True]))
+
     def test_a_strangers_style_cannot_hide_the_line(self):
         archive = self.root / "report.mdz"
         with zipfile.ZipFile(archive, "w") as zf:

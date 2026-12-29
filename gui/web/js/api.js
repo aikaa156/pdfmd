@@ -211,6 +211,13 @@
       try { job = call("POST", "/api/share", choice).then(a => a.job); return await follow(await job, () => {}); } catch (e) { return { ok: false, error: { message: e.message } }; } finally { job = null; }
     },
     sharedUrl: async () => "/api/share",                                // the copy that was made last
+    // a picture from the web, fetched by pdfmd, as an address for <img> (an SVG as data: opened by itself, it is then no page of this server)
+    webPicture: async url => {
+      const r = await fetch("/api/picture", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      const picture = await r.blob(); if (picture.type !== "image/svg+xml") return URL.createObjectURL(picture);
+      return new Promise((done, no) => { const f = new FileReader(); f.onload = () => done(f.result); f.onerror = () => no(f.error); f.readAsDataURL(picture); });
+    },
     dropUnsaved: () => call("DELETE", "/api/unsaved"),                  // a text without a place yet: its folder goes, when it was saved elsewhere or nobody wants it
     hints: async () => (await call("GET", "/api/hints")).seen,
     seeHint: id => call("PUT", "/api/hints", { seen: id }),             // null: none was read
@@ -260,6 +267,7 @@
   const fixture = {
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
+    webPicture: () => Promise.reject(new Error("pdfmd fetches them, and it does not run here")),
     mdz: () => later(null), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
     sharePlan: c => later({ name: "report.mdz", source: "report.md", folder: "", total_bytes: 48200, excluded_used: [], warnings: [], code: [], rows: [{ name: "pictures", kind: "pictures", choice: "all", options: ["all", "used", "none"], size_bytes: 41000, files: ["images/setup.png"] },
       { name: "images", kind: "folder", choice: c.without.includes("images") ? "out" : "in", options: ["in", "out"], size_bytes: 41000, files: ["images/setup.png"], left_out: c.without.includes("images") ? ["images/setup.png"] : [], always: [] },

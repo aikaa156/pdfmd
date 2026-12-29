@@ -85,7 +85,7 @@ saved to, `DELETE /api/unsaved` takes the first folder away. In a bare browser, 
 An `.mdz` (`pdfmd --serve report.mdz`; `mdz` in `GET /api/project`) opens to read only when somebody else made it. `js/mdz.js` holds the line over the
 window (Enable Editing, code that is not run, a second copy beside a file that another program changed) and Save, which writes the open texts into
 the working folder and then the `.mdz`; saving by itself stays in the folder. A document's own HTML is cleaned before the live view shows it
-(`harmless` in `js/app.js`). Save as .mdz… and Save for Sharing… (`js/share.js`; `/api/share`) makes a copy of the project for other people: its dialog shows the rows of
+(`harmless` in `js/app.js`). Pictures from the web are hidden until Show Pictures (`webPictures` there), and then pdfmd fetches them (`POST /api/picture`). Save as .mdz… and Save for Sharing… (`js/share.js`; `/api/share`) makes a copy of the project for other people: its dialog shows the rows of
 `pdfmd --share-list`, the server makes and checks the copy as a job, and a browser downloads it. A native window gets `{type: "shared", name}`
 instead and fetches `GET /api/share` itself, for its own panel; what the person has to know of the copy (it was not checked, the choices were not remembered) the dialog has said before. `tests/page_in_browser.js` drives the page in a browser without a window (`tests/test_mdz_browser.py`).
 A line above the text explains what is not obvious once to each person (`HINTS` in `js/app.js`); `GET` and `PUT /api/hints` remember which

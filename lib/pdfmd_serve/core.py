@@ -50,6 +50,9 @@ MAX_FILES = 5000
 # The default of `serve-settings-seconds`: how long the settings of the project's folders are kept before they are read again. A negative number: for good.
 SETTINGS_SECONDS = 2
 MAX_FILE_MB = 50
+# The defaults of `serve-picture-mb` and `serve-picture-seconds`: the largest picture from the web that the live view gets, and how long it may take. A negative
+# number: no limit. 0: none is fetched.
+PICTURE_MB, PICTURE_SECONDS = 20, 15
 
 KINDS = {
     ".md": "markdown", ".markdown": "markdown", ".bib": "bib", ".yaml": "metadata", ".yml": "metadata", ".csl": "csl", ".csv": "csv",
@@ -358,7 +361,7 @@ class Core:
                  render_text: Optional[Callable] = None,
                  metadata_order: Optional[Callable] = None, title_options: Optional[Callable] = None,
                  heading_ids: Optional[Callable] = None,
-                 max_files: int | None = None, max_file_bytes: int | None = None,
+                 max_files: int | None = None, max_file_bytes: int | None = None, max_picture_bytes: int | None = None, picture_seconds: float | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None):
         self.root = Path(root).resolve()
@@ -377,6 +380,7 @@ class Core:
         self.title_options = title_options
         self.heading_ids = heading_ids
         self.max_files, self.max_file_bytes = max_files, max_file_bytes      # None: no limit
+        self.max_picture_bytes, self.picture_seconds = max_picture_bytes, picture_seconds
         self.build_command = build_command      # (source, engine) -> the command line of a build that prints its record
         self.document_of = document_of or (lambda path: None)      # a part of a longer document -> that document's file, else None
         self.pdf_of = pdf_of or (lambda path: (path.with_suffix(".pdf"), [path]))        # a document or a part -> its PDF, and the files that hold its text
@@ -861,6 +865,10 @@ class Core:
         from . import share
         return share.fetch(self, query, body)
 
+    def web_picture(self, query: dict, body: dict) -> tuple[int, FilePart]:
+        from . import web_picture
+        return web_picture.answer(self, body)
+
     def find_job(self, ident: str):
         job = self.job
         if job is None or job.id != ident:
@@ -1185,6 +1193,7 @@ ROUTES: dict = {
     ("GET", "/api/share"): Core.share_fetch,
     ("POST", "/api/share"): Core.share_start,
     ("POST", "/api/share/plan"): Core.share_plan,
+    ("POST", "/api/picture"): Core.web_picture,
     ("GET", "/api/hints"): Core.read_hints,
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,

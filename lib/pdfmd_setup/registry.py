@@ -121,7 +121,7 @@ UNSET = {
     "options.no-auto": "nothing switched off", "options.auto.explicit-only": "none", "options.auto.on": "none",
     "options.dialect-detect": "basic", "options.flavour": "auto: obsidian in a vault, pdfmd elsewhere", "options.embed-px-to-pt": "0.75 (1 CSS pixel)", "options.embed-fit": "text-width", "options.embed-search": "vault", "options.single-newline": "the flavour's: a line break in obsidian (or as the vault says), a space elsewhere", "options.unclosed-comment": "hide in an Obsidian vault (the rest of the note, as Obsidian does), keep elsewhere",
     "options.page-numbers": "keep the writer's page numbering",
-    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed",
+    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed",
     "options.chatter": "normal", "options.mute": "none", "options.log": "none", "options.summary": "off",
     "options.check-ignore": "none",
     "options.html.standalone": "off (a page fragment)", "options.html.css": "none",
@@ -1156,6 +1156,14 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.serve-max-file-mb", "Largest text `pdfmd --serve` opens (MB)",
              "A larger file is refused (413) before it is read, so a data file opened by mistake does not fill the memory. Pictures "
              "and PDFs are not counted. Default 50. 0: no text is opened. A negative number (-1): no limit. Read from this setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.serve-picture-mb", "Largest picture from the web in the live view (MB)",
+             "The live view of the web UI shows a picture from the web only after Show Pictures; a larger one than this is left out. "
+             "Default 20. 0: none is fetched. A negative number (-1): no limit. Read from this setup only, when the server starts.",
+             "Checks and limits", "config", "number"),
+        text("options.serve-picture-seconds", "How long a picture from the web may take in the live view (seconds)",
+             "For each picture after Show Pictures, redirects included. Default 15. 0: none is fetched. A negative number (-1): no "
+             "limit. Read from this setup only, when the server starts.",
              "Checks and limits", "config", "number"),
         text("options.serve-settings-seconds", "How long `pdfmd --serve` keeps the folders' settings (seconds)",
              "The local server of the web UI reads `.pdfmd/` of the project's folders and your own config once for the requests of a burst, and again "

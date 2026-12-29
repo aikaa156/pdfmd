@@ -576,7 +576,7 @@
       rows.forEach((r, i) => table.append(el("tr", {}, ...r.map(c => el(i === 0 ? "th" : "td", {}, c)))));
       live.textContent = ""; live.append(el("p", { className: "dim small" }, rows.length + " rows"), table);
     } else { live.textContent = ""; live.append(el("p", { className: "dim" }, isDocument(S.cur) ? "No live view of this kind of file: Build shows it as a PDF." : "No preview for this kind of file.")); }
-    S.renderedFor = S.cur; S.lastHtml = live.innerHTML;
+    webStrip(); S.renderedFor = S.cur; S.lastHtml = live.innerHTML;
   }
   // What a document's own HTML may put into this window: nothing that acts by itself (a redirect, another base for the links, a page or a style sheet from elsewhere) and no
   // script; the server's policy stops scripts too, but not a redirect. The styles of somebody else's .mdz stay out: they could hide the line that says whose it is.
@@ -586,11 +586,42 @@
     for (const e of t.content.querySelectorAll("*")) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || (/^(xlink:)?(href|src|action|formaction)$/i.test(a.name) && /^(javascript|vbscript):/i.test(a.value.replace(/[\x00-\x20]/g, "")))) e.removeAttribute(a.name);
     return t;
   }
+  // Pictures from the web: a text asks for none by itself, because whoever keeps them would learn that it was opened. Show Pictures gets those that stand in the text now;
+  // an address that is written later waits for the button again (while it is typed it would be asked for letter by letter). They stay until the window is closed.
+  const webHere = new Map(), webFailed = new Map(); let webBusy = false;
+  function webAddress(src) {
+    try { const u = new URL(src, "https://here.invalid/"); u.hash = ""; return /^https?:$/.test(u.protocol) && u.hostname !== "here.invalid" ? u.href : ""; } catch { return ""; }
+  }
+  // Puts what is here into the pictures of `root`, and takes the address from the others.
+  function webPictures(root) {
+    for (const i of root.querySelectorAll("img")) {
+      const url = i.dataset.web || webAddress(i.getAttribute("src") || ""); if (!url) continue;
+      if (i.parentElement?.localName === "picture") for (const s of i.parentElement.querySelectorAll("source")) s.remove();      // other addresses of the same picture
+      i.removeAttribute("srcset");
+      if (webHere.has(url)) { i.src = webHere.get(url); delete i.dataset.web; i.title = i.title === url ? "" : i.title; continue; }
+      i.removeAttribute("src"); i.dataset.web = url; if (!i.alt) i.alt = "Picture"; if (!i.title) i.title = url;
+    }
+  }
+  function webStrip() {
+    const strip = $("#liveWeb"), urls = [...new Set($$("#live img[data-web]").map(i => i.dataset.web))], n = urls.length, lost = urls.filter(u => webFailed.has(u)), all = lost.length === n;
+    strip.hidden = !n; if (!n) { strip.replaceChildren(); return; }
+    const hosts = [...new Set(urls.map(u => new URL(u).host))], many = n > 1, from = hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? ` and ${hosts.length - 2} more` : "");
+    const says = all ? `${many ? n + " pictures" : "A picture"} from the web could not be shown: ${webFailed.get(lost[0])}` : `${many ? n + " pictures" : "A picture"} from the web ${many ? "are" : "is"} not shown (${from}).`;
+    const go = el("button", { type: "button", className: "btn", disabled: webBusy, textContent: webBusy ? "Getting…" : all ? "Try Again" : many ? "Show Pictures" : "Show Picture" });
+    go.addEventListener("click", () => showWeb(urls));
+    strip.title = all ? lost.map(u => u + ": " + webFailed.get(u)).join("\n") : hosts.join("\n"); strip.replaceChildren(el("span", {}, says), go);
+  }
+  async function showWeb(urls) {
+    if (webBusy) return;
+    webBusy = true; webStrip();
+    await Promise.all(urls.map(async u => { try { webHere.set(u, await api.webPicture(u)); webFailed.delete(u); } catch (e) { webFailed.set(u, e.message); } }));
+    webBusy = false; webPictures($("#live")); webStrip(); S.lastHtml = $("#live").innerHTML; S.channel?.postMessage({ html: S.lastHtml });
+  }
   let asked = 0, drawn = 0;                       // live views asked for, and the newest that is on the screen
   async function renderLive(fromSave, force = false) {
     const f = file(); if (!f) return;
     if (f.view) {
-      const live = $("#live"); $("#liveWait").hidden = true; banner(""); live.replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here."));
+      const live = $("#live"); $("#liveWait").hidden = true; banner(""); live.replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here.")); webStrip();
       liveBlocks = null; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
       return;
     }
@@ -604,8 +635,8 @@
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
     const another = S.renderedFor !== path;
-    const made = harmless(html); if (S.channel) html = made.innerHTML;
-    live.replaceChildren(made.content); $("#liveView").scrollTop = top; liveBlocks = null;
+    const made = harmless(html); webPictures(made.content); if (S.channel) html = made.innerHTML;
+    live.replaceChildren(made.content); webStrip(); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
     if (says.length) banner(says[0] + (says.length > 1 ? ` (and ${says.length - 1} more)` : ""), says.join("\n"));
     else banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);

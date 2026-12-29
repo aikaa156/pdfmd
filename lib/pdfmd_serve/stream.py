@@ -1,5 +1,5 @@
 """A file sent in pieces: a picture or a PDF of the project (`/api/raw`) and the source PDF of an excerpt, and a copy
-for sharing (`/api/share`)."""
+for sharing (`/api/share`); a picture from the web (`/api/picture`), which is in memory."""
 
 from __future__ import annotations
 

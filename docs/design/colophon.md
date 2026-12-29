@@ -1106,10 +1106,14 @@ the end marks of PNG and JPEG are looked for before a reload. Later, by the auth
 perhaps as a kit, are not designed.
 
 ### Live view: long texts and pictures from elsewhere
-Not built, agreed on 2026-12-29.
+Partly built, agreed on 2026-12-29.
 - The 60 seconds that a live render may take are a constant (`RENDER_TIMEOUT`, lib/pdfmd_serve/core.py). They become a setting, any number of seconds or no limit.
 - Before a text is rendered live that will take longer than that, Colophon asks, and suggests to write it in parts. The size from which it asks is a setting too.
-- Pictures from the net or from outside the project's folder stay hidden in the live view; one button shows them for this document.
+- Built (3.36.55, Colophon 0.6.43): pictures from the web stay hidden in the live view, and a strip above it names their sites and has one button, Show Pictures. It gets the pictures
+  that stand in the text then; an address written later waits for the button again, since it would be asked for letter by letter while it is typed. They stay until the window is closed.
+  The page's policy lets it reach nobody but pdfmd's server, so that fetches them (`lib/pdfmd_serve/web_picture.py`): by a POST that a text cannot make, from public addresses only (checked
+  by number, after every redirect too), told apart by their first bytes, within `serve-picture-mb` and `serve-picture-seconds`. The button works in a protected `.mdz` as well.
+- Not built: a picture of this computer from outside the project's folder stays hidden, without a word.
 
 ### Text between two lines of dashes that is no header
 Not built. A document that starts with `---`, a sentence and `---` is coloured as if it had a front matter: Markdown between the lines gets no colours. Pandoc
