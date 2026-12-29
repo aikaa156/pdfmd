@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.83a — 2026-12-29 — Colophon 0.6.48
+
+Pre-edit state: commit `5bdd9fa4`.
+
+**The earlier Windows installer is gone.** It carried Pandoc and Typst inside and was never
+published. The new one only copies Colophon with pdfmd and a Python of their own; the
+programs are offered by Colophon's first window (docs/design/colophon-setup.md, not built).
+
+- `gui/win/installer/` is removed, with its reader-only variant.
+- The window no longer puts a `tools` folder beside it on `PATH`. It still takes a pdfmd
+  with a Python of its own that lies beside it, which the new installer needs too.
+- Tests: the self-test's check of that pdfmd now says that `PATH` stays the PC's own; the two
+  Python tests that read the installer's script no longer do. The Windows project was
+  built on a Mac without warnings; the self-test itself was not run on Windows.
+
 ## v3.36.83 — 2026-12-29
 
 Pre-edit state: commit `8cb1025c`.

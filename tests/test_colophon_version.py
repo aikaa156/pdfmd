@@ -30,7 +30,7 @@ class OneVersion(unittest.TestCase):
 
     def test_nothing_else_carries_the_number(self):
         for name in ("gui/mac/Sources/Settings/Settings.swift", "gui/mac/build.sh", "gui/mac/Resources/Info.plist", "gui/mac/Preview/Info.plist",
-                     "gui/win/ColophonWin.csproj", "gui/win/installer/colophon.iss"):
+                     "gui/win/ColophonWin.csproj"):
             with self.subTest(name):
                 self.assertNotIn(version(), (ROOT / name).read_text(encoding="utf-8"))
 

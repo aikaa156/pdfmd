@@ -35,10 +35,6 @@ whole document is ready. A regular browser offers a downloaded copy instead.
 
 Each tab has a WebView and server. Run `--smoke-reader` in an isolated test profile.
 
-The installer offers Open with for this user. Windows keeps the existing default.
-Use `installer/build.ps1 -ReaderOnly` for the same app with embedded Python and pypdf
-and without bundled Pandoc and Typst. Choose the full build for offline conversions.
-
 ## Where things are
 
 `App.xaml` and the project file stay at the top, where the SDK looks for them; the code is in `Sources/`, in folders after the
@@ -57,7 +53,7 @@ Mac app's:
     gui/win/bin/Debug/net48/colophon-win.exe [FILE|FOLDER]
 
 Build with the .NET 10 SDK. NuGet restores the 4.8 reference assemblies. Run with .NET Framework 4.8 or later and WebView2. `pdfmd` must be on `PATH` (`pip install -e .` in the pdfmd clone);
-`COLOPHON_PDFMD` may name its executable instead. An installed Colophon has its own pdfmd beside it ("Installer") and takes that
+`COLOPHON_PDFMD` may name its executable instead. A Colophon with a pdfmd and Python of its own beside it (`python/`) takes that
 before the one on `PATH`. Startup data (WebView2 profile, window rectangle, settings) lives
 in `%LOCALAPPDATA%\Colophon`; `COLOPHON_DATA_DIR` moves it.
 
@@ -124,23 +120,8 @@ files is refused. It stops with an error when `dotnet` is missing, when `dotnet 
 
 ## Installer
 
-    powershell -ExecutionPolicy Bypass -File gui\win\installer\build.ps1 -Work FOLDER
-
-makes `FOLDER\out\ColophonSetup-VERSION.exe` with Inno Setup 7 (`-Iscc` names its `ISCC.exe`, `-Python` a Python with pip;
-`dotnet` and `git` must be on `PATH`). It carries the window and its support libraries, pdfmd and pypdf with a Python of their own, Pandoc and
-Typst. The build reports the size of the staged files and the compressed installer. `-Quick` compresses less, for a trial.
-
-- **What goes in** is written in `installer/parts.json`: version, address and SHA-256. An archive that is not in `FOLDER\archives` yet
-  is fetched; one whose SHA-256 differs stops the build. pdfmd is packed from the last commit, not from the checkout.
-- **For whom:** the person who runs it, without an administrator, in `%LOCALAPPDATA%\Programs\Colophon`.
-- **Pandoc and Typst are tick boxes**, both on. Without one, pdfmd looks for the PC's own, as it does everywhere.
-- **The Python is closed**: its `._pth` file names the only folders it reads, so no other Python on the PC changes it, and it
-  changes none. `PATH` is set for Colophon's own pdfmd alone; the `pdfmd` command is not added to the PC.
-- **An update** removes the old `python`, `tools` and `licences` folders first. Uninstalling leaves `%LOCALAPPDATA%\Colophon`.
-- **Licences** are in the `licences` folder, with a page that says what is whose. Pandoc is under the GPL: put its source archive
-  (`source` in `parts.json`) beside the installer on the release page, each time, in the version that is inside.
-
-It is not signed, so Windows SmartScreen warns when it is started.
+There is none at the moment. The earlier one, with Pandoc and Typst inside, was never published and is gone; the new one only copies Colophon with
+pdfmd and a Python of their own, and Colophon's first window offers the programs (docs/design/colophon-setup.md).
 
 ## Tests
 

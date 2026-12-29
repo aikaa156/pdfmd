@@ -271,7 +271,7 @@ internal static class SelfTest
             }
         });
 
-        Check("pdfmd: the one installed beside the window is found, with only the tools that are there", () =>
+        Check("pdfmd: the one installed beside the window is found", () =>
         {
             var dir = Scratch();
             try
@@ -281,11 +281,10 @@ internal static class SelfTest
                 File.WriteAllText(Path.Combine(dir, "python", "python.exe"), "");
                 True(PdfmdLocator.Installed(dir) is null, "Python alone is not pdfmd");
                 File.WriteAllText(Path.Combine(site, "pdfmd.py"), "");
-                var typst = Directory.CreateDirectory(Path.Combine(dir, "tools", "typst")).FullName;
                 var info = PdfmdLocator.StartInfo(PdfmdLocator.Installed(dir)!, dir, "--serve", "x");
                 Equal(Path.Combine(dir, "python", "python.exe"), info.FileName, "the program");
                 Equal("\"-X\" \"utf8\" \"" + Path.Combine(site, "pdfmd.py") + "\" \"--serve\" \"x\"", info.Arguments, "the words");
-                Equal(typst + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"), info.Environment["PATH"], "PATH");
+                Equal(Environment.GetEnvironmentVariable("PATH"), info.Environment["PATH"], "PATH stays the PC's own");
             }
             finally { Directory.Delete(dir, true); }
         });

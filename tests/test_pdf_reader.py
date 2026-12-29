@@ -27,12 +27,9 @@ class Reader(unittest.TestCase):
         self.core = Core(self.root)
         self.core.reader_file = self.file.name
 
-    def test_windows_offers_pdf_opening_without_changing_defaults(self):
+    def test_the_windows_window_offers_to_open_a_pdf(self):
         win = Path(__file__).resolve().parents[1] / "gui/win"
         self.assertIn("Open PDF", (win / "Sources/Window/MainWindow.xaml").read_text(encoding="utf8"))
-        setup = (win / "installer/colophon.iss").read_text(encoding="utf8")
-        self.assertIn(r".pdf\OpenWithProgids", setup)
-        self.assertNotIn("UserChoice", setup)
 
     def test_scope(self):
         for method, target in (("GET", "/api/project"), ("PUT", "/api/file"), ("POST", "/api/build"),
