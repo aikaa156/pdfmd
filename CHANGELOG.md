@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.71a — 2026-12-29
+
+Pre-edit state: commit `6574e6b4`.
+
+Tests only: `test_an_interrupted_run_ends_quarto_and_leaves_nothing`
+(tests/test_quarto_without_pandoc.py) failed when the tests themselves ran under `nohup`
+or in the background of a script, where SIGINT and SIGHUP are ignored and every child
+inherits that. It now sets the usual handling for its own time.
+
 ## v3.36.71 — 2026-12-29
 
 Pre-edit state: commit `d200dfa8`.

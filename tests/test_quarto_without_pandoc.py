@@ -275,6 +275,9 @@ class FilesBesideTheDocument(unittest.TestCase):
 
     def test_an_interrupted_run_ends_quarto_and_leaves_nothing(self):
         (self.src / "my-doc.tex").write_text("mine", encoding="utf-8")
+        # Tests that run under `nohup` or in the background ignore these signals, and a child would inherit that.
+        for number, usual in ((signal.SIGINT, signal.default_int_handler), (signal.SIGTERM, signal.SIG_DFL), (signal.SIGHUP, signal.SIG_DFL)):
+            self.addCleanup(signal.signal, number, signal.signal(number, usual))
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signal=number.name):
                 noted = self.folder / f"pid-{number.name}"
