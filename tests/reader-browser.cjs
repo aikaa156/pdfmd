@@ -58,6 +58,19 @@ if(layout){
   const sheets=page.getByRole('dialog',{name:'Print'});
   await sheets.locator('canvas').first().waitFor();
   assert.equal(await sheets.locator('figure').count(),5);
+  assert.equal(await sheets.getByRole('button',{name:'Booklet'}).count(),1);
+  for (const [button,sides,total] of [['2 per sheet',3,'3 sheets'],['4 per sheet',2,'2 sheets'],
+    ['Booklet',4,'2 sheets'],['Cut up',5,'5 sheets'],['Poster',20,'20 sheets'],['Normal',5,'5 sheets']]) {
+    await sheets.getByRole('button',{name:button,exact:true}).click();
+    await sheets.locator('canvas').first().waitFor();
+    assert.equal(await sheets.locator('figure').count(),sides);
+    assert.ok((await sheets.locator('footer').innerText()).includes(total));
+    if(button==='Booklet') assert.equal(await sheets.locator('figure').nth(1).innerText(),'Sheet 1, back');
+    if(button==='Cut up') {
+      await sheets.getByLabel('Copies per sheet').selectOption('3');
+      await sheets.locator('canvas').first().waitFor();
+    }
+  }
   await sheets.getByText('This one',{exact:true}).click();
   await sheets.locator('canvas').first().waitFor();
   assert.equal(await sheets.locator('figure').count(),1);
@@ -89,6 +102,15 @@ if(layout){
     await dialog.locator('canvas').first().waitFor();
     assert.ok(await dialog.getByRole('button',{name:save}).isEnabled());
     assert.ok(await dialog.evaluate(d=>[...d.querySelectorAll('button,select,footer')].every(b=>b.scrollWidth<=b.clientWidth+1)));
+    if(code==='ru'){
+      assert.match(await dialog.locator('footer').innerText(),/5 листов/);
+      await dialog.getByRole('button',{name:'Брошюра'}).click();
+      await dialog.locator('canvas').first().waitFor();
+      assert.match(await dialog.locator('footer').innerText(),/2 листа/);
+      await dialog.getByRole('button',{name:'Эта',exact:true}).click();
+      await dialog.locator('canvas').first().waitFor();
+      assert.match(await dialog.locator('footer').innerText(),/1 лист/);
+    }
     await dialog.locator('.sheetModes button').nth(2).click();
     await dialog.getByRole('alert').waitFor();
     assert.equal(await dialog.getByRole('alert').innerText(),empty);

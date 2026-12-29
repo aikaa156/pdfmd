@@ -122,7 +122,18 @@ window.readerWords = {
     "Preparing…": "Подготовка…",
     "Cannot prepare this PDF.": "Не удалось подготовить PDF.",
     "System print…": "Системная печать…",
-    "Close": "Закрыть"
+    "Close": "Закрыть",
+    "2 per sheet": "2 на листе",
+    "4 per sheet": "4 на листе",
+    "Booklet": "Брошюра",
+    "Cut up": "На разрезку",
+    "Poster": "Плакат",
+    "Copies per sheet": "Копий на листе",
+    "sheet": "лист",
+    "sheets (few)": "листа",
+    "sheets": "листов",
+    "front": "лицевая сторона",
+    "back": "обратная сторона"
   },
   "kk": {
     "Opening": "Ашылуда",
@@ -246,7 +257,18 @@ window.readerWords = {
     "Preparing…": "Дайындалуда…",
     "Cannot prepare this PDF.": "PDF дайындау мүмкін болмады.",
     "System print…": "Жүйелік басып шығару…",
-    "Close": "Жабу"
+    "Close": "Жабу",
+    "2 per sheet": "Парақта 2 бет",
+    "4 per sheet": "Парақта 4 бет",
+    "Booklet": "Кітапша",
+    "Cut up": "Қиып алу",
+    "Poster": "Плакат",
+    "Copies per sheet": "Парақтағы көшірмелер",
+    "sheet": "парақ",
+    "sheets (few)": "парақ",
+    "sheets": "парақ",
+    "front": "алдыңғы беті",
+    "back": "артқы беті"
   }
 };
 
