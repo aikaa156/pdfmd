@@ -12,7 +12,8 @@
 defaults you would otherwise repeat on every build: Unicode-ready engines with fallback, clean margins and fonts, the
 right Markdown dialect per file, project metadata/preamble/filter discovery, and matching output routes for Word,
 OpenDocument, HTML, Typst and slides. It also ships an inline calculator, CSV/Excel table embedding, reusable kits,
-and PDFs that carry their own restorable source.
+and PDFs that carry their own restorable source. It comes with [Colophon](#colophon), an editor that shows the
+live view or the finished PDF beside your text.
 
 <!-- contents -->
 **Contents:** [Quick start](#quick-start) · [What sets pdfmd apart](#what-sets-pdfmd-apart) · [Common commands](#common-commands) · [Colophon](#colophon) · [Documentation](#documentation) · [License](#license)
