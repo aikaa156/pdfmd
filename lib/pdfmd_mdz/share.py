@@ -81,6 +81,7 @@ PDF_BUILD_CHECK_TIMEOUT = 600
 SEARCH_PATHS = ("TEXINPUTS", "BIBINPUTS", "BSTINPUTS")      # where TeX looks for a person's own files; also with a program's name (TEXINPUTS_xelatex)
 NOT_FOUND = ("-missing", "-unreadable", "-unresolved", "-unsupported")  # ids of warnings about something lost or not found
 LOST_IDS = frozenset({"raw-latex-left-out"})                       # exact warning ids that report dropped content
+OWN_FONTS = frozenset({"preferred-font-missing", "mono-font-missing", "main-font-missing"})      # pdfmd's default fonts, which this computer lacks: nobody chose them
 LOCAL_PATH_RE = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[/\\][^\s:;,'\"]+")      # from the root of the disk
 RESERVED_ROWS = frozenset({"pictures", "history", "backups", "newest-pdf", "parts", "comments"})      # the rows that every project has
 ROW_VALUES = {"pictures": ("all", "used", "none"), "parts": ("as-is", "joined")}       # those that are more than in and out
@@ -1810,7 +1811,8 @@ def verify_shared_build(
             msg = f"extracted text differs between original and shared isolated build{apart}"
             return failed(msg, share_pages)
 
-        both = list(dict.fromkeys(words for key, words in lost.items() if key in had))
+        fonts = {words for (ident, _), words in lost.items() if ident in OWN_FONTS}      # another entry of the record says the same words
+        both = list(dict.fromkeys(words for key, words in lost.items() if key in had and words not in fonts))
         shared_lost = f"; both builds lost: {'; '.join(both)}" if both else ""
         left_out_both = f"; left out of both builds: {', '.join(skipped_names)}" if skipped_names else ""
         msg = f"isolated build matches: {share_pages} {'page' if share_pages == 1 else 'pages'}{shared_lost}{left_out_both}{apart}"

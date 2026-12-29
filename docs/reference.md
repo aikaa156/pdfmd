@@ -1017,7 +1017,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   or another file that the document's build found, or a file that pdfmd's collection missed and a build says is not there although it
   lies where the document names it (v3.36.29). When both builds match but lost the same (such as an engine fallback, a missing
   picture, or dropped LaTeX reported by `office-latex-unsupported`, `*-unsupported` or `raw-latex-left-out`), the check line names
-  what both builds lost (v3.36.59). A file outside the project that a macro asks for without a word when it is missing
+  what both builds lost (v3.36.59), except a default font of pdfmd's that this computer lacks (v3.36.73). A file outside the project that a macro asks for without a word when it is missing
   (`\IfFileExists`) is not noticed. It never runs code that is not allowed to run: of the files that a build runs
   (`code` in `--share-list --json`, `mdz-share-code` after writing) only those run in the copy that the document's own build ran
   just before, by its record (`code` in the JSON build result). The others, held in an opened archive, switched off in your settings

@@ -300,6 +300,21 @@ class Faked(Checks):
         self.assertTrue(clean.ok, clean.message)
         self.assertEqual(clean.message, "isolated build matches: 1 page")
 
+    def test_pdfmds_own_font_that_this_computer_lacks_is_no_loss(self):
+        source = self.write("report.md", "text")
+        words = "font: STIX Two Text is not installed; using DejaVu Serif instead (install it, or set mainfont:/-f, to change this)"
+        lacking = {"degraded": [{"id": "font-substituted", "message": words}],
+                   "warnings": [{"id": "preferred-font-missing", "message": "WARN  " + words}], "error": None}
+        self.record = lacking
+        result = self.check(source)
+        self.assertEqual((result.ok, result.message), (True, "isolated build matches: 1 page"))
+        # a copy that lost the document's own choice of a font falls back alone: that is told
+        self.before = lambda number: setattr(self, "record", lacking if number % 2 else {"degraded": [], "warnings": [], "error": None})
+        self.builds.clear()
+        result = self.check(source)
+        self.assertFalse(result.ok, result.message)
+        self.assertIn("STIX Two Text", result.message)
+
     def test_unsupported_or_left_out_latex_in_copy_only_fails_and_triggers_fresh_rebuild(self):
         source = self.write("report.md", "text")
         pdf = self.write("report.pdf", "text")

@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.73 — 2026-12-29
+
+Pre-edit state: commit `0922e8a4`.
+
+**The check of a shared `.mdz` does not call pdfmd's own missing font a loss.** On a
+computer without STIX Two Text (GitHub's Linux machines, for one) it said "isolated build
+matches: 1 page; both builds lost: font: STIX Two Text is not installed; using DejaVu
+Serif instead". Nobody chose that font, and the copy lacks nothing. The three warnings
+about pdfmd's default fonts (`preferred-font-missing`, `mono-font-missing`,
+`main-font-missing`) are left out of that sentence; the two builds are compared as before,
+so a copy that alone falls back to a default font still fails.
+
+- Found by the job `linux-pandoc` with Pandoc 3.1.3 (4 failures of 6,217 tests). The other
+  three were the tests' own: `test_mermaid_fits_the_page_in_every_version` took the same
+  warning about the font for one about a diagram, and
+  `test_pandoc_only_endings_build_real_formats` wanted djot from a Pandoc that does not
+  have it yet.
+- Tests: `test_pdfmds_own_font_that_this_computer_lacks_is_no_loss` (failed before). The
+  Mermaid test and `test_serve_share.Real` also ran on a copy of pdfmd whose default font
+  does not exist. Not run here: Pandoc 3.1.3.
+
 ## v3.36.72e — 2026-12-29 — Colophon 0.6.46
 
 Pre-edit state: commit `2c0d1ae9`.

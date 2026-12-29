@@ -205,7 +205,8 @@ class Diagrams(unittest.TestCase):
                 self.write(two, f"{name}.md")
                 done = self.run_pdfmd(f"{name}.md", "-t", "latex", "-o", f"{name}.tex", "--no-cache")
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-                self.assertNotIn("WARN", done.stdout + done.stderr)
+                warned = [line for line in (done.stdout + done.stderr).splitlines() if "WARN" in line and "WARN  font: " not in line]     # LaTeX on a computer without STIX
+                self.assertEqual(warned, [])
                 self.assertNotIn("pdfFit", done.stdout + done.stderr)
                 self.assertEqual((self.directory / f"{name}.tex").read_text(encoding="utf-8").count("includegraphics"), 2)
                 self.assertEqual(["--pdfFit" in call for call in self.ran()], fits)       # the second diagram does not ask again

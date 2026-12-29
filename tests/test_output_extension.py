@@ -307,8 +307,11 @@ class WithPandocCli(CliBase):
             ("a.fb2", "<FictionBook"),
             ("a.dj", "# One"),
         )
+        known = subprocess.run([PANDOC, "--list-output-formats"], check=True, capture_output=True, text=True, encoding="utf-8").stdout.split()
         for name, marker in checks:
             with self.subTest(name=name):
+                if name == "a.dj" and "djot" not in known:
+                    self.skipTest("this Pandoc has no djot")        # 3.1.3
                 done = self.run_pdfmd("a.md", "-o", name)
                 self.assertEqual(done.returncode, 0, done.said)
                 text = (self.folder / name).read_text(encoding="utf-8")
