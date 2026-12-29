@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import unittest
 import warnings
@@ -87,6 +88,18 @@ class Names(Base):
         self.refused([("a", "1"), ("a/b.md", "2")], "ERR_PATH_CONFLICT")
         self.refused([("a/b.md", "2"), ("a", "1")], "ERR_PATH_CONFLICT")
         self.refused([("a", "1"), ("a/", "")], "ERR_PATH_CONFLICT")
+        self.refused([("a/b/c.md", "1"), ("a/b", "2")], "ERR_PATH_CONFLICT")
+        self.refused([("a/b/c.md", "1"), ("a/b/c.md/d.md", "2")], "ERR_PATH_CONFLICT")
+
+    def test_folders_that_only_names_make_count_and_cost_no_time(self):
+        """Unpacking makes every folder of a name. A small archive of very long names must neither take minutes to read nor make a million folders."""
+        deep = [(f"{n}/" + "a/" * 9000 + "x.md", "") for n in range(20)]
+        started = time.monotonic()
+        self.refused(deep, "ERR_LIMIT_EXCEEDED")
+        self.assertLess(time.monotonic() - started, 5)
+        few = [("a/b/c/one.md", "1"), ("a/b/c/two.md", "2"), ("a/b/", "")]
+        self.refused(few, "ERR_LIMIT_EXCEEDED", container.Limits(files=2))
+        self.assertEqual(len(container.read(self.pack(few), container.Limits(files=3)).files), 2, "a folder counts once")
 
     def test_folders_may_be_named_or_not(self):
         found = container.read(self.pack([("a/", ""), ("a/b.md", "x"), ("c/d.md", "y")]), container.Limits())

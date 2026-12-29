@@ -1020,7 +1020,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.
-- Limits, in the user's own config or `--setup`, 0 for none: `mdz-max-files` 100000, `mdz-max-file-mb` 1024,
+- Limits, in the user's own config or `--setup`, 0 for none: `mdz-max-files` 100000 (the folders that the names make are counted by themselves, up to the same number), `mdz-max-file-mb` 1024,
   `mdz-max-total-mb` 4096, `mdz-max-ratio` 1000 for files over `mdz-ratio-from-mb` 1, `mdz-max-manifest-mb` 16.
 - An HTML page is self-contained. LaTeX, Typst and Markdown output names pictures that stay in the archive (a NOTE says so).
 - `--history`, `--watch`, `--split`, `--edit` and other commands that write into a document ask for it to be unpacked first.

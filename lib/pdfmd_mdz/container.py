@@ -109,7 +109,9 @@ def read(path: Path, limits: Limits, lenient: bool = False) -> Archive:
         infos = archive.infolist()
     if limits.over("files", len(infos)):
         raise MdzError("ERR_LIMIT_EXCEEDED", f"it holds {len(infos)} files, over the limit of {limits.files:g} (mdz-max-files)")
-    taken: dict[str, str] = {}                      # NFC name -> the stored one; folders with a slash at the end
+    # The names so far (NFC) as a tree: (the number of the folder, a part of the name) -> its number. A name of thirty thousand folders then costs its length.
+    steps: dict[tuple[int, str], int] = {}
+    file_steps: set[int] = set()
     total = 0
 
     def refuse(code: str, name: str, why: str) -> None:
@@ -128,22 +130,27 @@ def read(path: Path, limits: Limits, lenient: bool = False) -> Archive:
             refuse("ERR_PATH_INVALID", name, f"the name {name!r} is not allowed: {problem}")
             continue
         key = unicodedata.normalize("NFC", plain)
-        parents = key.split("/")[:-1]
-        above = ["/".join(parents[:count]) for count in range(1, len(parents) + 1)]
-        clash = next((parent for parent in above if parent in taken), None)
-        if clash is not None or (key + "/" in taken and not folder) or (key in taken and folder):
-            refuse("ERR_PATH_CONFLICT", name, f"{clash or plain!r} is a file and a folder at once")
+        parts = key.split("/")
+        at = known = 0                              # how many of its parts are there already, and the number of the last of them
+        while known < len(parts) and (at, parts[known]) in steps:       # a file has nothing below it, so the walk ends there
+            at = steps[at, parts[known]]
+            known += 1
+        whole, is_file = known == len(parts), at in file_steps
+        if is_file and (folder or not whole) or whole and not is_file and not folder:
+            refuse("ERR_PATH_CONFLICT", name, f"{plain if whole else '/'.join(parts[:known])!r} is a file and a folder at once")
             continue
-        if key in taken:
+        if is_file:
             refuse("ERR_DUPLICATE_PATH", name, f"{plain!r} is there twice")
             continue
-        for parent in above:
-            taken.setdefault(parent + "/", parent)
+        if limits.over("files", len(steps) - len(file_steps) + len(parts) - known - (not folder)):
+            raise MdzError("ERR_LIMIT_EXCEEDED", f"its names make more folders than the limit of {limits.files:g} (mdz-max-files)")
+        for part in parts[known:]:
+            steps[at, part] = len(steps) + 1
+            at = len(steps)
         if folder:
-            taken.setdefault(key + "/", plain)
             found.folders.append(plain)
             continue
-        taken[key] = plain
+        file_steps.add(at)
         kind = stat.S_IFMT(info.external_attr >> 16) if info.create_system == 3 else 0
         if kind not in (0, stat.S_IFREG):
             found.links.append(plain)

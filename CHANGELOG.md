@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.56 — 2026-12-29
+
+Pre-edit state: commit `9535493c`.
+
+**An `.mdz` with very long names is read in no time, or refused.** A small archive whose
+names go thousands of folders deep kept pdfmd busy for minutes, because every folder above
+every name was written out in full; unpacking it would have made all these folders.
+
+- The names are kept as a tree now, so a name costs its length.
+- The folders that names make count against `mdz-max-files` by themselves; more of them than
+  that refuses the archive (`ERR_LIMIT_EXCEEDED`).
+
+Tests: `tests/test_mdz.py` (a deep archive, a folder counted once, names below a file). The
+old and the new check gave the same answer for 148,570 random archives, strict and lenient,
+of which 61,458 had something refused.
+
 ## v3.36.55a — 2026-12-29 — Colophon 0.6.44
 
 Pre-edit state: commit `cd865e51`.
