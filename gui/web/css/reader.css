@@ -263,3 +263,23 @@
   .readerPrint[open] { grid-template-columns:1fr; grid-template-rows:40% 60%; }
   .sheetPreview { padding:10px; }
 }
+
+.readerPrint [hidden] { display:none !important; }
+.printerOptions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.printerOptions input { width:100%; padding:7px 10px; border-radius:7px; height:34px; margin-top:4px; color:var(--fg); background:var(--bg); border:1px solid var(--line); }
+.reader .printerHint button,.reader .printPicture > button:not(:has(strong)) { color:var(--accent); }
+.reader .sheetSettings footer button { min-width:0; padding:7px 11px; }
+.reader .sheetSettings footer .sheetSave { min-width:92px; color:var(--onAccent); }
+.reader .sheetSettings footer button:only-of-type { min-width:130px; }
+.printPicture { background:var(--bg2); display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:16px; overflow:auto; }
+.reader .printPicture button { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--bg); max-width:200px; }
+.reader .printPicture button[aria-pressed=true] { outline:2px solid var(--accent); }
+.printPicture strong { display:block; white-space:pre; font-size:26px; padding:40px 10px; margin-bottom:10px; background:white; color:#222; }
+.printPrompt { display:flex; flex-direction:column; padding:20px; overflow:auto; }
+.printPrompt header { font-weight:600; font-size:17px; }
+.printPrompt p { line-height:1.6; }
+.printPrompt footer { margin-top:auto; display:flex; flex-wrap:wrap; gap:8px; justify-content:end; }
+.reader .printPrompt button { padding:8px 14px; border:1px solid var(--line); border-radius:7px; }
+.reader .printPrompt button:last-child:not(:only-child) { background:var(--accent); color:var(--onAccent); }
+.printPrompt button:disabled { opacity:.45; }
+.paperDiagram { width:146px; height:205px; margin:10%; background:white; box-shadow:0 5px 20px #0002; color:#0a64d8; text-align:center; font:80px/180px sans-serif; }

@@ -74,6 +74,12 @@ internal static class Smoke
             log?.WriteLine("Two independent readers passed");
             if (!await WaitUntilBool(first, "document.body.classList.contains('framed') && document.querySelector('.readerTabs').offsetHeight === 40 && document.querySelector('.pdfBar').offsetHeight === 46", true, 3)) return 14;
             log?.WriteLine("Integrated 40 px tabs and 46 px toolbar passed");
+            // Smoke mode exposes a single in-memory target and never opens the spooler.
+            await first.EvalAsync("window.appCommand('file.print');0");
+            if (!await WaitUntilBool(first, "document.querySelector('.readerPrint select')?.value === 'Preview' && !!document.querySelector('.sheetPreview canvas')", true, 25)) return 48;
+            await first.EvalAsync("document.querySelector('.readerPrint footer .sheetSave').click();0");
+            if (!await WaitUntilBool(first, "!document.querySelector('.readerPrint')", true, 35)) return 49;
+            log?.WriteLine("Reader delivered a rasterized sheet to the in-memory sink");
             var original = first.WindowState;
             first.ReaderFullscreen(true);
             if (first.WindowState != System.Windows.WindowState.Maximized || first.TitleBar.IsVisible) return 12;

@@ -32,7 +32,7 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
   for (const [key, name] of Object.entries({normal:"Normal", two:"2 per sheet", four:"4 per sheet",
     booklet:"Booklet", cut:"Cut up", poster:"Poster"})) {
     const b = button(t(name), () => {
-      layout = key;
+      layout = key; device?.layout(key);
       for (const option of layouts.children) option.setAttribute("aria-pressed", String(option === b));
       repeatLabel.hidden = key !== "cut";
       update();
@@ -76,9 +76,15 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
     el("div", "", pages), modes, range, toggle, message, print, footer);
   panel.append(preview, settings); document.body.append(panel);
   let version = 0, timer, task, snapshot, observer;
+  let documentPDF;
+  const device = window.__colophonHost?.readerPrinting ? window.readerPrinter({
+    panel, settings, preview, el, button, t, store, paper, label, marks, toggle, footer, output,
+    total, message, exit, update, current: () => ({pdf:documentPDF}), sheetCount
+  }) : null;
+  if (device) print.hidden = true;
   function clear() {
     ++version; clearTimeout(timer); observer?.disconnect(); task?.destroy(); task = snapshot = null;
-    preview.replaceChildren(); total.textContent = ""; output.disabled = print.disabled = true;
+    preview.replaceChildren(); total.textContent = ""; output.disabled = print.disabled = true; documentPDF = null; device?.refresh();
   }
   async function render(id) {
     const selection = mode === all ? "all" : mode === here ? String(current) : mode === marked ? "marked" :
@@ -91,6 +97,7 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
       const pdf = await task.promise;
       if (id !== version) return;
       preview.replaceChildren();
+      documentPDF = pdf;
       const booklet = layout === "booklet";
       preview.classList.toggle("wide", booklet || layout === "two" || (layout === "cut" && repeat.value === "2"));
       preview.classList.toggle("booklet", booklet);
@@ -115,11 +122,11 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
           await job.promise;
           if (id !== version || cell.render !== job) return;
           cell.prepend(canvas);
-          snapshot = blob; output.disabled = print.disabled = false;
+          snapshot = blob; output.disabled = print.disabled = false; device?.refresh();
         } finally { page.cleanup(); }
       }
       for (let n = 1; n <= pdf.numPages; n++) {
-        const caption = booklet ? Math.ceil(n/2) + ", " + t(n % 2 ? "front" : "back") : n;
+        const caption = booklet || device?.duplex ? Math.ceil(n/2) + ", " + t(n % 2 ? "front" : "back") : n;
         const cell = el("figure", "", sheet + " " + caption);
         cell.dataset.page = n; preview.append(cell); observer.observe(cell);
       }
@@ -139,7 +146,8 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
   paper.onchange = () => { store.set("reader.paper", paper.value); update(); };
   panel.onkeydown = e => {
     e.stopPropagation();
-    if (e.key === "Enter" && !e.target.closest("button,select")) output.click();
+    if (e.key === "Enter" && !device?.busy && !e.target.closest("button,select"))
+      (device && !device.start.hidden ? device.start : output).click();
     if ((e.ctrlKey || e.metaKey) && ["s","p"].includes(e.key.toLowerCase())) e.preventDefault();
   };
   panel.onclose = () => { clear(); panel.remove(); close(); };

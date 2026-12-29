@@ -1,0 +1,183 @@
+// Draw only the requested side. The native shell owns the spooler and never receives a file path.
+window.readerPrinter = function ({panel, settings, preview, el, button, t, store, paper, label,
+  marks, toggle, footer, output, total, message, exit, update, current, sheetCount}) {
+  const post = (command, data = {}) => window.NATIVE.post({type:"command", command, ...data});
+  const printer = el("select", ""), hint = el("div", "printerHint");
+  printer.setAttribute("aria-label", t("Printer"));
+  const copies = el("input", ""), copiesLabel = el("label", "", t("Copies"));
+  Object.assign(copies, {type:"number", min:"1", max:"99", value:"1"});
+  copiesLabel.append(copies);
+  const options = el("div", "printerOptions");
+  label.before(printer, hint, options); options.append(copiesLabel, label);
+  const both = el("input", ""), duplex = el("label", "sheetToggle", t("Both sides"));
+  both.type = "checkbox"; duplex.append(both); toggle.before(duplex);
+  const start = button(t("Print"), begin);
+  footer.append(start);
+  const prompt = el("section", "printPrompt"), picture = el("div", "printPicture");
+  prompt.hidden = picture.hidden = true; panel.append(picture, prompt);
+  let devices = [], job, phase = "", chosen, plan, booklet = false;
+  const selected = () => devices.find(p => p.name === printer.value);
+  const calibration = () => "reader.duplex." + printer.value;
+  const ready = () => !job && !!selected() && !output.disabled && copies.checkValidity() && !!copies.value;
+  function refresh() {
+    start.disabled = !ready();
+    const count = current().pdf?.numPages;
+    if (count) total.textContent = sheetCount(Math.ceil(count / (both.checked ? 2 : 1)) * (+copies.value || 1));
+  }
+  copies.oninput = refresh;
+  both.onchange = update;
+  function choose() {
+    const device = selected();
+    const sizes = device?.paper || ["A4","Letter"];
+    const before = paper.value;
+    paper.replaceChildren(...sizes.map(name => new Option(name,name)));
+    if (sizes.includes(before)) paper.value = before;
+    start.hidden = !device; copies.disabled = !device; both.disabled = !device || booklet;
+    output.classList.toggle("sheetSave", !device); start.className = "sheetSave";
+    hint.hidden = !!device;
+    if (!device) {
+      hint.replaceChildren(el("div","",t("Turn it on and it shows up here.")),
+        button(t("Open printer settings"), () => post("printerSettings")));
+    }
+    if (paper.value !== before) update();
+    refresh();
+  }
+  printer.onchange = choose;
+  function list(rows) {
+    if (job || phase) return;
+    devices = rows.filter(row => row.paper.length);
+    const name = printer.value || store.get("reader.printer", "");
+    printer.replaceChildren(...devices.map(row => new Option(row.name,row.name)));
+    if (!devices.length) printer.add(new Option(t("No printer found"),""));
+    else if (devices.some(row => row.name === name)) printer.value = name;
+    choose();
+  }
+  function show(step, heading, detail, buttons, images) {
+    phase = step;
+    settings.hidden = preview.hidden = true; prompt.hidden = picture.hidden = false;
+    picture.replaceChildren(...images);
+    const actions = el("footer","");
+    actions.append(button(t("Cancel"), exit), ...buttons);
+    prompt.replaceChildren(el("header","",t(heading)), el("p","",detail), actions);
+    buttons.at(-1)?.focus();
+  }
+  function resume() {
+    phase = ""; settings.hidden = preview.hidden = false; prompt.hidden = picture.hidden = true;
+    refresh(); start.focus();
+  }
+  function submit(items, duplex, next) {
+    if (job || !items.length) return;
+    const id = crypto.randomUUID();
+    job = { id, items, next, chunk:null };
+    show("sending", "Printing…", t("Wait for the printer to finish."), [], []);
+    post("printSheets", {id, name:printer.value, paper:paper.value, count:items.length, duplex});
+  }
+  function stack(test, feed) {
+    const drawer = feed === "drawer";
+    const instructions = drawer ? "Put the stack into the drawer, printed side up, top edge at the back." :
+      "Put the stack back with the blank side towards you. Keep the top at the top.";
+    const proceed = button(t("Continue"), () => {
+      if (test) submit([{test:2}], false, () => compare(feed));
+      else submit(plan.backs, false, exit);
+    });
+    const flip = button(t(drawer ? "Rear feed" : "Paper drawer"), () => stack(test,drawer ? "rear" : "drawer"));
+    const diagram = el("div","paperDiagram",drawer ? "↑" : "↓");
+    show("stack", "Put the stack back", [sheetCount(test ? 1 : plan.backs.length), t("Wait for the printer to finish."),
+      t(instructions),t("Keep the sheets in order.")].join(" "), [proceed], [diagram,flip]);
+    // Enter at the end of the previous step must not feed the next side.
+    flip.focus();
+  }
+  function trial(feed) { submit([{test:1}], false, () => stack(true,feed)); }
+  function compare(feed) {
+    chosen = null;
+    const again = button(t("Again"), () => trial(feed));
+    const done = button(t("Done"), () => {
+      if (!chosen) return;
+      store.set(calibration(), {feed, rotate:chosen === "opposite"});
+      resume();
+    });
+    done.disabled = true;
+    const cards = [["same","Arrows point one way","↑ 1    ↑ 2"],["opposite","Arrows point different ways","↑ 1    ↓ 2"],
+      ["single","All on one side","↑ 1 2    —"]].map(([value,text,sample]) => {
+      const card = button(t(text), () => {
+        chosen = value;
+        for (const b of cards) b.setAttribute("aria-pressed", String(b === card));
+        done.disabled = value === "single";
+        if (value === "single") feed = feed === "drawer" ? "rear" : "drawer";
+      });
+      card.prepend(el("strong","",sample)); return card;
+    });
+    show("compare","Test sheet", t("Turn it like a book page. Choose the matching picture. If both numbers are on one side, try again."),
+      [again,done], cards);
+  }
+  function begin() {
+    if (!ready() || phase) return;
+    const device = selected(), n = current().pdf.numPages;
+    const manual = both.checked && !device.duplex;
+    store.set("reader.printer",device.name);
+    const config = store.get(calibration(),null);
+    if (manual && !config) { trial("rear"); return; }
+    const fronts = [], backs = [];
+    for (let copy=0; copy<Number(copies.value); copy++) {
+      for (let page=1; page<=n; page++) {
+        if (manual && !(page%2)) backs.push({page, rotate:config.rotate});
+        else fronts.push({page});
+      }
+      if (both.checked && n%2) (manual ? backs : fronts).push({blank:true});
+    }
+    if (manual) {
+      if (config.feed === "drawer") backs.reverse();
+      plan = {backs};
+      submit(fronts,false,()=>stack(false,config.feed));
+    } else submit(fronts,both.checked,exit);
+  }
+  async function prepare(id,index) {
+    const active = job;
+    if (!active || active.id !== id || !active.items[index]) return;
+    active.chunk = null;
+    const item = active.items[index], canvas = el("canvas","");
+    try {
+      const ctx = canvas.getContext("2d");
+      if (item.test || item.blank) {
+        canvas.width = 800; canvas.height = paper.value === "A4" ? 1131 : 1035;
+        ctx.fillStyle = "white"; ctx.fillRect(0,0,canvas.width,canvas.height);
+        if (item.test) {
+          ctx.fillStyle = "black"; ctx.font = "80px sans-serif";
+          ctx.fillText("↑ " + item.test,300,item.test === 1 ? 220 : 430);
+        }
+      } else {
+        const page = await current().pdf.getPage(item.page);
+        const viewport = page.getViewport({scale:240/72,rotation:page.rotate + (item.rotate ? 180 : 0)});
+        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+        await page.render({canvas,viewport,intent:"print"}).promise;
+        page.cleanup();
+      }
+      active.chunk = canvas.toDataURL("image/png").split(",")[1];
+    } catch { active.chunk = false; }
+    finally { canvas.width = canvas.height = 0; }
+  }
+  function read(id) {
+    if (!job || job.id !== id) return false;
+    if (!job.chunk) return job.chunk;
+    const part = job.chunk.slice(0,512*1024); job.chunk = job.chunk.slice(part.length); return part;
+  }
+  function complete(id,ok) {
+    if (job?.id !== id) return;
+    const next = job.next; job = null;
+    if (ok) next();
+    else { resume(); message.textContent = t("Printing failed. Check the printer."); }
+  }
+  window.readerDevices = { list, prepare, read, complete };
+  panel.addEventListener("close", () => { delete window.readerDevices; job = null; });
+  start.hidden = true; copies.disabled = true; both.disabled = true;
+  post("printers");
+  const refreshList = () => { if (!phase && !job) post("printers"); };
+  window.addEventListener("focus",refreshList);
+  panel.addEventListener("close", () => window.removeEventListener("focus",refreshList));
+  return {refresh, start, get busy(){ return !!phase; }, get duplex(){ return both.checked; },
+    layout(value) {
+      if (booklet !== (value === "booklet")) {
+        booklet = value === "booklet"; both.checked = booklet; both.disabled = booklet || !selected();
+      }
+    }};
+};
