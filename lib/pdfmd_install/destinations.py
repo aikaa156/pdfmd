@@ -41,6 +41,9 @@ def targets(kind):
         yield "calibre-dir", destination("calibre-app" if sys.platform == "darwin" else "calibre")
     elif group == "ocr" and source:
         yield "ocr-data-dir", core.tessdata_directory()
+    elif group == "git":
+        if sys.platform == "win32":
+            yield "tools-dir", core.tools_directory()
     elif group in ("pandoc", "typst") or group == "diagram" and source:
         key = group + "-dir"
         yield key if setting(key) else "tools-dir", destination(group)

@@ -419,9 +419,12 @@ def catalogue():
     add("indent-invalid",
         "The indent value is neither a recognised switch nor a length.",
         "Use indent=false, indent=true or a length such as indent=2em.")
-    add("install-d2-checksum install-pandoc-checksum install-typst-checksum node-checksum",
+    add("install-d2-checksum install-git-checksum install-pandoc-checksum install-typst-checksum node-checksum",
         "The downloaded program matched the SHA-256 checksum listed for its release.",
         "No action is needed; the checksum was verified before unpacking.")
+    add("git-install-confirm",
+        "Apple's Command Line Tools installer for git was declined or could not prompt in this non-interactive run.",
+        "Run `pdfmd --install git` in a terminal and confirm, pass `--yes`, or install git with Homebrew.")
     add("install-no-checksum",
         "No SHA-256 checksum was available for the requested program download (offline, GitHub's hourly rate limit, or the release lists none).",
         "pdfmd never downloads a program without a checksum. Try again later, set GITHUB_TOKEN, or install the program yourself.")

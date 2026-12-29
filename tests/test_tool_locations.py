@@ -240,6 +240,7 @@ class ToolLocations(unittest.TestCase):
                                ("ghostscript-path", ("gs", "gswin64c", "gs-10.04"), ("gsed", "gsh")), ("dot-path", ("dot",), ("dot_clean", "dot2tex")),
                                ("poppler-path", ("pdftotext",), ("perl",)), ("soffice-path", ("soffice", "libreoffice7.6"), ("sh",)),
                                ("typst-path", ("typst-0.13",), ("env",)), ("mmdc-path", ("mmdc",), ("node",)), ("mutool-path", ("mutool",), ("sh",)),
+                               ("tectonic-path", ("tectonic",), ("sh",)), ("git-path", ("git",), ("sh",)),
                                ("tesseract-path", ("tesseract",), ("sh",))):
             for value in good:
                 self.assertEqual(kept({key: value}), {key: value})

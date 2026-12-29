@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "programs": [
+    {
+      "id": "pandoc",
+      "goal": "base",
+      "name": "Pandoc",
+      "way": "download",
+      "install": "pandoc",
+      "probe": {"programs": ["pandoc"], "args": ["--version"]},
+      "minimum": "3.1.3",
+      "path": "pandoc-path",
+      "needs": [],
+      "licence": "GPL-2.0-or-later",
+      "start": "ticked",
+      "sizes": {
+        "mac": {"download": 46507246, "disk": 204992800},
+        "windows": {"download": 46261717, "disk": 250831624},
+        "linux": {"download": 41672664, "disk": null}
+      },
+      "pin": {
+        "repository": "jgm/pandoc",
+        "tag": "3.15",
+        "version": "3.15",
+        "assets": {
+          "darwin/aarch64": {"file": "pandoc-3.15-arm64-macOS.zip", "sha256": "71b87dae3a842e217588afcc2a263562eed7e97c262b15793721d7a687f17903", "size": 46507246},
+          "darwin/x86_64": {"file": "pandoc-3.15-x86_64-macOS.zip", "sha256": "90e0c66d00fb4dd2333c11d26498f57093548a68e58a1d0f5ffe874dd8624ca8", "size": 30539068},
+          "linux/x86_64": {"file": "pandoc-3.15-linux-amd64.tar.gz", "sha256": "b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac", "size": 38867415},
+          "linux/aarch64": {"file": "pandoc-3.15-linux-arm64.tar.gz", "sha256": "715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052", "size": 41672664},
+          "windows/x86_64": {"file": "pandoc-3.15-windows-x86_64.zip", "sha256": "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247", "size": 46261717},
+          "windows/aarch64": {"file": "pandoc-3.15-windows-x86_64.zip", "sha256": "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247", "size": 46261717}
+        }
+      }
+    },
+    {
+      "id": "git",
+      "goal": "base",
+      "name": "Git",
+      "way": "system",
+      "install": "git",
+      "probe": {"programs": ["git"], "args": ["--version"]},
+      "minimum": null,
+      "path": "git-path",
+      "needs": [],
+      "licence": "GPL-2.0-only",
+      "start": "shown",
+      "mac": {"way": "installer"},
+      "windows": {"way": "download"},
+      "linux": {"way": "system"},
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": 52686313, "disk": 128228921},
+        "linux": {"download": null, "disk": null}
+      },
+      "pin": {
+        "repository": "git-for-windows/git",
+        "tag": "v2.56.1.windows.2",
+        "version": "2.56.1.2",
+        "assets": {
+          "windows/x86_64": {"file": "MinGit-2.56.1.2-64-bit.zip", "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28", "size": 52686313},
+          "windows/aarch64": {"file": "MinGit-2.56.1.2-arm64.zip", "sha256": "84ae1d8b39131a6ad363004a3681cc9fa7490ce8eb82bc4f956fa047a2701caf", "size": 50605000}
+        }
+      }
+    },
+    {
+      "id": "typst",
+      "goal": "pdf",
+      "name": "Typst",
+      "way": "download",
+      "install": "typst",
+      "probe": {"programs": ["typst"], "args": ["--version"]},
+      "minimum": "0.12",
+      "path": "typst-path",
+      "needs": ["pandoc"],
+      "licence": "Apache-2.0",
+      "start": "ticked",
+      "sizes": {
+        "mac": {"download": 15635600, "disk": null},
+        "windows": {"download": 22463684, "disk": 52487680},
+        "linux": {"download": 17462992, "disk": null}
+      },
+      "pin": {
+        "repository": "typst/typst",
+        "tag": "v0.15.1",
+        "version": "0.15.1",
+        "assets": {
+          "darwin/aarch64": {"file": "typst-aarch64-apple-darwin.tar.xz", "sha256": "48f62ed034aa3a7978309579ac6ca00045e2ef0da73114e8af27cfd8e74dc05a", "size": 14438168},
+          "darwin/x86_64": {"file": "typst-x86_64-apple-darwin.tar.xz", "sha256": "7f9fdd9584866245de9a79e0add8f9236fae6f40a8a45e2c4771ccc14db4e0fa", "size": 15635600},
+          "linux/x86_64": {"file": "typst-x86_64-unknown-linux-musl.tar.xz", "sha256": "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c", "size": 17462992},
+          "linux/aarch64": {"file": "typst-aarch64-unknown-linux-musl.tar.xz", "sha256": "5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee", "size": 16216812},
+          "windows/x86_64": {"file": "typst-x86_64-pc-windows-msvc.zip", "sha256": "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736", "size": 22463684},
+          "windows/aarch64": {"file": "typst-aarch64-pc-windows-msvc.zip", "sha256": "4ab28e1b71ec3184d38d580ab797f499b6770d952b6b19167be5cea5c2662e14", "size": 21246627}
+        }
+      }
+    },
+    {
+      "id": "tectonic",
+      "goal": "pdf",
+      "name": "Tectonic",
+      "way": "download",
+      "install": "core:tex",
+      "probe": {"programs": ["tectonic"], "args": ["--version"]},
+      "minimum": null,
+      "path": "tectonic-path",
+      "needs": ["pandoc"],
+      "licence": "MIT",
+      "start": "shown",
+      "sizes": {
+        "mac": {"download": 21790177, "disk": null},
+        "windows": {"download": 21060223, "disk": 51538432},
+        "linux": {"download": 10151914, "disk": null}
+      },
+      "pin": {
+        "repository": "tectonic-typesetting/tectonic",
+        "tag": "tectonic@0.17.0",
+        "version": "0.17.0",
+        "assets": {
+          "darwin/aarch64": {"file": "tectonic-0.17.0-aarch64-apple-darwin.tar.gz", "sha256": "a3f1cac7c5678f01661a92212f58480ae3b0634115d880dbc59e2953ded45667", "size": 21704674},
+          "darwin/x86_64": {"file": "tectonic-0.17.0-x86_64-apple-darwin.tar.gz", "sha256": "7c90ef5b6ddb1eb1937e4337add5237b79338e4b9676459fa91187d24d6cdf80", "size": 21790177},
+          "linux/x86_64": {"file": "tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz", "sha256": "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7", "size": 10151914},
+          "linux/aarch64": {"file": "tectonic-0.17.0-aarch64-unknown-linux-musl.tar.gz", "sha256": "b10954a95404f3ab2328d2fa59a5ebab8e657f893fab096f98be8db7c0c979b8", "size": 9926834},
+          "windows/x86_64": {"file": "tectonic-0.17.0-x86_64-pc-windows-msvc.zip", "sha256": "f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f", "size": 21060223}
+        }
+      }
+    },
+    {
+      "id": "tesseract",
+      "goal": "scans",
+      "name": "Tesseract",
+      "way": "link",
+      "install": null,
+      "probe": {"programs": ["tesseract"], "args": ["--version"]},
+      "minimum": null,
+      "path": "tesseract-path",
+      "needs": [],
+      "licence": "Apache-2.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "soffice",
+      "goal": "office",
+      "name": "LibreOffice",
+      "way": "link",
+      "install": null,
+      "probe": {"programs": ["soffice", "libreoffice"], "args": ["--version"]},
+      "minimum": null,
+      "path": "soffice-path",
+      "needs": [],
+      "licence": "MPL-2.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "calibre",
+      "goal": "ebooks",
+      "name": "Calibre",
+      "way": "download",
+      "install": "calibre",
+      "probe": {"programs": ["ebook-convert"], "args": ["--version"]},
+      "minimum": null,
+      "path": null,
+      "needs": [],
+      "licence": "GPL-3.0-only",
+      "start": "no",
+      "windows": {"way": "system"},
+      "sizes": {
+        "mac": {"download": 190000000, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": 360000000, "disk": null}
+      }
+    },
+    {
+      "id": "dot",
+      "goal": "diagrams",
+      "name": "Graphviz",
+      "way": "download",
+      "install": "diagram:dot",
+      "probe": {"programs": ["dot"], "args": ["-V"]},
+      "minimum": null,
+      "path": "dot-path",
+      "needs": ["node"],
+      "licence": "EPL-1.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": 2000000, "disk": null},
+        "windows": {"download": 2000000, "disk": null},
+        "linux": {"download": 2000000, "disk": null}
+      }
+    },
+    {
+      "id": "mmdc",
+      "goal": "diagrams",
+      "name": "Mermaid CLI",
+      "way": "link",
+      "install": null,
+      "probe": {"programs": ["mmdc"], "args": ["--version"]},
+      "minimum": null,
+      "path": "mmdc-path",
+      "needs": [],
+      "licence": "MIT",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "d2",
+      "goal": "diagrams",
+      "name": "D2",
+      "way": "download",
+      "install": "diagram:d2",
+      "probe": {"programs": ["d2"], "args": ["--version"]},
+      "minimum": null,
+      "path": null,
+      "needs": [],
+      "licence": "MPL-2.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": 17000000, "disk": null},
+        "windows": {"download": 17000000, "disk": null},
+        "linux": {"download": 17000000, "disk": null}
+      }
+    },
+    {
+      "id": "resvg",
+      "goal": "figures",
+      "name": "resvg",
+      "way": "download",
+      "install": "diagram:resvg",
+      "probe": {"programs": ["resvg"], "args": ["--version"]},
+      "minimum": null,
+      "path": null,
+      "needs": [],
+      "licence": "MPL-2.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": 3000000, "disk": null},
+        "windows": {"download": 3000000, "disk": null},
+        "linux": {"download": 3000000, "disk": null}
+      }
+    },
+    {
+      "id": "node",
+      "goal": "base",
+      "name": "Node.js",
+      "way": "download",
+      "install": null,
+      "probe": {"programs": ["node"], "args": ["--version"]},
+      "minimum": null,
+      "path": null,
+      "needs": [],
+      "licence": "MIT",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": 30000000, "disk": 120000000},
+        "windows": {"download": 30000000, "disk": 120000000},
+        "linux": {"download": 30000000, "disk": 120000000}
+      }
+    },
+    {
+      "id": "poppler",
+      "goal": "pdftools",
+      "name": "Poppler",
+      "way": "system",
+      "install": "poppler",
+      "probe": {"programs": ["pdftotext", "pdftoppm", "pdftocairo"], "args": ["-v"]},
+      "minimum": null,
+      "path": "poppler-path",
+      "needs": [],
+      "licence": "GPL-2.0-or-later",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "ghostscript",
+      "goal": "pdftools",
+      "name": "Ghostscript",
+      "way": "system",
+      "install": "ghostscript",
+      "probe": {"programs": ["gs", "gswin64c", "gswin32c"], "args": ["--version"]},
+      "minimum": null,
+      "path": "ghostscript-path",
+      "needs": [],
+      "licence": "AGPL-3.0-or-later",
+      "start": "no",
+      "windows": {"way": "installer"},
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "qpdf",
+      "goal": "pdftools",
+      "name": "qpdf",
+      "way": "system",
+      "install": "qpdf",
+      "probe": {"programs": ["qpdf"], "args": ["--version"]},
+      "minimum": null,
+      "path": null,
+      "needs": [],
+      "licence": "Apache-2.0",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "mutool",
+      "goal": "pdftools",
+      "name": "MuPDF",
+      "way": "system",
+      "install": "mutool",
+      "probe": {"programs": ["mutool"], "args": ["-v"]},
+      "minimum": null,
+      "path": "mutool-path",
+      "needs": [],
+      "licence": "AGPL-3.0-or-later",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    },
+    {
+      "id": "chrome",
+      "goal": "pdf",
+      "name": "Chrome",
+      "way": "link",
+      "install": null,
+      "probe": {"programs": ["chrome", "google-chrome", "chromium"], "args": ["--version"]},
+      "minimum": null,
+      "path": "chrome-path",
+      "needs": [],
+      "licence": "Proprietary",
+      "start": "no",
+      "sizes": {
+        "mac": {"download": null, "disk": null},
+        "windows": {"download": null, "disk": null},
+        "linux": {"download": null, "disk": null}
+      }
+    }
+  ]
+}

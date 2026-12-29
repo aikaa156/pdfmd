@@ -135,7 +135,8 @@ FLAGS: dict[str, str | Omitted] = {
     "apply_defaults": "options.apply-defaults", "hybrid": "options.hybrid", "shrink": "options.shrink",
     "doctor": CMD, "fix": CMD, "deep": CMD, "check_dependencies": CMD, "doc": CMD, "doc_print": CMD, "doc_path": CMD,
     **{key.replace("-", "_"): f"options.{key}" for key in INSTALL_DIRS},
-    "pandoc_path": "options.pandoc-path", "typst_path": "options.typst-path", "chrome_path": "options.chrome-path",
+    "pandoc_path": "options.pandoc-path", "git_path": "options.git-path", "typst_path": "options.typst-path",
+    "tectonic_path": "options.tectonic-path", "chrome_path": "options.chrome-path",
     "tesseract_path": "options.tesseract-path", "soffice_path": "options.soffice-path", "dot_path": "options.dot-path",
     "mmdc_path": "options.mmdc-path", "poppler_path": "options.poppler-path",
     "ghostscript_path": "options.ghostscript-path", "mutool_path": "options.mutool-path",
@@ -294,6 +295,8 @@ OPTIONS: dict[str, str | Omitted] = {
     "download-retries": "options.download-retries",
     "download-tls-fallback": "options.download-tls-fallback",
     "install-max-mb": "options.install-max-mb",
+    "install-tree-max-mb": "options.install-tree-max-mb",
+    "install-tree-max-files": "options.install-tree-max-files",
     "install-probe-timeout": "options.install-probe-timeout",
     "no-auto": "options.no-auto",
     "auto": "options.auto.explicit-only", "auto.explicit-only": "options.auto.explicit-only", "auto.on": "options.auto.on",
@@ -370,7 +373,8 @@ OPTIONS: dict[str, str | Omitted] = {
     "mmdc-path": "options.mmdc-path", "poppler-path": "options.poppler-path",
     "ghostscript-path": "options.ghostscript-path", "mutool-path": "options.mutool-path",
     **{key: f"options.{key}" for key in INSTALL_DIRS},
-    "pandoc-path": "options.pandoc-path", "typst-path": "options.typst-path", "chrome-path": "options.chrome-path",
+    "pandoc-path": "options.pandoc-path", "git-path": "options.git-path", "typst-path": "options.typst-path",
+    "tectonic-path": "options.tectonic-path", "chrome-path": "options.chrome-path",
 }
 
 

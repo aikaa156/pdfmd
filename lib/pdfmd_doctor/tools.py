@@ -43,6 +43,7 @@ def tool_reports(pandoc, version, quarto, soffice, calibre, reader, reader_versi
     from pdfmd_crop.tools import reports as crop_reports
     from pdfmd_engines.tools import pinned_program, tool_setting
     from pdfmd_images import CONVERTERS
+    from pdfmd_install import programs
 
     tools = {}
 
@@ -57,6 +58,15 @@ def tool_reports(pandoc, version, quarto, soffice, calibre, reader, reader_versi
     for name in (*core.PDF_ENGINES, *core.BROWSER_ENGINES):
         if name not in tools:
             add(name, core.engine_executable(name))
+    for row in programs.load():
+        prog_id = row["id"]
+        if prog_id in tools:
+            continue
+        if prog_id in ("poppler", "ghostscript", "mutool"):
+            continue
+        names = row.get("probe", {}).get("programs") or [prog_id]
+        found = next((path for candidate in names if (path := core.which(candidate))), None)
+        add(prog_id, found)
     for name in dict.fromkeys(("tesseract", "pdftotext", "pdftoppm", *(item[0] for item in core.DIAGRAM_TOOLS), *CONVERTERS)):
         if name not in tools:
             add(name, core.which(name))

@@ -39,10 +39,15 @@ FOUND_TOOLS = {
     "mutool": ("mutool-path", ("mutool",), (), (), False),
     "calibre": (None, ("ebook-convert",), ("Calibre2",), (), False),
     "pandoc": ("pandoc-path", ("pandoc",), ("Pandoc",), (("LOCALAPPDATA", "Pandoc"),), True),
+    "git": ("git-path", ("git",), ("Git/cmd",), (("LOCALAPPDATA", "Programs/Git/cmd"),), True),
     "typst": ("typst-path", ("typst",), (), (("LOCALAPPDATA", "Microsoft/WinGet/Links"),
                                               ("LOCALAPPDATA", "Microsoft/WinGet/Packages/Typst.Typst_*/typst-*")), True),
+    "tectonic": ("tectonic-path", ("tectonic",), (), (("LOCALAPPDATA", "Microsoft/WinGet/Links"),), True),
     "chrome": ("chrome-path", ("chrome",), ("Google/Chrome/Application",), (), False),      # by PDFMD_BROWSER, see use_found_tools()
 }
+
+_MACHINE_ONLY_TOOL_KEYS = frozenset({"git-path", "tectonic-path"})
+_MACOS_CLT_STUBS = frozenset({"/usr/bin/git", "/usr/bin/xcrun"})
 
 
 WINDOWS_INSTALL_ROOTS = (("ProgramFiles", ""), ("ProgramW6432", ""), ("ProgramFiles(x86)", ""), ("LOCALAPPDATA", "Programs"))
@@ -67,9 +72,60 @@ def pinned_program(program: str) -> str | None:
 WINDOWS_SUFFIXES = (".exe", ".cmd", ".bat", ".com")
 
 
+def _tool_path_env(key: str) -> str | None:
+    if key not in _MACHINE_ONLY_TOOL_KEYS:
+        return None
+    value = os.environ.get("PDFMD_" + key.upper().replace("-", "_"), "").strip()
+    return value or None
+
+
+def is_macos_clt_stub(path: str | Path) -> bool:
+    if sys.platform != "darwin":
+        return False
+    raw = str(path)
+    if raw in _MACOS_CLT_STUBS:
+        return True
+    try:
+        return str(Path(path).resolve()) in _MACOS_CLT_STUBS
+    except OSError:
+        return False
+
+
+def macos_clt_installed() -> bool:
+    """True on macOS only when `xcode-select -p` succeeds and names an existing developer directory."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        done = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=core.PROBE_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    selected = (done.stdout or "").strip()
+    return done.returncode == 0 and bool(selected) and Path(selected).is_dir()
+
+
+def _skip_macos_clt_stub(program: str, found: str | None, path: str | None) -> str | None:
+    if not found or sys.platform != "darwin" or not is_macos_clt_stub(found):
+        return found
+    if macos_clt_installed():
+        return found
+    if Path(program).is_absolute():
+        return None
+    entries = path.split(os.pathsep) if path is not None else os.get_exec_path()
+    for entry in entries:
+        if not entry:
+            continue
+        candidate = Path(entry) / program
+        if runnable_file(candidate) and not is_macos_clt_stub(candidate):
+            return str(candidate)
+    return None
+
+
 def path_program(program: str, *, path=None) -> str | None:
     """Some Windows versions of shutil.which also return the bare, unlaunchable file."""
     found = shutil.which(program) if path is None else shutil.which(program, path=path)
+    if sys.platform == "darwin":
+        return _skip_macos_clt_stub(program, found, path)
     if not found or sys.platform != "win32" or Path(found).suffix.casefold() in WINDOWS_SUFFIXES:
         return found
     key = "tool-path-unusable:" + found
@@ -89,7 +145,7 @@ def which(program: str) -> str | None:
     if TEX_BIN_FAULT is not None and program in TEX_ENGINE_NAMES:
         report_tex_bin()
     if pinned := pinned_program(program):
-        return pinned
+        return None if is_macos_clt_stub(pinned) and not macos_clt_installed() else pinned
     found = path_program(program)
     if found and Path(found).parent == original("tools"):
         name = Path(program).stem.casefold()
@@ -144,9 +200,13 @@ def tool_paths(document: Path | None = None, metadata_files=(), *, directory: Pa
             continue
         if key in cli:
             named, label, source = cli[key], "config", "--" + key
+        elif env_val := _tool_path_env(key):
+            named, label, source = env_val, "config", "PDFMD_" + key.upper().replace("-", "_")
         else:
+            candidate_layers = ([item for item in layers if item[0] in ("config", "per-install")]
+                                if key in _MACHINE_ONLY_TOOL_KEYS else layers)
             named, label, source = next(((values[alias], label, f"options.{key}" if label == "config" else f"{label} ({key})")
-                                  for label, values in layers for alias in spelling.spellings(key) if alias in values),
+                                  for label, values in candidate_layers for alias in spelling.spellings(key) if alias in values),
                                  (None, "", ""))
         if not isinstance(named, str) or not named.strip():
             continue
@@ -314,13 +374,15 @@ def locate_tool(name: str) -> tuple[str | None, str]:
     key, programs, folders, roots, _ = FOUND_TOOLS[name]
     if found := next((pinned_program(program) for program in programs if pinned_program(program)), None):
         return found, "key"
-    named = core.config_options().get(key) if key else None
+    env_named = _tool_path_env(key) if key else None
+    named = env_named if env_named is not None else (core.config_options().get(key) if key else None)
     if isinstance(named, str) and named.strip():
         place = Path(os.path.expandvars(named.strip())).expanduser()
         found = named_program(place, programs, name)
         if found:
             return str(found), "key"
-        warn_tool_pin(f"config: options.{key}", key, named, programs[0])
+        source_name = ("PDFMD_" + key.upper().replace("-", "_")) if env_named is not None else f"options.{key}"
+        warn_tool_pin(source_name if env_named is not None else f"config: {source_name}", key, named, programs[0])
     for program in programs:
         found = core.which(program)
         if found:
@@ -542,8 +604,10 @@ def bundled_pandoc_directory() -> Path | None:
 
 
 def managed_tool_directories() -> list[Path]:
+    tool_roots = search("tools", tools_directory())
+    git_dirs = tuple(folder / "git" / "cmd" for folder in tool_roots)
     folders = (destination("pandoc"), destination("typst"), destination("diagram"),
-               *search("tools", tools_directory()), bundled_pandoc_directory())
+               *tool_roots, *git_dirs, bundled_pandoc_directory())
     return [folder for folder in dict.fromkeys(folders) if folder is not None and folder.is_dir()]
 
 
@@ -690,6 +754,15 @@ def run_probe(command: list, *, raise_timeout: bool = False, **options) -> "subp
     """``subprocess.run`` of a probe: output captured as text, PROBE_TIMEOUT s. None when the program cannot be started or does
     not answer in time (unless raise_timeout is set). The text is read as UTF-8 (what kpsewhich, Pandoc and fc-list write), a byte that is not UTF-8
     replaced: left to `text=True` alone, Windows would decode with the console's code page (issue 13)."""
+    if sys.platform == "darwin" and command:
+        head = str(command[0])
+        if head in ("git", "xcrun"):
+            resolved = core.which(head)
+            if not resolved:
+                return None
+            command = [resolved, *command[1:]]
+        elif is_macos_clt_stub(head) and not macos_clt_installed():
+            return None
     options.setdefault("capture_output", True)
     options.setdefault("text", True)
     options.setdefault("encoding", "utf-8")

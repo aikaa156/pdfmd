@@ -192,9 +192,16 @@ def copy_tree(source: Path, destination: Path, max_bytes: int, max_files: int) -
 
 
 def _git(arguments: list[str], cwd: Path | None = None, run=subprocess.run) -> str:
+    if run is subprocess.run:
+        from pdfmd_base import bound, core
+        executable = core.which("git") if bound() is not None else shutil.which("git")
+        if executable is None:
+            raise InstallError("git is not installed: use owner/repo for a GitHub repository, or install git")
+    else:
+        executable = "git"
     environment = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": GIT_PROTOCOLS}
     try:
-        done = run(["git", "-c", "protocol.ext.allow=never", *arguments], cwd=cwd, env=environment, capture_output=True,
+        done = run([executable, "-c", "protocol.ext.allow=never", *arguments], cwd=cwd, env=environment, capture_output=True,
                    encoding="utf-8", errors="replace")
     except FileNotFoundError:
         raise InstallError("git is not installed: use owner/repo for a GitHub repository, or install git") from None

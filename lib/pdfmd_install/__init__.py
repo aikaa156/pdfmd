@@ -1,7 +1,7 @@
 """`pdfmd --install KIND`: the pip packages of a kind (`INSTALL_SPECS`, `install_extra`), and the tools pdfmd fetches itself, each
 checked against a SHA-256: Pandoc's, Typst's, Tectonic's, D2's and resvg's release binaries (`install_pandoc`, `install_typst`,
 `install_tectonic`, `install_d2`, `install_resvg`, from GitHub's release list via `checked_asset`, with pinned-release fallback in
-`pins.py` for Pandoc, Typst and Tectonic), node (`install_node`), KaTeX and MathJax for the math of WeasyPrint's PDFs
+`programs.json` via `programs.py` for Pandoc, Git, Typst and Tectonic), node (`install_node`), KaTeX and MathJax for the math of WeasyPrint's PDFs
 (`install_katex`, `install_mathjax`), Graphviz as WebAssembly (`install_diagram`), Calibre (`install_calibre`), the kits of a
 repository (`install_kits`) and the fonts (`install_fonts`); with the argparse types of `--install` and `--uninstall` (`install_kind`,
 `uninstall_kind`).
@@ -63,14 +63,19 @@ INSTALL_SPECS = {
 }
 
 
-PROGRAM_INSTALL_REASONS = ("damaged", "broken", "no-room", "blocked", "offline", "no-checksum")
+PROGRAM_INSTALL_REASONS = ("damaged", "broken", "no-room", "blocked", "offline", "no-checksum", "occupied")
 INSTALL_MAX_MB = 512                     # default unpacked executable cap (`options.install-max-mb`; 0 = no limit)
+INSTALL_TREE_MAX_MB = 512                # default unpacked multi-file folder cap (`options.install-tree-max-mb`; 0 = no limit)
+INSTALL_TREE_MAX_FILES = 10000           # default unpacked multi-file count cap (`options.install-tree-max-files`; 0 = no limit)
 INSTALL_PROBE_TIMEOUT = 60               # default first-start probe timeout in seconds (`options.install-probe-timeout`; 0 = no limit)
 SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 _BLOCKED_WINERRORS = frozenset({5, 225, 1260, 4551})
 _IN_USE_WINERRORS = frozenset({5, 32, 33})
 _NO_ROOM_WINERRORS = frozenset({39, 112})
 _NO_ROOM_ERRNOS = frozenset(filter(None, (errno.ENOSPC, getattr(errno, "EDQUOT", None))))
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+)
 DOWNLOAD_PROGRESS_INTERVAL = 0.5         # rewrite terminal download progress at most twice a second
 
 
@@ -97,6 +102,62 @@ def _unlink_quiet(path: Path | None) -> None:
         pass
 
 
+def _rmtree_quiet(path: Path | None) -> None:
+    """Remove a temporary directory without failing a good install or masking an earlier error."""
+    if path is None:
+        return
+    try:
+        if path.exists() or path.is_symlink():
+            shutil.rmtree(path)
+    except OSError:
+        pass
+
+
+TREE_MARK = ".pdfmd-program"             # stands in a program folder that pdfmd has unpacked: only such a folder is ever replaced
+
+
+@contextlib.contextmanager
+def program_folder(target: Path):
+    """Holds ``target``, a folder with a whole program (git), for one install: a second pdfmd is refused meanwhile. A folder that pdfmd did
+    not make is refused too. What an earlier run left is put in order: an old copy without a new one goes back to its place first, and
+    only then are the leftovers removed."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # The file stays where it is: whoever waits has to hold the same one.
+        lock = (target.parent / f".{target.name}.pdfmd-lock").open("a+b")
+    except OSError as error:
+        raise _os_install_error(error, f"could not write in {target.parent}") from None
+    with lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ProgramInstallError("occupied", f"another pdfmd is installing into {target} right now") from None
+        old = f".{target.name}.pdfmd-old-"
+        left = [entry for entry in target.parent.iterdir() if entry.name.startswith((old, f".{target.name}.pdfmd-tmp-"))]
+        if not os.path.lexists(target):
+            kept = [entry for entry in left if entry.name.startswith(old) and (entry / TREE_MARK).is_file()]
+            if kept:
+                newest = max(kept, key=lambda entry: entry.stat().st_mtime)
+                try:
+                    newest.rename(target)
+                except OSError as error:
+                    raise _os_install_error(error, f"could not put {newest} back to {target}") from None
+        elif target.is_symlink() or not target.is_dir() or (any(target.iterdir()) and not (target / TREE_MARK).is_file()):
+            raise ProgramInstallError("occupied", f"{target} is there already and pdfmd did not make it, so it stays as it is; "
+                                                  "choose another folder with --tools-dir")
+        for entry in left:
+            _rmtree_quiet(entry)
+        yield
+
+
 def _install_nonneg_int(key: str, default: int) -> int:
     value = core.config_options().get(key, default)
     if isinstance(value, bool):
@@ -117,6 +178,16 @@ def _install_nonneg_int(key: str, default: int) -> int:
 def install_max_bytes() -> int:
     """Maximum unpacked size of one downloaded executable in bytes (`options.install-max-mb`, default 512; 0 = no limit)."""
     return _install_nonneg_int("install-max-mb", INSTALL_MAX_MB) * 1048576
+
+
+def install_tree_max_bytes() -> int:
+    """Maximum total unpacked size of a downloaded program folder in bytes (`options.install-tree-max-mb`, default 512; 0 = no limit)."""
+    return _install_nonneg_int("install-tree-max-mb", INSTALL_TREE_MAX_MB) * 1048576
+
+
+def install_tree_max_files() -> int:
+    """Maximum number of files in a downloaded program folder (`options.install-tree-max-files`, default 10000; 0 = no limit)."""
+    return _install_nonneg_int("install-tree-max-files", INSTALL_TREE_MAX_FILES)
 
 
 def install_probe_timeout() -> int | None:
@@ -157,6 +228,8 @@ def format_install_error(program: str, error: ProgramInstallError, hint: str) ->
     if error.reason == "blocked":
         return (f"The system refused to place or start {program} ({error.detail}). "
                 f"Install it yourself or choose a copy you already have: {hint}")
+    if error.reason == "occupied":
+        return f"{program} was not installed: {error.detail}."
     return (f"The downloaded {program} archive or program is broken ({error.detail}). "
             f"Nothing was replaced; try again later, or install it yourself: {hint}")
 
@@ -208,6 +281,37 @@ def pandoc_asset_pattern(system: str | None = None, machine: str | None = None) 
     if target is None:
         return None
     return r"pandoc-[\d.]+-" + re.escape(target)
+
+
+GIT_REPOSITORY = "git-for-windows/git"
+
+
+def git_install_hint() -> str:
+    if sys.platform == "darwin":
+        return "xcode-select --install (or brew install git)"
+    if sys.platform == "win32":
+        return "winget install Git.Git (or https://git-scm.com/download/win)"
+    if core.which("apt-get") or core.which("apt"):
+        return "sudo apt install git"
+    if core.which("dnf"):
+        return "sudo dnf install git"
+    if core.which("pacman"):
+        return "sudo pacman -S git"
+    return "install git with your system package manager (e.g. sudo apt install git)"
+
+
+def git_asset_pattern(system: str | None = None, machine: str | None = None) -> str | None:
+    """MinGit release archive regex for Windows (rejecting busybox and 32-bit variants), None elsewhere."""
+    system = (system or platform.system()).lower()
+    machine = (machine or platform.machine()).lower()
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
+    if system != "windows":
+        return None
+    if machine == "x86_64":
+        return r"MinGit-\d+(?:\.\d+)+-64-bit\.zip"
+    if machine == "aarch64":
+        return r"MinGit-\d+(?:\.\d+)+-arm64\.zip"
+    return None
 
 
 TYPST_REPOSITORY = "typst/typst"
@@ -593,6 +697,231 @@ def extract_executable(archive: Path, wanted: str, destination: Path, inside: st
     return _replace_executable(staged, destination / wanted)
 
 
+def _validate_tree_member_path(raw_name: str, archive_name: str, seen_lower: set[str], *, is_dir: bool) -> PurePosixPath | None:
+    """Validate one archive member path before writing anything. Returns normalized relative path or None for root dir."""
+    if "\x00" in raw_name:
+        raise ProgramInstallError("broken", f"{archive_name}: invalid NUL byte in member name")
+    normalised = raw_name.replace("\\", "/")
+    if normalised.startswith("/"):
+        raise ProgramInstallError("broken", f"{archive_name}: absolute path refused: {raw_name}")
+    if ":" in normalised:
+        raise ProgramInstallError("broken", f"{archive_name}: drive letter or colon refused: {raw_name}")
+    trimmed = normalised.rstrip("/")
+    if not trimmed:
+        if is_dir:
+            return None
+        raise ProgramInstallError("broken", f"{archive_name}: empty file path refused")
+    parts = trimmed.split("/")
+    for part in parts:
+        if part in ("", ".", ".."):
+            raise ProgramInstallError("broken", f"{archive_name}: unsafe path segment refused: {raw_name}")
+        if part[-1] in (" ", "."):
+            raise ProgramInstallError("broken", f"{archive_name}: trailing space or dot refused: {raw_name}")
+        stem = part.split(".", 1)[0].casefold()
+        if stem in _WINDOWS_RESERVED_NAMES:
+            raise ProgramInstallError("broken", f"{archive_name}: reserved Windows name refused: {raw_name}")
+    rel = PurePosixPath(*parts)
+    if not is_dir:
+        folded = rel.as_posix().casefold()
+        if folded in seen_lower:
+            raise ProgramInstallError("broken", f"{archive_name}: paths differ only in case: {raw_name}")
+        seen_lower.add(folded)
+    return rel
+
+
+def _replace_tree(staged: Path, target: Path) -> Path:
+    """Swap ``staged`` into ``target``, keeping the old folder until the new one is in place and restoring it on failure."""
+    if not target.exists():
+        try:
+            staged.rename(target)
+        except OSError as error:
+            _rmtree_quiet(staged)
+            raise _os_install_error(error, f"could not install {target}") from None
+        except BaseException:
+            _rmtree_quiet(staged)
+            raise
+        return target
+    backup = target.parent / f".{target.name}.pdfmd-old-{os.getpid()}-{int(time.monotonic() * 1000)}"
+    counter = 0
+    while backup.exists():
+        counter += 1
+        backup = target.parent / f".{target.name}.pdfmd-old-{os.getpid()}-{counter}"
+    try:
+        target.rename(backup)
+    except OSError as error:
+        _rmtree_quiet(staged)
+        winerror = getattr(error, "winerror", None)
+        if isinstance(error, PermissionError) or winerror in _IN_USE_WINERRORS:
+            raise ProgramInstallError(
+                "blocked",
+                f"cannot replace {target} while a program inside it is running (close any program using it and try again)",
+                cause=error,
+            ) from None
+        raise _os_install_error(error, f"could not replace {target}") from None
+    try:
+        staged.rename(target)
+    except BaseException as error:
+        kept = ""
+        try:
+            backup.rename(target)
+        except OSError:
+            kept = f"; the former folder is {backup}, and the next `--install` puts it back"
+        _rmtree_quiet(staged)
+        if isinstance(error, OSError):
+            raise _os_install_error(error, f"could not move new folder into {target}{kept}") from None
+        raise
+    _rmtree_quiet(backup)
+    return target
+
+
+def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
+                 max_files: int | None = None, stage_only: bool = False) -> Path:
+    """Safely unpack a multi-file program archive (.zip / .tar.*) into a staged folder beside ``target`` (inside ``program_folder(target)``).
+    Checks total size, file count, links and every member name BEFORE creating the staging folder or writing any file."""
+    limit_bytes = install_tree_max_bytes() if max_bytes is None else max_bytes
+    limit_files = install_tree_max_files() if max_files is None else max_files
+    is_zip = archive.suffix.lower() == ".zip"
+
+    # Pass 1: validate every member name, type, file count and declared byte size BEFORE touching target.parent.
+    seen_lower: set[str] = set()
+    file_count = 0
+    declared_bytes = 0
+    zip_plan: list[tuple[zipfile.ZipInfo, PurePosixPath | None, bool]] = []
+    tar_plan: list[tuple[tarfile.TarInfo, PurePosixPath | None, bool]] = []
+
+    if is_zip:
+        try:
+            with zipfile.ZipFile(archive) as bundle:
+                for info in bundle.infolist():
+                    mode = info.external_attr >> 16
+                    ftype = stat.S_IFMT(mode)
+                    is_dir = info.is_dir() or ftype == stat.S_IFDIR
+                    if ftype and ftype not in (stat.S_IFREG, stat.S_IFDIR):
+                        raise ProgramInstallError("broken", f"{archive.name}: link or special file refused: {info.filename}")
+                    rel = _validate_tree_member_path(info.filename, archive.name, seen_lower, is_dir=is_dir)
+                    if not is_dir:
+                        file_count += 1
+                        declared_bytes += max(info.file_size, 0)
+                        if limit_files and file_count > limit_files:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: exceeds file count limit ({limit_files}, install-tree-max-files)",
+                            )
+                        if limit_bytes and declared_bytes > limit_bytes:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: exceeds unpacked size limit ({limit_bytes // 1048576 or 1} MB, install-tree-max-mb)",
+                            )
+                    zip_plan.append((info, rel, is_dir))
+        except ProgramInstallError:
+            raise
+        except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, RuntimeError) as error:
+            raise ProgramInstallError("broken", f"damaged ZIP archive {archive.name}: {error}", cause=error) from None
+    else:
+        try:
+            import lzma
+            tar_errors: tuple[type[BaseException], ...] = (tarfile.TarError, EOFError, zlib.error, lzma.LZMAError)
+        except ImportError:
+            if archive.name.lower().endswith((".tar.xz", ".txz", ".xz")):
+                raise ProgramInstallError(
+                    "broken",
+                    f"this Python cannot unpack .tar.xz archives ({archive.name}: lzma module is not available)",
+                ) from None
+            tar_errors = (tarfile.TarError, EOFError, zlib.error)
+        try:
+            with tarfile.open(archive, mode="r:*") as bundle:
+                for member in bundle.getmembers():
+                    if member.issym() or member.islnk() or not (member.isreg() or member.isdir()):
+                        raise ProgramInstallError("broken", f"{archive.name}: link or special file refused: {member.name}")
+                    is_dir = member.isdir()
+                    rel = _validate_tree_member_path(member.name, archive.name, seen_lower, is_dir=is_dir)
+                    if not is_dir:
+                        file_count += 1
+                        declared_bytes += max(member.size, 0)
+                        if limit_files and file_count > limit_files:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: exceeds file count limit ({limit_files}, install-tree-max-files)",
+                            )
+                        if limit_bytes and declared_bytes > limit_bytes:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: exceeds unpacked size limit ({limit_bytes // 1048576 or 1} MB, install-tree-max-mb)",
+                            )
+                    tar_plan.append((member, rel, is_dir))
+        except ProgramInstallError:
+            raise
+        except tar_errors as error:
+            raise ProgramInstallError("broken", f"damaged tar archive {archive.name}: {error}", cause=error) from None
+
+    # Pass 2: stage beside target, extract with cumulative byte cap.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        staged = Path(tempfile.mkdtemp(prefix=f".{target.name}.pdfmd-tmp-", dir=target.parent))
+    except OSError as error:
+        raise _os_install_error(error, f"could not create staging folder in {target.parent}") from None
+    staged_root = staged.resolve()
+    written_total = 0
+    try:
+        if is_zip:
+            try:
+                with zipfile.ZipFile(archive) as bundle:
+                    for info, rel, is_dir in zip_plan:
+                        if rel is None:
+                            continue
+                        dest = staged.joinpath(*rel.parts)
+                        resolved = dest.resolve()
+                        if resolved != staged_root and staged_root not in resolved.parents:
+                            raise ProgramInstallError("broken", f"{archive.name}: {info.filename} escapes target folder")
+                        if is_dir:
+                            dest.mkdir(parents=True, exist_ok=True)
+                            continue
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        remaining = (limit_bytes - written_total) if limit_bytes else 0
+                        with bundle.open(info) as member_stream, dest.open("wb") as out:
+                            written_total += _copy_bounded(member_stream, out, remaining, f"{archive.name}: {info.filename}")
+                        if os.name != "nt" and ((info.external_attr >> 16) & 0o111):
+                            dest.chmod(0o755)
+            except ProgramInstallError:
+                raise
+            except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, RuntimeError) as error:
+                raise ProgramInstallError("broken", f"damaged ZIP archive {archive.name}: {error}", cause=error) from None
+        else:
+            try:
+                with tarfile.open(archive, mode="r:*") as bundle:
+                    for member, rel, is_dir in tar_plan:
+                        if rel is None:
+                            continue
+                        dest = staged.joinpath(*rel.parts)
+                        resolved = dest.resolve()
+                        if resolved != staged_root and staged_root not in resolved.parents:
+                            raise ProgramInstallError("broken", f"{archive.name}: {member.name} escapes target folder")
+                        if is_dir:
+                            dest.mkdir(parents=True, exist_ok=True)
+                            continue
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        member_stream = bundle.extractfile(member)
+                        if member_stream is None:
+                            raise ProgramInstallError("broken", f"{member.name} could not be read from {archive.name}")
+                        remaining = (limit_bytes - written_total) if limit_bytes else 0
+                        with member_stream, dest.open("wb") as out:
+                            written_total += _copy_bounded(member_stream, out, remaining,
+                                                           f"{archive.name}: {member.name}", expected_size=member.size)
+                        if os.name != "nt" and (member.mode & 0o111):
+                            dest.chmod(0o755)
+            except ProgramInstallError:
+                raise
+            except tar_errors as error:
+                raise ProgramInstallError("broken", f"damaged tar archive {archive.name}: {error}", cause=error) from None
+        (staged / TREE_MARK).write_text("pdfmd unpacked this folder and replaces it with the next version.\n", encoding="utf-8")
+    except BaseException:
+        _rmtree_quiet(staged)
+        raise
+    if stage_only:
+        return staged
+    return _replace_tree(staged, target)
+
+
 def _install_checked_binary(program: str, url: str, sha256: str, suffix: str, executable: str, folder: Path, *,
                             inside: str = "", on_verified=None, checksum_source: str = "GitHub",
                             fetch=None, progress=None) -> tuple[Path, str]:
@@ -666,9 +995,9 @@ def _install_github_program(
         if asset is None:
             fallback_detail = f"latest release does not list a file for {platform.system()} {platform.machine()} yet"
     if asset is None:
-        from . import pins
+        from . import programs
 
-        pinned = pins.pinned_asset(pin_key) if pin_key else None
+        pinned = programs.pinned_asset(pin_key) if pin_key else None
         if pinned is None:
             if saved_error is not None:
                 _report_install_error(program, saved_error, hint, missing_checksum=True)
@@ -743,6 +1072,141 @@ def install_typst(*, progress=None) -> bool:
                                    f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
         progress=progress,
     )
+
+
+def install_git(assume_yes: bool = False, *, interactive: bool | None = None,
+                fetch=None, release: dict | None = None, progress=None) -> bool:
+    """`pdfmd --install git`: MinGit on Windows (SHA-256 verified), Apple Command Line Tools on macOS (after
+    confirmation or --yes, never if already installed), package-manager command on Linux."""
+    if sys.platform == "darwin":
+        from pdfmd_engines.tools import macos_clt_installed
+        from pdfmd_setup.userpath import confirm
+
+        existing = core.which("git")
+        if existing or macos_clt_installed():
+            emit("result", None, f"OK    Git is already installed: {existing or 'Apple Command Line Tools'}")
+            return True
+
+        def declined(message: str) -> None:
+            emit("note", "git-install-confirm", f"NOTE  --install git: {message}", file=sys.stderr)
+
+        if interactive is None:
+            interactive = sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("PDFMD_NO_PROMPT")
+        print("INSTALL  git: Apple Command Line Tools (`xcode-select --install`)")
+        if not confirm("Start Apple's Command Line Tools installer (`xcode-select --install`)? [y/N] ",
+                       assume_yes, declined, input, interactive):
+            return False
+        try:
+            done = subprocess.run(["xcode-select", "--install"])
+        except OSError as error:
+            print(f"Could not start xcode-select ({error}). Install git yourself: {git_install_hint()}", file=sys.stderr)
+            return False
+        if done.returncode == 0:
+            print("Apple's installer has started in a window of its own. git is there when that has finished.")
+        return done.returncode == 0
+
+    if sys.platform != "win32":
+        existing = core.which("git")
+        if existing:
+            emit("result", None, f"OK    Git is already installed: {existing}")
+            return True
+        print(f"Install Git with your system package manager: {git_install_hint()}", file=sys.stderr)
+        return False
+
+    pattern = git_asset_pattern()
+    hint = git_install_hint()
+    if pattern is None:
+        print(f"No MinGit release is listed for {platform.system()} {platform.machine()}; {hint}", file=sys.stderr)
+        return False
+    target = core.tools_directory() / "git"
+    try:
+        with program_folder(target):
+            return _install_mingit(target, pattern, hint, fetch, release, progress)
+    except ProgramInstallError as error:
+        _report_install_error("Git", error, hint)
+        return False
+
+
+def _install_mingit(target: Path, pattern: str, hint: str, fetch, release: dict | None, progress) -> bool:
+    checksum_source = "GitHub"
+    fallback_detail: str | None = None
+    try:
+        asset = core.checked_asset(GIT_REPOSITORY, pattern, release=release)
+    except ProgramInstallError as error:
+        if error.reason in ("no-checksum", "offline"):
+            fallback_detail = error.detail
+            asset = None
+        else:
+            _report_install_error("Git", error, hint, missing_checksum=True)
+            return False
+        saved_error: ProgramInstallError | None = error
+    else:
+        saved_error = None
+        if asset is None:
+            fallback_detail = f"latest release does not list a file for {platform.system()} {platform.machine()} yet"
+    if asset is None:
+        from . import programs
+
+        pinned = programs.pinned_asset("git")
+        if pinned is None:
+            if saved_error is not None:
+                _report_install_error("Git", saved_error, hint, missing_checksum=True)
+            else:
+                print(f"No MinGit release is listed for {platform.system()} {platform.machine()}; {hint}", file=sys.stderr)
+            return False
+        pin_version, name, url, sha256 = pinned
+        existing_exe = target / "cmd" / "git.exe"
+        if existing_exe.is_file():
+            try:
+                existing_line = core.probe_executable(existing_exe)
+            except ProgramInstallError:
+                existing_line = ""
+            installed_ver = _version_numbers(existing_line.replace(".windows.", "."))      # 2.56.1.windows.2 is the release 2.56.1.2
+            pinned_ver = _version_numbers(pin_version)
+            if installed_ver is not None and pinned_ver is not None and _version_at_least(installed_ver, pinned_ver):
+                core.use_managed_tools()
+                emit("note", "install-pinned-release",
+                     f"NOTE  Git: keeping {existing_line} in {target} "
+                     f"(pinned release is {pin_version}; {fallback_detail})")
+                return True
+        emit("note", "install-pinned-release",
+             f"NOTE  Git: using pinned release {pin_version} ({fallback_detail})", file=sys.stderr)
+        checksum_source = f"pinned release {pin_version}"
+    else:
+        name, url, sha256 = asset
+    print(f"INSTALL  git ({core.INSTALL_SIZES['git']}): {url}")
+    staged: Path | None = None
+    try:
+        with _temp_archive(_archive_suffix(name)) as archive:
+            if fetch is not None:
+                fetch(url, archive, sha256)
+            elif progress is not None:
+                core.download_file(url, archive, sha256, progress=progress)
+            else:
+                core.download_file(url, archive, sha256)
+            emit("note", "install-git-checksum",
+                 f"NOTE  SHA-256 verified ({sha256[:12]}..., as listed by {checksum_source} for this release)")
+            staged = extract_tree(archive, target, stage_only=True)
+        staged_git = staged / "cmd" / "git.exe"
+        if not staged_git.is_file():
+            raise ProgramInstallError("broken", f"{name} does not contain cmd/git.exe")
+        version_line = core.probe_executable(staged_git)
+        _replace_tree(staged, target)
+    except ProgramInstallError as error:
+        _rmtree_quiet(staged)
+        _report_install_error("Git", error, hint)
+        return False
+    except (OSError, tarfile.TarError, zipfile.BadZipFile, ImportError) as error:
+        _rmtree_quiet(staged)
+        _report_install_error("Git", _os_install_error(error, str(error)), hint)
+        return False
+    except BaseException:
+        _rmtree_quiet(staged)
+        raise
+    core.use_managed_tools()
+    print(f"Installed {version_line} in {target} (used when no other git is on PATH; "
+          f"delete {target} to remove it).")
+    return True
 
 
 KATEX_SHA256 = "78174318fa53363e4321ac3c10b39d3598aaa73a92dc75362eb08b16f6705782"
@@ -1709,6 +2173,8 @@ def install_extra(kind: str, assume_yes: bool = False) -> bool:
         return core.install_extra("pandoc") and core.install_extra("typst") and core.install_extra("fonts:core")
     if kind == "pandoc":
         return core.install_pandoc()
+    if kind == "git":
+        return core.install_git(assume_yes=assume_yes)
     if kind == "typst":
         return core.install_typst()
     if kind in ("core:tex", "cortex"):

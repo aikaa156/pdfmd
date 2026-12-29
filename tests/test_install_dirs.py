@@ -393,7 +393,7 @@ class Destinations(unittest.TestCase):
         from pdfmd_install.catalogue import table
         from pdfmd_install.destinations import targets
 
-        names = {"kit": "kits", "template": "templates", "eisvogel": "templates", "ocr": "ocr-data"}
+        names = {"kit": "kits", "template": "templates", "eisvogel": "templates", "ocr": "ocr-data", "git": "tools"}
         system = {"qpdf", "mutool", "mupdf", "ghostscript", "poppler"}
         self.assertTrue(system.issubset(pdfmd.INSTALL_KINDS))
         for kind in set(pdfmd.INSTALL_KINDS) - {"core", "full", "cortex"}:
@@ -441,3 +441,16 @@ class Destinations(unittest.TestCase):
         self.assertIn("install-probe-timeout", err.getvalue())
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(config.folder_options_safe(str(self.root / "config.yaml"), {"install-probe-timeout": 999}), {})
+
+    def test_install_tree_limits_are_machine_only(self):
+        import pdfmd_install
+
+        self.assertEqual(pdfmd_install.install_tree_max_bytes(), 512 * 1048576)
+        self.assertEqual(pdfmd_install.install_tree_max_files(), 10000)
+        self.user.write_text("options:\n  install-tree-max-mb: 256\n  install-tree-max-files: 5000\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        self.assertEqual(pdfmd_install.install_tree_max_bytes(), 256 * 1048576)
+        self.assertEqual(pdfmd_install.install_tree_max_files(), 5000)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(config.folder_options_safe(
+                str(self.root / "config.yaml"), {"install-tree-max-mb": 9999, "install-tree-max-files": 999999}), {})

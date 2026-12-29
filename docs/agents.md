@@ -110,8 +110,8 @@ pdfmd report.md --check             # what would go wrong, without building (lin
 pdfmd report.md --check --json      # the same, as one JSON object with a `findings` list
 pdfmd report.md --verbose           # the exact Pandoc command and every automatic decision, with its reason
 pdfmd report.md --stop-at tex       # stop at the .tex Pandoc made, to read what LaTeX will see
-pdfmd --install full                # also core, core:typst: Pandoc, Typst and fonts:core (53 to 69 MB)
-pdfmd --install core:tex            # also cortex: Pandoc, Tectonic and fonts:core (48 to 76 MB)
+pdfmd --install full                # also core, core:typst: Pandoc, Typst and fonts:core (53 to 77 MB)
+pdfmd --install core:tex            # also cortex: Pandoc, Tectonic and fonts:core (49 to 77 MB)
 pdfmd --restore report.pdf          # recover attached source from a PDF you made
 pdfmd --check-source report.pdf     # does this PDF carry its source? (reads the attachment list only)
 ```

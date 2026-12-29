@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -72,10 +73,26 @@ class Kinds(unittest.TestCase):
                              ("core:tex", "Tectonic"), ("cortex", "Tectonic")):
             with self.subTest(kind=kind):
                 size = pdfmd.INSTALL_SIZES.get(kind, "")
-                self.assertIn("Pandoc 30 to 46 MB", size)
+                self.assertRegex(size, r"^Pandoc \d+ to \d+ MB, ")
                 self.assertIn(engine, size)
                 self.assertIn("fonts 8 MB", size)
                 self.assertNotIn("Tectonic" if engine == "Typst" else "Typst", size)
+
+    def test_the_sizes_in_the_documents_and_the_help_are_those_of_the_list(self):
+        # `scripts/pin_programs.py --write` changes them: then these are written anew
+        root = Path(pdfmd.__file__).resolve().parent
+        help_text = next(action for action in pdfmd.build_parser()._actions if action.dest == "install").help
+        texts = {name: (root / name).read_text(encoding="utf-8") for name in ("README.md", "docs/agents.md", "docs/reference.md")}
+        texts["--help"] = help_text
+        total = {kind: re.search(r"about (\d+ to \d+ MB) download", pdfmd.INSTALL_SIZES[kind])[1] for kind in ("core", "core:tex")}
+        pandoc = re.match(r"\d+ to \d+ MB", pdfmd.INSTALL_SIZES["pandoc"])[0]
+        for name, text in texts.items():
+            with self.subTest(name=name):
+                self.assertIn(total["core"], text)
+                if name != "README.md":
+                    self.assertIn(total["core:tex"], text)
+        for name in ("docs/reference.md", "--help"):
+            self.assertIn(pandoc, texts[name], name)
 
     def test_install_help_names_core_and_its_typst_alias(self):
         action = next(action for action in pdfmd.build_parser()._actions if action.dest == "install")
@@ -180,16 +197,16 @@ class Install(unittest.TestCase):
 
     def test_no_digest_no_download(self):
         """Without a checksum in GitHub's list the pinned one counts; without a pinned one nothing is fetched."""
-        from pdfmd_install import pins
+        from pdfmd_install import programs
 
         pattern = pdfmd.tectonic_asset_pattern()
         if pattern is None:
             self.skipTest("no Tectonic release for this machine")
-        if pinned := pins.pinned_asset("tectonic"):
+        if pinned := programs.pinned_asset("tectonic"):
             self.run_install(fetch=lambda *a: self.fetched.append(a), release=release(*NAMES, digest=False))
             self.assertEqual([(url, sha256) for url, _, sha256 in self.fetched], [pinned[2:]])
             self.fetched.clear()
-        with mock.patch.dict(pins.PINS, clear=True):
+        with mock.patch.object(programs, "pinned_asset", return_value=None):
             done, out, err = self.run_install(fetch=lambda *a: self.fetched.append(a), release=release(*NAMES, digest=False))
         self.assertFalse(done)
         self.assertEqual(self.fetched, [])

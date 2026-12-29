@@ -1,5 +1,5 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.85 and Colophon 0.6.48 (2026-12-29: checked Pandoc download and mandatory checksums built; `programs.json`, jobs, first window and installer remain open).
+True as of pdfmd 3.36.87 and Colophon 0.6.48 (2026-12-29: checked Pandoc download, mandatory checksums and `programs.json` with git built; jobs, first window and installer remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
@@ -7,7 +7,7 @@ Words, sizes and drawings are the maintainer's; what counts for the code is here
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
-- What stands in the way: `programs.json`, job-backed downloads and the first window are not built yet (`--install pandoc` as a checked download without pip and mandatory SHA-256 checksums for all program downloads are built as of 3.36.85).
+- What stands in the way: job-backed downloads, the first window and the installer are not built yet (`--install pandoc` as a checked download, mandatory SHA-256 checksums, and `programs.json` with git are built as of 3.36.87).
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
@@ -15,7 +15,7 @@ Before the next release: the checked Pandoc, the list, the jobs, the first windo
 Nobody outside tries Colophon on Windows with the installer before it is built; then contributors do.
 
 ### Pandoc as a checked download
-Built (3.36.85, `lib/pdfmd_install/__init__.py` and `lib/pdfmd_install/pins.py`). Pandoc (30 to 46 MB) comes from `jgm/pandoc`'s latest GitHub release into pdfmd's tools folder (`destination("pandoc")`, overridden by `pandoc-dir`), as Typst does, for Windows (x86_64, also used on Windows ARM), macOS (arm64 and x86_64) and Linux (amd64 and arm64), with the SHA-256 that GitHub lists and no `pip` call.
+Built (3.36.85, `lib/pdfmd_install/__init__.py` and `lib/pdfmd_install/programs.json`). Pandoc (31 to 47 MB) comes from `jgm/pandoc`'s latest GitHub release into pdfmd's tools folder (`destination("pandoc")`, overridden by `pandoc-dir`), as Typst does, for Windows (x86_64, also used on Windows ARM), macOS (arm64 and x86_64) and Linux (amd64 and arm64), with the SHA-256 that GitHub lists and no `pip` call.
 - **No download without a checksum.** `download_file()` refuses any missing or malformed SHA-256, and every program installer (Pandoc, Typst, Tectonic, D2, resvg, Node, Calibre, Windows Ghostscript) resolves its asset through `checked_asset()` and stops with `install-no-checksum` when no SHA-256 can be verified.
 - **Pinned-release fallback.** `lib/pdfmd_install/pins.py` (refreshed by `scripts/pin_programs.py [--check|--write]`) holds pinned versions, asset names and SHA-256 digests for Pandoc, Typst and Tectonic. When GitHub's release list cannot be read (403, 429, offline API), is unusable (empty/null assets, error object, or a new release missing this machine's file yet), or omits a digest, the pinned file is fetched from its fixed release URL and verified against the pinned SHA-256, emitting `install-pinned-release` — unless a working copy of the same or newer version is already in pdfmd's own folder, which is kept as-is.
 - **Slow networks.** On an interactive terminal, downloads rewrite one progress line (`N of M MB`) at most twice a second (silent on non-TTY, quiet runs and `--json`); `download_file()` also takes an optional `progress(received, total)` callback for the upcoming job runner. Each socket read carries the `open_url()` timeout (120 s) and reports how far it came; `IncompleteRead` or fewer bytes than `Content-Length` is classified as `offline` (`broke off after N of M MB`), never `damaged`.
@@ -24,11 +24,14 @@ Built (3.36.85, `lib/pdfmd_install/__init__.py` and `lib/pdfmd_install/pins.py`)
 - Left to verify: real runs on Windows (including replacing a running `pandoc.exe`) and Linux.
 
 ### One list of programs
-Not built. `programs.json`, one list that `--install`, `--doctor`, the first window and the Kits page read. Nobody keeps a second list; a test holds that every row in the first window is in it.
-- A row: id, goal, name, size for each system, way (checked download, Python package, the program's own installer, only a link), address or package, what it needs, licence, and whether it is ticked, shown or left out at the start.
-- The words stand in the page's file of words, not in the list.
-- **git is a row**: after Pandoc and before the programs for PDFs, not ticked. On Windows it is MinGit from Git for Windows' release (about 40 MB, checked); on a Mac Apple's own installer is opened, since
-  git comes with Apple's command line tools. pdfmd needs git for kits from outside GitHub, and later for History; whoever leaves it out gets the same offer there.
+Built (3.36.87, `lib/pdfmd_install/programs.json` and `lib/pdfmd_install/programs.py`, shipped in both the wheel and zipapp). One list read by `--install` sizes and catalogue rows, `--doctor`'s tool report, and Colophon's upcoming first window and Kits page.
+- Each row holds `id`, `goal`, `name`, `way` (`download`, `python`, `installer`, `system`, `link`), `install`, `probe`, `minimum`, `path`, `needs`, `licence`, `start` (`ticked`, `shown`, `no`), per-system `sizes` in bytes, platform overrides (`mac`/`windows`/`linux`), and (for pinned downloads) `pin` (`repository`, `tag`, `version`, per-platform `file`/`sha256`/`size`). No prose for people.
+- **Pins moved here:** the pinned digests from `pins.py` now live in `programs.json` (read by `programs.pinned_asset()`, refreshed by `scripts/pin_programs.py [--check|--write]` without touching any other field of a row).
+- **17 rows:** `pandoc` (`base`, `ticked`), `git` (`base`, `shown`), `typst` (`pdf`, `ticked`), `tectonic` (`pdf`, `shown`), plus `tesseract`, `soffice`, `calibre`, `dot`, `mmdc`, `d2`, `resvg`, `node`, `poppler`, `ghostscript`, `qpdf`, `mutool`, `chrome` (`start: no`).
+- **git:** `--install git` fetches MinGit (`MinGit-*-64-bit.zip` / `-arm64.zip`, rejecting busybox and 32-bit) on Windows via `extract_tree()` (validating names, links, case collisions, `install-tree-max-mb` default 512 and `install-tree-max-files` default 10000 before writing; staging beside `TOOLS/git/`, probing `cmd/git.exe --version`, swapping with rollback and cleaning own leftovers) and adds `TOOLS/git/cmd` to `managed_tool_directories()`. On macOS, `xcode-select -p` guards every probe and `which("git")` so `/usr/bin/git` and `xcrun` are never invoked before CLT is installed; `--install git` starts `xcode-select --install` only after confirmation or `--yes` when tools are absent. On Linux it names the system package manager.
+- **Machine-only tool pins:** `git-path` (`--git-path`, `PDFMD_GIT_PATH`) and `tectonic-path` (`--tectonic-path`, `PDFMD_TECTONIC_PATH`) are read from this machine's settings only and rejected in documents and project folders. All pdfmd git callers (`pdfmd_history.git`, `pdfmd_kits.install`, `pdfmd_templates.git_user_name`) resolve git via `which("git")`.
+- `TOOLS/git` is replaced only when pdfmd made it (`.pdfmd-program` stands in it), by one install at a time (`program_folder()`); otherwise the reason is `occupied`.
+- The sizes on the disk are known for ZIP archives only. Left to verify: real Windows and Linux runs.
 
 ### Downloads as jobs
 Not built. The server fetches programs as jobs, one after another: bytes so far, Stop for each, a reason when one fails (the others go on). Closing the window stops nothing. Only programs of the list can be
@@ -42,7 +45,7 @@ File > Kits…. It comes once, when Colophon starts without a file for the first
   Colophon can fetch that program.**
 - Without Pandoc the rows that need it lose their box and say so. Programs that are there already show a tick and their version; one that is too old is offered again.
 - One folder for all downloads, always in sight with its free space; Change… picks another. TeX fails in a path with letters outside English or with spaces, so the choice avoids one.
-- "I Have It Already…" for each program: a file or folder is picked, started with `--version` and kept as the program's `-path` setting. git, Tectonic, TeX, Calibre and qpdf have no such setting yet.
+- "I Have It Already…" for each program: a file or folder is picked, started with `--version` and kept as the program's `-path` setting. TeX, Calibre and qpdf have no such setting yet (`git-path` and `tectonic-path` added in 3.36.87).
   What a person showed is never changed, updated or removed.
 - A program that the system refuses to start is said to be blocked, with what still works. Nothing advises switching a protection off.
 - As long as the live view needs Pandoc, the window does not say otherwise.

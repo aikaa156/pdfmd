@@ -142,8 +142,11 @@ def next_step(template: Path, values: dict[str, str]) -> str:
 # --- pdfmd --init: a new document from a template (v3.26.17) -----------------------------------------------
 
 def git_user_name() -> str:
+    executable = core.which("git")
+    if not executable:
+        return ""
     try:
-        done = subprocess.run(["git", "config", "user.name"], capture_output=True, encoding="utf-8", errors="replace", timeout=10)
+        done = subprocess.run([executable, "config", "user.name"], capture_output=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
     return done.stdout.strip() if done.returncode == 0 else ""

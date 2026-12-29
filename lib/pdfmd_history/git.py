@@ -5,7 +5,6 @@ None or an empty list -- when git is missing, the file is not tracked, or anythi
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,8 +28,17 @@ def _held(folder: Path) -> bool:
     return asks_no_git(folder)
 
 
+def _find_git() -> str | None:
+    from pdfmd_base import bound, core
+
+    if bound() is not None:
+        return core.which("git")
+    from pdfmd_engines.tools import which
+    return which("git")
+
+
 def _git(folder: Path, *arguments: str, timeout: int = 20) -> subprocess.CompletedProcess | None:
-    executable = shutil.which("git")
+    executable = _find_git()
     if executable is None or _held(folder):
         return None
     try:

@@ -306,7 +306,7 @@ def doctor_report(deep: bool = False, *, as_json: bool = False, fix: bool = Fals
         say("NOTE  Run pdfmd --doctor --deep to test-compile a page with each engine.")
     if not engines:
         line("native-renderer", bool(native), "built-in renderer: " + (", ".join(native) if native else "none"), required=True)
-    for name in ("typst", "chrome"):
+    for name in ("typst", "tectonic", "git", "chrome"):
         if tool_note(name):
             where = core.locate_tool(name)[0] or core.TOOLS_FOUND.get(name, (None, ""))[0]
             line(f"tool-location:{name}", None, f"{name}: {where}  -- {tool_note(name)}")

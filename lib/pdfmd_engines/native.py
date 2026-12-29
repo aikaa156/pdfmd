@@ -21,28 +21,52 @@ NATIVE_ALIASES = {"ink": "inkmd", "reportlab": "md2pdf", "pymd2pdf": "md2pdf", "
 
 # All names accepted by --install, including aliases.
 SYSTEM_PDF_TOOLS = ("qpdf", "mutool", "mupdf", "ghostscript", "poppler")
-INSTALL_KINDS = ("pandoc", "typst", "full", "core", "cortex", "math", "diagram", "calibre", "emoji", "batchocr",
+INSTALL_KINDS = ("pandoc", "git", "typst", "full", "core", "cortex", "math", "diagram", "calibre", "emoji", "batchocr",
                  "fonts", "translit", "ocr", "tui", "kit", "template", "csl", "eisvogel", "pikepdf", *SYSTEM_PDF_TOOLS)
 
 
-CORE_TYPST_SIZE = "Pandoc 30 to 46 MB, Typst 15 MB and fonts 8 MB (about 53 to 69 MB download)"
-CORE_TEX_SIZE = "Pandoc 30 to 46 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 48 to 76 MB download)"
+def _program_sizes() -> tuple[str, str, dict[str, str]]:
+    from pdfmd_install import programs
+
+    p_lo, p_hi = programs.download_mb_range("pandoc") or (30, 46)
+    t_lo, t_hi = programs.download_mb_range("typst") or (15, 15)
+    x_lo, x_hi = programs.download_mb_range("tectonic") or (10, 22)
+    d2_mb = (programs.download_mb_range("d2") or (17, 17))[0]
+    dot_mb = (programs.download_mb_range("dot") or (2, 2))[0]
+    resvg_mb = (programs.download_mb_range("resvg") or (3, 3))[0]
+    p_text = f"{p_lo} to {p_hi} MB" if p_lo != p_hi else f"{p_lo} MB"
+    t_text = f"{t_lo} to {t_hi} MB" if t_lo != t_hi else f"{t_lo} MB"
+    x_text = f"{x_lo} to {x_hi} MB" if x_lo != x_hi else f"{x_lo} MB"
+    core_typst = f"Pandoc {p_text}, Typst {t_text} and fonts 8 MB (about {p_lo + t_lo + 8} to {p_hi + t_hi + 8} MB download)"
+    core_tex = f"Pandoc {p_text}, Tectonic {x_text} and fonts 8 MB (about {p_lo + x_lo + 8} to {p_hi + x_hi + 8} MB download)"
+    diag_sum = d2_mb + dot_mb + resvg_mb
+    sizes = {
+        "eisvogel": "about 32 kB", "template": "one asset", "csl": "one style", "kit": "the repository you name",
+        "tui": "about 1 MB", "translit": "about 3 MB", "ocr": "see `pdfmd --install ocr`",
+        "fonts": "see `pdfmd --install fonts`", "emoji": "about 11 MB", "math": "about 150 MB",
+        "pandoc": programs.size_label("pandoc"),
+        "git": programs.size_label("git"),
+        "typst": programs.size_label("typst"),
+        "full": core_typst,
+        "diagram": f"about {diag_sum} MB: D2 {d2_mb} MB, Graphviz {dot_mb} MB, resvg about {resvg_mb} MB",
+        "diagram:resvg": programs.size_label("resvg"),
+        "diagram:d2": programs.size_label("d2"),
+        "diagram:dot": programs.size_label("dot"),
+        "diagram:all": f"about {diag_sum} MB, plus node if needed",
+        "math:katex": "about 1.5 MB, plus node if needed", "math:mathjax": "about 12 MB, plus node if needed",
+        "calibre": programs.size_label("calibre"),
+        "core": core_typst,
+        "core:typst": core_typst,
+        "core:tex": core_tex,
+        "cortex": core_tex,
+        "batchocr": "about 40 MB with PyMuPDF",
+        "pikepdf": "varies by Python and platform",
+        **{tool: programs.size_label("mutool" if tool == "mupdf" else tool) for tool in SYSTEM_PDF_TOOLS},
+    }
+    return core_typst, core_tex, sizes
 
 
-INSTALL_SIZES = {"eisvogel": "about 32 kB", "template": "one asset", "csl": "one style", "kit": "the repository you name", "tui": "about 1 MB", "translit": "about 3 MB", "ocr": "see `pdfmd --install ocr`", "fonts": "see `pdfmd --install fonts`", "emoji": "about 11 MB", "math": "about 150 MB", "pandoc": "30 to 46 MB download",
-                 "typst": "about 15 MB download", "full": CORE_TYPST_SIZE,
-                 "diagram": "about 22 MB: D2 17 MB, Graphviz 2 MB, resvg about 3 MB",
-                 "diagram:resvg": "about 3 MB download",
-                 "diagram:d2": "about 17 MB download", "diagram:dot": "about 2 MB, plus node if needed",
-                 "diagram:all": "about 22 MB, plus node if needed",
-                 "math:katex": "about 1.5 MB, plus node if needed", "math:mathjax": "about 12 MB, plus node if needed",
-                 "calibre": "190 to 360 MB download", "core": CORE_TYPST_SIZE,
-                 "core:typst": CORE_TYPST_SIZE,
-                 "core:tex": CORE_TEX_SIZE,
-                 "cortex": CORE_TEX_SIZE,
-                 "batchocr": "about 40 MB with PyMuPDF",
-                 "pikepdf": "varies by Python and platform",
-                 **dict.fromkeys(SYSTEM_PDF_TOOLS, "varies by platform")}
+CORE_TYPST_SIZE, CORE_TEX_SIZE, INSTALL_SIZES = _program_sizes()
 
 
 # The oldest Pandoc pdfmd is tested with: 3.1.3, which is what the claude.ai sandbox has (the suite runs against it). An

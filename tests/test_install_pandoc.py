@@ -504,8 +504,8 @@ class PandocInstallAndChecks(unittest.TestCase):
         self.addCleanup(http_403.close)
 
         # Typst without checksum (HTTP 403 and no pin)
-        from pdfmd_install import pins
-        with mock.patch.object(pins, "PINS", {}), \
+        from pdfmd_install import programs
+        with mock.patch.object(programs, "pinned_asset", return_value=None), \
                 mock.patch.object(pdfmd, "typst_asset_name", return_value="typst-x86_64-unknown-linux-musl.tar.xz"), \
                 mock.patch.object(pdfmd, "open_url", side_effect=http_403), \
                 mock.patch.object(pdfmd, "download_file", side_effect=AssertionError("must not download")), \
@@ -516,7 +516,7 @@ class PandocInstallAndChecks(unittest.TestCase):
         self.assertIn("GITHUB_TOKEN", err.getvalue())
 
         # Pandoc without checksum in release and no pin
-        with mock.patch.object(pins, "PINS", {}), \
+        with mock.patch.object(programs, "pinned_asset", return_value=None), \
                 mock.patch.object(pdfmd, "pandoc_asset_pattern", return_value=r"pandoc-[\d.]+-arm64-macOS\.zip"), \
                 mock.patch.object(pdfmd, "open_url", return_value=_FakeResponse(
                     json.dumps(_make_release(["pandoc-3.15-arm64-macOS.zip"], default_digest=None)).encode("utf-8"))), \
@@ -671,13 +671,16 @@ class PandocInstallAndChecks(unittest.TestCase):
                         self.assertEqual(Path(pdfmd.which(tool)).resolve(), (pinned / exe_name).resolve())
 
     def test_every_pin_is_complete(self):
-        from pdfmd_install import pins
+        from pdfmd_install import programs
 
-        self.assertEqual(set(pins.PINS), {"pandoc", "typst", "tectonic"})
-        for program, entry in pins.PINS.items():
-            for system, machine in entry["assets"]:
+        pinned = {row["id"]: row["pin"] for row in programs.load() if "pin" in row}
+        self.assertEqual(set(pinned), {"pandoc", "git", "typst", "tectonic"})
+        for program in ("pandoc", "typst", "tectonic"):
+            entry = pinned[program]
+            for platform_key in entry["assets"]:
+                system, machine = platform_key.split("/", 1)
                 with self.subTest(program=program, system=system, machine=machine):
-                    version, name, url, sha256 = pins.pinned_asset(program, system, machine)
+                    version, name, url, sha256 = programs.pinned_asset(program, system, machine)
                     self.assertRegex(version, r"^[0-9][0-9.]*$")
                     self.assertRegex(sha256, r"^[0-9a-f]{64}$")
                     self.assertEqual(url, f"https://github.com/{entry['repository']}/releases/download/{entry['tag']}/{name}")
@@ -685,11 +688,11 @@ class PandocInstallAndChecks(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "POSIX shell script stand-in")
     def test_pinned_release_fallback_on_api_403_and_pin_script(self):
-        from pdfmd_install import pins
+        from pdfmd_install import programs
         from pdfmd_result.explain import catalogue
 
         self.assertIn("install-pinned-release", catalogue())
-        pinned = pins.pinned_asset("pandoc")
+        pinned = programs.pinned_asset("pandoc")
         if pinned is None:
             self.skipTest("no pinned Pandoc entry for this machine")
         version, name, expected_url, expected_sha = pinned
@@ -710,15 +713,9 @@ class PandocInstallAndChecks(unittest.TestCase):
             return _FakeResponse(payload, content_length=len(payload))
 
         # Patch the pinned digest to match our tiny synthetic archive so download_file verifies it!
-        patched_pins = {
-            **pins.PINS,
-            "pandoc": {
-                **pins.PINS["pandoc"],
-                "assets": {k: (n, actual_sha) for k, (n, _) in pins.PINS["pandoc"]["assets"].items()},
-            },
-        }
+        fake_pin = (version, name, expected_url, actual_sha)
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(pins, "PINS", patched_pins), \
+        with mock.patch.object(programs, "pinned_asset", return_value=fake_pin), \
                 mock.patch.object(pdfmd, "open_url", side_effect=fake_open), \
                 mock.patch("pdfmd_log.result_event") as event, \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -738,7 +735,7 @@ class PandocInstallAndChecks(unittest.TestCase):
             if "api.github.com" in url:
                 return _FakeResponse(json.dumps(no_digest_release).encode("utf-8"))
             return _FakeResponse(payload, content_length=len(payload))
-        with mock.patch.object(pins, "PINS", patched_pins), \
+        with mock.patch.object(programs, "pinned_asset", return_value=fake_pin), \
                 mock.patch.object(pdfmd, "open_url", side_effect=fake_open_no_digest), \
                 mock.patch("pdfmd_log.result_event") as event, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -757,7 +754,7 @@ class PandocInstallAndChecks(unittest.TestCase):
             if "api.github.com" in url:
                 return _FakeResponse(json.dumps(latest_release).encode("utf-8"))
             return _FakeResponse(payload, content_length=len(payload))
-        with mock.patch.object(pins, "PINS", patched_pins), \
+        with mock.patch.object(programs, "pinned_asset", return_value=fake_pin), \
                 mock.patch.object(pdfmd, "open_url", side_effect=fake_open_latest), \
                 mock.patch("pdfmd_log.result_event") as event, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -773,29 +770,41 @@ class PandocInstallAndChecks(unittest.TestCase):
         pin_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(pin_mod)
         fake_releases = {
-            "jgm/pandoc": _make_release(PANDOC_315_ASSETS, default_digest="11" * 32),
+            "jgm/pandoc": {"tag_name": "3.15", "assets": [
+                {"name": n, "browser_download_url": f"https://example.invalid/{n}",
+                 "digest": "sha256:" + "11" * 32, "size": 35_000_000}
+                for n in PANDOC_315_ASSETS
+            ]},
+            "git-for-windows/git": {"tag_name": "v2.52.0.windows.1", "assets": [
+                {"name": "MinGit-2.52.0-64-bit.zip", "browser_download_url": "https://example.invalid/m64",
+                 "digest": "sha256:" + "44" * 32, "size": 41_000_000},
+                {"name": "MinGit-2.52.0-arm64.zip", "browser_download_url": "https://example.invalid/marm",
+                 "digest": "sha256:" + "55" * 32, "size": 42_000_000},
+            ]},
             "typst/typst": {"tag_name": "v0.14.0", "assets": [
                 {"name": f"typst-{t}.{'zip' if s == 'windows' else 'tar.xz'}",
                  "browser_download_url": f"https://example.invalid/typst-{t}",
-                 "digest": "sha256:" + "22" * 32}
+                 "digest": "sha256:" + "22" * 32, "size": 15_000_000}
                 for (s, _m), t in pdfmd_install.TYPST_TARGETS.items()
             ]},
             "tectonic-typesetting/tectonic": {"tag_name": "tectonic@0.17.0", "assets": [
                 {"name": f"tectonic-0.17.0-{t}.{'zip' if s == 'windows' else 'tar.gz'}",
                  "browser_download_url": f"https://example.invalid/tectonic-{t}",
-                 "digest": "sha256:" + "33" * 32}
+                 "digest": "sha256:" + "33" * 32, "size": 18_000_000}
                 for (s, _m), t in pdfmd_install.TECTONIC_TARGETS.items()
             ]},
         }
+        current_doc = json.loads(programs.PROGRAMS_FILE.read_text(encoding="utf-8"))
         table_data = pin_mod.collect_pins(fetch_release=lambda repo: fake_releases[repo])
         self.assertEqual(table_data["pandoc"]["tag"], "3.15")
+        self.assertEqual(table_data["git"]["tag"], "v2.52.0.windows.1")
         self.assertEqual(table_data["typst"]["tag"], "v0.14.0")
         self.assertEqual(table_data["tectonic"]["tag"], "tectonic@0.17.0")
-        rendered = pin_mod.render_pins_module(table_data)
+        rendered = pin_mod.render_programs_json(current_doc, table_data)
         self.assertIn("11" * 32, rendered)
         self.assertIn("v0.14.0", rendered)
         # Check diff detects newer tag
-        diffs = pin_mod.compare_pins(pins.PINS, table_data)
+        diffs = pin_mod.compare_pins(current_doc, table_data)
         self.assertTrue(any("typst" in line for line in diffs))
 
     def test_missing_lzma_does_not_block_import_or_non_xz_install(self):
@@ -904,18 +913,15 @@ class PandocInstallAndChecks(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "POSIX shell script stand-in")
     def test_pinned_fallback_keeps_same_or_newer_own_copy_and_replaces_older_or_broken(self):
-        from pdfmd_install import pins
+        from pdfmd_install import programs
 
-        pinned = pins.pinned_asset("pandoc")
+        pinned = programs.pinned_asset("pandoc")
         if pinned is None:
             self.skipTest("no pinned Pandoc entry for this machine")
-        version, name, _url, _sha = pinned
+        version, name, expected_url, _sha = pinned
         payload = self._archive_for(name, f"#!/bin/sh\necho 'pandoc {version}'\n".encode("utf-8"))
         actual_sha = hashlib.sha256(payload).hexdigest()
-        patched_pins = {
-            **pins.PINS,
-            "pandoc": {**pins.PINS["pandoc"], "assets": {k: (n, actual_sha) for k, (n, _) in pins.PINS["pandoc"]["assets"].items()}},
-        }
+        fake_pin = (version, name, expected_url, actual_sha)
         own = pdfmd.tools_directory() / "pandoc"
         own.parent.mkdir(parents=True, exist_ok=True)
         http_403 = urllib.error.HTTPError("https://api.github.com/repos/jgm/pandoc/releases/latest", 403, "rate limit", {}, io.BytesIO(b""))
@@ -928,7 +934,7 @@ class PandocInstallAndChecks(unittest.TestCase):
                 own.write_bytes(script)
                 own.chmod(0o755)
                 out, err = io.StringIO(), io.StringIO()
-                with mock.patch.object(pins, "PINS", patched_pins), \
+                with mock.patch.object(programs, "pinned_asset", return_value=fake_pin), \
                         mock.patch.object(pdfmd, "open_url", side_effect=http_403), \
                         mock.patch.object(pdfmd, "download_file", side_effect=AssertionError("must not download")), \
                         contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -937,15 +943,11 @@ class PandocInstallAndChecks(unittest.TestCase):
                 self.assertIn(existing_ver, out.getvalue() + err.getvalue())
 
         # Numeric comparison: 3.10 is newer than 3.9 (not lexicographic!)
-        pins_39 = {
-            **pins.PINS,
-            "pandoc": {**pins.PINS["pandoc"], "version": "3.9", "tag": "3.9",
-                       "assets": {k: (n, actual_sha) for k, (n, _) in pins.PINS["pandoc"]["assets"].items()}},
-        }
+        pin_39 = ("3.9", name, expected_url, actual_sha)
         script_310 = b"#!/bin/sh\necho 'pandoc 3.10'\n"
         own.write_bytes(script_310)
         own.chmod(0o755)
-        with mock.patch.object(pins, "PINS", pins_39), \
+        with mock.patch.object(programs, "pinned_asset", return_value=pin_39), \
                 mock.patch.object(pdfmd, "open_url", side_effect=http_403), \
                 mock.patch.object(pdfmd, "download_file", side_effect=AssertionError("must not download")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -962,7 +964,7 @@ class PandocInstallAndChecks(unittest.TestCase):
                     if "api.github.com" in url:
                         raise http_403
                     return _FakeResponse(payload, content_length=len(payload))
-                with mock.patch.object(pins, "PINS", patched_pins), \
+                with mock.patch.object(programs, "pinned_asset", return_value=fake_pin), \
                         mock.patch.object(pdfmd, "open_url", side_effect=fake_open), \
                         contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     self.assertTrue(pdfmd.install_pandoc())
@@ -970,7 +972,7 @@ class PandocInstallAndChecks(unittest.TestCase):
 
     def test_unusable_github_answers_fall_back_to_pin_or_report_clearly_and_node_handles_bad_list(self):
         import http.client
-        from pdfmd_install import pins
+        from pdfmd_install import programs
 
         bad_answers = [
             [],
@@ -993,7 +995,7 @@ class PandocInstallAndChecks(unittest.TestCase):
                 self.assertTrue(err.getvalue().strip(), f"expected clear message for {body!r}")
 
         # Pinned program (Pandoc): every unusable answer falls back to pin (verify pin URL is requested)
-        pinned = pins.pinned_asset("pandoc")
+        pinned = programs.pinned_asset("pandoc")
         if pinned is not None:
             _ver, _name, expected_url, _sha = pinned
             for body in bad_answers:

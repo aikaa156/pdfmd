@@ -131,7 +131,6 @@ is low priority.
 
 ## Colophon for Windows, before the next release, in this order
 
-- [ ] `programs.json`, one list for `--install`, `--doctor` and Colophon, with git in it [colophon-setup.md: One list of programs]
 - [ ] Programs fetched by the server as jobs, with progress and Stop [colophon-setup.md: Downloads as jobs]
 - [ ] Colophon's first window [colophon-setup.md: The first window]
 - [ ] The new Windows installer, which only copies [colophon-setup.md: The Windows installer]

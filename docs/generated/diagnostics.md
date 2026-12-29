@@ -229,6 +229,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `front-matter-left-out` | [lib/pdfmd_metadata/left_out.py](../../lib/pdfmd_metadata/left_out.py) |
 | `fullcite-block-missing` | [lib/pdfmd_lua/fullcite.lua](../../lib/pdfmd_lua/fullcite.lua) |
 | `fullcite-inline-missing` | [lib/pdfmd_lua/fullcite.lua](../../lib/pdfmd_lua/fullcite.lua) |
+| `git-install-confirm` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `global-lua-reader-relative` | [lib/pdfmd_reader/__init__.py](../../lib/pdfmd_reader/__init__.py) |
 | `global-metadata-read-cap` | [lib/pdfmd_config/limits.py](../../lib/pdfmd_config/limits.py) |
 | `glyph-undrawn` | [lib/pdfmd_unicode/fonts_choice.py](../../lib/pdfmd_unicode/fonts_choice.py) |
@@ -267,6 +268,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `install-dir-fallback` | [lib/pdfmd_config/destinations.py](../../lib/pdfmd_config/destinations.py) |
 | `install-dir-untrusted-source` | [lib/pdfmd_config/limits.py](../../lib/pdfmd_config/limits.py) |
 | `install-dir-unwritable` | [lib/pdfmd_install/destinations.py](../../lib/pdfmd_install/destinations.py) |
+| `install-git-checksum` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `install-managed-python` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `install-no-checksum` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `install-number-invalid` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |

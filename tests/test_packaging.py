@@ -251,6 +251,24 @@ class PyprojectTests(unittest.TestCase):
         with zipfile.ZipFile(archive) as bundle:
             self.assertEqual(bundle.read(card), (ROOT / "lib" / card).read_bytes())
 
+    def test_programs_json_is_shipped_in_the_wheel_and_the_zipapp(self):
+        import importlib.util
+        import io
+        import zipfile
+
+        self.assertIn("programs.json", self.setuptools["package-data"].get("pdfmd_install", []))
+        programs_file = ROOT / "lib" / "pdfmd_install" / "programs.json"
+        self.assertTrue(programs_file.is_file())
+        spec = importlib.util.spec_from_file_location("build_zipapp", ROOT / "scripts" / "build_zipapp.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIn("pdfmd_install", module.PACKAGES)
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as bundle:
+            module.add_tree(bundle, ROOT / "lib" / "pdfmd_install", "pdfmd_install")
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertEqual(bundle.read("pdfmd_install/programs.json"), programs_file.read_bytes())
+
     def test_the_zipapp_copies_the_documents_the_wheel_does(self):
         import ast
         import importlib.util

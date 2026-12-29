@@ -1,5 +1,53 @@
 # Changelog — pdfmd.py
 
+## v3.36.87 — 2026-12-29
+
+Pre-edit state: commit `f4cd3b7c`.
+
+**Added a single program catalogue (`lib/pdfmd_install/programs.json`) with `git`, moved
+pinned release checksums into it, and added machine-only `git-path` and `tectonic-path`
+with a macOS Command Line Tools stub guard.**
+
+- `lib/pdfmd_install/programs.json` (read through `lib/pdfmd_install/programs.py`, shipped
+  in both the wheel via `pyproject.toml` and the zipapp) holds all 17 external programs
+  (`pandoc`, `git`, `typst`, `tectonic`, `tesseract`, `soffice`, `calibre`, `dot`, `mmdc`,
+  `d2`, `resvg`, `node`, `poppler`, `ghostscript`, `qpdf`, `mutool`, `chrome`) with
+  metadata, per-system download/disk sizes and pinned releases. `--install` sizes, the
+  catalogue's program rows and `--doctor`'s tool report read it.
+- Replaced `lib/pdfmd_install/pins.py` with `programs.pinned_asset()`, reading `pin` entries
+  directly from `programs.json`. Updated `scripts/pin_programs.py` (`--check`, `--write`) to
+  update only `pin` and download byte sizes in `programs.json` in a stable one-asset-per-line
+  layout for Pandoc, Git (MinGit), Typst and Tectonic without altering other row fields.
+- Added `pdfmd --install git`: fetches MinGit (`MinGit-*-64-bit.zip` / `-arm64.zip`,
+  rejecting busybox and 32-bit variants) on Windows via `extract_tree()` (validating
+  absolute paths, `..`, drive letters/colons, reserved Windows names, links, case-only
+  collisions and machine-only `install-tree-max-mb` default 512 / `install-tree-max-files`
+  default 10000 before writing; staging beside `TOOLS/git/`, probing `cmd/git.exe --version`,
+  swapping with rollback and cleaning own-prefix leftovers) and adds `TOOLS/git/cmd` to
+  `managed_tool_directories()`. On macOS it checks `xcode-select -p` first and starts
+  `xcode-select --install` only after confirmation or `--yes` when tools are absent (never
+  on `--dry-run`); on Linux it prints the system package manager command.
+- Guarded macOS `/usr/bin/git` and `/usr/bin/xcrun` in `which()`, `path_program()` and
+  `run_probe()` behind `xcode-select -p` so neither `--doctor` nor any probe triggers
+  Apple's Command Line Tools dialog.
+- Added machine-only `git-path` (`--git-path`, `PDFMD_GIT_PATH`) and `tectonic-path`
+  (`--tectonic-path`, `PDFMD_TECTONIC_PATH`): accepted from user config, environment and
+  CLI only, ignored in documents and project folders. Updated `pdfmd_history.git`,
+  `pdfmd_kits.install` and `pdfmd_templates.git_user_name` to resolve git via `which("git")`.
+- A folder `TOOLS/git` that pdfmd did not make (no `.pdfmd-program` in it) is never replaced,
+  and nothing is downloaded for it. One install at a time holds the folder; a second one is
+  refused. When a swap was cut off, the former copy goes back to its place before anything is
+  removed. (Found by the reviewer: a person's own folder named `git` in `tools-dir` was
+  replaced and deleted, two installs could leave half a git, and the next run could delete
+  the only copy left.)
+- `scripts/pin_programs.py --write` also reads what a program takes on the disk from the table
+  of contents of the ZIP archives, without downloading them; a `.tar` archive stays without.
+  The download sizes in the README, the guides and `--help` are held to the list by a test.
+- Tests: `tests/test_programs.py` plus updates to `test_packaging`, `test_install_dirs`,
+  `test_install_pandoc`, `test_install_core_tex` and `test_tool_locations`. The names in the
+  real MinGit 2.56.1.2 (332 files) pass the checks. Not verified: an install on Windows or
+  Linux, Apple's installer.
+
 ## v3.36.86a — 2026-12-29 — Colophon 0.6.52
 
 Pre-edit state: commit `7eae7348`.

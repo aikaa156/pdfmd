@@ -68,21 +68,43 @@ def table(request: str = "") -> str:
             return str(python_folder(kind))
         return "Python environment running pdfmd"
 
+    from . import programs
+
+    def _repo(program_id: str, fallback: str) -> str:
+        row = programs.by_id(program_id) or {}
+        pin = row.get("pin") if isinstance(row.get("pin"), dict) else {}
+        return str(pin.get("repository") or fallback)
+
     diagram = show("diagram")
     diagram_and_node = " + ".join(dict.fromkeys((diagram, tools)))
     calibre = (str(destination("calibre-app") / "calibre.app") if sys.platform == "darwin"
                else show("calibre") + " (Windows: winget)")
     pandoc = show("pandoc")
     typst = show("typst")
+    pandoc_repo = _repo("pandoc", "jgm/pandoc")
+    typst_repo = _repo("typst", "typst/typst")
+    tectonic_repo = _repo("tectonic", "tectonic-typesetting/tectonic")
+    git_repo = _repo("git", "git-for-windows/git")
+    git_way = programs.way_for(programs.by_id("git") or {"way": "system"})
+    if git_way == "download":
+        git_row = (f"download: {git_repo} GitHub release (MinGit)", str(core.tools_directory() / "git"),
+                   "delete git folder in tools folder")
+    elif git_way == "installer":
+        git_row = ("installer: Apple Command Line Tools (xcode-select --install)", "system (installer chooses)",
+                   "remove Apple Command Line Tools")
+    else:
+        git_row = ("system package manager (e.g. apt, dnf, pacman)", "system (installer chooses)",
+                   "remove with system package manager")
     rows = {
         "pikepdf": ("pip: pikepdf (PyPI)", python_target("pikepdf"), "pip uninstall pikepdf"),
-        "pandoc": ("download: jgm/pandoc GitHub release", pandoc,
+        "pandoc": (f"download: {pandoc_repo} GitHub release", pandoc,
                    "delete pandoc in tools folder (or pip uninstall pypandoc_binary for an older copy)"),
-        "typst": ("download: typst/typst GitHub release", typst, "delete typst in tools folder"),
-        "core:tex": ("download: jgm/pandoc and tectonic-typesetting/tectonic GitHub releases, and fonts:core",
+        "git": git_row,
+        "typst": (f"download: {typst_repo} GitHub release", typst, "delete typst in tools folder"),
+        "core:tex": (f"download: {pandoc_repo} and {tectonic_repo} GitHub releases, and fonts:core",
                      " + ".join(dict.fromkeys((pandoc, tools, fonts))),
                      "delete pandoc and tectonic in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core"),
-        "full": ("download: jgm/pandoc and typst/typst GitHub releases, and fonts:core",
+        "full": (f"download: {pandoc_repo} and {typst_repo} GitHub releases, and fonts:core",
                  " + ".join(dict.fromkeys((pandoc, typst, fonts))),
                  "delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core"),
         "math": ("pip: pymd2pdf, matplotlib (PyPI)", python_target("math"), "pip uninstall pymd2pdf matplotlib"),

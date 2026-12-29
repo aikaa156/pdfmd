@@ -75,7 +75,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         "--check-dependencies", "--version", "--upgrade", "--allow-document-limits", "--trust", "--untrust", "--trust-file", "--trust-lua",
         "--deep", "--init", "--doc", "--print", "--path",
         "--user-path", "--add-to-path", "--remove-from-path", "--show-user-path", "--yes",
-        "--pandoc-path", "--typst-path", "--chrome-path", "--tesseract-path", "--soffice-path", "--dot-path",
+        "--pandoc-path", "--git-path", "--typst-path", "--tectonic-path", "--chrome-path", "--tesseract-path", "--soffice-path", "--dot-path",
         "--mmdc-path", "--poppler-path", "--ghostscript-path", "--mutool-path")),
     "debug": ("seeing what pdfmd decided, and turning decisions off. Project diagram-timeout values only tighten by default. "
               "Use pdfmd-options.diagram-timeout in front matter. Private Lua helper paths and controls in metadata emit internal-key-ignored", (
