@@ -1,4 +1,5 @@
 # Design: the documentation programme and the road to 4.0 (draft 1, public-safe body)
+True as of pdfmd 3.36.78 (2026-12-29, narrowed 10 of 11 `except Exception` handlers in `lib/pdfmd_mdz/share.py`, keeping 1 for third-party `pypdf`).
 True as of pdfmd 3.36.77 (2026-12-29, narrowed the 12 `except Exception` handlers in `lib/pdfmd_mdz/writer.py`).
 True as of pdfmd 3.36.5 (2026-12-28, three-phase documentation plan, slim README, generated install catalogue).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
@@ -321,11 +322,11 @@ example and an edge-case matrix per feature, each finding checked by a stronger 
 
 ### Broad error handlers
 Partly built, agreed on 2026-12-29 as a cleanup before 4.0. Started with 82 `except Exception` handlers in `lib/`
-(3.36.46); 69 remain outside vendored `lib/pdfmd_inkmd/` (12 in `lib/pdfmd_mdz/writer.py` narrowed in 3.36.77; 11 remain
-in `lib/pdfmd_mdz/share.py`), which can hide a bug of pdfmd's own as if a file were missing. Each is read by itself: it
-catches the errors that the code inside can really meet, or it stays with a comment that says why (a stranger's library,
-a last guard round a whole run). The generated lib/pdfmd_inkmd/ is not edited. No behaviour changes for a failure that
-was handled on purpose.
+(3.36.46); 59 remain outside vendored `lib/pdfmd_inkmd/` (12 in `lib/pdfmd_mdz/writer.py` narrowed in 3.36.77; 10 in
+`lib/pdfmd_mdz/share.py` narrowed in 3.36.78, 1 kept with a comment for third-party `pypdf` fallback to `pdftotext`),
+which can hide a bug of pdfmd's own as if a file were missing. Each is read by itself: it catches the errors that the
+code inside can really meet, or it stays with a comment that says why (a stranger's library, a last guard round a whole
+run). The generated lib/pdfmd_inkmd/ is not edited. No behaviour changes for a failure that was handled on purpose.
 
 ### Tests before 4.0
 Not built (a checkpoint). The full suite (`scripts/test_parallel.py -j N`, never with `PDFMD_NO_SOFFICE=1`) and the CI

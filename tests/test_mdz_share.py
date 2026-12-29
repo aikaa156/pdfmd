@@ -844,5 +844,241 @@ class UnreadableSettings(ShareBase):
         self.assertIn("2026-13-45", (doc.parent / "all.md").read_text(encoding="utf-8"))
 
 
+class NarrowedShareErrorHandlers(ShareBase):
+    def _set_isolated_config(self):
+        old = os.environ.get("PDFMD_CONFIG")
+        os.environ["PDFMD_CONFIG"] = "off"
+        self.addCleanup(lambda: os.environ.__setitem__("PDFMD_CONFIG", old) if old is not None else os.environ.pop("PDFMD_CONFIG", None))
+
+    def test_real_bad_inputs_damaged_pdf_and_full_disk_keep_exact_behaviour(self):
+        import argparse
+        import errno
+        import io
+        import shutil
+        from contextlib import redirect_stderr, redirect_stdout
+        from pdfmd_mdz import share
+
+        self._set_isolated_config()
+        proj = self.work / "bad-share"
+        doc = self.write(proj / "report.md", "---\ntitle: [\n---\n\nBody.\n")
+        self.write(proj / "metadata.yaml", b"\xff\xfeinvalid utf-8:\n  : [\n")
+        self.write(proj / "preamble.tex", b"\xff\xfe\\usepackage{foo}\n")
+
+        # Cut-off existing ZIP at the destination is cleanly replaced by share.
+        out = self.work / "shared.mdz"
+        out.write_bytes(b"PK\x03\x04truncated")
+        plan = share.plan_share(doc, output=out)
+        share.write_shared_mdz(doc, out, plan=plan, check_build=False)
+        self.assertTrue(zipfile.is_zipfile(out))
+
+        # File without read permission is skipped cleanly when writing.
+        locked = self.write(proj / "secret.txt", "locked")
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o644)
+        if not os.access(locked, os.R_OK):
+            out_locked = self.work / "shared-locked.mdz"
+            plan_locked = share.plan_share(doc, share_with=["secret.txt"], output=out_locked)
+            share.write_shared_mdz(doc, out_locked, plan=plan_locked, check_build=False)
+            _, files = self.read_archive(out_locked)
+            self.assertNotIn("secret.txt", files)
+
+        # Handler 9 (kept broad): damaged PDF or third-party pypdf error falls back to pdftotext / None.
+        bad_pdf = self.write(self.work / "damaged.pdf", b"%PDF-1.4\ntruncated garbage")
+        with mock.patch.object(shutil, "which", return_value=None):
+            self.assertIsNone(share._extract_pdf_info(bad_pdf))
+        fake_pypdf = mock.Mock()
+        fake_pypdf.PdfReader.side_effect = KeyError("broken xref")
+        with mock.patch.object(pdfmd, "pypdf", fake_pypdf), \
+                mock.patch.object(shutil, "which", return_value="/usr/bin/pdftotext"), \
+                mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                    ["pdftotext"], 0, stdout="Recovered text\f", stderr="")):
+            self.assertEqual(share._extract_pdf_info(bad_pdf), (1, "Recovered text"))
+
+        # Full disk on write cleans up the temp file, keeps the earlier archive, and returns exit 1.
+        before = out.read_bytes()
+        args = argparse.Namespace(
+            path=[str(doc)], batch=False, report=False, out=out, share=str(out),
+            share_list=False, share_with=[], share_without=[], share_whole=True,
+            share_keep=False, json=False, no_auto=None, metadata_file=None, pandoc_options=[],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(zipfile.ZipFile, "writestr",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            rc = share.share_command(args)
+        self.assertEqual(rc, 1)
+        self.assertIn("could not write shared .mdz", stderr.getvalue())
+        self.assertIn("No space left on device", stderr.getvalue())
+        self.assertEqual(out.read_bytes(), before)
+        self.assertEqual(list(self.work.glob(".pdfmd-mdz-*.part")), [])
+
+    def test_listed_errors_for_all_ten_narrowed_handlers_keep_fallback_behaviour(self):
+        import argparse
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from pdfmd_base import core
+        from pdfmd_engines import tools as engine_tools
+        from pdfmd_mdz import share
+
+        self._set_isolated_config()
+        proj = self.work / "listed-share"
+        ext_bib = self.write(self.work / "refs.bib", "@book{a, title={A}}\n")
+        doc = self.write(proj / "report.md", f"---\ntitle: Listed\nbibliography: {ext_bib}\n---\n\nBody.\n")
+
+        # Handler 1: _referenced_and_opened -> document_preambles
+        with mock.patch.object(core, "document_preambles", side_effect=OSError("unreadable")):
+            used, tree, _ = share._referenced_and_opened(doc, [], proj, None, [], None, ())
+            self.assertIsInstance(used, set)
+            self.assertEqual(tree, set())
+
+        # Handler 2: _referenced_and_opened -> opened_files
+        prev_read = core.BUILD.get("read")
+        core.BUILD["read"] = [(str(proj), "report.md")]
+        try:
+            with mock.patch("pdfmd_attach.opened.opened_files", side_effect=OSError("cannot stat")):
+                used, tree, has_opened = share._referenced_and_opened(doc, [], proj, None, [], None, ())
+                self.assertTrue(has_opened)
+                self.assertEqual(tree, set())
+        finally:
+            core.BUILD["read"] = prev_read
+
+        # Handler 3: _discover_packages -> document_preambles
+        with mock.patch.object(core, "document_preambles",
+                               side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")):
+            by_stem, default_in, used_pkgs = share._discover_packages(doc, [], proj, [], None, (), {}, set())
+            self.assertEqual((by_stem, default_in, used_pkgs), ({}, set(), set()))
+
+        # Handlers 4, 5, 6: _resolve_context -> effective_no_auto, scaffold_metadata_files, plan_scaffold
+        with mock.patch.object(core, "effective_no_auto", side_effect=OSError("cannot read")), \
+                mock.patch.object(core, "scaffold_metadata_files",
+                                  side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")), \
+                mock.patch.object(core, "plan_scaffold", side_effect=RuntimeError("symlink loop")):
+            src, base, parts, mfiles, no_auto = share._resolve_context(doc, None, None, None)
+            self.assertEqual((src, base, parts, mfiles, no_auto), (doc, proj, [], [], None))
+
+        # Handlers 7 & 8: _external_used_paths -> pandoc_user_data_dir, metadata_cwd
+        with mock.patch.object(engine_tools, "pandoc_user_data_dir", side_effect=subprocess.SubprocessError("probe")), \
+                mock.patch.object(core, "metadata_cwd", side_effect=RuntimeError("no home")):
+            found = share._external_used_paths(doc, proj, [], ())
+            self.assertEqual(found, [("refs.bib", ext_bib.resolve())])
+
+        # Handlers 10 & 11: share_command -> effective_no_auto, scaffold_metadata_files
+        args = argparse.Namespace(
+            path=[str(doc)], batch=False, report=False, out=None, share=None,
+            share_list=True, share_with=[], share_without=[], share_whole=False,
+            share_keep=False, json=False, no_auto=["lua"], metadata_file=["missing.yaml"], pandoc_options=[],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(core, "effective_no_auto", side_effect=OSError("cannot read")), \
+                mock.patch.object(core, "scaffold_metadata_files",
+                                  side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            rc = share.share_command(args)
+        self.assertEqual(rc, 0, stderr.getvalue())
+        self.assertIn("outside:refs.bib", stdout.getvalue())
+        self.assertIn("Total", stdout.getvalue())
+
+    def test_programming_errors_propagate_from_all_ten_narrowed_share_handlers(self):
+        import argparse
+        from pdfmd_base import core
+        from pdfmd_engines import tools as engine_tools
+        from pdfmd_mdz import share
+
+        self._set_isolated_config()
+        proj = self.work / "bug-share"
+        ext_bib = self.write(self.work / "bug-refs.bib", "@book{a, title={A}}\n")
+        doc = self.write(proj / "report.md", f"---\ntitle: Bug\nbibliography: {ext_bib}\n---\n\nBody.\n")
+        bug = TypeError("unexpected programming bug")
+
+        # 1. _referenced_and_opened: document_preambles
+        with self.subTest("share:_referenced_and_opened:document_preambles"), \
+                mock.patch.object(core, "document_preambles", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share._referenced_and_opened(doc, [], proj, None, [], None, ())
+
+        # 2. _referenced_and_opened: opened_files
+        prev_read = core.BUILD.get("read")
+        core.BUILD["read"] = [(str(proj), "report.md")]
+        try:
+            with self.subTest("share:_referenced_and_opened:opened_files"), \
+                    mock.patch("pdfmd_attach.opened.opened_files", side_effect=bug), \
+                    self.assertRaises(TypeError):
+                share._referenced_and_opened(doc, [], proj, None, [], None, ())
+        finally:
+            core.BUILD["read"] = prev_read
+
+        # 3. _discover_packages: document_preambles
+        with self.subTest("share:_discover_packages:document_preambles"), \
+                mock.patch.object(core, "document_preambles", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share._discover_packages(doc, [], proj, [], None, (), {}, set())
+
+        # 4. _resolve_context: effective_no_auto
+        with self.subTest("share:_resolve_context:effective_no_auto"), \
+                mock.patch.object(core, "effective_no_auto", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share._resolve_context(doc, None, None, None)
+
+        # 5. _resolve_context: scaffold_metadata_files
+        with self.subTest("share:_resolve_context:scaffold_metadata_files"), \
+                mock.patch.object(core, "scaffold_metadata_files", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share._resolve_context(doc, None, [], None)
+
+        # 6. _resolve_context: plan_scaffold
+        with self.subTest("share:_resolve_context:plan_scaffold"), \
+                mock.patch.object(core, "plan_scaffold", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share._resolve_context(doc, [], [], None)
+
+        # 7. _external_used_paths: pandoc_user_data_dir (first call is inside writer._collect_external_used)
+        calls = {"n": 0}
+        def fail_on_second():
+            calls["n"] += 1
+            if calls["n"] >= 2:
+                raise bug
+            return None
+
+        with self.subTest("share:_external_used_paths:pandoc_user_data_dir"), \
+                mock.patch.object(engine_tools, "pandoc_user_data_dir", side_effect=fail_on_second), \
+                self.assertRaises(TypeError):
+            share._external_used_paths(doc, proj, [], ())
+
+        # 8. _external_used_paths: metadata_cwd (first call is inside writer._collect_external_used)
+        cwd_calls = {"n": 0}
+        def fail_cwd_on_second(_mfiles, default):
+            cwd_calls["n"] += 1
+            if cwd_calls["n"] >= 2:
+                raise bug
+            return default
+
+        with self.subTest("share:_external_used_paths:metadata_cwd"), \
+                mock.patch.object(core, "metadata_cwd", side_effect=fail_cwd_on_second), \
+                self.assertRaises(TypeError):
+            share._external_used_paths(doc, proj, [], ())
+
+        # 10. share_command: effective_no_auto
+        args10 = argparse.Namespace(
+            path=[str(doc)], batch=False, report=False, out=None, share=None,
+            share_list=True, share_with=[], share_without=[], share_whole=False,
+            share_keep=False, json=False, no_auto=None, metadata_file=None, pandoc_options=[],
+        )
+        with self.subTest("share:share_command:effective_no_auto"), \
+                mock.patch.object(core, "effective_no_auto", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share.share_command(args10)
+
+        # 11. share_command: scaffold_metadata_files
+        args11 = argparse.Namespace(
+            path=[str(doc)], batch=False, report=False, out=None, share=None,
+            share_list=True, share_with=[], share_without=[], share_whole=False,
+            share_keep=False, json=False, no_auto=[], metadata_file=["m.yaml"], pandoc_options=[],
+        )
+        with self.subTest("share:share_command:scaffold_metadata_files"), \
+                mock.patch.object(core, "scaffold_metadata_files", side_effect=bug), \
+                self.assertRaises(TypeError):
+            share.share_command(args11)
+
+
 if __name__ == "__main__":
     unittest.main()

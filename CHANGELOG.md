@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.78 — 2026-12-29
+
+Pre-edit state: commit `f0dc7512`.
+
+**Narrowed 10 of 11 `except Exception` handlers in `lib/pdfmd_mdz/share.py` and documented
+the 1 kept for third-party `pypdf`.**
+
+- Narrowed `_referenced_and_opened()`, `_discover_packages()`, `_resolve_context()`,
+  `_external_used_paths()` and `share_command()` to the concrete errors each called helper
+  can raise: `(OSError, UnicodeDecodeError, RuntimeError, ValueError)` for
+  `document_preambles()`, `effective_no_auto()`, `scaffold_metadata_files()` and
+  `plan_scaffold()`; `(ImportError, OSError, RuntimeError, ValueError)` for
+  `opened_files()`; `(ImportError, OSError, subprocess.SubprocessError)` for
+  `pandoc_user_data_dir()`; and `(OSError, RuntimeError, ValueError)` for
+  `metadata_cwd()`.
+- Kept the 1 broad `except Exception` in `_extract_pdf_info()` with a comment explaining
+  why: third-party `pypdf` raises arbitrary errors (`DependencyError`, `zlib.error`,
+  `KeyError`, `IndexError` and others) on damaged or encrypted PDFs, and catching them
+  falls back cleanly to `pdftotext` or `None`.
+- Updated the remaining count in `docs/design/docs-and-4.0.md` (59 left in `lib/` outside
+  vendored `lib/pdfmd_inkmd/`, including the 1 documented handler in `share.py`).
+- Tests: added `NarrowedShareErrorHandlers` in `tests/test_mdz_share.py` covering real bad
+  inputs (truncated existing `.mdz`, broken YAML, non-UTF-8 auxiliary files, unreadable
+  file, damaged PDF / `pypdf` `KeyError` fallback to `pdftotext`, full-disk `ENOSPC` write
+  preserving the old archive and cleaning up the `.part` file), listed errors for all 10
+  narrowed handlers, and `TypeError` propagation from all 10 narrowed handlers (failed
+  before on all 10). Not verified: Windows and Linux.
+
 ## v3.36.77 — 2026-12-29
 
 Pre-edit state: commit `773a8197`.

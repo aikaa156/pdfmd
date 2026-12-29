@@ -473,7 +473,7 @@ def _referenced_and_opened(
     preambles: list[Path] = []
     try:
         preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         preambles = []
     dummy_out = output if output is not None else source.with_suffix(SUFFIX)
     found, outside = pdfmd_attach.bundle_files(
@@ -525,7 +525,7 @@ def _referenced_and_opened(
                 used.add(Path(os.path.abspath(item)))
             for item in tree:
                 opened_tree.add(Path(os.path.abspath(item)))
-        except Exception:  # noqa: BLE001
+        except (ImportError, OSError, RuntimeError, ValueError):
             pass
     return used, opened_tree, has_opened
 
@@ -556,7 +556,7 @@ def _discover_packages(
     preambles: list[Path] = []
     try:
         preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         preambles = []
     scan_sources = [*preambles]
     if source.suffix.lower() in pdfmd_attach.TEX_SOURCE_SUFFIXES:
@@ -673,12 +673,12 @@ def _resolve_context(source: Path, metadata_files, no_auto, parts):
     if no_auto is None:
         try:
             no_auto = core.effective_no_auto(source, None)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             no_auto = None
     if metadata_files is None:
         try:
             metadata_files = core.scaffold_metadata_files(source, None, no_auto=no_auto)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             metadata_files = []
     if parts is None:
         parts = []
@@ -687,7 +687,7 @@ def _resolve_context(source: Path, metadata_files, no_auto, parts):
                 plan = core.plan_scaffold(source, [], no_auto, None)
                 if plan is not None and plan.scaffold.resolve() == source.resolve():
                     parts = list(plan.parts)
-            except Exception:  # noqa: BLE001
+            except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
                 parts = []
     return source, base, list(parts), list(metadata_files), no_auto
 
@@ -713,12 +713,12 @@ def _external_used_paths(
         from pdfmd_engines import tools as engine_tools
 
         data_dir = engine_tools.pandoc_user_data_dir()
-    except Exception:  # noqa: BLE001
+    except (ImportError, OSError, subprocess.SubprocessError):
         data_dir = None
     cwd = base
     try:
         cwd = core.metadata_cwd(metadata_files, base)
-    except Exception:  # noqa: BLE001
+    except (OSError, RuntimeError, ValueError):
         cwd = base
 
     raw_cands: list[tuple[str, str, Path]] = []
@@ -1453,7 +1453,7 @@ def _extract_pdf_info(pdf_path: Path) -> tuple[int, str] | None:
             reader = pypdf.PdfReader(str(pdf_path))
             texts = [page.extract_text() or "" for page in reader.pages]
             return len(reader.pages), " ".join(" ".join(texts).split())
-        except Exception:  # noqa: BLE001 -- fall back to pdftotext
+        except Exception:  # noqa: BLE001 -- third-party pypdf raises arbitrary errors (DependencyError, zlib.error, KeyError, IndexError...) on damaged/encrypted PDFs; fall back to pdftotext
             pass
     pdftotext = shutil.which("pdftotext")
     if pdftotext:
@@ -1995,13 +1995,13 @@ def share_command(args) -> int:
     no_auto = None
     try:
         no_auto = core.effective_no_auto(source, args.no_auto)
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         no_auto = args.no_auto
     metadata_files = None
     if args.metadata_file is not None:
         try:
             metadata_files = core.scaffold_metadata_files(source, args.metadata_file, no_auto=no_auto)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             metadata_files = None
 
     plan = plan_share(
