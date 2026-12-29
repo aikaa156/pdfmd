@@ -314,12 +314,13 @@ def skim_attributes(path: Path) -> dict[str, bytes]:
 
 def _is_pdfmd_link_attachment(annot: dict) -> bool:
     """Whether a `/FileAttachment` annotation was added by pdfmd's own `--attach-links`."""
-    if str(annot.get("/NM", "")).startswith(PDFMD_ATTACH_LINK_NM_PREFIX):
-        return True
+    if any(key in annot for key in ("/T", "/Subj", "/RC")):         # somebody wrote on it
+        return False
+    named = str(annot.get("/NM", ""))
+    if named.startswith(PDFMD_ATTACH_LINK_NM_PREFIX):
+        return str(annot.get("/Contents", "")) == named[len(PDFMD_ATTACH_LINK_NM_PREFIX):]
     # Legacy fallback for PDFs created by earlier pdfmd versions without /NM.
     if str(annot.get("/Name", "")).lstrip("/") != "Paperclip" or annot.get("/F") != 4:
-        return False
-    if "/T" in annot or "/Subj" in annot:
         return False
     contents = annot.get("/Contents")
     if not isinstance(contents, str) or not contents.startswith("linked/"):
@@ -373,7 +374,7 @@ def pdf_marks_status(path: Path) -> str:
 def keep_copy(path: Path, document: Path, metadata_files, *, skim: dict[str, bytes] | None = None) -> Path:
     """The copy of ``path`` in its backup folder, an identical one that is there already or a new one. The folder and the names are
     those of `--backup`; `keep: 0`, `enabled: false` and the pruning are for a document's own history and do not count here.
-    A kept PDF carries `.kept` before its suffix so `backup: {pdfs: N}` pruning can never match it in any naming format."""
+    A kept PDF carries `.kept` before its suffix so `backup: {pdfs: N}` pruning does not match it in any naming format (but for a document itself named `NAME.kept.md`)."""
     options = core.resolve_backup_options(document, list(metadata_files), True)
     folder = core.backup_directory(path, options)
     if options.get("_backup_dir_refused"):

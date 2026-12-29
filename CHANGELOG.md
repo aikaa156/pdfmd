@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.70 — 2026-12-29
+
+Pre-edit state: commit `ece6fa27`.
+
+**A comment written on one of pdfmd's own `--attach-links` paperclips counts as a mark.**
+Since 3.36.68 the paperclip's `/NM` alone decided that nobody had written on it, so a PDF
+whose only mark was such a comment was built over without a copy. The paperclip must now
+also still say what pdfmd wrote (`/Contents`), and have no author, subject or rich text;
+older paperclips without `/NM` are checked the same way. A sentence of the reference on
+`--share` that an edit had cut in two is whole again.
+
+Tests: two more cases in `test_attach_links_file_attachments_do_not_count_as_marks` in
+tests/test_output_guard.py. Not tried with a comment from a real PDF reader.
+
 ## v3.36.69 — 2026-12-29
 
 Pre-edit state: commit `b60090c4`.

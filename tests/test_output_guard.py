@@ -985,10 +985,15 @@ class MarkedPdf(Project):
         legacy = write_attachment_pdf("legacy.pdf", {})
         self.assertEqual(keep.pdf_marks_status(legacy), "clean")
 
+        own = {NameObject("/NM"): TextStringObject("pdfmd-attach-link:linked/data.txt")}
+        self.assertEqual(keep.pdf_marks_status(write_attachment_pdf("own.pdf", own)), "clean")
+
         # User-added /FileAttachment annotations STILL count as marked.
         for label, kwargs in (
             ("custom contents", {"extra": {}, "contents": "My review attachment"}),
             ("reviewer author", {"extra": {NameObject("/T"): TextStringObject("Reviewer")}}),
+            ("comment on pdfmd's own", {"extra": own, "contents": "Please redo this table"}),
+            ("author on pdfmd's own", {"extra": {**own, NameObject("/T"): TextStringObject("Reviewer")}}),
             ("mismatched filespec", {"extra": {}, "fs_name": "notes.txt"}),
             ("non-linked path", {"extra": {}, "fs_name": "other/data.txt", "contents": "other/data.txt"}),
         ):

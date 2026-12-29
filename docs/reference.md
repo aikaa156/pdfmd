@@ -1007,8 +1007,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   project (`.pdfmd/config.yaml`, `.pdfmd/metadata.yaml`, `metadata.yaml`, `metadata.yml`, or a named metadata file) that cannot be
   read (invalid YAML, duplicate keys, not UTF-8, not a mapping, or unreadable) is left out of the shared copy with `mdz-share-settings-unreadable`
   unless explicitly requested with `--share-with`; metadata files that Pandoc reads (unknown tags such as `!expr`, multiple YAML documents) stay in,
-  and the isolated build check names any file left out of both builds.
-  instead of stopping it; an unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file is also skipped. After writing and
+  and the isolated build check names any file left out of both builds. An unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file is also skipped. After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count
   and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
@@ -5370,7 +5369,7 @@ Over any other file but a PDF that pdfmd did not write (`pdfmd lat.rst --to gfm`
 you corrected in Word since the last build) the output is written, and the old file is first copied to the backup folder of [`--backup`](#automatic-source-backups---backup-v380-formats-v390), `.backups/` beside it. The warning `output-kept` names the copy.
 pdfmd knows its own outputs by the build records (`build-log`): a second build over its own output says nothing. With
 `build-log: off` or `failed`, or when the output was edited or its record is gone, it cannot know, and keeps a copy. These copies
-are not pruned (kept PDFs carry `.kept` before `.pdf`, so `backup: {pdfs: N}` pruning never removes them in any naming format). A PDF with marks (annotations other than links, form fields, or pdfmd's own `--attach-links` paperclips), Skim notes (`net_sourceforge_skim-app_*` extended
+are not pruned (kept PDFs carry `.kept` before `.pdf`, so `backup: {pdfs: N}` pruning leaves them alone in every naming format; only a document itself named `NAME.kept.md` would share the name). A PDF with marks (annotations other than links, form fields, or pdfmd's own `--attach-links` paperclips that nobody wrote on), Skim notes (`net_sourceforge_skim-app_*` extended
 attributes on macOS, checked even when the PDF bytes match the build record and copied onto the backup), or a PDF that cannot be read
 to check for marks (including encrypted PDFs or when `pypdf` is unavailable) is copied to the backup folder first with the warning
 `output-pdf-marked`. A PDF without marks gets no copy. Set `keep-marked-pdf: false` (under `pdfmd-options:`, in `.pdfmd/config.yaml`,
