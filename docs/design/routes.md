@@ -603,7 +603,7 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
 - Built (3.36.60, `lib/pdfmd_output/keep.py`): a PDF with somebody's own marks is kept too, with `output-pdf-marked`; `keep-marked-pdf: false` switches it off.
   Skim notes (`net_sourceforge_skim-app_*` extended attributes on macOS) are checked even when the PDF's checksum matches the build record, and copied onto the backup
   (a failure refuses the overwrite). Otherwise a PDF matching the build record skips inspection; any other PDF is checked for annotations other than `/Link` and `/Widget`
-  (`pypdf`), and one that cannot be read (corrupt, encrypted, or without `pypdf`) counts as marked. A PDF without marks gets no copy, and identical copies (matching bytes
+  (`pypdf`), and one that cannot be read (corrupt, encrypted, missing a reader dependency, with zero readable pages, or without `pypdf`) counts as marked. A PDF without marks gets no copy, and identical copies (matching bytes
   and Skim attributes) are not made twice. Kept PDFs carry `.kept` before `.pdf` (3.36.61), so `backup: {pdfs: N}` pruning never matches or removes them in any format.
 - Not covered: a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
   export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.

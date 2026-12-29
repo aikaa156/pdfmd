@@ -280,7 +280,9 @@ def pdf_marks_status(path: Path) -> str:
         reader = pypdf.PdfReader(str(path))
         if reader.is_encrypted and not reader.decrypt(""):
             return "unreadable"
+        found_pages = False
         for page in reader.pages:
+            found_pages = True
             raw_annots = page.get("/Annots")
             if raw_annots is None:
                 continue
@@ -296,9 +298,8 @@ def pdf_marks_status(path: Path) -> str:
                 subtype = str(annot.get("/Subtype", "")).lstrip("/")
                 if subtype not in IGNORED_PDF_ANNOT_SUBTYPES:
                     return "marked"
-        return "clean"
-    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError,
-            NotImplementedError, pypdf.errors.PyPdfError):
+        return "clean" if found_pages else "unreadable"
+    except Exception:  # noqa: BLE001 -- fail safe: any reader, crypto or dependency error counts as unreadable
         return "unreadable"
     finally:
         pypdf_logger.setLevel(previous_level)

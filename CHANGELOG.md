@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.62 — 2026-12-29
+
+Pre-edit state: commit `de1c78eb`.
+
+**Any PDF reader error or zero-page PDF now counts as unreadable.** Previously,
+`pdf_marks_status()` in `lib/pdfmd_output/keep.py` only caught `pypdf.errors.PyPdfError`
+and a fixed tuple of built-in exceptions, so `pypdf.errors.DependencyError` (raised for
+AES-encrypted PDFs without `cryptography`) aborted the build with a traceback. It also
+returned `"clean"` when the reader yielded zero pages (for example, after a single-byte
+edit broke the page tree `/Kids` entry). `pdf_marks_status()` now catches any `Exception` as
+`"unreadable"` and returns `"unreadable"` when no pages are found.
+
+Tests: added `test_aes_dependency_error_and_unexpected_reader_error_count_as_unreadable`
+and `test_zero_page_and_broken_page_tree_pdf_count_as_unreadable` to `MarkedPdf` in
+`tests/test_output_guard.py`. Not verified on Windows or Linux.
+
 ## v3.36.61 — 2026-12-29
 
 Pre-edit state: commit `01fb4507`.

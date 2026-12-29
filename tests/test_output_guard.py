@@ -750,6 +750,72 @@ class MarkedPdf(Project):
         self.assertEqual(len(pdfs), 3, [p.name for p in pdfs])
         self.assertEqual([path.read_bytes() for path in pdfs].count(marked), 1)
 
+    def test_aes_dependency_error_and_unexpected_reader_error_count_as_unreadable(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        import pypdf
+
+        data = _make_pdf_bytes()
+        target = self.folder / "notes.pdf"
+        target.write_bytes(data)
+
+        class FakeReader:
+            def __init__(self, exc):
+                self.is_encrypted = True
+                self._exc = exc
+
+            def decrypt(self, _password):
+                raise self._exc
+
+        for exc in (pypdf.errors.DependencyError("cryptography>=3.1 is required for AES algorithm"),
+                    RuntimeError("unexpected reader error")):
+            with self.subTest(exc=type(exc).__name__):
+                if (self.folder / ".backups").exists():
+                    shutil.rmtree(self.folder / ".backups")
+                with mock.patch.object(pypdf, "PdfReader", return_value=FakeReader(exc)):
+                    self.assertEqual(keep.pdf_marks_status(target), "unreadable")
+                    stderr = io.StringIO()
+                    with mock.patch.object(keep, "pdfmd_wrote", return_value=False), \
+                            mock.patch.object(keep, "skim_attributes", return_value={}), \
+                            contextlib.redirect_stderr(stderr):
+                        keep.guard([target], self.folder / "notes.md", "pdf")
+                self.assertIn("could not be read", stderr.getvalue())
+                self.assertEqual(self.kept_bytes(), [data])
+
+    def test_zero_page_and_broken_page_tree_pdf_count_as_unreadable(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+
+        if not self._has_pypdf():
+            self.skipTest("needs pypdf")
+        from pypdf import PdfWriter
+
+        # 0-page PDF
+        buf = io.BytesIO()
+        PdfWriter().write(buf)
+        empty_pdf = buf.getvalue()
+        target = self.folder / "notes.pdf"
+        target.write_bytes(empty_pdf)
+        self.assertEqual(keep.pdf_marks_status(target), "unreadable")
+        done = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done.returncode, 0, done.said)
+        self.assertIn("could not be read", done.stderr)
+        self.assertEqual(self.kept_bytes(), [empty_pdf])
+
+        # Marked PDF with one changed byte in the page tree so reader finds 0 pages
+        shutil.rmtree(self.folder / ".backups")
+        marked = _make_pdf_bytes("Highlight")
+        broken = marked.replace(b"/Kids [", b"/Kidx [", 1)
+        target.write_bytes(broken)
+        self.assertEqual(keep.pdf_marks_status(target), "unreadable")
+        done_broken = self.run_pdfmd(*self.native("notes.md"), log="off")
+        self.assertEqual(done_broken.returncode, 0, done_broken.said)
+        self.assertIn("could not be read", done_broken.stderr)
+        self.assertEqual(self.kept_bytes(), [broken])
+
 
 if __name__ == "__main__":
     unittest.main()
