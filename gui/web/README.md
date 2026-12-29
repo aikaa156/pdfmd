@@ -35,10 +35,12 @@ selected word on the screen (`js/pairs.js`; settings `markBrackets`, `markSameWo
 `pairMarkOpacity`, `bracketScanChars`).
 Find (Ctrl+F) and Find and Replace (Ctrl+H) open a bar in the bottom row in place of the
 status bar (also in focus mode): case, whole words, regular expressions (`$1` in the
-replacement is the first group), ticks at the right edge of the text, a list of every match
-opening upwards over the sheets, and Replace All as one step for Undo. Alt+Enter puts a line
-end into a field (`js/find.js` has the rules, `js/findbar.js` the bar, `words/en.json` its
-words; settings `findSeconds`, `findListMost`).
+replacement is the first group), one search across the text and the live view (`Both`,
+`Only the Text`, `Only the Live View`), marks and ticks at the right edge of both sheets,
+a combined list of every match opening upwards over the sheets, and Replace All as one step
+for Undo. Alt+Enter puts a line end into a field (`js/find.js` has the text rules and
+worker, `js/findpairs.js` live-view indexing and pairing, `js/findbar.js` the bar,
+`words/en.json` its words; settings `findSeconds`, `findListMost`).
 Go to Line (Ctrl+L, or a click on the place in the status bar) takes a line's number, `120:5` for its fifth character or `-1` for the last line (`js/places.js`). Ctrl+=, Ctrl+-
 and Ctrl+0 with the cursor in the text change the size of its letters by `fontSizeStep` pixels
 until the page is closed (`fontSize` is the size it starts with); elsewhere they are the browser's.

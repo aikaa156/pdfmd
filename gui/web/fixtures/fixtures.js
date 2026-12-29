@@ -4877,6 +4877,21 @@ window.FIXTURES = {
     "findOf": "{{at}} of {{all}}",
     "findFound": "{{all}} found",
     "findNone": "Not found",
+    "notHere": "Not here",
+    "onlyText": "only in the text",
+    "onlyLive": "only in the live view",
+    "inText": {
+     "one": "{{n}} in the text",
+     "other": "{{n}} in the text"
+    },
+    "inLive": {
+     "one": "{{n}} in the live view",
+     "other": "{{n}} in the live view"
+    },
+    "scope": "Where to search",
+    "inBoth": "Both",
+    "inTextOnly": "Only the Text",
+    "inLiveOnly": "Only the Live View",
     "replaceWith": "Replace with",
     "replace": "Replace",
     "replaceAll": "Replace All",

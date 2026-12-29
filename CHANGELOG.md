@@ -1,5 +1,48 @@
 # Changelog — pdfmd.py
 
+## v3.36.93a — 2026-12-30 — Colophon 0.6.62
+
+Pre-edit state: commit `a6950f68`.
+
+**Colophon searches the text and the live view as one**, with a sheet chooser (`Both`,
+`Only the Text`, `Only the Live View`), conservative place pairing across both sheets,
+live-view marks and ticks, and a combined match list.
+
+- Added `gui/web/js/findpairs.js` (pure functions, no DOM): indexes each live-view block's
+  laid-out text by `pdffind.js`'s rules with `normalize("NFKC")`, case folding (`Aa`),
+  whole words (`W`), and exact back-mapping to the original DOM pieces (covering Kazakh
+  letters and decomposed `й`). Aligns matches within each block-to-lines pair in order by
+  `CONTEXT_LETTERS` (10, a named constant; no sensible user knob) letters before and after
+  without markup, skips matches strictly inside comments, link destinations, tags and
+  attributes, and keeps unpaired places in text order with live-only places after their
+  block. 5,000 paired matches across both sheets run in 99.4 ms under Node (73 ms warm).
+- Extended `gui/web/js/find.js`'s worker protocol with block search so regular expressions
+  (`.*`) on live-view blocks always run in a worker under the same `findSeconds` time
+  limit as the text search, never in the page.
+- Updated `gui/web/js/findbar.js`, `gui/web/js/app.js`, `gui/web/css/app.css`,
+  `gui/web/index.html` and `gui/web/words/en.json` (synced to `fixtures/fixtures.js`):
+  added the upward 176 px sheet-chooser menu (28 px rows, resets to `Both` on open or
+  when a second sheet returns, holds while open, hidden with one sheet), counts of paired
+  places (`"2 of 4, only in the text"` / `", only in the live view"` with the suffix in
+  `--dim`), `"Not here"` with `"N in the live view"` / `"N in the text"` (opening the
+  other sheet beside it when only one is shown), mirror marks (`--ed-mirror` / `--mirror`,
+  and scrolling to the next block without marking for a comment), Replace disabled at
+  live-only places and omitted in `Only the Live View` (with Replace All showing the text
+  count), combined match list, CSS Custom Highlight API marks with temporary-span
+  fallback, live-view ticks on `#previewBody`, and count holding while the live view
+  re-renders while text search never waits. With only the text shown, or on a file
+  without a live view or a stopped/failed live view, nothing is rendered for the search
+  and the bar behaves as in Part A. Output PDF search and the standalone reader stay as
+  they are.
+- Updated `docs/design/colophon.md`, `gui/web/README.md`, `TODO.md` and `gui/web/js/selftest.js`.
+- Repaired in the review: a render that starts clears the clock of the one that waited; Next and
+  Replace go by the new text while the live view still renders; a click into the text takes the
+  search back there; the live view's ticks follow a change of the window's size; a row of the
+  list without a note ended in the word "null".
+- Tests: `tests/test_web.py` (pairing, workers, 5,000 matches, Kazakh letters) and the page's own
+  checks in Edge at 1400 and 1280 px, looked at in the light and the dark look and at 640 px. Not
+  tried in Safari, Firefox and the apps' own windows.
+
 ## v3.36.93 — 2026-12-30 — Colophon 0.6.61
 
 Pre-edit state: commit `f6deec65`.

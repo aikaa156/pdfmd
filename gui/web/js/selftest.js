@@ -594,9 +594,10 @@
       const type = async (f, t) => { f.value = t; f.dispatchEvent(new Event("input")); await calm(); }, hit = async (f, key, more = {}) => { f.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); await calm(); };
       const marks = () => $$("#editor .cm-found").map(m => m.textContent).join("|"), now = () => $$("#editor .cm-found-now").length, put = async t => { S.editor.setSelection(0, text().length); S.editor.replaceSelection(t, false); S.editor.setSelection(0); await sleep(30); };
       const col = v => { const p = document.createElement("span"); p.style.backgroundColor = `var(${v})`; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
-      const pause = S.settings.statusDelayMs, saves = S.settings.autosaveDelayMs; S.settings.statusDelayMs = "20"; S.settings.autosaveDelayMs = "0";
+      const pause = S.settings.statusDelayMs, saves = S.settings.autosaveDelayMs, rDelay = S.settings.renderDelayMs; S.settings.statusDelayMs = "20"; S.settings.autosaveDelayMs = "0"; S.settings.renderDelayMs = "20";
       if (slow === 1 && location.protocol === "file:") window.Worker = null;      // the headless run from the disk has a clock of its own, which no worker keeps up with: the bar searches in the page
-      await window.appOpen("notes.md"); await sleep(60); const before = text(); await put("One two one\ntwo ONE\nx one\n");
+      window.appCommand("view.split"); $("#viewSeg [data-view=html]").click();        // the search takes the live view in only where it is seen
+      await window.appOpen("notes.md"); await sleep(60); const before = text(); await put("One two one\ntwo ONE\nx one\n"); await soon(() => $("#live").textContent.includes("One two one"));
       window.appCommand("edit.find"); await sleep(60);
       { const real = window.Worker; let asked = 0; window.Worker = class { constructor() { asked++; setTimeout(() => this.onerror({ preventDefault() {} }), 30); } postMessage() {} terminate() {} };
         const own = document.createElement("div"), bar = AppFindBar(own, { editor: () => S.editor, readable: () => true, num: k => +S.settings[k], label: () => "", words: () => S.words.find }); bar.open(); const f = own.querySelector("textarea"); f.value = "two"; f.dispatchEvent(new Event("input")); await sleep(120);
@@ -642,13 +643,103 @@
       // 5,000 matches stay fast with at most one tick per pixel row; Kazakh and Russian letters keep working
       { const saved = text(); await put("word\n".repeat(5000)); await type(what, "word");
         const tickCount = $$("#editor .findTicks i").length;
-        check("5,000 matches cap ticks to at most one per pixel row", says().endsWith(" of 5,000") && tickCount > 0 && tickCount <= $("#editor").clientHeight, says() + " ticks:" + tickCount);
-        await put("Ә Ғ Қ Ң Ө Ұ Ү Һ І ә ғ қ ң ө ұ ү һ і\nмаи\u0306 май\nОтчёт отчёт\n");
+        check("5,000 matches cap ticks to at most one per pixel row", says().includes(" of 5,000") && tickCount > 0 && tickCount <= $("#editor").clientHeight, says() + " ticks:" + tickCount);
+        await put("Ә Ғ Қ Ң Ө Ұ Ү Һ І ә ғ қ ң ө ұ ү һ і\nмаи\u0306 май\nОтчёт отчёт\n"); await soon(() => $("#live").textContent.includes("Отчёт"));
         await type(what, "ә ғ қ ң ө ұ ү һ і"); const kz = says();
-        await type(what, "и\u0306"); const decomposed = says();
+        await type(what, "и\u0306"); const decomposedBoth = says();
+        $("#findScope").click(); $$("#findScopeMenu button")[1].click(); await calm(); const decomposedText = says();
+        $("#findScope").click(); $$("#findScopeMenu button")[0].click(); await calm();
         await type(what, "ОТЧЁТ"); const ru = says();
-        check("Kazakh and Russian letters are found as before", kz.endsWith(" of 2") && decomposed === "1 of 1" && ru.endsWith(" of 2"), [kz, decomposed, ru].join(" / "));
-        await put(saved); await type(what, "on"); }
+        check("Kazakh and Russian letters are found across text and live view", kz.endsWith(" of 2") && decomposedBoth.startsWith("1 of 2") && decomposedText === "1 of 1" && ru.endsWith(" of 2"), [kz, decomposedBoth, decomposedText, ru].join(" / "));
+        await put(saved); await soon(() => $("#live").textContent.includes("One two")); await type(what, "on"); }
+      // Part B: one search across text and live view (chooser, pairing, mirror marks, comments, Replace, Not here, single sheet, narrow 640px)
+      { const realRender = api.renderLive, savedText = text();
+        const lakeText = "# The harbour\n\nAralsk was a *fishing port*. The water drew\nback so far that the **ships stayed behind**\nin the sand.\n\n<!-- find the water level for 1960 -->\n\nTwo rivers fed the lake:\n\n## The north comes back\n\nIn 2005 a dam closed off the northern part,\nthe [Small Aral](north.md). The water has\nrisen since, and it is less salty [@atlas].\n";
+        const lakeHtml = '<h1 data-pos="notes.md@1:1-2:1">The harbour</h1>'
+          + '<p data-pos="notes.md@3:1-6:1">Aralsk was a <em>fishing port</em>. The water drew back so far that the <strong>ships stayed behind</strong> in the sand.</p>'
+          + '<p data-pos="notes.md@9:1-10:1">Two rivers fed the lake:</p>'
+          + '<h2 data-pos="notes.md@11:1-12:1">The north comes back</h2>'
+          + '<p data-pos="notes.md@13:1-16:1">In 2005 a dam closed off the northern part, the <a href="north.md">Small Aral</a>. The water has risen since, and it is less salty (Water Atlas 2005).</p>';
+        let renderCalls = 0, holdRender = null;
+        api.renderLive = async () => { renderCalls++; api.lastRender = { live: true, kept: 0, rendered: 1 }; if (holdRender) await holdRender; return lakeHtml; };
+        await put(lakeText); await soon(() => $("#live").textContent.includes("Water Atlas 2005"));
+        S.editor.setSelection(0); await type(what, "water");
+        const scopeBtn = $("#findScope"), scopeMenu = $("#findScopeMenu"), otherBtn = $("#findOther");
+        const liveTicks = () => $$("#previewBody .findTicks i");
+        const liveNow = () => (typeof CSS !== "undefined" && CSS.highlights ? (CSS.highlights.get("colophon-found-now")?.size || 0) : $$("#live .liveFound.now").length);
+        const liveOther = () => (typeof CSS !== "undefined" && CSS.highlights ? (CSS.highlights.get("colophon-found")?.size || 0) : $$("#live .liveFound:not(.now)").length);
+        check("Both pairs text and live view matches and marks both sheets with ticks", !scopeBtn.hidden && scopeBtn.textContent.trim() === "Both" && says() === "1 of 4" && liveNow() === 1 && liveOther() === 2 && liveTicks().length >= 2 && $$("#previewBody .findTicks i.now").length === 1 && !$$("#live .mirror").length, [says(), liveNow(), liveOther(), liveTicks().length].join(" "));
+        await hit(what, "Enter");
+        const commentSays = says(), commentDim = $("#findSays .dim")?.textContent || "", commentLiveMirrors = $$("#live .mirror").length;
+        check("a comment is only in the text and marks nothing in the live view", commentSays === "2 of 4, only in the text" && commentDim.includes("only in the text") && commentLiveMirrors === 0 && liveNow() === 0, [commentSays, commentDim, commentLiveMirrors].join(" / "));
+        // 640 px narrow check with "Both" and "2 of 4, only in the text"
+        { const shown = id => getComputedStyle($("#" + id)).display !== "none";
+          bar.style.width = "640px"; await sleep(20);
+          const fit640 = bar.offsetHeight === 44 && shown("findScope") && shown("findList") && shown("findMore") && $("#find .frame").offsetWidth >= 170;
+          bar.style.width = ""; await sleep(20);
+          check("at 640 px with Both and suffix everything stays in one 44 px row", fit640); }
+        await hit(what, "Enter"); const thirdSays = says();
+        await hit(what, "Enter"); const fourthSays = says();
+        const edMirrors = $$("#editor .cm-mirror").length;
+        window.appCommand("edit.replace"); await sleep(40);
+        const repDisabledAtLive = $("#findReplace").disabled, repAllText = $("#findReplaceAll").textContent;
+        check("a live-only place mirrors its lines in the text, disables Replace and counts text for Replace All", thirdSays === "3 of 4" && fourthSays === "4 of 4, only in the live view" && edMirrors > 0 && repDisabledAtLive && repAllText === "Replace All 3 in the Text", [thirdSays, fourthSays, edMirrors, repDisabledAtLive, repAllText].join(" / "));
+        $("#findList").click(); await sleep(40);
+        const listDim = $$("#findRows .hit")[3]?.querySelector(".where")?.textContent || "";
+        check("the combined list marks live-only places in --dim", $$("#findRows .hit").length === 4 && listDim === "only in the live view", $$("#findRows .hit").length + " " + listDim);
+        $("#findList").click();
+        // Chooser menu opens upwards, 176 wide, rows 28 high
+        scopeBtn.click(); await sleep(20);
+        const mr = scopeMenu.getBoundingClientRect(), sr = scopeBtn.getBoundingClientRect(), rowH = $$("#findScopeMenu button")[0].offsetHeight;
+        check("the scope menu opens upwards, 176 px wide with 28 px rows", !scopeMenu.hidden && mr.bottom <= sr.top + 1 && Math.abs(mr.width - 176) <= 2 && rowH === 28, [mr.bottom, sr.top, mr.width, rowH].join(" "));
+        // Only the Text: live view unmarked, Replace works, Not here + "1 in the live view"
+        $$("#findScopeMenu button")[1].click(); await calm();
+        const textOnlyClean = scopeBtn.textContent.trim() === "Only the Text" && !liveNow() && !liveOther() && !liveTicks().length && !says().includes("only in");
+        window.appCommand("edit.find"); await sleep(20); const keptChoice = scopeBtn.textContent.trim() === "Only the Text";
+        await type(what, "Atlas 2005");
+        const notHereLive = says() === "Not here" && !otherBtn.hidden && otherBtn.textContent === "1 in the live view";
+        otherBtn.click(); await calm();
+        const jumpedLive = scopeBtn.textContent.trim() === "Both" && says() === "1 of 1, only in the live view";
+        check("Only the Text clears live marks, keeps choice on Cmd+F, and Not here jumps to the live view", textOnlyClean && keptChoice && notHereLive && jumpedLive, [textOnlyClean, keptChoice, notHereLive, jumpedLive].join(" "));
+        // Only the Live View leaves out the Replace row and clears text marks
+        scopeBtn.click(); $$("#findScopeMenu button")[2].click(); await calm();
+        check("Only the Live View hides the Replace row and text marks", $("#find .replaceRow").hidden && !marks(), String($("#find .replaceRow").hidden) + " " + marks());
+        // Link URL only in text mirrors its paragraph in live view
+        scopeBtn.click(); $$("#findScopeMenu button")[0].click(); await calm();
+        await type(what, "north.md");
+        check("a link URL only in the text mirrors its paragraph in the live view", says() === "1 of 1, only in the text" && $$("#live .mirror").length === 1, says() + " " + $$("#live .mirror").length);
+        // Single sheet (live only): chooser hidden, Not here + "1 in the text" shows both sheets
+        window.appCommand("view.previewOnly"); await calm();
+        const oneSheetNoScope = scopeBtn.hidden;
+        await type(what, "level");
+        const oneSheetNotHere = says() === "Not here" && !otherBtn.hidden && otherBtn.textContent === "1 in the text";
+        otherBtn.click(); await calm();
+        check("single live sheet hides chooser and Not here opens the text beside it", oneSheetNoScope && oneSheetNotHere && S.layout === "split" && !scopeBtn.hidden && says() === "1 of 1, only in the text", [oneSheetNoScope, oneSheetNotHere, S.layout, says()].join(" "));
+        // Single sheet (editor only): nothing is rendered for the search
+        window.appCommand("view.editorOnly"); await calm();
+        const callsBefore = renderCalls;
+        await type(what, "Atlas 2005");
+        check("editor-only hides chooser, renders nothing for search and says Not found", scopeBtn.hidden && renderCalls === callsBefore && says() === "Not found" && otherBtn.hidden, [scopeBtn.hidden, renderCalls - callsBefore, says()].join(" "));
+        window.appCommand("view.split"); await calm();
+        // While live view is rendering, count stays the last one and text search never waits
+        await type(what, "water"); S.editor.setSelection(text().length); await calm(); const beforePending = says();
+        let releaseRender; holdRender = new Promise(r => { releaseRender = r; });
+        S.editor.replaceSelection("\nExtra water.\n", false);
+        await sleep(60);
+        const textUpdatedFast = $$("#editor .cm-found").length === 4, countHeld = says() === beforePending;
+        await hit(what, "Enter"); const wrapped = sel();                    // the places are already those of the new text
+        holdRender = null; releaseRender(); await sleep(80);
+        check("Next goes by the new text while the live view is still rendering", wrapped.toLowerCase() === "water", wrapped);
+        check("while live view renders, text search updates immediately and count holds until both are there", textUpdatedFast && countHeld, [textUpdatedFast, countHeld, beforePending, says()].join(" "));
+        // Non-markdown file hides chooser
+        await window.appOpen("refs.bib"); await calm();
+        const bibNoScope = scopeBtn.hidden;
+        await window.appOpen("notes.md"); await calm();
+        check("a file without a live view hides the chooser", bibNoScope);
+        api.renderLive = realRender;
+        await put(savedText); await soon(() => $("#live").textContent.includes("One two"));
+        if (!$("#find .replaceRow").hidden) $("#findMore").click();
+        await type(what, "on"); }
       S.editor.setSelection(0); S.editor.replaceSelection("on ", false); await calm(); check("an edit is looked at again", says().includes("5"), says());
       await window.appOpen("report.md"); await calm(); const other = says(); await window.appOpen("notes.md"); await calm(); check("another tab has its own matches", other !== says() && says().includes("5"), other + ", " + says());
       S.editor.setSelection(3, 6); window.appCommand("edit.findSelection"); await calm(); check("Use Selection for Find", what.value === "two" && says() === "1 of 2", what.value + " " + says());
@@ -671,7 +762,7 @@
       check("the plain text box is searched and changed too", plainly === "1 of 2" && text() === "1 two 1", plainly + JSON.stringify(text()));
       if (!$("#find .replaceRow").hidden) $("#findMore").click();
       await hit(what, "Escape"); window.appCommand("view.codeMirror"); await sleep(60); await put(before); await type(what, ""); by.value = "";
-      S.settings.statusDelayMs = pause; S.settings.autosaveDelayMs = saves; for (const p of S.tabs.filter(p => !order.includes(p))) await window.appCloseTab(p); await window.appOpen(start); await sleep(60); }
+      S.settings.statusDelayMs = pause; S.settings.autosaveDelayMs = saves; S.settings.renderDelayMs = rDelay; for (const p of S.tabs.filter(p => !order.includes(p))) await window.appCloseTab(p); await window.appOpen(start); await sleep(60); }
 
     // Windows' number keys: the window has no menu bar that would have them, a browser keeps them for its own tabs
     { const host = window.__colophonHost, start = S.cur, key = (n, more) => { const e = new KeyboardEvent("keydown", { key: "" + n, code: "Digit" + n, ctrlKey: true, bubbles: true, cancelable: true, ...more }); $("#editor .cm-content").dispatchEvent(e); return e.defaultPrevented; };

@@ -20,7 +20,7 @@
   const PLATFORM = "browser";    // the platform this page runs as: rows whose `platforms` lack it are hidden. "browser" in the apps too: a row for the Mac alone belongs to the Mac's own Settings window, and would do nothing here
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
-              engine: "", editor: null, renderTimer: 0, renderedFor: "", building: false, historyLane: "edits", sideTab: "General", searchQ: "",
+              engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, historyLane: "edits", sideTab: "General", searchQ: "",
               left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {} };      // where the caret was in the files that were closed
 
   // ---------- small helpers ----------------------------------------------------------------------------------------------------
@@ -96,7 +96,25 @@
     S.editor.onSelection(onSelection);
     S.editor.onScroll(() => S.together?.textScrolled());
     setIndent(); sizeText(); spaceText(); setPairs(); S.editor.setReadOnly?.(!!S.mdz?.readOnly());
-    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, ticksHost: () => $("#editor"), readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(), num, label: keyLabel, words: () => S.words?.find || {} });
+    if (!S.find) S.find = AppFindBar($("#find"), {
+      editor: () => S.editor, ticksHost: () => $("#editor"), readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(),
+      num, label: keyLabel, words: () => S.words?.find || {},
+      live: {
+        sheets: () => {
+          if (!file() || file().view) return "none";
+          const hasLive = kindOf(S.cur) === "markdown" && S.liveStatus !== "failed" && S.liveStatus !== "stopped";
+          if (S.layout === "split" && S.view === "html" && hasLive) return "both";
+          if (S.layout === "preview" && S.view === "html" && hasLive) return "live";
+          return "text";
+        },
+        rendering: () => S.liveStatus === "rendering" || !!S.renderTimer,
+        root: () => $("#live"), view: () => $("#liveView"), ticksHost: () => $("#previewBody"),
+        blockLines,
+        showBoth: () => { if (S.layout !== "split") setLayout("split"); if (S.view !== "html") setView("html"); },
+        restTogether: () => S.together?.rest(),
+        lastSide: () => S.lastSide,
+      },
+    });
     S.editor.outside?.onChange(() => { if (waiting() !== drawTabs.waiting) renderTabs(); else { renderNotice(); reportState(); } saveSoon(); });
     applySyntax(S.cur);
   }
@@ -517,7 +535,11 @@
     renderTabs(); saveSoon(); S.find?.edited();
     countText();
     const mode = effectiveMode();
-    if (mode === "instant") { clearTimeout(S.renderTimer); S.renderTimer = setTimeout(() => renderLive(), num("renderDelayMs")); }
+    if (mode === "instant") {
+      clearTimeout(S.renderTimer);
+      if (S.layout === "split" || S.layout === "preview") S.find?.liveRendering?.();
+      S.renderTimer = setTimeout(() => renderLive(), num("renderDelayMs"));
+    }
     else banner(mode === "watch" ? "Live view follows the saved text (render: watch). Save to update it." : "Live view is older than the text (render: manual). " + keyLabel("view.reload") + " renders it.");
   }
   // The numbers in the status bar, of the text and of what is selected. Like the Mac's: a text of up to `statusSliceChars` characters is counted at once, a longer
@@ -619,18 +641,20 @@
   }
   let asked = 0, drawn = 0;                       // live views asked for, and the newest that is on the screen
   async function renderLive(fromSave, force = false) {
+    clearTimeout(S.renderTimer); S.renderTimer = 0;        // this one takes the place of one that waits
     const f = file(); if (!f) return;
     if (f.view) {
       const live = $("#live"); $("#liveWait").hidden = true; banner(""); live.replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here.")); webStrip();
-      liveBlocks = null; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
+      liveBlocks = null; S.liveStatus = "none"; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
       return;
     }
     const text = S.editor.getText();
-    if (kindOf(S.cur) !== "markdown") { renderOther(text); return; }
+    if (kindOf(S.cur) !== "markdown") { S.liveStatus = "none"; renderOther(text); S.find?.liveFailed?.(); return; }
     const unchanged = text === f.original, path = S.cur, turn = ++asked;
     const late = () => S.cur !== path || turn < drawn;      // another file is in front meanwhile, or a newer text of this one was quicker
+    S.liveStatus = "rendering"; S.find?.liveRendering?.();
     let html;
-    try { html = await api.renderLive(path, text, unchanged, force); } catch (e) { if (!late()) { $("#liveWait").hidden = true; banner("The live view could not render: " + e.message + " (it shows the last render)"); } return; }
+    try { html = await api.renderLive(path, text, unchanged, force); } catch (e) { if (!late()) { $("#liveWait").hidden = true; S.liveStatus = "failed"; banner("The live view could not render: " + e.message + " (it shows the last render)"); S.find?.liveFailed?.(); } return; }
     if (late()) return;
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
@@ -638,10 +662,12 @@
     const made = harmless(html); webPictures(made.content); if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); webStrip(); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
+    S.liveStatus = st.stopped || st.limit ? "stopped" : "ready";
     if (says.length) banner(says[0] + (says.length > 1 ? ` (and ${says.length - 1} more)` : ""), says.join("\n"));
     else banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
     S.renderedFor = S.cur; S.lastHtml = html;
     if (S.channel) S.channel.postMessage({ html });
+    if (S.liveStatus === "stopped") S.find?.liveFailed?.(); else S.find?.liveRendered?.();
     mirror(S.editor.selection());
     if (another) S.together?.followText();              // while one types the view stays where it is
   }
@@ -652,8 +678,16 @@
   let split = { text: null, lines: [] };          // the lines of the text, worked out once per text: a long one has hundreds of blocks
   const linesOf = text => { if (split.text !== text) split = { text, lines: text.split("\n") }; return split.lines; };
   function blockLines(node) {
-    const m = /@(\d+):\d+-(\d+):(\d+)$/.exec(node.getAttribute("data-pos") || ""); if (!m) return null;
-    const a = +m[1], c = +m[2], d = +m[3];
+    const raw = node.getAttribute("data-pos") || "", at = raw.indexOf("@");
+    if (at < 0) return null;
+    let a = Infinity, c = 0, d = 1;
+    for (const part of raw.slice(at + 1).split(";")) {
+      const m = /^(\d+):\d+-(\d+):(\d+)$/.exec(part); if (!m) return null;
+      const sa = +m[1], ec = +m[2], ed = +m[3];
+      if (sa < a) a = sa;
+      if (ec > c || (ec === c && ed > d)) { c = ec; d = ed; }
+    }
+    if (!Number.isFinite(a)) return null;
     let end = d === 1 && c > a ? c - 1 : c;
     const next = node.nextElementSibling && /@(\d+):/.exec(node.nextElementSibling.getAttribute("data-pos") || "");
     if (next) end = Math.min(end, +next[1] - 1);
@@ -664,10 +698,12 @@
   function onSelection(sel) {
     $("#stPos").textContent = sel.line + ":" + (AppCounts.count(S.editor.slice(sel.start, sel.at)).characters + 1);
     countSelection(); S.find?.selected();
+    if (S.find?.ownsMirror?.()) return;
     S.together?.caretMoved(); mirror(sel);
   }
   // The blocks of the view that the selected lines belong to are marked.
   function mirror(sel) {
+    if (S.find?.ownsMirror?.()) return;
     $$("#live .mirror").forEach(n => n.classList.remove("mirror"));
     if (!flag("mirrorSource") || sel.from === sel.to) return;
     const starts = lineStarts(S.editor.getText());
@@ -689,7 +725,7 @@
     moving = setTimeout(() => { moving = 0; const at = pointer && document.elementFromPoint(...pointer); if (at) markUnder(at); }, num("mirrorRestMs"));
   }, { passive: true });
   function markUnder(at) {
-    if (!flag("mirrorSource") || !S.editor) return;
+    if (!flag("mirrorSource") || !S.editor || S.find?.ownsMirror?.()) return;
     const n = at.closest && at.closest("#live [data-pos]");
     if (!n) { S.editor.decorate([]); return; }
     const r = blockLines(n); if (!r) return;
@@ -1201,7 +1237,7 @@
     if (l === "tab" && window.NATIVE) return;
     if (l === "tab") { window.open(location.pathname + "#preview", "app-preview"); toast("Preview opened in a browser tab; it follows this page"); return; }
     if (l === "focus" && S.layout !== "focus" && flag("focusHint")) toast("Focus mode: press Esc to leave it", 4500);
-    S.layout = l; document.body.dataset.layout = l; $("#resultBtn").setAttribute("aria-pressed", String(resultShown())); api.store.set("layout", l); reportState(); S.together?.followText();
+    S.layout = l; document.body.dataset.layout = l; $("#resultBtn").setAttribute("aria-pressed", String(resultShown())); api.store.set("layout", l); reportState(); S.together?.followText(); S.find?.layoutChanged?.();
   }
   const resultShown = () => S.layout === "split" || S.layout === "preview";
   const stacked = () => S.layout === "split" && matchMedia("(max-width: 700px)").matches;       // a narrow window: the result stands under the text (app.css)
@@ -1213,7 +1249,7 @@
     $("#pdfEmpty span").textContent = S.building && !S.exporting ? "The PDF is being made…" : "No PDF yet."; $("#buildFirst").hidden = S.building;
     $("#logEmpty").hidden = !!$("#log").textContent; $("#logEmpty").textContent = S.exporting ? "The file is being made…" : S.building ? "The PDF is being made…" : "Nothing has been built yet."; showAge();
   }
-  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); }
+  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
   // A menu of commands.json, with the commands that this page has and can do where it runs. What the Mac keeps in the Colophon menu stands at the end
   // of another one here (`noAppMenu`).
   function menuItems(id) {
@@ -1675,6 +1711,8 @@
     S.asks = { "insert.image": asks.image, "insert.table": asks.table };
     S.together = AppTogether.start({ view: $("#liveView"), text: $("#editor"), scroller: () => $("#editor .cm-scroller") || $("#editor textarea"), editor: () => S.editor, blocks: blocksNow,
       on: () => flag("scrollTogether") && S.layout === "split" && S.view === "html" && S.renderedFor === S.cur && !!file() && !file().view });
+    $("#editor").addEventListener("pointerdown", () => { S.lastSide = "text"; }, { capture: true, passive: true });
+    $("#liveView").addEventListener("pointerdown", () => { S.lastSide = "live"; }, { capture: true, passive: true });
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
     mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
