@@ -1,5 +1,40 @@
 # Changelog — pdfmd.py
 
+## v3.36.92 — 2026-12-30 — Colophon 0.6.60
+
+Pre-edit state: commit `1a671de1`.
+
+**The PDF reader has a print window of its own** (a contributor's pull request 42, merged
+as it is, and two repairs). Print shows the sheets as they will come out and sends the
+same PDF to the printer or to Save PDF, with the marks that are not saved yet; the file
+itself is not touched.
+
+- Paper A4 or Letter; all pages, this one, those with marks, or numbers such as `1-3, 5`; own marks
+  on or off.
+- Normal, 2 or 4 pages on a sheet, Booklet (filled up with empty pages after the choice of
+  pages), Cut up (the same page 2, 3 or 4 times) and Poster (four sheets, 10 mm overlap),
+  laid out with pypdf in `lib/pdfmd_serve/reader_print.py`.
+- Windows: the printers, their paper and whether they turn it are asked from the system. A printer
+  that prints one side only gets a test sheet once, then the fronts, "Put the stack back", and the
+  backs. A browser keeps its own dialog.
+- The reader's words in English, Russian and Kazakh, changed without loading the PDF again.
+
+The repairs:
+
+- **A scan stored as JPEG 2000 came out blank**, in the preview and so on paper: the print window
+  opened its PDF without telling pdf.js where the decoder lies. Reader and print window now share
+  one list of options (`AppPdf.source()`).
+- **A PDF that pypdf cannot lay out could not be printed at all**: one with a password,
+  one locked by its owner with AES where the `cryptography` package is missing, one with a
+  broken end. The window now says that the system can print it as it is, and "System
+  print…" does that, on Windows too.
+
+Tests: `tests/test_pdf_reader.py`; the node scripts `tests/reader-sides.cjs`,
+`tests/reader-browser.cjs` and the new `tests/reader-print.cjs` run from
+`tests/test_reader_browser.py` where Playwright is installed. The two repairs fail there
+before and pass now. Marks on turned pages looked at in pictures. Not verified: any real
+printer, Windows by hand, the Russian and Kazakh words.
+
 ## v3.36.91a — 2026-12-30
 
 Pre-edit state: commit `b4df57a5`.

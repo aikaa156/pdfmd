@@ -441,6 +441,7 @@ if(!layout){
   await printing.getByRole('button',{name:'Cancel'}).click();
   await printing.waitFor({state:'detached'});
   assert.equal(await native.evaluate(()=>said.filter(m=>m.command==='printSheets').length),4,'Cancel must not start backs');
+  await native.waitForTimeout(400); // On a Mac a key pressed right after the dialog went is lost.
   await native.keyboard.press('Control+p');
   await printing.locator('canvas').first().waitFor();
   await devices([{name:'Mock rear',paper:['A4'],duplex:false}]);

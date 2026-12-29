@@ -536,7 +536,7 @@
             !decode(bytes.subarray(-1024)).includes("%%EOF") ? "short" : "damaged";
         }
         const digest = o.reader ? await crypto.subtle.digest("SHA-256", bytes) : null;
-        const task = lib.getDocument({ data: bytes, useWasm: false, wasmUrl: new URL("vendor/pdfjs/", document.baseURI).href, isEvalSupported: false, enableXfa: false });
+        const task = lib.getDocument(source(bytes));
         let locked = false; task.onPassword = o.password ? (resume, code) => {
           locked = true;
           o.password(resume, code === 2); // pdf.js INCORRECT_PASSWORD (the bundled build omits the enum)
@@ -574,5 +574,7 @@
       close() { closed = true; clearTimeout(timer); clearTimeout(resize.t); document.removeEventListener("pointerup", outside); document.removeEventListener("selectionchange", selecting); document.removeEventListener("pointerup", restful); document.removeEventListener("pointercancel", restful); watch.disconnect(); pages.forEach(drop); doc?.destroy(); box.remove(); },
     };
   }
-  root.AppPdf = { open, load };
+  // What pdf.js is told of every PDF, the print window's too: without wasmUrl a JPEG 2000 picture stays blank.
+  const source = data => ({ data, useWasm: false, wasmUrl: new URL("vendor/pdfjs/", document.baseURI).href, isEvalSupported: false, enableXfa: false });
+  root.AppPdf = { open, load, source };
 })(typeof window === "undefined" ? globalThis : window);
