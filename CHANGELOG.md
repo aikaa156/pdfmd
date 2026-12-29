@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.78a — 2026-12-29
+
+Pre-edit state: commit `bc6ae92a`.
+
+Tests only: a project whose kit has a value that does not fit its tag is refused by
+`-o x.mdz`, `--share` and `--share-list` with the kit's name and without a traceback, and
+an archive that was there before stays as it was
+(`test_a_kit_with_a_wrong_value_is_named_and_the_old_archive_stays`; it fails with the kit
+reader of 3.36.75). The tests of 3.36.77 and 3.36.78 raise the errors by hand and could
+not notice this. A reviewer also compared both versions on 2,772 damaged projects; the
+kits were the only difference.
+
 ## v3.36.78 — 2026-12-29
 
 Pre-edit state: commit `f0dc7512`.

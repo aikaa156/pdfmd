@@ -832,6 +832,25 @@ class NarrowedErrorHandlers(WriteBase):
         self.assertEqual(existing.read_bytes(), before)
         self.assertEqual(list(self.work.glob(".pdfmd-mdz-*.part")), [])
 
+    def test_a_kit_with_a_wrong_value_is_named_and_the_old_archive_stays(self):
+        project = self.work / "bad-kit"
+        self.write(project / "report.md", "---\npdfmd-options: {kit: ./k}\n---\n\nBody.\n")
+        out = project / "out.mdz"
+        env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1"}
+        for value in ("!!timestamp foo", '!!int ""', "!!bool foo"):
+            self.write(project / "k" / "k.kit", f"kit-format: 1\nname: k\nx: {value}\n")
+            for command in (["-o", "out.mdz"], ["--share", "out.mdz", "--share-whole"], ["--share-list"]):
+                with self.subTest(value=value, command=command):
+                    out.write_bytes(b"the old one")
+                    done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "report.md", *command], cwd=project, env=env,
+                                          capture_output=True, text=True, encoding="utf-8")
+                    said = done.stdout + done.stderr
+                    self.assertEqual(done.returncode, 1, said)
+                    self.assertNotIn("Traceback", said)
+                    self.assertIn("k.kit: not valid YAML (a value does not fit its tag)", said)
+                    self.assertEqual(out.read_bytes(), b"the old one")
+                    self.assertEqual(sorted(path.name for path in project.iterdir()), ["k", "out.mdz", "report.md"])
+
     def test_listed_errors_for_all_twelve_handlers_keep_fallback_behaviour(self):
         import argparse
         import io
