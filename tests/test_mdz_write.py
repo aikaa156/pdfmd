@@ -786,5 +786,231 @@ class ExtendedAttributes(WriteBase):
         self.assertEqual(xattr.get_xattr(out, "com.apple.metadata:_kMDItemUserTags"), self.TAGS)
 
 
+class NarrowedErrorHandlers(WriteBase):
+    def test_real_bad_inputs_and_full_disk_keep_exact_behaviour(self):
+        import argparse
+        import errno
+        import io
+        import zipfile
+        from contextlib import redirect_stderr, redirect_stdout
+        from pdfmd_mdz import writer
+
+        # Cut-off existing ZIP at the destination, broken YAML, and non-UTF-8 auxiliary files.
+        proj = self.work / "bad-inputs"
+        doc = self.write(proj / "report.md", "---\ntitle: [\n---\n\nBody.\n")
+        self.write(proj / "metadata.yaml", b"\xff\xfeinvalid utf-8:\n  : [\n")
+        self.write(proj / "preamble.tex", b"\xff\xfe\\usepackage{foo}\n")
+        out = self.work / "cutoff.mdz"
+        out.write_bytes(b"PK\x03\x04truncated-zip")
+        writer.write_mdz(doc, out)
+        self.assertTrue(zipfile.is_zipfile(out))
+
+        # File without read permission is skipped without aborting the archive.
+        locked = self.write(proj / "secret.txt", "locked")
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o644)
+        if not os.access(locked, os.R_OK):
+            out_locked = self.work / "locked.mdz"
+            writer.write_mdz(doc, out_locked)
+            with zipfile.ZipFile(out_locked) as zf:
+                self.assertNotIn("secret.txt", zf.namelist())
+
+        # Full disk on write cleans up the temp file, keeps any earlier archive, and returns exit 1.
+        existing = self.work / "full.mdz"
+        writer.write_mdz(doc, existing)
+        before = existing.read_bytes()
+        args = argparse.Namespace(path=[str(doc)], batch=False, report=False, out=existing,
+                                  no_auto=None, metadata_file=None, pandoc_options=[])
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(zipfile.ZipFile, "writestr",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            rc = writer.write_command(args)
+        self.assertEqual(rc, 1)
+        self.assertIn("could not write .mdz", stderr.getvalue())
+        self.assertIn("No space left on device", stderr.getvalue())
+        self.assertEqual(existing.read_bytes(), before)
+        self.assertEqual(list(self.work.glob(".pdfmd-mdz-*.part")), [])
+
+    def test_listed_errors_for_all_twelve_handlers_keep_fallback_behaviour(self):
+        import argparse
+        import io
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from pdfmd_base import core
+        from pdfmd_engines import tools as engine_tools
+        from pdfmd_mdz import writer
+
+        proj = self.work / "listed-proj"
+        doc = self.write(proj / "report.md", "---\ntitle: Listed\n---\n\nBody.\n")
+        global_meta = self.work / "global-metadata.yaml"
+        global_meta.write_text("author: Global\n", encoding="utf-8")
+
+        # Handlers 1 & 2: _collect_external_used (pandoc_user_data_dir, metadata_cwd)
+        for err in (ImportError("no engines"), OSError("probe failed"), subprocess.SubprocessError("timeout")):
+            with mock.patch.object(engine_tools, "pandoc_user_data_dir", side_effect=err):
+                block, used, meta = writer._collect_external_used(doc, proj, [], (), {})
+                self.assertEqual((block, used, meta), ({}, {}, {}))
+        for err in (OSError("cwd gone"), RuntimeError("no home"), ValueError("bad path")):
+            with mock.patch.object(core, "metadata_cwd", side_effect=err):
+                block, used, meta = writer._collect_external_used(doc, proj, [], (), {})
+                self.assertEqual((block, used, meta), ({}, {}, {}))
+
+        # Handlers 3 & 4: _collect_above (chosen_global_metadata -> global_metadata_file -> None)
+        for err in (OSError("cannot read"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
+                    RuntimeError("no home"), ValueError("bad value")):
+            def fake_deferred_fallback(_pkg, name, exc=err):
+                if name == "chosen_global_metadata":
+                    def fail(*_a, **_k):
+                        raise exc
+                    return fail
+                return lambda: global_meta
+
+            with mock.patch.object(core, "deferred", side_effect=fake_deferred_fallback):
+                above = writer._collect_above(proj, doc, [])
+                self.assertEqual(above.get("pdfmd/above/global.yaml"), b"author: Global\n")
+
+        for err in (ImportError("no metadata"), OSError("cannot stat"), RuntimeError("no home")):
+            def fake_deferred_both_fail(_pkg, _name, exc=err):
+                def fail(*_a, **_k):
+                    raise exc
+                return fail
+
+            with mock.patch.object(core, "deferred", side_effect=fake_deferred_both_fail):
+                above = writer._collect_above(proj, doc, [])
+                self.assertNotIn("pdfmd/above/global.yaml", above)
+
+        # Handlers 5 & 6: _collect_tex_packages and _find_sibling_files (document_preambles)
+        with mock.patch("pdfmd_attach.bundle_package_names", return_value=(True, [])), \
+                mock.patch.object(core, "document_preambles", side_effect=OSError("unreadable dir")):
+            entries, pkgs = writer._collect_tex_packages(doc, [], proj, [], None, (), {})
+            self.assertEqual((entries, pkgs), ({}, []))
+
+        with mock.patch.object(core, "document_preambles",
+                               side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")):
+            siblings, up = writer._find_sibling_files(doc, [], proj, self.work / "out.mdz", [], None, ())
+            self.assertEqual((siblings, up), ([], 0))
+
+        # Handlers 7, 8, 9, 10: write_mdz (effective_no_auto, scaffold_metadata_files, plan_scaffold, active_kits)
+        out = self.work / "fallbacks.mdz"
+        with mock.patch.object(core, "effective_no_auto",
+                               side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")), \
+                mock.patch.object(core, "scaffold_metadata_files", side_effect=OSError("cannot read dir")), \
+                mock.patch.object(core, "plan_scaffold", side_effect=RuntimeError("symlink loop")), \
+                mock.patch.object(core, "active_kits", side_effect=OSError("kit unreadable")):
+            written = writer.write_mdz(doc, out)
+            self.assertEqual(written, out)
+
+        # Handlers 11 & 12: write_command (effective_no_auto, scaffold_metadata_files)
+        out_cli = self.work / "cli-fallbacks.mdz"
+        args = argparse.Namespace(path=[str(doc)], batch=False, report=False, out=out_cli,
+                                  no_auto=["lua"], metadata_file=["missing.yaml"], pandoc_options=[])
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(core, "effective_no_auto", side_effect=OSError("cannot read")), \
+                mock.patch.object(core, "scaffold_metadata_files",
+                                  side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            rc = writer.write_command(args)
+        self.assertEqual(rc, 0, stderr.getvalue())
+        self.assertIn("OK", stdout.getvalue())
+        self.assertTrue(out_cli.is_file())
+
+    def test_programming_errors_propagate_from_all_twelve_narrowed_handlers(self):
+        import argparse
+        from pdfmd_base import core
+        from pdfmd_engines import tools as engine_tools
+        from pdfmd_mdz import writer
+
+        proj = self.work / "bug-proj"
+        doc = self.write(proj / "report.md", "---\ntitle: Bug\n---\n\nBody.\n")
+        bug = TypeError("unexpected programming bug")
+
+        # 1. _collect_external_used: pandoc_user_data_dir
+        with self.subTest("writer:pandoc_user_data_dir"), \
+                mock.patch.object(engine_tools, "pandoc_user_data_dir", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer._collect_external_used(doc, proj, [], (), {})
+
+        # 2. _collect_external_used: metadata_cwd
+        with self.subTest("writer:metadata_cwd"), \
+                mock.patch.object(core, "metadata_cwd", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer._collect_external_used(doc, proj, [], (), {})
+
+        # 3. _collect_above: chosen_global_metadata
+        with self.subTest("writer:chosen_global_metadata"), \
+                mock.patch.object(core, "deferred", side_effect=lambda _p, _n: (_ for _ in ()).throw(bug)), \
+                self.assertRaises(TypeError):
+            writer._collect_above(proj, doc, [])
+
+        # 4. _collect_above: global_metadata_file
+        def chosen_oserror_global_bug(_pkg, name):
+            if name == "chosen_global_metadata":
+                def fail(*_a, **_k):
+                    raise OSError("cannot read")
+                return fail
+            def fail_bug(*_a, **_k):
+                raise bug
+            return fail_bug
+
+        with self.subTest("writer:global_metadata_file"), \
+                mock.patch.object(core, "deferred", side_effect=chosen_oserror_global_bug), \
+                self.assertRaises(TypeError):
+            writer._collect_above(proj, doc, [])
+
+        # 5. _collect_tex_packages: document_preambles
+        with self.subTest("writer:_collect_tex_packages:document_preambles"), \
+                mock.patch("pdfmd_attach.bundle_package_names", return_value=(True, [])), \
+                mock.patch.object(core, "document_preambles", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer._collect_tex_packages(doc, [], proj, [], None, (), {})
+
+        # 6. _find_sibling_files: document_preambles
+        with self.subTest("writer:_find_sibling_files:document_preambles"), \
+                mock.patch.object(core, "document_preambles", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer._find_sibling_files(doc, [], proj, self.work / "out.mdz", [], None, ())
+
+        # 7. write_mdz: effective_no_auto
+        with self.subTest("writer:write_mdz:effective_no_auto"), \
+                mock.patch.object(core, "effective_no_auto", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_mdz(doc, self.work / "b7.mdz")
+
+        # 8. write_mdz: scaffold_metadata_files
+        with self.subTest("writer:write_mdz:scaffold_metadata_files"), \
+                mock.patch.object(core, "scaffold_metadata_files", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_mdz(doc, self.work / "b8.mdz", no_auto=[])
+
+        # 9. write_mdz: plan_scaffold
+        with self.subTest("writer:write_mdz:plan_scaffold"), \
+                mock.patch.object(core, "plan_scaffold", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_mdz(doc, self.work / "b9.mdz", no_auto=[], metadata_files=[])
+
+        # 10. write_mdz: active_kits
+        with self.subTest("writer:write_mdz:active_kits"), \
+                mock.patch.object(core, "active_kits", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_mdz(doc, self.work / "b10.mdz", no_auto=[], metadata_files=[], parts=[])
+
+        # 11. write_command: effective_no_auto
+        args11 = argparse.Namespace(path=[str(doc)], batch=False, report=False, out=self.work / "b11.mdz",
+                                    no_auto=None, metadata_file=None, pandoc_options=[])
+        with self.subTest("writer:write_command:effective_no_auto"), \
+                mock.patch.object(core, "effective_no_auto", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_command(args11)
+
+        # 12. write_command: scaffold_metadata_files
+        args12 = argparse.Namespace(path=[str(doc)], batch=False, report=False, out=self.work / "b12.mdz",
+                                    no_auto=[], metadata_file=["m.yaml"], pandoc_options=[])
+        with self.subTest("writer:write_command:scaffold_metadata_files"), \
+                mock.patch.object(core, "scaffold_metadata_files", side_effect=bug), \
+                self.assertRaises(TypeError):
+            writer.write_command(args12)
+
+
 if __name__ == "__main__":
     unittest.main()

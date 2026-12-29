@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.77 — 2026-12-29
+
+Pre-edit state: commit `773a8197`.
+
+**Narrowed all 12 `except Exception` handlers in `lib/pdfmd_mdz/writer.py`.**
+
+- Replaced each broad `except Exception` in `_collect_external_used()`, `_collect_above()`,
+  `_collect_tex_packages()`, `_find_sibling_files()`, `write_mdz()` and `write_command()`
+  with the concrete errors the called helper can raise: `(ImportError, OSError,
+  subprocess.SubprocessError)` for `pandoc_user_data_dir()`, `(OSError, RuntimeError,
+  ValueError)` for `metadata_cwd()`, `(ImportError, OSError, UnicodeDecodeError,
+  RuntimeError, ValueError)` for `chosen_global_metadata()`, `(ImportError, OSError,
+  RuntimeError)` for `global_metadata_file()`, and `(OSError, UnicodeDecodeError,
+  RuntimeError, ValueError)` for `document_preambles()`, `effective_no_auto()`,
+  `scaffold_metadata_files()`, `plan_scaffold()` and `active_kits()`.
+- `UsageError` inherits from `SystemExit` (not `Exception`) and continues to propagate
+  unchanged; unexpected programming errors such as `TypeError` now propagate instead of
+  being hidden. Temp-file cleanup on write failure stays `except BaseException`.
+- Updated the remaining count in `docs/design/docs-and-4.0.md` (69 left in `lib/` outside
+  vendored `lib/pdfmd_inkmd/`).
+- Tests: added `NarrowedErrorHandlers` in `tests/test_mdz_write.py` covering real bad
+  inputs (truncated existing `.mdz`, broken YAML, non-UTF-8 auxiliary `.yaml`/`.tex`,
+  unreadable file, full-disk `ENOSPC` write preserving the old archive and cleaning up the
+  `.part` file), listed errors for all 12 handlers, and `TypeError` propagation from all
+  12 handlers (failed before on all 12). Not verified: Windows and Linux.
+
 ## v3.36.76 — 2026-12-29
 
 Pre-edit state: commit `07090ee9`.

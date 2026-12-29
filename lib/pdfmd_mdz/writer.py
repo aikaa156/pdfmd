@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -237,13 +238,13 @@ def _collect_external_used(
     try:
         from pdfmd_engines import tools as engine_tools
         data_dir = engine_tools.pandoc_user_data_dir()
-    except Exception:  # noqa: BLE001 -- optional helper
+    except (ImportError, OSError, subprocess.SubprocessError):
         data_dir = None
 
     cwd = base
     try:
         cwd = core.metadata_cwd(metadata_files, base)
-    except Exception:  # noqa: BLE001 -- fallback to project folder
+    except (OSError, RuntimeError, ValueError):
         cwd = base
 
     # Collect (kind, raw_value, origin_dir) in priority order
@@ -383,10 +384,10 @@ def _collect_above(base: Path, source: Path, metadata_files: list[Path]) -> dict
     global_file = None
     try:
         global_file = core.deferred("pdfmd_metadata", "chosen_global_metadata")(source, local_files)
-    except Exception:  # noqa: BLE001 -- fall back to raw global metadata file
+    except (ImportError, OSError, UnicodeDecodeError, RuntimeError, ValueError):
         try:
             global_file = core.deferred("pdfmd_metadata", "global_metadata_file")()
-        except Exception:  # noqa: BLE001
+        except (ImportError, OSError, RuntimeError):
             global_file = None
     if global_file is not None and global_file.is_file():
         above_entries["pdfmd/above/global.yaml"] = global_file.read_bytes()
@@ -410,7 +411,7 @@ def _collect_tex_packages(
     preambles: list[Path] = []
     try:
         preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
-    except Exception:  # noqa: BLE001 -- non-Markdown or missing helper
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         preambles = []
 
     deps: list[dict] = []
@@ -511,7 +512,7 @@ def _find_sibling_files(
     preambles: list[Path] = []
     try:
         preambles = core.document_preambles(source, list(pandoc_options), no_auto, metadata_files)
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         preambles = []
     found, outside = pdfmd_attach.bundle_files(
         source,
@@ -589,13 +590,13 @@ def write_mdz(
     if no_auto is None:
         try:
             no_auto = core.effective_no_auto(source, None)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             no_auto = None
 
     if metadata_files is None:
         try:
             metadata_files = core.scaffold_metadata_files(source, None, no_auto=no_auto)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             metadata_files = []
 
     if parts is None:
@@ -605,7 +606,7 @@ def write_mdz(
                 plan = core.plan_scaffold(source, [], no_auto, None)
                 if plan is not None and plan.scaffold.resolve() == source.resolve():
                     parts = list(plan.parts)
-            except Exception:  # noqa: BLE001
+            except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
                 parts = []
 
     meta = _effective_metadata(source, metadata_files)
@@ -784,7 +785,7 @@ def write_mdz(
     try:
         active = core.active_kits(source, metadata_files, no_auto)
         kits = [item.kit.name for item in active if getattr(item, "kit", None) is not None]
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         kits = []
 
     pdfmd_block: dict = {
@@ -906,13 +907,13 @@ def write_command(args) -> int:
     no_auto = None
     try:
         no_auto = core.effective_no_auto(source, args.no_auto)
-    except Exception:  # noqa: BLE001
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
         no_auto = args.no_auto
     metadata_files = None
     if args.metadata_file is not None:
         try:
             metadata_files = core.scaffold_metadata_files(source, args.metadata_file, no_auto=no_auto)
-        except Exception:  # noqa: BLE001
+        except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
             metadata_files = None
 
     try:
