@@ -153,21 +153,15 @@ def quarto_paths(source: Path, output: Path, private: bool):
     original = core.read_text_best_effort(source)
     masked = core.block_comment_source(original, source)
     masked = core.deferred("pdfmd_filters.hidden", "mark_heading_ids")(masked, "markdown")
-    beside = source.parent / output.name
-    sibling_default = source.with_suffix(output.suffix)
-    needs_scratch = (
-        private
-        or original != masked
-        or beside.resolve() != output.resolve()
-        or (sibling_default.resolve() != output.resolve() and sibling_default.exists())
-    )
-    if not needs_scratch:
-        yield source, beside
+    from .quarto import clear, kept_kinds, would_lose
+
+    if not private and original == masked and not would_lose(source, output, original):
+        yield source, source.parent / output.name
         return
     # Quarto's TeX and Typst intermediates take their stem from the input
     # before it applies -o. Keep the copy beside the source for relative paths.
     handle = NamedTemporaryFile(dir=source.parent, prefix="pdfmd-render-", suffix=source.suffix, delete=False)
-    staged = Path(handle.name)
+    staged, wanted = Path(handle.name), ()
     try:
         with handle:
             if original != masked:
@@ -178,12 +172,11 @@ def quarto_paths(source: Path, output: Path, private: bool):
         rendered = staged.with_suffix(output.suffix)
         with rendered.open("xb"):
             pass
-        try:
-            yield staged, rendered
-        finally:
-            rendered.unlink(missing_ok=True)
+        yield staged, rendered
+        if not private and not rendered.exists():       # the caller took the result
+            wanted = kept_kinds(source, original)
     finally:
-        staged.unlink(missing_ok=True)
+        clear(staged, source, wanted)
 
 
 def convert_qmd(source: Path, output: Path, target_format: str,
@@ -225,8 +218,11 @@ def convert_qmd(source: Path, output: Path, target_format: str,
     # Quarto's own -o has historically wanted a bare filename in the source's
     # directory, so render there and move the result to the real destination
     # afterward (covers -o/--out pointing elsewhere, or --destination-cwd).
+    from pdfmd_base.process import run_process_tree
+    from .quarto import carry_files, ending_cleans_up, result_of
+
     heading_ids = core.deferred("pdfmd_filters.hidden", "heading_id_scope")
-    with heading_ids(), quarto_paths(source, output, private) as (input_file, rendered):
+    with heading_ids(), ending_cleans_up(), quarto_paths(source, output, private) as (input_file, rendered):
         cmd = [quarto, "render", input_file.name, "--to", target_format, "-o", rendered.name]
         # Quarto forwards these Pandoc arguments after its execution/content filters.
         cmd += core.deferred("pdfmd_filters.hidden", "mark_args")(source, [])
@@ -238,18 +234,21 @@ def convert_qmd(source: Path, output: Path, target_format: str,
         core.log_cmd(cmd, source.parent, verbose)
         if "quarto" not in core.BUILD["tried"]:
             core.BUILD["tried"].append("quarto")
-        result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=source.parent)
+        result = run_process_tree(cmd, None, cwd=source.parent)
         if core.BUILD["record"] is not None and target_format in ("pdf", "beamer"):
             record_tex_log(log, previous)
             record_tex(result.stdout + "\n" + result.stderr)
-        if result.returncode == 0 and rendered.exists() and rendered.resolve() != output.resolve():
-            if private:
-                shutil.copyfile(rendered, output)
-            else:
-                try:
-                    rendered.replace(output)
-                except OSError:
-                    shutil.copyfile(rendered, output)
+        made = result_of(rendered, result.stdout + "\n" + result.stderr) if result.returncode == 0 else None
+        if made is not None and made.resolve() != output.resolve():
+            shutil.copyfile(made, output)
+            carry_files(made, output, input_file, source)
+            if input_file != source or made == rendered:
+                made.unlink()
+            if input_file != source and made != rendered:       # a project's `output-dir`
+                rendered.unlink(missing_ok=True)
+                shutil.rmtree(made.parent / f"{input_file.stem}_files", ignore_errors=True)
+    if result.returncode == 0 and made is None:
+        return source, False, f"Quarto ended without an error, but there is no {rendered.name} where it was asked for\n" + result.stderr[-2000:]
     if result.returncode == 0:
         core.record_engine("quarto")
     return source, result.returncode == 0, (result.stdout + result.stderr)[-3000:]

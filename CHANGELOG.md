@@ -1,5 +1,39 @@
 # Changelog — pdfmd.py
 
+## v3.36.69 — 2026-12-29
+
+Pre-edit state: commit `b60090c4`.
+
+**A Quarto build deletes no file of yours, leaves nothing behind and ends when it is
+stopped.** Five faults, the first an old one, the others from 3.36.66 or made common by
+it:
+
+- `pdfmd doc.qmd` with a `doc.tex`, `doc.log` or `doc.aux` of your own beside it deleted
+  them: Quarto writes its intermediates under these names (`my-doc.tex` for `my doc.qmd`)
+  and removes them. Such a build now runs on a copy with a scratch name, unless
+  `keep-tex: true` (`keep-typ`) in the document or `_quarto.yml` makes the file Quarto's
+  own.
+- `-o` in another folder always used the scratch copy, which left a `pdfmd-render-…_files`
+  folder beside the document on every HTML build. The copy is now used only when a file
+  would be lost, and everything with its name goes away afterwards, also in `_freeze` and
+  after a failure.
+- The links of an HTML page written to another folder pointed to a folder that was not
+  there: `NAME_files` now comes with it.
+- In a project with `output-dir`, pdfmd said OK and left the old file at `-o`. The result
+  is now taken from where Quarto says it is, and a run without a result is a failure.
+- Ctrl-C, SIGTERM or a closed terminal ended pdfmd while Quarto went on and wrote its
+  files after the cleanup. Quarto now runs in a process group of its own, which ends with
+  pdfmd (`run_process_tree()` in lib/pdfmd_base/process.py does this for every
+  interruption, for its other users too).
+
+The code around a run is in lib/pdfmd_direct/quarto.py.
+
+Tests: `FilesBesideTheDocument` in tests/test_quarto_without_pandoc.py, with a stand-in
+that writes and deletes as Quarto does; by hand with Quarto 1.10.18: HTML and PDF, with
+files of one's own, `keep-tex`, a project with `output-dir`, a failing filter. Not
+covered: `site_libs` of a website project with `-o` elsewhere, Windows, a run ended by
+SIGKILL.
+
 ## v3.36.68 — 2026-12-29
 
 Pre-edit state: commit `48c5b68b`.

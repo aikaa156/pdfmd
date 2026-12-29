@@ -57,7 +57,7 @@ def end_process_tree(process, known=()) -> None:
 
 
 def run_process_tree(command, timeout, *, cwd=None, stdin=None, env=None):
-    """Capture UTF-8 output. On timeout, stop the process tree before raising TimeoutExpired."""
+    """Capture UTF-8 output. On timeout or an interruption, stop the process tree before raising it."""
     flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
                                errors="replace", cwd=cwd, stdin=stdin, env=env, **flags)
@@ -66,5 +66,9 @@ def run_process_tree(command, timeout, *, cwd=None, stdin=None, env=None):
     except subprocess.TimeoutExpired:
         end_process_tree(process)
         process.communicate()
+        raise
+    except BaseException:                       # Ctrl-C reaches only this process: the tool has a group of its own
+        end_process_tree(process)
+        process.wait()
         raise
     return subprocess.CompletedProcess(command, process.returncode, out, err)
