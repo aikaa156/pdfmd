@@ -640,6 +640,8 @@ def _run(core, *, records, unread,
                         linked_inputs(prepared_files, files, report_from, metadata_files, "pdf", output))
                     prepared_metadata = prepared[len(files):]
                     cmd = ["pandoc", *map(str, prepared_files), "-o", str(output), "--pdf-engine=" + engine]
+                    if output.suffix.lower() != ".pdf":
+                        cmd += ["-t", "pdf"]
                     managed = managed_typst_fonts(engine)
                     if managed:
                         cmd += managed

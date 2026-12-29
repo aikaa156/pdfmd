@@ -150,9 +150,12 @@ def batchocr_missing_message(found: tuple[int, ...] | None = None) -> str:
 
 def pdf_read_target(args) -> tuple[str, Path | None]:
     """The format a PDF input is read as ('md' | 'txt'), and -o, from the extension of -o and --to."""
+    from pdfmd_output import require_output_format
+
     out = args.out
+    out_suffix = None if out is None or out.is_dir() else out.suffix.lstrip(".")
     by_out = by_to = None
-    for label, value in (("--to", args.to), ("-o", out.suffix.lstrip(".") if out is not None else None)):
+    for label, value in (("--to", args.to), ("-o", out_suffix)):
         if not value:
             continue
         name = value.lower()
@@ -164,9 +167,11 @@ def pdf_read_target(args) -> tuple[str, Path | None]:
                 by_to = PDF_READ_FORMATS[name]
             else:
                 by_out = PDF_READ_FORMATS[name]
-        elif label == "--to" or "." + name in core.EXTENSION_FORMAT:
+        elif label == "--to" or (not args.to and core.format_from_output(out) is not None):
             raise UsageError(f"{label} {value}: pdfmd reads a PDF as Markdown or plain text. For {value}, read it "
                              "first (pdfmd FILE.pdf), then convert the Markdown (pdfmd FILE.md -o ...)")
+        elif not args.to:
+            require_output_format(out)
     if by_out and by_to and by_out != by_to:
         raise UsageError(f"-o {out.name} says {by_out} but --to says {by_to}; choose one")
     return by_to or by_out or "md", out
@@ -188,6 +193,10 @@ def route_ebook_input(args) -> None:
     named = books[0]
     if not named.is_file():
         raise UsageError(f"{named}: no such file")
+    if not args.to and args.out is not None:
+        from pdfmd_output import require_output_format
+
+        require_output_format(args.out)
     book = named.resolve()
     if not core.which("pandoc"):
         raise SystemExit(core.PANDOC_MISSING)

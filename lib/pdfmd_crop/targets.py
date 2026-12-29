@@ -50,6 +50,10 @@ def standalone_metadata(source: Path, args) -> list[Path]:
 
 def picture_command(args) -> int:
     """Export a PDF that already exists, without invoking a document writer."""
+    if not args.to and not args.to_many and args.out is not None and not args.batch:
+        from pdfmd_output import require_output_format
+
+        require_output_format(args.out)
     targets = list(args.to_many or [picture_target(args) or "pdf"])
     if any(target not in pdf_formats(True) for target in targets):
         names = ", ".join(core.PICTURE_FORMATS[:-1]) + " or " + core.PICTURE_FORMATS[-1]

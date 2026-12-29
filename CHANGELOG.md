@@ -1,5 +1,41 @@
 # Changelog — pdfmd.py
 
+## v3.36.49 — 2026-12-29
+
+Pre-edit state: commit `ccb73044`.
+
+**An output ending that neither pdfmd nor Pandoc knows is now an error.** Before this
+change, a command such as `pdfmd a.md -o a.dox` fell through to Pandoc's default HTML
+writer and wrote a web page under that name with exit status 0. Without `-t`/`--to`,
+`require_output_format()` (lib/pdfmd_output/__init__.py) now checks `EXTENSION_FORMAT`,
+`COMPOUND_EXTENSION_FORMAT`, `.ascii.<known>`, `PANDOC_EXTENSION_FORMAT` (Pandoc's own
+writer extension table, kept separate from batch input discovery), `FORMAT_EXTENSION`
+keys and `pandoc --list-output-formats` (cached per Pandoc executable path; probe
+failures are not cached), case-insensitively. Unknown endings raise a `UsageError` naming
+the nearest known ending via `difflib.get_close_matches()` (for example, `did you mean
+.docx?` for `.dox`, and no suggestion for `.gz`). Extensionless names, existing
+directories (including dotted names) and `.assembled.md` continue to work. PDF reading
+(`pdf_read_target`), ebook routing (`route_ebook_input`) and PDF picture export
+(`picture_command`) apply the same check before invoking external tools.
+
+With an explicit `-t`/`--to`, any output ending is accepted. Two related bugs surfaced
+while testing this: Pandoc PDF builds (`lib/pdfmd_build/__init__.py`,
+`lib/pdfmd_report/__init__.py`) now pass `-t pdf` when the output path does not end in
+`.pdf`, so `-t pdf -o a.dox` writes a real PDF instead of HTML; and `-t` preserves custom
+Lua writer paths verbatim (resolving an existing relative path against the working
+directory) instead of lowercasing them and stripping a leading dot.
+
+Tests: added `tests/test_output_extension.py` (unit checks, CLI checks with and without
+Pandoc, `--json`, `--dry-run`, directories, batch, PDF input, `--crop`, report mode,
+`-t pdf`, custom Lua writer, every format in `pandoc --list-output-formats` and every
+extension in `PANDOC_EXTENSION_FORMAT`, plus real builds for `.ipynb`, `.1`, `.man`,
+`.jira`, `.xhtml`, `.wiki`, `.fb2` and `.dj`). Updated
+`tests/test_output_guard.py::WithPandoc::test_the_fault_as_it_was_seen` because
+`-o metadata.yaml` without `--to` is now rejected as an unknown ending before the
+overwrite guard runs. Not verified on Windows or with Pandoc older than 3.13 (the `.xml`
+fallback to `docbook` when `xml` is absent from `--list-output-formats` was not exercised
+against an older binary).
+
 ## v3.36.48 — 2026-12-29
 
 Pre-edit state: commit `d0fd8ba8`.

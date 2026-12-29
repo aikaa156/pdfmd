@@ -206,7 +206,14 @@ class Kept(Project):
 class WithPandoc(Project):
     def test_the_fault_as_it_was_seen(self):
         self.write("metadata.yaml", "author: A\n")
-        self.refused("metadata.yaml", "notes.md", "-o", "metadata.yaml")
+        yaml_path = self.folder / "metadata.yaml"
+        before = yaml_path.read_bytes()
+        done = self.run_pdfmd("notes.md", "-o", "metadata.yaml")
+        self.assertNotEqual(done.returncode, 0, done.said)
+        self.assertEqual(yaml_path.read_bytes(), before)
+        self.assertIn("unknown output ending", done.said)
+        self.assertNotIn("Traceback", done.said)
+        self.assertEqual(self.copies(), [])
         self.refused("metadata.yaml", "notes.md", "--to", "html", "-o", "metadata.yaml")
         done = self.run_pdfmd("notes.md", "--to", "html", "-o", "metadata.yaml", "--allow-overwrite")
         self.assertEqual(done.returncode, 0, done.said)

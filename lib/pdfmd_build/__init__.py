@@ -975,6 +975,8 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
 
                 def run_command(selected_font: str | None, fallback: bool, fonts_header, fonts_filter):
                     cmd = ["pandoc", str(source), *map(str, part_files), "-o", str(output), "--pdf-engine=" + engine]
+                    if not presentation and output.suffix.lower() != ".pdf":
+                        cmd += ["-t", "pdf"]
                     cmd += managed_typst_fonts(engine)
                     if engine == "tectonic":                      # it reads no TEXINPUTS: the kits' folders by its own option
                         cmd += [f"--pdf-engine-opt=-Zsearch-path={folder}" for folder in core.tectonic_search_folders(md_path)]

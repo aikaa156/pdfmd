@@ -126,7 +126,6 @@ is low priority.
 ## Faults of pdfmd seen in passing
 
 - [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
-- [ ] An output with an ending that neither pdfmd nor Pandoc knows: an error that names the nearest one, instead of a web page [routes.md: An output over a file of the project]
 - [ ] Keep a copy of a PDF with somebody's marks (Skim's notes too) before a build replaces it; a setting switches it off [routes.md: An output over a file of the project]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]

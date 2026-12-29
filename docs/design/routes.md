@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.49 (2026-12-29, unknown output endings).
 True as of pdfmd 3.36.13 (2026-12-28, restored kit preamble ordering and citation style placement).
 True as of pdfmd 3.35.191 (2026-12-25, absolute paths of pictures and SVG files, with the build cache).
 True as of pdfmd 3.35.187 (2026-12-25, a space in the value of a Pandoc option).
@@ -598,8 +599,12 @@ does not know the ending and falls back to HTML); a preamble or a bibliography w
   (tried), so the attribute is looked for and copied by itself. An identical copy is not made twice.
 - Not covered: a file that somebody writes while the build runs; a page file of a picture export (`x-1.svg`), the picture
   export of a PDF input and the target of `calc-export`. A picture that the document includes is copied, not refused; a file that a preamble reads with `\input` counts as other text.
-- Agreed on 2026-12-29, not built: an ending that neither pdfmd nor Pandoc knows is an error instead of Pandoc's fallback to HTML, whatever the ending is; the message names the nearest known one.
-  With `-t` any ending is taken, since the format is named.
+- Built (3.36.49, lib/pdfmd_output/__init__.py): without `-t`/`--to`, an output ending that neither pdfmd nor Pandoc knows is an error naming the nearest known
+  one (`difflib.get_close_matches`) instead of Pandoc's fallback to HTML. pdfmd checks `EXTENSION_FORMAT`, `COMPOUND_EXTENSION_FORMAT`, `.ascii.<known>`,
+  `PANDOC_EXTENSION_FORMAT` (Pandoc's writer extension table, kept separate from batch input discovery), `FORMAT_EXTENSION` keys and
+  `pandoc --list-output-formats` (cached per Pandoc path; failures are not cached). Extensionless names, existing directories (including dotted names) and
+  `.assembled.md` are allowed. With `-t`/`--to` any ending is taken, including `-t pdf` (Pandoc now receives `-t pdf` for non-`.pdf` outputs) and custom Lua
+  writers (whose paths keep their letter case).
 - Agreed, not built: the old text goes to the history branch instead ([colophon.md](colophon.md), "History panel"), and to `.backups/` without a repository.
 
 ### The built-in renderer and `pdfmd-options`

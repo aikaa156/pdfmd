@@ -392,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-o", "--out", "--output", type=Path,
                         help="output directory (batch) or filename (single-file/report/book); "
                              "a recognized extension (e.g. .html, .tex, .typ) also selects the "
-                             "target format, same as --to")
+                             "target format, same as --to. Without --to, an unknown ending is an error")
     from pdfmd_log import CHATTER_LEVELS
     parser.add_argument("-q", dest="quiet", action="count", default=0,
                         help="-q shows warnings and results, -qq shows results, -qqq keeps only errors. "

@@ -81,6 +81,106 @@ EXTENSION_FORMAT = {
 COMPOUND_EXTENSION_FORMAT = {".gfm.md": "gfm"}
 
 
+# Additional endings that Pandoc's own writer table deduces, kept separate from EXTENSION_FORMAT so batch input
+# discovery (lib/pdfmd_batch.input_suffixes) is unaffected.
+PANDOC_EXTENSION_FORMAT = {
+    **{f".{section}": "man" for section in "123456789"},
+    ".asciidoc": "asciidoc",
+    ".bib": "biblatex",
+    ".context": "context",
+    ".ctx": "context",
+    ".db": "docbook",
+    ".dj": "djot",
+    ".dokuwiki": "dokuwiki",
+    ".fb2": "fb2",
+    ".fodt": "fodt",
+    ".icml": "icml",
+    ".ipynb": "ipynb",
+    ".latex": "latex",
+    ".lhs": "markdown+lhs",
+    ".ltx": "latex",
+    ".man": "man",
+    ".markua": "markua",
+    ".mdown": "markdown",
+    ".mdwn": "markdown",
+    ".mkd": "markdown",
+    ".mkdn": "markdown",
+    ".ms": "ms",
+    ".muse": "muse",
+    ".native": "native",
+    ".opml": "opml",
+    ".roff": "ms",
+    ".s5": "s5",
+    ".t2t": "t2t",
+    ".tei": "tei",
+    ".texi": "texinfo",
+    ".texinfo": "texinfo",
+    ".text": "markdown",
+    ".textile": "textile",
+    ".wiki": "mediawiki",
+    ".xhtml": "html",
+    ".xml": "xml",
+}
+
+
+_PANDOC_OUTPUT_FORMATS: dict[str, frozenset[str]] = {}
+
+
+def pandoc_output_formats() -> frozenset[str]:
+    """The writer names reported by ``pandoc --list-output-formats``, cached per Pandoc executable path."""
+    program = core.which("pandoc")
+    if not program:
+        return frozenset()
+    key = os.path.abspath(program)
+    cached = _PANDOC_OUTPUT_FORMATS.get(key)
+    if cached is not None:
+        return cached
+    done = core.run_probe([program, "--list-output-formats"])
+    if done is None or done.returncode != 0:
+        return frozenset()
+    formats = frozenset(word.strip().lower() for word in done.stdout.split() if word.strip())
+    _PANDOC_OUTPUT_FORMATS[key] = formats
+    return formats
+
+
+def _single_extension_format(suffix: str) -> str | None:
+    if suffix in EXTENSION_FORMAT:
+        return EXTENSION_FORMAT[suffix]
+    if suffix in PANDOC_EXTENSION_FORMAT:
+        mapped = PANDOC_EXTENSION_FORMAT[suffix]
+        if mapped == "xml":
+            formats = pandoc_output_formats()
+            if formats and "xml" not in formats:
+                return "docbook"
+        return mapped
+    bare = suffix.lstrip(".")
+    if bare and bare != ASSEMBLED_FORMAT and "+" not in bare and bare in FORMAT_EXTENSION:
+        return bare
+    if bare and bare in pandoc_output_formats():
+        return bare
+    return None
+
+
+def known_output_extensions() -> set[str]:
+    """Every output ending that pdfmd or the installed Pandoc recognises."""
+    extensions = set(EXTENSION_FORMAT) | set(PANDOC_EXTENSION_FORMAT)
+    extensions.update(f".{name}" for name in FORMAT_EXTENSION if name != ASSEMBLED_FORMAT and "+" not in name)
+    extensions.update(f".{name}" for name in pandoc_output_formats())
+    return extensions
+
+
+def nearest_output_extension(suffix: str) -> str | None:
+    """The closest known output ending for ``suffix``, using difflib's default similarity threshold."""
+    import difflib
+
+    bare = suffix.lstrip(".").lower()
+    if not bare:
+        return None
+    candidates = sorted(ext.lstrip(".") for ext in known_output_extensions())
+    matches = difflib.get_close_matches(bare, candidates, n=1)
+    return f".{matches[0]}" if matches else None
+
+
 def format_from_output(path: Path | None) -> str | None:
     """Recognize a target format from an explicit output filename's suffix. An `.ascii` before the ending
     (`notes.ascii.txt`, `notes.ascii.gfm.md`, `notes.ascii.rst`) asks for that format with no byte above 127: `ascii`
@@ -98,7 +198,24 @@ def format_from_output(path: Path | None) -> str | None:
     for ending in sorted(COMPOUND_EXTENSION_FORMAT, key=len, reverse=True):
         if name.endswith(ending) and len(name) > len(ending):
             return COMPOUND_EXTENSION_FORMAT[ending]
-    return EXTENSION_FORMAT.get(path.suffix.lower())
+    return _single_extension_format(path.suffix.lower())
+
+
+def require_output_format(path: Path | None) -> str | None:
+    """Return the inferred output format for ``path``, or raise UsageError when its ending is unknown."""
+    if path is None or not path.suffix or path.is_dir():
+        return None
+    if path.name.casefold().endswith(ASSEMBLED_SUFFIX):
+        return ASSEMBLED_FORMAT
+    found = format_from_output(path)
+    if found is not None:
+        return found
+    near = nearest_output_extension(path.suffix)
+    suggestion = f" (did you mean {near}?)" if near else ""
+    raise UsageError(
+        f"-o {core.display_path(path)}: unknown output ending '{path.suffix}'{suggestion}. "
+        "Name a known ending, or pass -t/--to FORMAT to write to any filename."
+    )
 
 
 def output_extension_for(target_format: str, source: Path | None = None) -> str:

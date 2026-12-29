@@ -317,11 +317,17 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             raise UsageError("--to needs at least one output format")
         args.to_many, args.to = wanted, wanted[0]
     if args.to:
-        # `--to md`, `--to tex`, `--to typ`: the names of the files, as `default-output:` takes them
-        args.to = args.to.strip().casefold().lstrip(".")
-        args.to, ascii_asked = core.split_ascii_target(args.to)
-        core.ASCII_CLI["on"] = ascii_asked
-        args.to = core.DEFAULT_OUTPUT_ALIASES.get(args.to, args.to)
+        # `--to md`, `--to tex`, `--to typ`: the names of the files, as `default-output:` takes them.
+        # Preserve custom Lua writer paths verbatim (resolving an existing relative path against cwd).
+        raw_to = args.to.strip()
+        if raw_to.casefold().endswith(".lua"):
+            candidate = Path(raw_to)
+            args.to = str(candidate.resolve()) if not candidate.is_absolute() and candidate.exists() else raw_to
+        else:
+            args.to = raw_to.casefold().lstrip(".")
+            args.to, ascii_asked = core.split_ascii_target(args.to)
+            core.ASCII_CLI["on"] = ascii_asked
+            args.to = core.DEFAULT_OUTPUT_ALIASES.get(args.to, args.to)
     if args.json and args.to is not None and not args.to:
         raise UsageError("--to needs at least one output format")
     if args.view:
@@ -849,11 +855,14 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     # Target format: explicit --to wins; otherwise a recognized -o/--out
     # extension implies it (single-file/report only -- batch's -o is a
     # directory, so it only responds to --to); default is pdf.
-    target_format = (
-        (args.to.casefold() if args.to else None)
-        or (core.format_from_output(args.out) if args.out and not args.batch else None)
-        or "pdf"
-    )
+    from pdfmd_output import require_output_format
+
+    inferred_format = None
+    if not args.to and not args.batch and stop_at is None and args.out is not None:
+        inferred_format = require_output_format(args.out)
+    elif args.out and not args.batch and not args.out.is_dir():
+        inferred_format = core.format_from_output(args.out)
+    target_format = args.to or inferred_format or "pdf"
     from pdfmd_crop.build import build_target
     from pdfmd_crop.targets import check_suffix, output_folder
     from pdfmd_output import stale
@@ -1071,8 +1080,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
               "no PDF engine is involved", file=sys.stderr)
     # Explicit: the command line named a format (or a stage), so a document's
     # pdfmd-options.default-output does not apply.
-    target_explicit = (agent or stop_at is not None or bool(args.to) or presentation
-                       or bool(core.format_from_output(args.out) if args.out and not args.batch else None))
+    target_explicit = agent or stop_at is not None or bool(args.to) or presentation or bool(inferred_format)
     engines: list[str] = []
     engines_error: SystemExit | None = None
     if target_format == "pdf" and not presentation and not agent:

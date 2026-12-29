@@ -822,8 +822,11 @@ file a name finds.
 Default is PDF. Ask for something else with --to FORMAT (any Pandoc
 writer name: html, latex/tex, typst, plain/txt, docx, ...), or just give
 -o/--out a recognized extension (single-file/report modes only -- batch's
--o is a directory) -- `-o notes.html` needs no separate --to. An explicit
---to always wins over the filename. A PDF engine (-e/--engine, or the
+-o is a directory) -- `-o notes.html` needs no separate --to. Without --to,
+an output ending that neither pdfmd nor Pandoc knows is an error naming the
+nearest known one instead of falling back to HTML. An explicit
+--to always wins over the filename and accepts any output ending (including
+`-t pdf` and custom Lua writers). A PDF engine (-e/--engine, or the
 fallback list below) is only relevant, and only required to be installed,
 when the target is actually PDF. `--pdf-engine`, Pandoc's name for it, is
 the same option as -e, for a Markdown document, a `.tex` file and a build
