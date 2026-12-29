@@ -121,7 +121,7 @@ UNSET = {
     "options.no-auto": "nothing switched off", "options.auto.explicit-only": "none", "options.auto.on": "none",
     "options.dialect-detect": "basic", "options.flavour": "auto: obsidian in a vault, pdfmd elsewhere", "options.embed-px-to-pt": "0.75 (1 CSS pixel)", "options.embed-fit": "text-width", "options.embed-search": "vault", "options.single-newline": "the flavour's: a line break in obsidian (or as the vault says), a space elsewhere", "options.unclosed-comment": "hide in an Obsidian vault (the rest of the note, as Obsidian does), keep elsewhere",
     "options.page-numbers": "keep the writer's page numbering",
-    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed",
+    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed", "options.install-max-mb": "512 MB", "options.install-probe-timeout": "60 s",
     "options.chatter": "normal", "options.mute": "none", "options.log": "none", "options.summary": "off",
     "options.check-ignore": "none",
     "options.html.standalone": "off (a page fragment)", "options.html.css": "none",
@@ -156,7 +156,7 @@ MACHINE = frozenset({*(f"options.{key}" for key in INSTALL_DIRS),
                      "options.tex-safe-cache-dir", "options.download-tls-fallback", "options.project-template-symlink", "options.engine-error-scan-kib",
                      "options.office-profile-fallback", f"options.{RETAINED_METADATA_CAP}",
                      "options.mdz-max-files", "options.mdz-max-file-mb", "options.mdz-max-total-mb", "options.mdz-max-ratio",
-                     "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb"})
+                     "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb", "options.install-max-mb", "options.install-probe-timeout"})
 
 # What `pdfmd --setup DIR` offers (v3.29.29), by the key of the row: the `options:` a document's build reads through its folder
 # layers (first_pdfmd_option / option_sources, or config_options(document)), and the metadata rows below. A row that is not here
@@ -1192,6 +1192,15 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
                "so a wrong or tampered file is refused. Verified connections are always tried first. Off: a failed certificate check "
                "stays a failed download. Read from this machine's setup only (a document cannot switch it on), by `pdfmd --install fonts`.",
                "Checks and limits"),
+        text("options.install-max-mb", "Largest unpacked program `pdfmd --install` extracts (MB)",
+             "Guards against deceptive or oversized archives when extracting a single downloaded executable (Pandoc, Typst, "
+             "Tectonic, D2, resvg, node). Default 512. 0: no limit. Read from this machine's setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.install-probe-timeout", "Seconds `pdfmd --install` waits for a downloaded program's first --version",
+             "How long to wait when checking a freshly unpacked executable before replacing the installed copy "
+             "(antivirus scans of large binaries can take longer than the ordinary 10 s probe timeout). Default 60. "
+             "0: no limit. Read from this machine's setup only.",
+             "Checks and limits", "config", "number"),
         text("options.check-ignore", "Codes `pdfmd --check` leaves out", "Comma-separated, e.g. heading-skip, link-anchor.",
              "Checks and limits", "config", "list"),
         text("options.lua-filter", "Named Lua filters",

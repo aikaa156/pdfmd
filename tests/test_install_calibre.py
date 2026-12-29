@@ -45,7 +45,7 @@ class Assets(unittest.TestCase):
                  "calibre-9.16.0.tar.xz", "calibre-portable-installer-9.16.0.exe"]
         for (system, machine), expected in cases.items():
             pattern = pdfmd.calibre_asset_pattern(system, machine)
-            found = pdfmd.calibre_release_asset(pattern, release(*names))
+            found = pdfmd.checked_asset(pdfmd.CALIBRE_REPOSITORY, pattern, release=release(*names))
             self.assertEqual(found[0], expected, (system, machine))
             self.assertEqual(found[2], "ab" * 32)
 
@@ -55,8 +55,10 @@ class Assets(unittest.TestCase):
 
     def test_a_file_with_no_digest_is_not_offered(self):
         pattern = pdfmd.calibre_asset_pattern("Linux", "x86_64")
-        self.assertIsNone(pdfmd.calibre_release_asset(pattern, release("calibre-9.16.0-x86_64.txz", digest=False)))
-        self.assertIsNone(pdfmd.calibre_release_asset(pattern, release("calibre-9.16.0.dmg")))
+        with self.assertRaises(pdfmd.ProgramInstallError) as caught:
+            pdfmd.checked_asset(pdfmd.CALIBRE_REPOSITORY, pattern, release=release("calibre-9.16.0-x86_64.txz", digest=False))
+        self.assertEqual(caught.exception.reason, "no-checksum")
+        self.assertIsNone(pdfmd.checked_asset(pdfmd.CALIBRE_REPOSITORY, pattern, release=release("calibre-9.16.0.dmg")))
 
 
 class Unpack(unittest.TestCase):
@@ -209,7 +211,7 @@ class NoPromptMethod(unittest.TestCase):
                 out = io.StringIO()
                 with mock.patch.object(pdfmd, "calibre_package_manager", return_value=manager), \
                         mock.patch.object(pdfmd, "resolve_calibre", side_effect=[None, "/fake/ebook-convert"]), \
-                        mock.patch.object(pdfmd.pdfmd_install, "calibre_release_asset", return_value=None) as asset, \
+                        mock.patch.object(pdfmd, "checked_asset", return_value=None) as asset, \
                         mock.patch.object(pdfmd.pdfmd_install.subprocess, "run", return_value=subprocess.CompletedProcess(manager, 0)) as run, \
                         mock.patch.object(sys.stdin, "isatty", return_value=tty), \
                         mock.patch.object(sys.stdout, "isatty", return_value=tty), \
@@ -229,7 +231,7 @@ class NoPromptMethod(unittest.TestCase):
                 out, err = io.StringIO(), io.StringIO()
                 with mock.patch.object(pdfmd, "calibre_package_manager", return_value=manager), \
                         mock.patch.object(pdfmd, "resolve_calibre", return_value=None), \
-                        mock.patch.object(pdfmd.pdfmd_install, "calibre_release_asset", return_value=None) as asset, \
+                        mock.patch.object(pdfmd, "checked_asset", return_value=None) as asset, \
                         mock.patch.object(pdfmd.pdfmd_install.subprocess, "run", side_effect=failure if isinstance(failure, OSError) else None,
                                           return_value=failure) as run, \
                         contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -245,7 +247,7 @@ class NoPromptMethod(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(pdfmd, "calibre_package_manager", return_value=None), \
                 mock.patch.object(pdfmd, "resolve_calibre", return_value=None), \
-                mock.patch.object(pdfmd.pdfmd_install, "calibre_release_asset", return_value=None), \
+                mock.patch.object(pdfmd, "checked_asset", side_effect=pdfmd.ProgramInstallError("no-checksum", "no SHA-256")), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertFalse(pdfmd.install_calibre(interactive=False))
         self.assertIn("GitHub download (SHA-256 checked)", out.getvalue())

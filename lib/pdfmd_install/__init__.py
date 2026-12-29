@@ -1,7 +1,8 @@
 """`pdfmd --install KIND`: the pip packages of a kind (`INSTALL_SPECS`, `install_extra`), and the tools pdfmd fetches itself, each
-checked against a SHA-256: Typst's and Tectonic's release binaries (`install_typst`, `install_tectonic`, from GitHub's release list:
-`github_release_asset`, `release_asset_matching`), node (`install_node`), KaTeX and MathJax for the math of WeasyPrint's PDFs
-(`install_katex`, `install_mathjax`), D2 and Graphviz as WebAssembly (`install_diagram`), Calibre (`install_calibre`), the kits of a
+checked against a SHA-256: Pandoc's, Typst's, Tectonic's, D2's and resvg's release binaries (`install_pandoc`, `install_typst`,
+`install_tectonic`, `install_d2`, `install_resvg`, from GitHub's release list via `checked_asset`, with pinned-release fallback in
+`pins.py` for Pandoc, Typst and Tectonic), node (`install_node`), KaTeX and MathJax for the math of WeasyPrint's PDFs
+(`install_katex`, `install_mathjax`), Graphviz as WebAssembly (`install_diagram`), Calibre (`install_calibre`), the kits of a
 repository (`install_kits`) and the fonts (`install_fonts`); with the argparse types of `--install` and `--uninstall` (`install_kind`,
 `uninstall_kind`).
 
@@ -9,23 +10,24 @@ Moved out of `pdfmd.py` unchanged (v3.33.35), with `INSTALL_SPECS`, the `TYPST_*
 `NODE_*` tables, `KATEX_SHA256`, `KATEX_KEPT`, `MATHJAX_REGISTRY`, `MATHJAX_SOURCE_SHA256`, `MATHJAX_FONT_SIZES`, the
 `MATHJAX_BUNDLE_*` lists, `DIAGRAM_INSTALLS`, `CALIBRE_REPOSITORY` and `KIT_SOURCES_DEFAULT`. `core` is the `pdfmd` module, bound by
 `pdfmd.py` when it loads (the first binding wins); the pdfmd names the code uses (`INSTALL_KINDS`, `INSTALL_SIZES`, `KATEX_VERSION`,
-`KATEX_PACKAGE`, `MATHJAX_DEFAULT_FONT`, `MATHJAX_FONT_SHA256`, `MATHJAX_VERSION`, `PDFMD_VERSION`, `batchocr_spec`,
+`KATEX_PACKAGE`, `MATHJAX_DEFAULT_FONT`, `MATHJAX_FONT_SHA256`, `MATHJAX_VERSION`, `PDFMD_VERSION`, `CHATTER_CLI`, `batchocr_spec`,
 `batchocr_version`, `config_options`, `data_root`, `display_path`, `find_batchocr`, `fonts_directory`, `install_ocr_languages`,
 `install_ocr_tools`, `kits_install_directory`, `mathjax_font_package`, `open_url`, `own_python_folder`, `reset_font_caches`,
-`resolve_calibre`, `run_probe`, `system_install_hint`, `tools_directory`, `typst_version`, `unicode_module`, `use_managed_tools` and
-`which`) are read as `core.X` when it runs. `TYPST_MIN` and `typst_too_old` (v3.33.62) are new here: the oldest Typst pdfmd builds
-with, and the line that says the one found is older. `KATEX_PACKAGE` and `KATEX_VERSION` now live in `pdfmd_html` (v3.33.257); the version precedes the URL built from it. Tests patch
-`download_file`, `github_latest_release`, `github_release_asset`, `install_extra`, `install_tectonic`, `install_typst`,
-`typst_asset_name` and `d2_asset_name` of this package as `pdfmd.X` (and `config_options`, `data_root`, `resolve_calibre`, `run_probe`
-and `which`): every use of them here is `core.X`, so a patch reaches it. `urllib.request` is imported inside the functions that
-fetch (start-up time, v3.32.55); `tarfile` and `zipfile` are imported here at the top and load through this package,
-not through imports in `pdfmd.py` (wave 5, step 5b).
+`resolve_calibre`, `system_install_hint`, `tools_directory`, `typst_version`, `unicode_module`, `use_managed_tools` and `which`) are
+read as `core.X` when it runs. `TYPST_MIN` and `typst_too_old` (v3.33.62) are new here: the oldest Typst pdfmd builds with, and the line that says the one found is older. `KATEX_PACKAGE` and `KATEX_VERSION`
+now live in `pdfmd_html` (v3.33.257); the version precedes the URL built from it. Tests patch `checked_asset`, `download_archive`,
+`download_file`, `install_extra`, `install_pandoc`, `install_tectonic`, `install_typst`, `pandoc_asset_pattern`, `probe_executable`,
+`typst_asset_name` and `d2_asset_name` of this package as `pdfmd.X` (and `config_options`, `data_root`, `resolve_calibre` and
+`which`): every use of them here is `core.X`, so a patch reaches it. `urllib.request` is imported inside the functions that fetch
+(start-up time, v3.32.55); `tarfile` and `zipfile` are imported here at the top and load through this package, not through imports in
+`pdfmd.py` (wave 5, step 5b).
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import importlib
 import json
@@ -34,17 +36,20 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile, mkdtemp
 
 from pdfmd_config.destinations import destination, font_targets
 from pdfmd_base import core
-from pdfmd_log import emit
+from pdfmd_log import emit, visible
 
 
 # `pdfmd --install KIND` / `pdfmd-cli[KIND]`; the version ranges match the
@@ -53,10 +58,156 @@ INSTALL_SPECS = {
     "translit": ["pypinyin", "anyascii"],
     "emoji": ["inkmd>=0.5,<0.6"],
     "math": ["pymd2pdf>=0.6,<0.7", "matplotlib"],
-    "pandoc": ["pypandoc_binary"],
     "pikepdf": ["pikepdf"],
     "tui": ["prompt_toolkit>=3"],
 }
+
+
+PROGRAM_INSTALL_REASONS = ("damaged", "broken", "no-room", "blocked", "offline", "no-checksum")
+INSTALL_MAX_MB = 512                     # default unpacked executable cap (`options.install-max-mb`; 0 = no limit)
+INSTALL_PROBE_TIMEOUT = 60               # default first-start probe timeout in seconds (`options.install-probe-timeout`; 0 = no limit)
+SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
+_BLOCKED_WINERRORS = frozenset({5, 225, 1260, 4551})
+_IN_USE_WINERRORS = frozenset({5, 32, 33})
+_NO_ROOM_WINERRORS = frozenset({39, 112})
+_NO_ROOM_ERRNOS = frozenset(filter(None, (errno.ENOSPC, getattr(errno, "EDQUOT", None))))
+DOWNLOAD_PROGRESS_INTERVAL = 0.5         # rewrite terminal download progress at most twice a second
+
+
+class ProgramInstallError(OSError):
+    """Structured failure of a checked program install, with a machine-readable ``reason``."""
+
+    def __init__(self, reason: str, message: str, *, cause: BaseException | None = None, rate_limited: bool = False):
+        if reason not in PROGRAM_INSTALL_REASONS:
+            raise ValueError(f"unknown install failure reason: {reason!r}")
+        self.reason = reason
+        self.detail = message
+        self.cause = cause
+        self.rate_limited = rate_limited
+        super().__init__(message)
+
+
+def _unlink_quiet(path: Path | None) -> None:
+    """Remove a temporary file without failing a good install or masking an earlier error (e.g. Windows AV lock)."""
+    if path is None:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _install_nonneg_int(key: str, default: int) -> int:
+    value = core.config_options().get(key, default)
+    if isinstance(value, bool):
+        emit("warning", "install-number-invalid",
+             f"WARN  config: {key} must be a whole number (got {value!r}); using {default}",
+             file=sys.stderr)
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        emit("warning", "install-number-invalid",
+             f"WARN  config: {key} must be a whole number (got {value!r}); using {default}",
+             file=sys.stderr)
+        return default
+    return max(number, 0)
+
+
+def install_max_bytes() -> int:
+    """Maximum unpacked size of one downloaded executable in bytes (`options.install-max-mb`, default 512; 0 = no limit)."""
+    return _install_nonneg_int("install-max-mb", INSTALL_MAX_MB) * 1048576
+
+
+def install_probe_timeout() -> int | None:
+    """Timeout in seconds for starting a downloaded executable (`options.install-probe-timeout`, default 60; 0 = no limit)."""
+    seconds = _install_nonneg_int("install-probe-timeout", INSTALL_PROBE_TIMEOUT)
+    return None if seconds == 0 else seconds
+
+
+def _os_install_error(error: BaseException, context: str, *, executing: bool = False) -> ProgramInstallError:
+    if isinstance(error, ProgramInstallError):
+        return error
+    winerror = getattr(error, "winerror", None)
+    errnum = getattr(error, "errno", None)
+    if errnum in _NO_ROOM_ERRNOS or winerror in _NO_ROOM_WINERRORS:
+        return ProgramInstallError("no-room", f"{context}: {error}", cause=error)
+    if isinstance(error, PermissionError) or errnum in (errno.EACCES, errno.EPERM) or winerror in _BLOCKED_WINERRORS:
+        return ProgramInstallError("blocked", f"{context}: {error}", cause=error)
+    if not executing and isinstance(error, (TimeoutError, ConnectionError)):
+        return ProgramInstallError("offline", f"{context}: {error}", cause=error)
+    return ProgramInstallError("broken", f"{context}: {error}", cause=error)
+
+
+def format_install_error(program: str, error: ProgramInstallError, hint: str) -> str:
+    """Turn a ProgramInstallError into plain terminal words (never advising to switch a protection off)."""
+    if error.reason == "no-checksum":
+        token = ", set GITHUB_TOKEN," if error.rate_limited else ""
+        return (f"Could not verify {program}: {error.detail}. No download was made without a SHA-256 checksum. "
+                f"Try again later{token} or install it yourself: {hint}")
+    if error.reason == "offline":
+        return (f"Could not reach the download for {program} ({error.detail}). "
+                f"Check your connection and try again later, or install it yourself: {hint}")
+    if error.reason == "damaged":
+        return (f"The downloaded {program} archive is damaged ({error.detail}). "
+                f"Nothing was replaced; try again later, or install it yourself: {hint}")
+    if error.reason == "no-room":
+        return (f"Not enough free space to install {program} ({error.detail}). "
+                f"Free some disk space or choose another folder with --tools-dir, then try again.")
+    if error.reason == "blocked":
+        return (f"The system refused to place or start {program} ({error.detail}). "
+                f"Install it yourself or choose a copy you already have: {hint}")
+    return (f"The downloaded {program} archive or program is broken ({error.detail}). "
+            f"Nothing was replaced; try again later, or install it yourself: {hint}")
+
+
+def _report_install_error(program: str, error: ProgramInstallError, hint: str, *, missing_checksum: bool = False) -> None:
+    text = format_install_error(program, error, hint)
+    if error.reason == "no-checksum" or missing_checksum:
+        emit("error", "install-no-checksum", f"ERROR  {text}", file=sys.stderr)
+    else:
+        print(text, file=sys.stderr)
+
+
+@contextlib.contextmanager
+def _temp_archive(suffix: str):
+    fd, raw = tempfile.mkstemp(prefix="pdfmd-download-", suffix=suffix)
+    os.close(fd)
+    archive = Path(raw)
+    try:
+        yield archive
+    finally:
+        _unlink_quiet(archive)
+
+
+PANDOC_REPOSITORY = "jgm/pandoc"
+PANDOC_TARGETS = {
+    ("windows", "x86_64"): "windows-x86_64.zip",
+    ("windows", "aarch64"): "windows-x86_64.zip",     # Windows on ARM runs the x86_64 release
+    ("darwin", "aarch64"): "arm64-macOS.zip",
+    ("darwin", "x86_64"): "x86_64-macOS.zip",
+    ("linux", "x86_64"): "linux-amd64.tar.gz",
+    ("linux", "aarch64"): "linux-arm64.tar.gz",
+}
+
+
+def pandoc_install_hint() -> str:
+    if sys.platform == "darwin":
+        return "brew install pandoc"
+    if sys.platform == "win32":
+        return "winget install JohnMacFarlane.Pandoc"
+    return "sudo apt install pandoc (or https://pandoc.org/installing.html)"
+
+
+def pandoc_asset_pattern(system: str | None = None, machine: str | None = None) -> str | None:
+    """The regular expression of Pandoc's release archive for this machine (e.g. `pandoc-3.15-arm64-macOS.zip`), or None."""
+    system = (system or platform.system()).lower()
+    machine = (machine or platform.machine()).lower()
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
+    target = PANDOC_TARGETS.get((system, machine))
+    if target is None:
+        return None
+    return r"pandoc-[\d.]+-" + re.escape(target)
 
 
 TYPST_REPOSITORY = "typst/typst"
@@ -101,102 +252,497 @@ def typst_asset_name(system: str | None = None, machine: str | None = None) -> s
     return f"typst-{target}.zip" if system == "windows" else f"typst-{target}.tar.xz"
 
 
-def github_release_asset(repository: str, name: str) -> tuple[str, str | None]:
-    """(download URL, SHA-256 or None) of a release asset of the latest release.
-    GitHub lists a digest for each asset; without the API (offline, rate limit)
-    the stable `latest/download` link is used and nothing can be checked."""
+def checked_asset(repository: str, pattern: str, *, exact: bool = False,
+                  release: dict | None = None) -> tuple[str, str, str] | None:
+    """Return ``(name, url, sha256)`` from GitHub's latest release, or None when no asset matches this platform.
+    Raises ``ProgramInstallError`` with ``no-checksum`` (rate limit or missing SHA-256) or ``offline`` (network failure)."""
+    import urllib.error
     import urllib.request  # here, not at the top: only this needs it (start-up time, v3.32.55)
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
-    if os.environ.get("GITHUB_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    from http.client import HTTPException
+
+    if release is None:
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
+        if os.environ.get("GITHUB_TOKEN"):
+            headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+        request = urllib.request.Request(f"https://api.github.com/repos/{repository}/releases/latest", headers=headers)
+        try:
+            with core.open_url(request, 30) as response:
+                release = json.load(response)
+        except urllib.error.HTTPError as error:
+            code = getattr(error, "code", None)
+            error.close()
+            if code in (403, 429):
+                raise ProgramInstallError(
+                    "no-checksum",
+                    f"GitHub's release list could not be read (HTTP {code}, hourly rate limit)",
+                    cause=error,
+                    rate_limited=True,
+                ) from None
+            raise ProgramInstallError("offline", f"GitHub's release list returned HTTP {code}", cause=error) from None
+        except (urllib.error.URLError, HTTPException, OSError, ValueError) as error:
+            raise ProgramInstallError("offline", f"GitHub's release list could not be read ({error})", cause=error) from None
+
+    if not isinstance(release, dict):
+        raise ProgramInstallError("offline", "GitHub's release list was not a release object")
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        message = release.get("message")
+        detail = f"GitHub's release list answered: {message}" if isinstance(message, str) and message else "GitHub's release list had no asset list"
+        raise ProgramInstallError("offline", detail)
+    if not assets:
+        raise ProgramInstallError("offline", "GitHub's latest release lists no files yet")
+    for asset in assets:
+        if not isinstance(asset, dict):
+            continue
+        asset_name = str(asset.get("name", ""))
+        matched = (asset_name == pattern) if exact else bool(re.fullmatch(pattern, asset_name))
+        if not matched:
+            continue
+        digest = str(asset.get("digest") or "")
+        if digest.startswith("sha256:"):
+            hex_digest = digest.split(":", 1)[1]
+            if SHA256_RE.fullmatch(hex_digest):
+                url = asset.get("browser_download_url")
+                if not isinstance(url, str) or not url.startswith("https://"):
+                    raise ProgramInstallError("offline", f"GitHub's release list has no address for {asset_name}")
+                return asset_name, url, hex_digest
+        raise ProgramInstallError("no-checksum", f"the release lists no SHA-256 checksum for {asset_name}")
+    return None
+
+
+def _mb_text(size: int) -> str:
+    mb = size / 1_000_000
+    return f"{mb:.0f}" if mb >= 10 else f"{mb:.1f}"
+
+
+def _progress_span(received: int, total: int | None) -> str:
+    if total is not None and total > 0:
+        return f"{_mb_text(received)} of {_mb_text(total)} MB"
+    return f"{_mb_text(received)} MB"
+
+
+@contextlib.contextmanager
+def _terminal_progress():
+    """Single rewritten progress line on an interactive terminal, at most twice a second; silent otherwise."""
+    active = sys.stdout.isatty() and visible("normal") and core.CHATTER_CLI not in ("warnings", "result", "off")
+    if not active:
+        yield None
+        return
+    state = {"last": -DOWNLOAD_PROGRESS_INTERVAL, "width": 0}
+
+    def show(received: int, total: int | None) -> None:
+        now = time.monotonic()
+        if now - state["last"] < DOWNLOAD_PROGRESS_INTERVAL and (total is None or received < total):
+            return
+        state["last"] = now
+        line = f"  {_progress_span(received, total)}"
+        pad = max(0, state["width"] - len(line))
+        state["width"] = max(state["width"], len(line))
+        sys.stdout.write("\r" + line + (" " * pad))
+        sys.stdout.flush()
+
     try:
-        request = urllib.request.Request(f"https://api.github.com/repos/{repository}/releases/latest",
-                                         headers=headers)
-        with core.open_url(request, 30) as response:
-            release = json.load(response)
-        for asset in release["assets"]:
-            if asset["name"] == name:
-                digest = str(asset.get("digest") or "")
-                return asset["browser_download_url"], (digest.split(":", 1)[1] if digest.startswith("sha256:") else None)
-    except (OSError, ValueError, KeyError):
-        pass
-    return f"https://github.com/{repository}/releases/latest/download/{name}", None
+        yield show
+    finally:
+        if state["width"]:
+            sys.stdout.write("\r" + (" " * state["width"]) + "\r")
+            sys.stdout.flush()
 
 
-def download_file(url: str, destination: Path, sha256: str | None) -> None:
-    """Download url to destination, refusing a file whose SHA-256 is not the expected one."""
-    import urllib.request  # here, not at the top: only this needs it (start-up time, v3.32.55)
+def download_archive(url: str, destination: Path, sha256: str | None = None, *, progress=None) -> None:
+    """Download ``url`` to ``destination``; used directly for non-program archives (kits) and by ``download_file()``."""
+    import socket
+    import urllib.error
+    import urllib.request
+    from http.client import HTTPException, IncompleteRead
+
     request = urllib.request.Request(url, headers={"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"})
     digest = hashlib.sha256()
-    with core.open_url(request, 120) as response, destination.open("wb") as handle:
-        for chunk in iter(lambda: response.read(1 << 20), b""):
-            digest.update(chunk)
-            handle.write(chunk)
+    received = 0
+    total: int | None = None
+    try:
+        with _terminal_progress() as tty_progress:
+            reporter = progress if progress is not None else tty_progress
+            with core.open_url(request, 120) as response, destination.open("wb") as handle:
+                headers = getattr(response, "headers", None)
+                raw_total = headers.get("Content-Length") if headers is not None else None
+                try:
+                    total = int(raw_total) if raw_total is not None and int(raw_total) >= 0 else None
+                except (TypeError, ValueError):
+                    total = None
+                while True:
+                    try:
+                        chunk = response.read(64 * 1024)
+                    except IncompleteRead as error:
+                        received += len(error.partial or b"")
+                        raise ProgramInstallError(
+                            "offline",
+                            f"download broke off after {_progress_span(received, total)}",
+                            cause=error,
+                        ) from None
+                    except (TimeoutError, socket.timeout) as error:
+                        raise ProgramInstallError(
+                            "offline",
+                            f"download stalled after {_progress_span(received, total)} (timed out)",
+                            cause=error,
+                        ) from None
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    try:
+                        handle.write(chunk)
+                    except OSError as error:
+                        raise _os_install_error(error, f"could not write {destination}") from None
+                    received += len(chunk)
+                    if reporter is not None:
+                        reporter(received, total)
+    except ProgramInstallError:
+        _unlink_quiet(destination)
+        raise
+    except (urllib.error.URLError, HTTPException, TimeoutError, socket.timeout, ConnectionError) as error:
+        _unlink_quiet(destination)
+        if received:
+            raise ProgramInstallError(
+                "offline",
+                f"download broke off after {_progress_span(received, total)} ({error})",
+                cause=error,
+            ) from None
+        raise ProgramInstallError("offline", f"download failed for {url}: {error}", cause=error) from None
+    except OSError as error:
+        _unlink_quiet(destination)
+        raise _os_install_error(error, f"could not download {url}") from None
+    except BaseException:
+        _unlink_quiet(destination)
+        raise
+    if total is not None and received < total:
+        _unlink_quiet(destination)
+        raise ProgramInstallError("offline", f"download broke off after {_progress_span(received, total)}")
     if sha256 and digest.hexdigest() != sha256.lower():
-        destination.unlink(missing_ok=True)
-        raise OSError(f"SHA-256 mismatch for {url}: expected {sha256}, got {digest.hexdigest()}")
+        _unlink_quiet(destination)
+        raise ProgramInstallError("damaged", f"SHA-256 mismatch for {url}: expected {sha256}, got {digest.hexdigest()}")
 
 
-def extract_executable(archive: Path, wanted: str, destination: Path, inside: str = "") -> Path:
-    """Write the one file called ``wanted`` out of a .zip / .tar.xz into ``destination``; with ``inside`` (`bin`), the
-    one in a folder of that name."""
-    def chosen(name: str) -> bool:
-        path = PurePosixPath(name)
-        return path.name == wanted and (not inside or path.parent.name == inside)
+def download_file(url: str, destination: Path, sha256: str | None, *, progress=None) -> None:
+    """Download ``url`` to ``destination``, requiring a valid 64-hex SHA-256 before contacting the network.
+    Optional ``progress(bytes_so_far, total_or_none)`` is called per chunk; any exception it raises stops cleanly."""
+    if not isinstance(sha256, str) or not SHA256_RE.fullmatch(sha256):
+        raise ProgramInstallError("no-checksum", f"no valid SHA-256 checksum was provided for {url}")
+    download_archive(url, destination, sha256, progress=progress)
 
-    if archive.suffix == ".zip":
-        with zipfile.ZipFile(archive) as bundle:
-            member = next((name for name in bundle.namelist() if chosen(name)), None)
-            data = bundle.read(member) if member else None
-    else:
-        with tarfile.open(archive) as bundle:
-            found = next((item for item in bundle.getmembers() if item.isfile() and chosen(item.name)), None)
-            data = bundle.extractfile(found).read() if found else None
-    if data is None:
-        raise OSError(f"{wanted} is not in {archive.name}")
-    destination.mkdir(parents=True, exist_ok=True)
-    target = destination / wanted
-    temporary = target.with_name(target.name + ".part")
-    temporary.write_bytes(data)
-    temporary.chmod(0o755)
-    temporary.replace(target)
+
+def _replace_executable(staged: Path, target: Path) -> Path:
+    """Atomically move ``staged`` over ``target``; on failure clean ``staged`` and leave ``target`` untouched."""
+    try:
+        os.replace(staged, target)
+    except OSError as error:
+        _unlink_quiet(staged)
+        winerror = getattr(error, "winerror", None)
+        if target.exists() and (isinstance(error, PermissionError) or winerror in _IN_USE_WINERRORS):
+            raise ProgramInstallError(
+                "blocked",
+                f"cannot replace {target} while it is running (close any program using {target.name} and try again)",
+                cause=error,
+            ) from None
+        raise _os_install_error(error, f"could not install {target}") from None
+    except BaseException:
+        _unlink_quiet(staged)
+        raise
     return target
 
 
-def install_typst() -> bool:
-    """Download Typst's release binary for this machine into tools_directory()."""
-    name = core.typst_asset_name()
-    if name is None:
-        print(f"No Typst release is listed for {platform.system()} {platform.machine()}; "
-              f"see https://github.com/{TYPST_REPOSITORY}/releases", file=sys.stderr)
-        return False
-    url, sha256 = core.github_release_asset(TYPST_REPOSITORY, name)
-    print(f"INSTALL  typst ({core.INSTALL_SIZES['typst']}): {url}")
-    executable = "typst.exe" if name.endswith(".zip") else "typst"
+def probe_executable(path: Path) -> str:
+    """Run ``path --version`` once to verify it starts; return the first output line or raise ProgramInstallError."""
+    timeout = install_probe_timeout()
     try:
-        with NamedTemporaryFile(suffix=Path(name).suffix if name.endswith(".zip") else ".tar.xz",
-                                delete=False) as temporary:
-            archive = Path(temporary.name)
+        ran = subprocess.run([str(path), "--version"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        waited = f" after {timeout} s" if timeout is not None else ""
+        raise ProgramInstallError("broken", f"{path.name} did not answer --version{waited}", cause=error) from None
+    except OSError as error:
+        raise _os_install_error(error, f"could not start {path.name}", executing=True) from None
+    if ran.returncode != 0:
+        detail = (ran.stderr or ran.stdout or "").strip()
+        raise ProgramInstallError("broken", f"{path.name} exited with status {ran.returncode}"
+                                  + (f": {detail}" if detail else ""))
+    lines = [line.strip() for line in (ran.stdout or "").splitlines() if line.strip()]
+    return lines[0] if lines else path.stem
+
+
+def _copy_bounded(src, dst, limit: int, label: str, *, expected_size: int | None = None) -> int:
+    written = 0
+    while True:
+        chunk = src.read(64 * 1024)
+        if not chunk:
+            break
+        written += len(chunk)
+        if limit and written > limit:
+            raise ProgramInstallError(
+                "broken",
+                f"{label} exceeds the unpacked size limit ({limit // 1048576 or 1} MB, install-max-mb)",
+            )
         try:
-            core.download_file(url, archive, sha256)
-            emit("note", "install-typst-checksum", f"NOTE  SHA-256 verified ({sha256[:12]}..., as listed by GitHub for this release)" if sha256
-                  else "NOTE  no checksum was available for this download, so it could not be verified")
-            target = extract_executable(archive, executable, destination('typst'))
-        finally:
-            archive.unlink(missing_ok=True)
+            dst.write(chunk)
+        except OSError as error:
+            raise _os_install_error(error, f"could not unpack {label}") from None
+    if expected_size is not None and written != expected_size:
+        raise ProgramInstallError("broken", f"{label} is truncated ({written} of {expected_size} bytes)")
+    return written
+
+
+def extract_executable(archive: Path, wanted: str, destination: Path, inside: str = "", *,
+                       max_bytes: int | None = None, stage_only: bool = False) -> Path:
+    """Extract only the single regular executable ``wanted`` from a .zip / .tar.* into ``destination``; with ``inside``
+    (`bin`), only inside a folder of that name. Refuses links, damaged/truncated archives and oversized bombs.
+    When ``stage_only`` is true, returns the staged executable beside ``target`` so the caller can probe it first."""
+    limit = install_max_bytes() if max_bytes is None else max_bytes
+
+    def chosen(name: str) -> bool:
+        path = PurePosixPath(name.replace("\\", "/"))
+        return path.name == wanted and (not inside or path.parent.name == inside)
+
+    destination.mkdir(parents=True, exist_ok=True)
+    suffix = f".part{Path(wanted).suffix}" if os.name == "nt" else ".part"
+    try:
+        fd, raw_stage = tempfile.mkstemp(prefix=f".{Path(wanted).stem}.", suffix=suffix, dir=destination)
+    except OSError as error:
+        raise _os_install_error(error, f"could not create a temporary file in {destination}") from None
+    staged = Path(raw_stage)
+    try:
+        try:
+            out = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with out:
+            if archive.suffix.lower() == ".zip":
+                try:
+                    with zipfile.ZipFile(archive) as bundle:
+                        candidates = []
+                        for info in bundle.infolist():
+                            if info.is_dir() or not chosen(info.filename):
+                                continue
+                            mode = info.external_attr >> 16
+                            ftype = stat.S_IFMT(mode)
+                            if ftype and ftype != stat.S_IFREG:
+                                raise ProgramInstallError("broken", f"{archive.name}: {info.filename} is a link, not a program")
+                            candidates.append(info)
+                        if not candidates:
+                            raise ProgramInstallError("broken", f"{wanted} is not in {archive.name}")
+                        info = next((c for c in candidates if PurePosixPath(c.filename.replace("\\", "/")).parent.name == "bin"),
+                                    candidates[0])
+                        if limit and info.file_size > limit:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: {info.filename} exceeds the unpacked size limit ({limit // 1048576 or 1} MB, install-max-mb)",
+                            )
+                        with bundle.open(info) as member_stream:
+                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {info.filename}")
+                except ProgramInstallError:
+                    raise
+                except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, RuntimeError) as error:
+                    raise ProgramInstallError("broken", f"damaged ZIP archive {archive.name}: {error}", cause=error) from None
+            else:
+                try:
+                    import lzma
+                    tar_errors: tuple[type[BaseException], ...] = (tarfile.TarError, EOFError, zlib.error, lzma.LZMAError)
+                except ImportError:
+                    if archive.name.lower().endswith((".tar.xz", ".txz", ".xz")):
+                        raise ProgramInstallError(
+                            "broken",
+                            f"this Python cannot unpack .tar.xz archives ({archive.name}: lzma module is not available)",
+                        ) from None
+                    tar_errors = (tarfile.TarError, EOFError, zlib.error)
+                try:
+                    with tarfile.open(archive, mode="r:*") as bundle:
+                        candidates = []
+                        for member in bundle.getmembers():
+                            if not chosen(member.name):
+                                continue
+                            if member.issym() or member.islnk():
+                                raise ProgramInstallError("broken", f"{archive.name}: {member.name} is a link, not a program")
+                            if member.isreg():
+                                candidates.append(member)
+                        if not candidates:
+                            raise ProgramInstallError("broken", f"{wanted} is not in {archive.name}")
+                        found = next((c for c in candidates if PurePosixPath(c.name.replace("\\", "/")).parent.name == "bin"),
+                                     candidates[0])
+                        if limit and found.size > limit:
+                            raise ProgramInstallError(
+                                "broken",
+                                f"{archive.name}: {found.name} exceeds the unpacked size limit ({limit // 1048576 or 1} MB, install-max-mb)",
+                            )
+                        member_stream = bundle.extractfile(found)
+                        if member_stream is None:
+                            raise ProgramInstallError("broken", f"{wanted} could not be read from {archive.name}")
+                        with member_stream:
+                            _copy_bounded(member_stream, out, limit, f"{archive.name}: {found.name}", expected_size=found.size)
+                except ProgramInstallError:
+                    raise
+                except tar_errors as error:
+                    raise ProgramInstallError("broken", f"damaged tar archive {archive.name}: {error}", cause=error) from None
+            out.flush()
+            os.fsync(out.fileno())
+        if os.name != "nt":
+            staged.chmod(0o755)
+    except BaseException:
+        _unlink_quiet(staged)
+        raise
+    if stage_only:
+        return staged
+    return _replace_executable(staged, destination / wanted)
+
+
+def _install_checked_binary(program: str, url: str, sha256: str, suffix: str, executable: str, folder: Path, *,
+                            inside: str = "", on_verified=None, checksum_source: str = "GitHub",
+                            fetch=None, progress=None) -> tuple[Path, str]:
+    """Download, verify, extract to a staged path, probe ``--version``, then atomically replace ``folder / executable``."""
+    staged: Path | None = None
+    try:
+        with _temp_archive(suffix) as archive:
+            if fetch is not None:
+                fetch(url, archive, sha256)
+            elif progress is not None:
+                core.download_file(url, archive, sha256, progress=progress)
+            else:
+                core.download_file(url, archive, sha256)
+            if on_verified is not None:
+                on_verified(sha256)
+            else:
+                print(f"SHA-256 verified ({sha256[:12]}..., as listed by {checksum_source} for this release)")
+            staged = extract_executable(archive, executable, folder, inside=inside, stage_only=True)
+        version_line = core.probe_executable(staged)
+        target = _replace_executable(staged, folder / executable)
+    except BaseException:
+        _unlink_quiet(staged)
+        raise
+    return target, version_line
+
+
+def _version_numbers(text: str) -> tuple[int, ...] | None:
+    match = re.search(r"\b(\d+(?:\.\d+)+)\b", text or "")
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def _version_at_least(installed: tuple[int, ...], target: tuple[int, ...]) -> bool:
+    width = max(len(installed), len(target))
+    return installed + (0,) * (width - len(installed)) >= target + (0,) * (width - len(target))
+
+
+def _archive_suffix(name: str) -> str:
+    lower = name.lower()
+    for ending in (".tar.xz", ".tar.gz", ".zip"):
+        if lower.endswith(ending):
+            return ending
+    return Path(name).suffix or ".bin"
+
+
+def _install_github_program(
+    program: str, repository: str, pattern: str | None, executable: str, folder: Path, hint: str, *,
+    exact: bool = False, inside: str = "", label: str = "", size: str = "", pin_key: str | None = None,
+    on_verified=None, installed_note: str = "", fetch=None, release: dict | None = None, progress=None,
+) -> bool:
+    """Shared checked-download installer for single-binary GitHub releases (Pandoc, Typst, Tectonic, D2, resvg)."""
+    if pattern is None:
+        print(f"No {program} release is listed for {platform.system()} {platform.machine()}; "
+              f"see https://github.com/{repository}/releases", file=sys.stderr)
+        return False
+    checksum_source = "GitHub"
+    fallback_detail: str | None = None
+    try:
+        asset = core.checked_asset(repository, pattern, exact=exact, release=release)
+    except ProgramInstallError as error:
+        if error.reason in ("no-checksum", "offline"):
+            fallback_detail = error.detail
+            asset = None
+        else:
+            _report_install_error(program, error, hint, missing_checksum=True)
+            return False
+        saved_error: ProgramInstallError | None = error
+    else:
+        saved_error = None
+        if asset is None:
+            fallback_detail = f"latest release does not list a file for {platform.system()} {platform.machine()} yet"
+    if asset is None:
+        from . import pins
+
+        pinned = pins.pinned_asset(pin_key) if pin_key else None
+        if pinned is None:
+            if saved_error is not None:
+                _report_install_error(program, saved_error, hint, missing_checksum=True)
+            else:
+                print(f"No {program} release is listed for {platform.system()} {platform.machine()}; "
+                      f"see https://github.com/{repository}/releases", file=sys.stderr)
+            return False
+        pin_version, name, url, sha256 = pinned
+        existing = folder / executable
+        if existing.is_file():
+            try:
+                existing_line = core.probe_executable(existing)
+            except ProgramInstallError:
+                existing_line = ""
+            installed_ver = _version_numbers(existing_line)
+            pinned_ver = _version_numbers(pin_version)
+            if installed_ver is not None and pinned_ver is not None and _version_at_least(installed_ver, pinned_ver):
+                core.use_managed_tools()
+                emit("note", "install-pinned-release",
+                     f"NOTE  {program}: keeping {existing_line} in {folder} "
+                     f"(pinned release is {pin_version}; {fallback_detail})")
+                return True
+        emit("note", "install-pinned-release",
+             f"NOTE  {program}: using pinned release {pin_version} ({fallback_detail})", file=sys.stderr)
+        checksum_source = f"pinned release {pin_version}"
+    else:
+        name, url, sha256 = asset
+    if size:
+        print(f"INSTALL  {label or program.lower()} ({size}): {url}")
+    try:
+        _, version_line = _install_checked_binary(
+            program, url, sha256, _archive_suffix(name), executable, folder,
+            inside=inside, on_verified=on_verified, checksum_source=checksum_source,
+            fetch=fetch, progress=progress,
+        )
+    except ProgramInstallError as error:
+        _report_install_error(program, error, hint)
+        return False
     except (OSError, tarfile.TarError, zipfile.BadZipFile, ImportError) as error:
-        print(f"Could not install Typst ({error}). Install it yourself: {core.system_install_hint()}",
-              file=sys.stderr)
+        _report_install_error(program, _os_install_error(error, str(error)), hint)
         return False
     core.use_managed_tools()
-    version = core.run_probe([str(target), "--version"])
-    if version is None or version.returncode != 0:
-        print(f"Typst was downloaded to {target} but does not run here: {version.stderr.strip() if version else 'it does not answer'}",
-              file=sys.stderr)
-        return False
-    print(f"Installed {version.stdout.strip()} in {destination('typst')} "
-          "(used when no other Typst is on PATH; delete the file to remove it).")
+    base_name = Path(executable).stem
+    shown_version = version_line if version_line.casefold().startswith(program.casefold()) else f"{program} {version_line}"
+    tail = f" {installed_note}" if installed_note else ""
+    print(f"Installed {shown_version} in {folder} (used when no other {base_name} is on PATH; "
+          f"delete the file to remove it).{tail}")
     return True
+
+
+def install_pandoc(fetch=None, release: dict | None = None, *, progress=None) -> bool:
+    """Download Pandoc's release binary from jgm/pandoc into destination('pandoc'), verified by SHA-256."""
+    pattern = core.pandoc_asset_pattern()
+    executable = "pandoc.exe" if platform.system().lower() == "windows" else "pandoc"
+    return _install_github_program(
+        "Pandoc", PANDOC_REPOSITORY, pattern, executable, destination("pandoc"), pandoc_install_hint(),
+        size=core.INSTALL_SIZES["pandoc"], pin_key="pandoc",
+        on_verified=lambda s: emit("note", "install-pandoc-checksum",
+                                   f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
+        fetch=fetch, release=release, progress=progress,
+    )
+
+
+def install_typst(*, progress=None) -> bool:
+    """Download Typst's release binary for this machine into destination('typst'), verified by SHA-256."""
+    name = core.typst_asset_name()
+    executable = "typst.exe" if (name or "").endswith(".zip") else "typst"
+    return _install_github_program(
+        "Typst", TYPST_REPOSITORY, name, executable, destination("typst"), core.system_install_hint(),
+        exact=True, size=core.INSTALL_SIZES["typst"], pin_key="typst",
+        on_verified=lambda s: emit("note", "install-typst-checksum",
+                                   f"NOTE  SHA-256 verified ({s[:12]}..., as listed for this release)"),
+        progress=progress,
+    )
 
 
 KATEX_SHA256 = "78174318fa53363e4321ac3c10b39d3598aaa73a92dc75362eb08b16f6705782"
@@ -232,10 +778,14 @@ def install_node() -> bool:
     """node's newest long-term-support release for this machine into tools_directory(), checked against the SHA-256
     nodejs.org lists for it."""
     import urllib.request  # here, not at the top: only this needs it (start-up time, v3.32.55)
+    from http.client import HTTPException
     headers = {"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
     try:
         with core.open_url(urllib.request.Request(f"{NODE_DIST}/index.json", headers=headers), 30) as response:
-            version = next(str(item["version"]) for item in json.load(response) if item.get("lts"))
+            index = json.load(response)
+            if not isinstance(index, list):
+                raise ValueError("node's release list was not a JSON array")
+            version = next(str(item["version"]) for item in index if isinstance(item, dict) and item.get("lts"))
         name = node_asset_name(version)
         if name is None:
             print(f"No node release is listed for {platform.system()} {platform.machine()}. Install node yourself: "
@@ -244,34 +794,42 @@ def install_node() -> bool:
         with core.open_url(urllib.request.Request(f"{NODE_DIST}/{version}/SHASUMS256.txt", headers=headers), 30) as response:
             sums = response.read().decode("utf-8", "replace")
         sha256 = next((line.split()[0] for line in sums.splitlines() if line.split()[1:] == [name]), None)
-    except (OSError, ValueError, KeyError, StopIteration) as error:
-        print(f"Could not read node's release list ({error}). Install node yourself: {node_install_hint()}",
-              file=sys.stderr)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, StopIteration) as error:
+        _report_install_error(
+            "node",
+            ProgramInstallError("offline", f"could not read node's release list ({error})", cause=error),
+            node_install_hint(),
+            missing_checksum=True,
+        )
+        return False
+    if not isinstance(sha256, str) or not SHA256_RE.fullmatch(sha256):
+        _report_install_error(
+            "node",
+            ProgramInstallError("no-checksum", f"nodejs.org's SHASUMS256.txt lists no SHA-256 for {name}"),
+            node_install_hint(),
+            missing_checksum=True,
+        )
         return False
     url = f"{NODE_DIST}/{version}/{name}"
     print(f"INSTALL  node {version} (about 30 MB download, 120 MB on disk): {url}")
     executable = "node.exe" if name.endswith(".zip") else "node"
+    suffix = ".zip" if name.endswith(".zip") else ".tar.xz"
     try:
-        with NamedTemporaryFile(suffix=".zip" if name.endswith(".zip") else ".tar.xz", delete=False) as temporary:
-            archive = Path(temporary.name)
-        try:
-            core.download_file(url, archive, sha256)
-            emit("note", "node-checksum", f"NOTE  SHA-256 verified ({sha256[:12]}..., as listed by nodejs.org for this release)" if sha256
-                  else "NOTE  no checksum was available for this download, so it could not be verified")
-            target = extract_executable(archive, executable, core.tools_directory(),
-                                        inside="" if executable == "node.exe" else "bin")
-        finally:
-            archive.unlink(missing_ok=True)
+        _, version_line = _install_checked_binary(
+            "node", url, sha256, suffix, executable, core.tools_directory(),
+            inside="" if executable == "node.exe" else "bin",
+            on_verified=lambda s: emit("note", "node-checksum",
+                                       f"NOTE  SHA-256 verified ({s[:12]}..., as listed by nodejs.org for this release)"),
+            checksum_source="nodejs.org",
+        )
+    except ProgramInstallError as error:
+        _report_install_error("node", error, node_install_hint())
+        return False
     except (OSError, tarfile.TarError, zipfile.BadZipFile, ImportError) as error:
-        print(f"Could not install node ({error}). Install it yourself: {node_install_hint()}", file=sys.stderr)
+        _report_install_error("node", _os_install_error(error, str(error)), node_install_hint())
         return False
     core.use_managed_tools()
-    ran = core.run_probe([str(target), "--version"])
-    if ran is None or ran.returncode != 0:
-        print(f"node was downloaded to {target} but does not run here ({(ran.stderr.strip() or ran.returncode) if ran else 'it does not answer'}). "
-              f"Install it yourself: {node_install_hint()}", file=sys.stderr)
-        return False
-    print(f"Installed node {ran.stdout.strip()} in {core.tools_directory()} (used when no other node is on PATH; delete "
+    print(f"Installed node {version_line} in {core.tools_directory()} (used when no other node is on PATH; delete "
           "the file to remove it).")
     return True
 
@@ -523,57 +1081,25 @@ def d2_asset_name(tag: str, system: str | None = None, machine: str | None = Non
     return f"d2-{tag}-{target}.tar.gz" if target else None
 
 
-def github_latest_release(repository: str) -> dict:
-    """The latest release of a GitHub repository as the API gives it (tag_name, assets with their digests)."""
-    import urllib.request  # here, not at the top: only this needs it (start-up time, v3.32.55)
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
-    if os.environ.get("GITHUB_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-    with core.open_url(urllib.request.Request(f"https://api.github.com/repos/{repository}/releases/latest",
-                                         headers=headers), 30) as response:
-        return json.load(response)
+def d2_asset_pattern(system: str | None = None, machine: str | None = None) -> str | None:
+    """The regular expression of D2's release archive for this machine, or None."""
+    system = (system or platform.system()).lower()
+    machine = (machine or platform.machine()).lower()
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
+    target = D2_TARGETS.get((system, machine))
+    return r"d2-[^/]+-" + re.escape(target) + r"\.tar\.gz" if target else None
 
 
 def install_d2() -> bool:
-    """`pdfmd --install diagram:d2`: D2's release binary for this machine into tools_directory()."""
-    try:
-        release = core.github_latest_release(D2_REPOSITORY)
-        tag = str(release["tag_name"])
-        name = core.d2_asset_name(tag)
-        asset = next((item for item in release["assets"] if item["name"] == name), None) if name else None
-    except (OSError, ValueError, KeyError) as error:
-        print(f"Could not read D2's release list ({error}). Install it yourself: https://d2lang.com/tour/install",
-              file=sys.stderr)
-        return False
-    if asset is None:
-        print(f"No D2 release is listed for {platform.system()} {platform.machine()}; "
-              f"see https://github.com/{D2_REPOSITORY}/releases", file=sys.stderr)
-        return False
-    digest = str(asset.get("digest") or "")
-    sha256 = digest.split(":", 1)[1] if digest.startswith("sha256:") else None
-    print(f"INSTALL  D2 {tag} (about 17 MB download): {asset['browser_download_url']}")
+    """`pdfmd --install diagram:d2`: D2's release binary for this machine into destination('diagram'), verified by SHA-256."""
     executable = "d2.exe" if platform.system().lower() == "windows" else "d2"
-    try:
-        with NamedTemporaryFile(suffix=".tar.gz", delete=False) as temporary:
-            archive = Path(temporary.name)
-        try:
-            core.download_file(asset["browser_download_url"], archive, sha256)
-            emit("note", "install-d2-checksum", f"NOTE  SHA-256 verified ({sha256[:12]}..., as listed by GitHub for this release)" if sha256
-                  else "NOTE  no checksum was available for this download, so it could not be verified")
-            target = extract_executable(archive, executable, destination('diagram'), inside="bin")
-        finally:
-            archive.unlink(missing_ok=True)
-    except (OSError, tarfile.TarError, zipfile.BadZipFile) as error:
-        print(f"Could not install D2 ({error}). Install it yourself: https://d2lang.com/tour/install", file=sys.stderr)
-        return False
-    core.use_managed_tools()
-    ran = core.run_probe([str(target), "--version"])
-    if ran is None or ran.returncode != 0:
-        print(f"D2 was downloaded to {target} but does not run here: {ran.stderr.strip() if ran else 'it does not answer'}", file=sys.stderr)
-        return False
-    print(f"Installed D2 {ran.stdout.strip()} in {destination('diagram')} (used when no other d2 is on PATH; delete the file "
-          "to remove it). A PDF or Word diagram is converted from D2's SVG by the shared SVG chain (including Typst and resvg).")
-    return True
+    return _install_github_program(
+        "D2", D2_REPOSITORY, d2_asset_pattern(), executable, destination("diagram"), "https://d2lang.com/tour/install",
+        inside="bin", label="D2", size="about 17 MB download",
+        on_verified=lambda s: emit("note", "install-d2-checksum",
+                                   f"NOTE  SHA-256 verified ({s[:12]}..., as listed by GitHub for this release)"),
+        installed_note="A PDF or Word diagram is converted from D2's SVG by the shared SVG chain (including Typst and resvg).",
+    )
 
 
 def unpack_graphviz(archive: Path, target: Path) -> None:
@@ -688,35 +1214,13 @@ def resvg_asset_pattern(system: str | None = None, machine: str | None = None) -
 
 
 def install_resvg() -> bool:
-    """Fetch only GitHub's SHA-256 checked resvg executable into pdfmd's tools folder."""
-    pattern = resvg_asset_pattern()
-    asset = core.release_asset_matching(RESVG_REPOSITORY, pattern) if pattern else None
-    if asset is None:
-        print("No resvg release with a SHA-256 is listed for this OS/architecture; "
-              "see https://github.com/linebender/resvg/releases", file=sys.stderr)
-        return False
-    name, url, sha256 = asset
+    """Fetch only GitHub's SHA-256 checked resvg executable into destination('diagram')."""
     executable = "resvg.exe" if platform.system().lower() == "windows" else "resvg"
-    try:
-        with NamedTemporaryFile(suffix=".zip" if name.endswith(".zip") else ".tar.gz", delete=False) as temporary:
-            archive = Path(temporary.name)
-        try:
-            core.download_file(url, archive, sha256)
-            print(f"SHA-256 verified ({sha256[:12]}..., as listed by GitHub for this release)")
-            target = extract_executable(archive, executable, destination('diagram'))
-        finally:
-            archive.unlink(missing_ok=True)
-    except (OSError, tarfile.TarError, zipfile.BadZipFile) as error:
-        print(f"Could not install resvg ({error}).", file=sys.stderr)
-        return False
-    core.use_managed_tools()
-    ran = core.run_probe([str(target), "--version"])
-    if ran is None or ran.returncode != 0:
-        print(f"resvg was downloaded to {target} but does not run here", file=sys.stderr)
-        return False
-    print(f"Installed {ran.stdout.strip()} in {destination('diagram')} (used when no other resvg is on PATH; "
-          "delete the file to remove it). Converts SVG to PNG without Homebrew.")
-    return True
+    return _install_github_program(
+        "resvg", RESVG_REPOSITORY, resvg_asset_pattern(), executable, destination("diagram"),
+        f"https://github.com/{RESVG_REPOSITORY}/releases",
+        installed_note="Converts SVG to PNG without Homebrew.",
+    )
 
 
 def install_diagram(which_one: str = "") -> bool:
@@ -753,34 +1257,6 @@ def calibre_asset_pattern(system: str | None = None, machine: str | None = None)
         return r"calibre-[\d.]+\.dmg"
     if system == "linux" and machine in ("x86_64", "aarch64"):
         return r"calibre-[\d.]+-" + ("arm64" if machine == "aarch64" else "x86_64") + r"\.txz"
-    return None
-
-
-def calibre_release_asset(pattern: str, release: dict | None = None) -> tuple[str, str, str] | None:
-    """(file name, URL, SHA-256) of Calibre's latest release's file matching `pattern` (see release_asset_matching)."""
-    return release_asset_matching(CALIBRE_REPOSITORY, pattern, release)
-
-
-def release_asset_matching(repository: str, pattern: str, release: dict | None = None) -> tuple[str, str, str] | None:
-    """(file name, URL, SHA-256) of the latest release's file matching `pattern`, None when GitHub lists no such file or
-    no digest for it (the API is the only source of the checksum: no download is made without one). For releases whose
-    file names carry the version."""
-    import urllib.request  # here, not at the top: only this needs it (start-up time, v3.32.55)
-    if release is None:
-        headers = {"Accept": "application/vnd.github+json", "User-Agent": f"pdfmd/{core.PDFMD_VERSION}"}
-        if os.environ.get("GITHUB_TOKEN"):
-            headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-        try:
-            request = urllib.request.Request(f"https://api.github.com/repos/{repository}/releases/latest", headers=headers)
-            with core.open_url(request, 30) as response:
-                release = json.load(response)
-        except (OSError, ValueError):
-            return None
-    for asset in release.get("assets", []):
-        if re.fullmatch(pattern, str(asset.get("name", ""))):
-            digest = str(asset.get("digest") or "")
-            if digest.startswith("sha256:"):
-                return asset["name"], asset["browser_download_url"], digest.split(":", 1)[1]
     return None
 
 
@@ -928,10 +1404,18 @@ def install_calibre(fetch=None, release: dict | None = None, applications: Path 
         return False
     print("INSTALL  Calibre: GitHub download (SHA-256 checked)")
     pattern = calibre_asset_pattern()
-    asset = calibre_release_asset(pattern, release)
+    try:
+        asset = core.checked_asset(CALIBRE_REPOSITORY, pattern, release=release)
+    except ProgramInstallError as error:
+        _report_install_error("Calibre", error, calibre_install_hint(), missing_checksum=True)
+        return False
     if asset is None:
-        print("GitHub lists no Calibre download for this machine with a SHA-256 (offline, or a rate limit?), so none is made "
-              f"unchecked. Install it with {calibre_install_hint()}", file=sys.stderr)
+        _report_install_error(
+            "Calibre",
+            ProgramInstallError("no-checksum", "GitHub lists no Calibre download for this machine with a SHA-256"),
+            calibre_install_hint(),
+            missing_checksum=True,
+        )
         return False
     name, url, sha256 = asset
     version = re.search(r"calibre-([\d.]+?)(?:-|\.dmg|\.txz)", name)
@@ -995,43 +1479,16 @@ def tectonic_asset_pattern(system: str | None = None, machine: str | None = None
     return r"tectonic-[\d.]+-" + re.escape(target) + (r"\.zip" if system == "windows" else r"\.tar\.gz")
 
 
-def install_tectonic(fetch=None, release: dict | None = None) -> bool:
-    """Download Tectonic's release binary for this machine into tools_directory()."""
-    pattern = tectonic_asset_pattern()
-    if pattern is None:
-        print(f"No Tectonic release is listed for {platform.system()} {platform.machine()}; "
-              f"see https://github.com/{TECTONIC_REPOSITORY}/releases", file=sys.stderr)
-        return False
-    asset = release_asset_matching(TECTONIC_REPOSITORY, pattern, release)
-    if asset is None:
-        print("GitHub lists no Tectonic download for this machine with a SHA-256 (offline, or a rate limit?), so none is made "
-              "unchecked. Install it with your package manager (brew install tectonic) or from tectonic-typesetting.github.io.",
-              file=sys.stderr)
-        return False
-    name, url, sha256 = asset
-    print(f"INSTALL  tectonic (10 to 22 MB download): {url}")
-    executable = "tectonic.exe" if name.endswith(".zip") else "tectonic"
-    with NamedTemporaryFile(suffix=".zip" if name.endswith(".zip") else ".tar.gz", delete=False) as temporary:
-        archive = Path(temporary.name)
-    try:
-        (fetch or core.download_file)(url, archive, sha256)
-        print(f"SHA-256 verified ({sha256[:12]}..., as listed by GitHub for this release)")
-        target = extract_executable(archive, executable, core.tools_directory())
-    except (OSError, tarfile.TarError, zipfile.BadZipFile) as error:
-        print(f"Could not install Tectonic ({error}). Install it yourself: brew install tectonic | "
-              "tectonic-typesetting.github.io", file=sys.stderr)
-        return False
-    finally:
-        archive.unlink(missing_ok=True)
-    core.use_managed_tools()
-    ran = core.run_probe([str(target), "--version"])
-    if ran is None or ran.returncode != 0:
-        print(f"Tectonic was downloaded to {target} but does not run here: {ran.stderr.strip() if ran else 'it does not answer'}", file=sys.stderr)
-        return False
-    print(f"Installed {ran.stdout.strip()} in {core.tools_directory()} (used when no other Tectonic is on PATH; delete the file to "
-          "remove it). It fetches the TeX files a document needs from the network the first time (about 100 MB over time), "
-          "then works from its cache.")
-    return True
+def install_tectonic(fetch=None, release: dict | None = None, *, progress=None) -> bool:
+    """Download Tectonic's release binary for this machine into tools_directory(), verified by SHA-256."""
+    executable = "tectonic.exe" if platform.system().lower() == "windows" else "tectonic"
+    return _install_github_program(
+        "Tectonic", TECTONIC_REPOSITORY, tectonic_asset_pattern(), executable, core.tools_directory(),
+        "brew install tectonic | https://tectonic-typesetting.github.io",
+        size="10 to 22 MB download", pin_key="tectonic",
+        installed_note="It fetches the TeX files a document needs from the network the first time (about 100 MB over time), then works from its cache.",
+        fetch=fetch, release=release, progress=progress,
+    )
 
 
 def install_kind(value: str) -> str:
@@ -1122,7 +1579,7 @@ def install_kits(value: str, assume_yes: bool = False) -> bool:
         for attempt in attempts:
             try:
                 done = kit_installer.install(attempt, target, depth=settings["depth"], max_bytes=settings["max_bytes"],
-                                             max_files=settings["max_files"], download=core.download_file, assume_yes=assume_yes,
+                                             max_files=settings["max_files"], download=core.download_archive, assume_yes=assume_yes,
                                              say=lambda text: print(text), run=subprocess.run)
             except kit_installer.InstallError as error:
                 if len(attempts) == 1:
@@ -1250,6 +1707,8 @@ def install_extra(kind: str, assume_yes: bool = False) -> bool:
         return install_kits(kind.partition(":")[2], assume_yes)
     if kind in ("full", "core", "core:typst"):
         return core.install_extra("pandoc") and core.install_extra("typst") and core.install_extra("fonts:core")
+    if kind == "pandoc":
+        return core.install_pandoc()
     if kind == "typst":
         return core.install_typst()
     if kind in ("core:tex", "cortex"):
@@ -1318,10 +1777,4 @@ def install_extra(kind: str, assume_yes: bool = False) -> bool:
     if kind == "tui":
         print("Installed prompt_toolkit. `pdfmd --setup fancy` opens the full-screen setup; to make it the default, "
               "set \"This setup screen\" to fancy there.")
-    if kind == "pandoc":
-        importlib.invalidate_caches()
-        core.use_managed_tools()
-        found = core.which("pandoc")
-        print(f"Installed Pandoc ({found or 'not found on PATH yet'}); "
-              "used when no other Pandoc is on PATH.")
     return True

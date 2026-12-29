@@ -42,7 +42,7 @@ class Assets(unittest.TestCase):
                  ("Windows", "AMD64"): "tectonic-0.17.0-x86_64-pc-windows-msvc.zip"}
         for (system, machine), expected in cases.items():
             pattern = pdfmd.tectonic_asset_pattern(system, machine)
-            found = pdfmd.release_asset_matching(pdfmd.TECTONIC_REPOSITORY, pattern, release(*NAMES))
+            found = pdfmd.checked_asset(pdfmd.TECTONIC_REPOSITORY, pattern, release=release(*NAMES))
             self.assertEqual(found[0], expected, (system, machine))
 
     def test_other_machines_have_none(self):
@@ -50,7 +50,9 @@ class Assets(unittest.TestCase):
 
     def test_no_digest_no_file(self):
         pattern = pdfmd.tectonic_asset_pattern("Darwin", "arm64")
-        self.assertIsNone(pdfmd.release_asset_matching(pdfmd.TECTONIC_REPOSITORY, pattern, release(*NAMES, digest=False)))
+        with self.assertRaises(pdfmd.ProgramInstallError) as caught:
+            pdfmd.checked_asset(pdfmd.TECTONIC_REPOSITORY, pattern, release=release(*NAMES, digest=False))
+        self.assertEqual(caught.exception.reason, "no-checksum")
 
 
 class Kinds(unittest.TestCase):
@@ -70,7 +72,7 @@ class Kinds(unittest.TestCase):
                              ("core:tex", "Tectonic"), ("cortex", "Tectonic")):
             with self.subTest(kind=kind):
                 size = pdfmd.INSTALL_SIZES.get(kind, "")
-                self.assertIn("Pandoc 35 MB", size)
+                self.assertIn("Pandoc 30 to 46 MB", size)
                 self.assertIn(engine, size)
                 self.assertIn("fonts 8 MB", size)
                 self.assertNotIn("Tectonic" if engine == "Typst" else "Typst", size)
@@ -82,9 +84,10 @@ class Kinds(unittest.TestCase):
 
     def test_all_core_aliases_install_fonts_after_pandoc_and_the_engine(self):
         calls: list[str] = []
-        with mock.patch.object(pdfmd, "install_typst", lambda: calls.append("typst") or True), \
+        with mock.patch.object(pdfmd, "install_pandoc", lambda: calls.append("pandoc") or True), \
+                mock.patch.object(pdfmd, "install_typst", lambda: calls.append("typst") or True), \
                 mock.patch.object(pdfmd, "install_tectonic", lambda: calls.append("tectonic") or True), \
-                mock.patch.object(pdfmd.subprocess, "run", lambda *a, **k: calls.append("pip") or mock.Mock(returncode=0, stderr="")), \
+                mock.patch.object(pdfmd.subprocess, "run", side_effect=AssertionError("pip must not run")), \
                 mock.patch("pdfmd_install.install_fonts", lambda group: calls.append(group) or True), \
                 contextlib.redirect_stdout(io.StringIO()):
             for kind, engine in (("core", "typst"), ("core:typst", "typst"), ("full", "typst"),
@@ -92,22 +95,22 @@ class Kinds(unittest.TestCase):
                 with self.subTest(kind=kind):
                     calls.clear()
                     self.assertTrue(pdfmd.install_extra(kind))
-                    self.assertEqual(calls, ["pip", engine, "core"])
+                    self.assertEqual(calls, ["pandoc", engine, "core"])
 
     def test_a_failed_prerequisite_prevents_the_fonts_step(self):
         for kind, engine in (("full", "install_typst"), ("cortex", "install_tectonic")):
-            for pip_status in (0, 1):
-                with self.subTest(kind=kind, pip_status=pip_status), \
+            for pandoc_ok in (True, False):
+                with self.subTest(kind=kind, pandoc_ok=pandoc_ok), \
+                        mock.patch.object(pdfmd, "install_pandoc", return_value=pandoc_ok), \
                         mock.patch.object(pdfmd, engine, return_value=False) as build_engine, \
-                        mock.patch.object(pdfmd.subprocess, "run", return_value=mock.Mock(returncode=pip_status, stderr="")), \
                         mock.patch("pdfmd_install.install_fonts") as fonts, contextlib.redirect_stdout(io.StringIO()):
                     self.assertFalse(pdfmd.install_extra(kind))
-                    self.assertEqual(build_engine.call_count, int(pip_status == 0))
+                    self.assertEqual(build_engine.call_count, int(pandoc_ok))
                     fonts.assert_not_called()
 
     def test_the_fonts_step_can_fail_a_core_install(self):
-        with mock.patch.object(pdfmd, "install_typst", return_value=True), \
-                mock.patch.object(pdfmd.subprocess, "run", return_value=mock.Mock(returncode=0, stderr="")), \
+        with mock.patch.object(pdfmd, "install_pandoc", return_value=True), \
+                mock.patch.object(pdfmd, "install_typst", return_value=True), \
                 mock.patch("pdfmd_install.install_fonts", return_value=False) as fonts, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(pdfmd.install_extra("full"))
@@ -176,10 +179,18 @@ class Install(unittest.TestCase):
         self.assertTrue((pdfmd.tools_directory() / "tectonic").is_file())
 
     def test_no_digest_no_download(self):
+        """Without a checksum in GitHub's list the pinned one counts; without a pinned one nothing is fetched."""
+        from pdfmd_install import pins
+
         pattern = pdfmd.tectonic_asset_pattern()
         if pattern is None:
             self.skipTest("no Tectonic release for this machine")
-        done, out, err = self.run_install(fetch=lambda *a: self.fetched.append(a), release=release(*NAMES, digest=False))
+        if pinned := pins.pinned_asset("tectonic"):
+            self.run_install(fetch=lambda *a: self.fetched.append(a), release=release(*NAMES, digest=False))
+            self.assertEqual([(url, sha256) for url, _, sha256 in self.fetched], [pinned[2:]])
+            self.fetched.clear()
+        with mock.patch.dict(pins.PINS, clear=True):
+            done, out, err = self.run_install(fetch=lambda *a: self.fetched.append(a), release=release(*NAMES, digest=False))
         self.assertFalse(done)
         self.assertEqual(self.fetched, [])
         self.assertIn("SHA-256", err)

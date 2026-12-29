@@ -268,7 +268,10 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `install-dir-untrusted-source` | [lib/pdfmd_config/limits.py](../../lib/pdfmd_config/limits.py) |
 | `install-dir-unwritable` | [lib/pdfmd_install/destinations.py](../../lib/pdfmd_install/destinations.py) |
 | `install-managed-python` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
+| `install-no-checksum` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `install-number-invalid` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
+| `install-pandoc-checksum` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
+| `install-pinned-release` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `install-typst-checksum` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |
 | `internal-key-ignored` | [lib/pdfmd_lua/internal_metadata.lua](../../lib/pdfmd_lua/internal_metadata.lua) |
 | `katex-node` | [lib/pdfmd_install/__init__.py](../../lib/pdfmd_install/__init__.py) |

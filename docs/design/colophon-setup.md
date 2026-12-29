@@ -1,5 +1,5 @@
 # Design: Colophon's installer, first window and programs (draft 1, public-safe body)
-True as of pdfmd 3.36.83 and Colophon 0.6.47 (2026-12-29: agreed; nothing of it is built).
+True as of pdfmd 3.36.85 and Colophon 0.6.48 (2026-12-29: checked Pandoc download and mandatory checksums built; `programs.json`, jobs, first window and installer remain open).
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
@@ -7,7 +7,7 @@ Words, sizes and drawings are the maintainer's; what counts for the code is here
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
-- What stands in the way: `--install pandoc` needs pip, which the packed Python lacks; a Typst download without a listed checksum goes through with a NOTE.
+- What stands in the way: `programs.json`, job-backed downloads and the first window are not built yet (`--install pandoc` as a checked download without pip and mandatory SHA-256 checksums for all program downloads are built as of 3.36.85).
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
@@ -15,10 +15,13 @@ Before the next release: the checked Pandoc, the list, the jobs, the first windo
 Nobody outside tries Colophon on Windows with the installer before it is built; then contributors do.
 
 ### Pandoc as a checked download
-Not built. Pandoc comes from its GitHub release into the tools folder, as Typst does, for Windows, macOS and Linux, with the SHA-256 that GitHub lists.
-- **No download without a checksum.** When GitHub lists none (offline, rate limit), the install stops and says so; that goes for Typst and every other program too.
-- `--install pandoc` and the groups that hold it (`core`, `core:tex`) use it. The pip package stays usable where somebody has it.
-- After the download the program is started once with `--version`. One that does not start is reported with the reason that is known: damaged, broken, no room, blocked by the system.
+Built (3.36.85, `lib/pdfmd_install/__init__.py` and `lib/pdfmd_install/pins.py`). Pandoc (30 to 46 MB) comes from `jgm/pandoc`'s latest GitHub release into pdfmd's tools folder (`destination("pandoc")`, overridden by `pandoc-dir`), as Typst does, for Windows (x86_64, also used on Windows ARM), macOS (arm64 and x86_64) and Linux (amd64 and arm64), with the SHA-256 that GitHub lists and no `pip` call.
+- **No download without a checksum.** `download_file()` refuses any missing or malformed SHA-256, and every program installer (Pandoc, Typst, Tectonic, D2, resvg, Node, Calibre, Windows Ghostscript) resolves its asset through `checked_asset()` and stops with `install-no-checksum` when no SHA-256 can be verified.
+- **Pinned-release fallback.** `lib/pdfmd_install/pins.py` (refreshed by `scripts/pin_programs.py [--check|--write]`) holds pinned versions, asset names and SHA-256 digests for Pandoc, Typst and Tectonic. When GitHub's release list cannot be read (403, 429, offline API), is unusable (empty/null assets, error object, or a new release missing this machine's file yet), or omits a digest, the pinned file is fetched from its fixed release URL and verified against the pinned SHA-256, emitting `install-pinned-release` — unless a working copy of the same or newer version is already in pdfmd's own folder, which is kept as-is.
+- **Slow networks.** On an interactive terminal, downloads rewrite one progress line (`N of M MB`) at most twice a second (silent on non-TTY, quiet runs and `--json`); `download_file()` also takes an optional `progress(received, total)` callback for the upcoming job runner. Each socket read carries the `open_url()` timeout (120 s) and reports how far it came; `IncompleteRead` or fewer bytes than `Content-Length` is classified as `offline` (`broke off after N of M MB`), never `damaged`.
+- **Search order and legacy copies.** Tool lookup keeps `*-path` settings, `PATH`, pdfmd's own copy, then usual install folders (`use_managed_tools()` runs before `use_tex_install()` and `use_found_tools()`). `--install pandoc` and its groups (`core`, `core:typst`, `full`, `core:tex`, `cortex`) use the checked download; existing `pypandoc_binary` copies remain usable (including under an earlier `pandoc-dir/<major.minor>/`).
+- `extract_executable()` extracts only the single regular executable (importing `lzma` lazily so a Python without `_lzma` still starts and unpacks non-`.tar.xz` archives; refusing damaged/truncated archives, links, and oversized or deceptive bombs above `install-max-mb`, default 512 MB), stages it beside the destination, starts it once with `--version` via `probe_executable()` under `install-probe-timeout` (default 60 s, 0 = no limit, machine setup only) before atomically replacing an existing copy, and classifies failures with `ProgramInstallError.reason` (`damaged`, `broken`, `no-room` including `EDQUOT`, `blocked`, `offline`, `no-checksum`) without advising to switch protections off (suggesting `GITHUB_TOKEN` only on HTTP 403/429). Temporary cleanup swallows `OSError` so locked files never fail a good install or mask an error.
+- Left to verify: real runs on Windows (including replacing a running `pandoc.exe`) and Linux.
 
 ### One list of programs
 Not built. `programs.json`, one list that `--install`, `--doctor`, the first window and the Kits page read. Nobody keeps a second list; a test holds that every row in the first window is in it.

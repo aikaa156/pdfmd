@@ -695,8 +695,14 @@ class InstallToolsTests(unittest.TestCase):
         payload = self.archive(name)
         digest = hashlib.sha256(payload).hexdigest() if sha256 == "good" else sha256
         version = subprocess.CompletedProcess([], 0, stdout="typst 9.9.9\n", stderr="")
+
+        def fake_asset(repo, asset, **kwargs):
+            if digest is None:
+                raise pdfmd.ProgramInstallError("no-checksum", f"the release lists no SHA-256 checksum for {asset}")
+            return (asset, "https://example.invalid/" + asset, digest)
+
         with mock.patch.object(pdfmd, "typst_asset_name", lambda: name), \
-                mock.patch.object(pdfmd, "github_release_asset", lambda repo, asset: ("https://example.invalid/" + asset, digest)), \
+                mock.patch.object(pdfmd, "checked_asset", fake_asset), \
                 mock.patch.object(pdfmd.subprocess, "run", lambda *a, **k: version), \
                 self.fake_download(payload):
             return pdfmd.install_typst()
@@ -729,12 +735,12 @@ class InstallToolsTests(unittest.TestCase):
         self.assertFalse(self.install("typst-x86_64-unknown-linux-musl.tar.xz", "0" * 64))
         self.assertFalse(pdfmd.tools_directory().exists() and list(pdfmd.tools_directory().iterdir()))
 
-    def test_works_without_a_checksum_and_says_so(self):
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            self.assertTrue(self.install("typst-x86_64-unknown-linux-musl.tar.xz", None))
-        self.assertIn("no checksum was available", output.getvalue())
-        self.assertNotIn("SHA-256 verified", output.getvalue())
+    def test_refuses_download_without_a_checksum(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertFalse(self.install("typst-x86_64-unknown-linux-musl.tar.xz", None))
+        self.assertIn("SHA-256", err.getvalue())
+        self.assertFalse(pdfmd.tools_directory().exists() and list(pdfmd.tools_directory().iterdir()))
 
     def test_a_verified_download_says_so(self):
         output = io.StringIO()
@@ -747,18 +753,19 @@ class InstallToolsTests(unittest.TestCase):
         self.assertIn("pdfmd --install pandoc", pdfmd.PANDOC_MISSING)
         self.assertIn("Pandoc was not found", pdfmd.PANDOC_MISSING)
 
-    def test_release_lookup_falls_back_to_the_latest_download_link(self):
+    def test_release_lookup_reports_offline_error_when_offline(self):
         def offline(*args, **kwargs):
             raise OSError("no network")
 
         with mock.patch.object(urllib.request, "urlopen", offline):
-            url, digest = pdfmd.github_release_asset("typst/typst", "typst-x.tar.xz")
-        self.assertEqual(url, "https://github.com/typst/typst/releases/latest/download/typst-x.tar.xz")
-        self.assertIsNone(digest)
+            with self.assertRaises(pdfmd.ProgramInstallError) as caught:
+                pdfmd.checked_asset("typst/typst", "typst-x.tar.xz", exact=True)
+        self.assertEqual(caught.exception.reason, "offline")
 
     def test_release_lookup_reads_the_digest(self):
+        expected_hex = "ab" * 32
         release = json.dumps({"assets": [{"name": "typst-x.tar.xz", "browser_download_url": "https://e/x",
-                                          "digest": "sha256:abc123"}]}).encode()
+                                          "digest": "sha256:" + expected_hex}]}).encode()
 
         class Response(io.BytesIO):
             def __enter__(self):
@@ -768,7 +775,8 @@ class InstallToolsTests(unittest.TestCase):
                 return False
 
         with mock.patch.object(urllib.request, "urlopen", lambda *a, **k: Response(release)):
-            self.assertEqual(pdfmd.github_release_asset("typst/typst", "typst-x.tar.xz"), ("https://e/x", "abc123"))
+            self.assertEqual(pdfmd.checked_asset("typst/typst", "typst-x.tar.xz", exact=True),
+                             ("typst-x.tar.xz", "https://e/x", expected_hex))
 
     def test_managed_tools_come_after_the_users_own_path(self):
         folder = pdfmd.tools_directory()
@@ -797,25 +805,25 @@ class InstallToolsTests(unittest.TestCase):
             sys.modules.pop("pypandoc", None)
 
     def test_pandoc_and_full_installs(self):
-        done = subprocess.CompletedProcess([], 0)
-        with mock.patch.object(pdfmd.subprocess, "run", lambda *a, **k: done):
+        with mock.patch.object(pdfmd, "install_pandoc", return_value=True):
             self.assertTrue(pdfmd.install_extra("pandoc"))
-        with mock.patch.object(pdfmd.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 1)):
+        with mock.patch.object(pdfmd, "install_pandoc", return_value=False):
             self.assertFalse(pdfmd.install_extra("pandoc"))
         calls = []
         with mock.patch.object(pdfmd, "install_extra", wraps=pdfmd.install_extra) as wrapped, \
+                mock.patch.object(pdfmd, "install_pandoc", lambda: calls.append("pandoc") or True), \
                 mock.patch.object(pdfmd, "install_typst", lambda: calls.append("typst") or True), \
-                mock.patch.object(pdfmd.subprocess, "run", lambda *a, **k: done), \
+                mock.patch.object(pdfmd.subprocess, "run", side_effect=AssertionError("pip must not run")), \
                 mock.patch("pdfmd_install.install_fonts", return_value=True) as fonts:
             self.assertTrue(pdfmd.install_extra("full"))
-        self.assertEqual(calls, ["typst"])
+        self.assertEqual(calls, ["pandoc", "typst"])
         fonts.assert_called_once_with("core")
         self.assertEqual([call.args[0] for call in wrapped.call_args_list], ["full", "pandoc", "typst", "fonts:core"])
 
     def test_every_install_kind_is_known(self):
         for kind in pdfmd.INSTALL_KINDS:
             self.assertIn(kind, pdfmd.INSTALL_SIZES)
-        self.assertEqual(set(pdfmd.INSTALL_SPECS), {"emoji", "math", "pandoc", "pikepdf", "translit", "tui"})
+        self.assertEqual(set(pdfmd.INSTALL_SPECS), {"emoji", "math", "pikepdf", "translit", "tui"})
 
 
 @unittest.skipUnless(pdfmd.md2pdf_available(), "pymd2pdf is not installed (pdfmd --install math)")

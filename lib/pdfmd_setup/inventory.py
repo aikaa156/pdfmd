@@ -293,6 +293,8 @@ OPTIONS: dict[str, str | Omitted] = {
     "retained-global-metadata-max-bytes": "options.retained-global-metadata-max-bytes",
     "download-retries": "options.download-retries",
     "download-tls-fallback": "options.download-tls-fallback",
+    "install-max-mb": "options.install-max-mb",
+    "install-probe-timeout": "options.install-probe-timeout",
     "no-auto": "options.no-auto",
     "auto": "options.auto.explicit-only", "auto.explicit-only": "options.auto.explicit-only", "auto.on": "options.auto.on",
     "office.latex": "options.office.latex", "office.labels": "options.office.labels",

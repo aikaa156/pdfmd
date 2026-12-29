@@ -55,7 +55,10 @@ def ghostscript_installer(argv):
     if machine not in ("amd64", "x86_64", "x86", "i386", "i686"):
         raise ValueError(f"no Windows Ghostscript installer for {machine}")
     bits = "64" if machine in ("amd64", "x86_64") else "32"
-    asset = core.release_asset_matching(GHOSTSCRIPT, rf"gs[0-9]+w{bits}\.exe")
+    try:
+        asset = core.checked_asset(GHOSTSCRIPT, rf"gs[0-9]+w{bits}\.exe")
+    except core.ProgramInstallError as error:
+        raise ValueError(f"no checked {bits}-bit Windows Ghostscript release available ({error})") from error
     if not asset or not re.fullmatch("[0-9a-fA-F]{64}", asset[2]):
         raise ValueError(f"no checked {bits}-bit Windows Ghostscript release available")
     name, url, digest = asset

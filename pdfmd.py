@@ -47,7 +47,7 @@ from __future__ import annotations
 # (2026-09-16, the author's call) as an honest baseline: this is where real
 # changelog tracking begins, not a claim about how many changes preceded it.
 
-PDFMD_VERSION = "3.36.84"
+PDFMD_VERSION = "3.36.85"
 import importlib.util
 import json  # noqa: F401 -- retained for the unchanged start-up module set (phase 2 move 17)
 import platform  # noqa: F401 -- preserve startup and the public module attribute
@@ -214,13 +214,13 @@ names("pdfmd_doctor", "DEEP_SAMPLE PANDOC_FEATURES completion_options completion
                       "foreign_commands pandoc_limits tool_note")
 names("pdfmd_cache", "TEMPORARY_PLACES adopt_moved_cache cache_directory cache_location cache_root tex_export_cache document_cache_root "
                      "folder_is_writable source_fingerprint temporary_place")
-names("pdfmd_install", "GRAPHVIZ_COMMANDS GRAPHVIZ_SHA256 GRAPHVIZ_VERSION INSTALL_SPECS MATHJAX_FONT_SIZES "
-                       "MATHJAX_SOURCE_SHA256 TECTONIC_REPOSITORY calibre_asset_pattern calibre_package_manager "
-                       "calibre_release_asset d2_asset_name detach_disk_image download_file extract_executable "
-                       "github_latest_release github_release_asset install_calibre install_d2 install_extra "
-                       "install_kind install_mathjax_files install_tectonic install_typst node_asset_name "
-                       "release_asset_matching safe_unpack_tar tectonic_asset_pattern typst_asset_name uninstall_kind "
-                       "unpack_graphviz unpack_katex")
+names("pdfmd_install", "CALIBRE_REPOSITORY GRAPHVIZ_COMMANDS GRAPHVIZ_SHA256 GRAPHVIZ_VERSION INSTALL_SPECS "
+                       "MATHJAX_FONT_SIZES MATHJAX_SOURCE_SHA256 PANDOC_REPOSITORY ProgramInstallError "
+                       "TECTONIC_REPOSITORY calibre_asset_pattern calibre_package_manager checked_asset d2_asset_name "
+                       "detach_disk_image download_archive download_file extract_executable install_calibre install_d2 "
+                       "install_extra install_kind install_mathjax_files install_pandoc install_tectonic install_typst "
+                       "node_asset_name pandoc_asset_pattern probe_executable safe_unpack_tar tectonic_asset_pattern "
+                       "typst_asset_name uninstall_kind unpack_graphviz unpack_katex")
 names("pdfmd_tex", "MAX_TEX_DIRECT_PASSES PLOT_CTX_PLAIN PLOT_CTX_TWICE compile_tex_direct document_latex_definitions "
                    "engine_failure_reason is_latex_preamble latex_engine_command package_latex_keys "
                    "pandoc_refused_command plot_preamble plot_recorded_inputs render_plot_requests run_tex_engine "

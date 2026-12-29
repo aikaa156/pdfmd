@@ -1,5 +1,5 @@
 # Design: install, upgrade and distribution (draft 1, public-safe body)
-True as of pdfmd 3.35.120 (2026-12-25, `PDFMD_TEX_BIN`, the doctor's advice, the OCR dry run).
+True as of pdfmd 3.36.85 (2026-12-29, Pandoc as a checked download without pip, mandatory SHA-256 for all program downloads, `pandoc-dir` for the executable, `install-max-mb`, `install-probe-timeout`).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.35.50 (2026-12-14, PDF tool installers).
 True as of pdfmd 3.35.47 (2026-12-14, offline Eisvogel installation).
@@ -21,7 +21,7 @@ History: notes entries 3dk (install source, `--upgrade`), 3dx (lean install), 3e
 - pdfmd is one pure-Python wheel (`pdfmd-cli` on PyPI; command `pdfmd`) plus the pdfmd_* packages under `lib/`; a checkout runs through `pdfmd.py`/`scripts/pdfmd`; shipped forms: pip/pipx, Homebrew (the formula lives in this repository, `Formula/pdfmd.rb`, bumped by the release workflow), Scoop (`bucket/pdfmd.json`), a zipapp, Docker images (four variants, two architectures). [docs]
 - The wheel and zipapp carry the Markdown used by `--doc`, including the generated
   reference index and its five pages.
-- `pdfmd --install KIND` fetches tools into pdfmd's own folders, no admin rights. Fonts, Graphviz and batchocr come at a pinned version; Typst, Tectonic, D2 and resvg at their latest release. Downloads are checked against the SHA-256 the source lists; for Typst, when GitHub's list cannot be reached, a note says that nothing was checked. The kinds: Pandoc, Typst, fonts, OCR languages, diagram tools (d2, Graphviz, resvg), Calibre, batchocr, math extras, kits and more. `full`/`core` = Pandoc + Typst + the default fonts; `core:tex`/`cortex` = Pandoc + Tectonic. A bare `--install` prints the table of every kind. [docs]
+- `pdfmd --install KIND` fetches tools into pdfmd's own folders, no admin rights. Fonts, Graphviz and batchocr come at a pinned version; Pandoc, Typst, Tectonic, D2 and resvg at their latest release (with a pinned-release fallback in `lib/pdfmd_install/pins.py`, emitting `install-pinned-release`, when GitHub's API is rate-limited, offline, or lists no digest). Every program download is checked against a required SHA-256; without one pdfmd refuses to download (`install-no-checksum`). Search order is `*-path` settings, `PATH`, pdfmd's own copy, then usual install folders. The kinds: Pandoc, Typst, fonts, OCR languages, diagram tools (d2, Graphviz, resvg), Calibre, batchocr, math extras, kits and more. `full`/`core` = Pandoc + Typst + the default fonts; `core:tex`/`cortex` = Pandoc + Tectonic. A bare `--install` prints the table of every kind. [docs]
 - `pdfmd --doctor` and `--check-dependencies` report what is present; the tool-path keys (`pandoc-path`, `typst-path`, `soffice-path`, `dot-path`, `mmdc-path`, `poppler-path`, `tesseract-path`, `chrome-path`, `ghostscript-path`, `mutool-path`) are `pdfmd-options` keys and flags and can pin a copy of a tool (a project file may name only a bare program unless it has the `tool-paths` permission). [docs]
 - `pdfmd --upgrade` is GUIDANCE-ONLY: it detects how this copy was installed (pipx, pip, Homebrew, Scoop, checkout), names the owning command, and never upgrades itself; a cached opt-in "newer version exists" notice on `--version` uses `version-check` and `version-check-cache-hours` (default 24 h, a setting; the notice itself is opt-in). [exists: lib/pdfmd_install, lib/pdfmd_args; tests/test_upgrade.py]
 - Licence: MIT OR Apache-2.0 (dual; `LICENSE-MIT`, `LICENSE-APACHE`; pyproject license expression covers the vendored pieces); `CITATION.cff` exists. A Zenodo DOI is minted ONLY for 4.0, by publishing one GitHub Release by hand; no workflow may create GitHub Releases. [exists; entry D128]
@@ -91,9 +91,12 @@ A configured Python destination uses pip --target directly, keeping the existing
 major.minor layout. A kind's override wins over python-dir and then data-dir.
 Python searches these folders after its own environment and before the old
 managed location. Unconfigured pip still follows its normal PEP 668 route.
-Typst and diagram executables can override tools-dir. Shared node and Tectonic
-stay in tools-dir. The emoji package can override fonts-dir, including in font
-groups. The composite core, full and cortex installs follow their components.
+Pandoc, Typst and diagram executables can override tools-dir (`pandoc-dir`
+changed in 3.36.85 from a Python target parent to the executable folder;
+earlier `pypandoc_binary` copies under it remain readable). Shared node and
+Tectonic stay in tools-dir. The emoji package can override fonts-dir, including
+in font groups. The composite core, full and cortex installs follow their
+components.
 The install table, lists, notes and doctor show absolute destination paths.
 Keep the spelling of links and use the platform's path separators. The normal
 shortening of paths in build messages does not apply to these destinations.
@@ -153,7 +156,7 @@ install, so nobody's `pip install pdfmd-cli` loses a feature.
   The vendored inkmd (the "no Pandoc" tier) is the obvious first cut.
 - Decided for the 4.0 checkpoint (container.md): the native renderer (`lib/pdfmd_native` with `lib/pdfmd_inkmd`) leaves
   the wheel as an opt-in kit, not before, because of the only-add rule (section 7). Wise first, but not a condition: a
-  first-run offer, so that a clean machine is not left with nothing ("no Pandoc: install it now? about 35 MB"). Today's
+  first-run offer, so that a clean machine is not left with nothing ("no Pandoc: install it now? 30 to 46 MB"). Today's
   prompt (`offer_native_upgrade`) comes only after a native build lost something, in an interactive terminal.
 
 ### Install sizes and dependency report

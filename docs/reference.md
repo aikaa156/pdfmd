@@ -680,6 +680,7 @@ such as `PDFMD_OCR_DATA_DIR` (upper case, dashes replaced by underscores).
 
 | Flag | What goes there | Default with `data-dir` set |
 | --- | --- | --- |
+| `--pandoc-dir` | Pandoc executable (overrides `tools-dir`; earlier `pypandoc_binary` copies under it remain readable) | `bin` |
 | `--typst-dir` | Typst executable (overrides `tools-dir`) | `bin` |
 | `--diagram-dir` | D2, resvg and Graphviz launchers (overrides `tools-dir`) | `bin` |
 | `--emoji-dir` | Emoji font package under `emoji` (overrides `fonts-dir`) | `fonts` |
@@ -700,13 +701,25 @@ config root and CSL pins under the cache root. Calibre downloads on macOS
 go to `~/Applications`. Package managers including winget choose their own
 locations. Other downloads use the same subfolders under the platform root.
 
-For Python extras, set `--python-dir` or a more specific `--pandoc-dir`, `--pikepdf-dir`,
+For Python extras, set `--python-dir` or a more specific `--pikepdf-dir`,
 `--batchocr-dir`, `--tui-dir`, `--translit-dir` or `--math-dir`. Each holds
 a subfolder per Python version, such as `3.14`. With only `data-dir` set this
 is `python/3.14` under the root. With a destination set, pip uses `--target`
 directly. Without one it uses the active Python environment, falling back to
 pdfmd's versioned folder when the system manages that Python (PEP 668).
 The active Python environment retains priority when importing packages.
+
+Every program pdfmd downloads (Pandoc, Typst, Tectonic, D2, resvg, node,
+Calibre and Windows Ghostscript) requires a valid SHA-256 checksum from its
+release source; without one (offline, GitHub's hourly rate limit or a release
+without a digest), Pandoc, Typst and Tectonic fall back to their pinned release
+and SHA-256 (`install-pinned-release`, keeping an equal or newer copy already
+installed in pdfmd's own folder), and any unpinned program stops with
+`install-no-checksum` and downloads nothing. Single-binary extraction enforces
+`install-max-mb` (default 512 MB, `0` for no limit, machine setup only) against
+oversized or deceptive archives, and checks the unpacked program with
+`--version` under `install-probe-timeout` (default 60 s, `0` for no limit,
+machine setup only) before replacing an existing copy.
 
 When a managed asset is missing from the chosen folder, pdfmd also checks
 its original default location. The first such hit gives `install-dir-fallback`.
@@ -718,8 +731,8 @@ preview one. Install destinations are always shown as absolute paths, even witho
 `--full-paths`. Installation creates missing folders and reports `install-dir-unwritable`
 if a chosen destination fails the write check.
 
-`--install core` (also `core:typst`, `full`) installs Pandoc, Typst and `fonts:core` for about 58 MB.
-`--install core:tex` (also `cortex`) installs Pandoc, Tectonic and the same fonts for about 53 to 65 MB.
+`--install core` (also `core:typst`, `full`) installs Pandoc, Typst and `fonts:core` for about 53 to 69 MB.
+`--install core:tex` (also `cortex`) installs Pandoc, Tectonic and the same fonts for about 48 to 76 MB.
 The fonts are STIX Two, JetBrains Mono, Noto Serif and symbols (about 8 MB). Tectonic fetches the TeX files a
 document needs on first use and then caches them.
 
@@ -5165,17 +5178,20 @@ OK    notes.md > notes.pdf
 - `pdfmd --install math:mathjax` (MathJax 4 and its STIX Two math font, about 12 MB to download, about 2 MB on
   disk) and `pdfmd --install math:katex` (KaTeX, about 1.5 MB) are for WeasyPrint's PDFs, not the built-in
   renderer: they typeset its math (see "WeasyPrint does not typeset math itself" below).
-- `pdfmd --install core:tex` (also `cortex`) installs **Pandoc, Tectonic and the default fonts** for about 53 to 65 MB.
+- `pdfmd --install core:tex` (also `cortex`) installs **Pandoc, Tectonic and the default fonts** for about 48 to 76 MB.
   Tectonic is a self-contained LaTeX engine from GitHub whose download is checked against the release's SHA-256.
   It fetches the TeX files a document needs on first use, then works from its cache. `pan-tec` runs pdfmd on it.
-- `pdfmd --install full` leaves the fallback behind: it installs **Pandoc** (the
-  real binary from PyPI's `pypandoc_binary`, about 35 MB, also `--install pandoc`
-  / `pdfmd-cli[pandoc]`) and **Typst** (Typst's own release from GitHub, about
-  15 MB, also `--install typst`, checked against the release's SHA-256).
+- `pdfmd --install full` leaves the fallback behind: it installs **Pandoc** (Pandoc's
+  own release from GitHub `jgm/pandoc`, 30 to 46 MB, also `--install pandoc`,
+  checked against the release's SHA-256 into pdfmd's tools folder; an existing
+  `pypandoc_binary` installation stays usable) and **Typst** (Typst's own release
+  from GitHub, about 15 MB, also `--install typst`, checked against the release's
+  SHA-256). When GitHub's release list cannot be read or lists no checksum, Pandoc,
+  Typst and Tectonic can fall back to their pinned release and SHA-256 (`install-pinned-release`).
   It also installs `fonts:core` (STIX Two, JetBrains Mono, Noto Serif and symbols, about 8 MB),
-  for about 58 MB altogether. `core` and `core:typst` are aliases. Tools already on PATH take precedence
-  over managed tools by default. To remove the installed components, use `pip uninstall pypandoc_binary`,
-  delete the managed `typst` file, and run `pdfmd --uninstall fonts:core`.
+  for about 53 to 69 MB altogether. `core` and `core:typst` are aliases. Tool search order is
+  `*-path` settings, `PATH`, pdfmd's own copy, then usual install folders. To remove the installed components, delete the managed `pandoc` and
+  `typst` files, and run `pdfmd --uninstall fonts:core`.
 
 Every input is treated as GitHub-flavoured Markdown. Pandoc-only syntax is
 converted where possible (`\newpage` and `<!-- pagebreak -->` become a page

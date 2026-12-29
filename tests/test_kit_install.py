@@ -298,7 +298,7 @@ class Safety(Base):
         (hook / "sitecustomize.py").write_text(
             "import os, shutil, pdfmd\nfrom pathlib import Path\n"
             "pdfmd.kits_install_directory = lambda: Path(os.environ['XDG_CONFIG_HOME']) / 'kits'\n"
-            "pdfmd.download_file = lambda url, destination, sha256: "
+            "pdfmd.download_archive = lambda url, destination, sha256=None, **kw: "
             "shutil.copyfile(os.environ['PDFMD_TEST_ARCHIVE'], destination)\n", encoding="utf-8")
         env = {**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1",
                "PDFMD_TEST_ARCHIVE": str(archive), "PYTHONPATH": os.pathsep.join((str(hook), str(ROOT))),

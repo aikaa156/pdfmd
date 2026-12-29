@@ -53,7 +53,8 @@ RUN for attempt in 1 2 3 4 5 6; do \
       sleep 20; \
     done
 
-# Pandoc and Typst (`full`), Tectonic (`core:tex`), Calibre when asked.
+# Pandoc and Typst (`full`), Tectonic (`core:tex`), and Calibre when asked, all fetched from GitHub releases into
+# $XDG_DATA_HOME/pdfmd/bin (with SHA-256 verification).
 # The release lookups ask GitHub's API, which refuses anonymous callers from busy runners (the amd64 builds of 3.33.333 got
 # no Tectonic with a checksum): CI hands its token in as a build secret, mounted for this step only, never in the image.
 RUN --mount=type=secret,id=github_token,required=false \

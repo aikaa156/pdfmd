@@ -270,6 +270,7 @@ def _portable_install_data(pdfmd_mod):
     from pdfmd_unicode import install as font_install, tessdata
 
     roots = {
+        "pandoc": _portable_path("<data>/bin"),
         "typst": _portable_path("<data>/bin"),
         "diagram": _portable_path("<data>/bin"),
         "graphviz": _portable_path("<data>/graphviz"),

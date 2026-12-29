@@ -25,11 +25,11 @@ INSTALL_KINDS = ("pandoc", "typst", "full", "core", "cortex", "math", "diagram",
                  "fonts", "translit", "ocr", "tui", "kit", "template", "csl", "eisvogel", "pikepdf", *SYSTEM_PDF_TOOLS)
 
 
-CORE_TYPST_SIZE = "Pandoc 35 MB, Typst 15 MB and fonts 8 MB (about 58 MB download)"
-CORE_TEX_SIZE = "Pandoc 35 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 53 to 65 MB download)"
+CORE_TYPST_SIZE = "Pandoc 30 to 46 MB, Typst 15 MB and fonts 8 MB (about 53 to 69 MB download)"
+CORE_TEX_SIZE = "Pandoc 30 to 46 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 48 to 76 MB download)"
 
 
-INSTALL_SIZES = {"eisvogel": "about 32 kB", "template": "one asset", "csl": "one style", "kit": "the repository you name", "tui": "about 1 MB", "translit": "about 3 MB", "ocr": "see `pdfmd --install ocr`", "fonts": "see `pdfmd --install fonts`", "emoji": "about 11 MB", "math": "about 150 MB", "pandoc": "about 35 MB download",
+INSTALL_SIZES = {"eisvogel": "about 32 kB", "template": "one asset", "csl": "one style", "kit": "the repository you name", "tui": "about 1 MB", "translit": "about 3 MB", "ocr": "see `pdfmd --install ocr`", "fonts": "see `pdfmd --install fonts`", "emoji": "about 11 MB", "math": "about 150 MB", "pandoc": "30 to 46 MB download",
                  "typst": "about 15 MB download", "full": CORE_TYPST_SIZE,
                  "diagram": "about 22 MB: D2 17 MB, Graphviz 2 MB, resvg about 3 MB",
                  "diagram:resvg": "about 3 MB download",

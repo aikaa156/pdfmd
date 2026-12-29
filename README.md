@@ -40,7 +40,7 @@ pip install pdfmd-cli
 ```
 
 On macOS you can also use Homebrew (`brew install aliperdehan/tap/pdfmd`). No Pandoc or TeX yet? Run
-`pdfmd --install full` to fetch Pandoc, Typst and core fonts (~58 MB), or `pdfmd --install` to inspect every
+`pdfmd --install full` to fetch Pandoc, Typst and core fonts (53 to 69 MB), or `pdfmd --install` to inspect every
 optional download first — see the [install catalogue](docs/generated/install.md) and the full
 [install guide](docs/reference.md#install).
 

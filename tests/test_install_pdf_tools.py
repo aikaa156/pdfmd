@@ -241,7 +241,7 @@ class PdfTools(unittest.TestCase):
                  "releases/download/gs10060/gs10060w64.exe", "ab" * 32)
         self.http.side_effect = [io.BytesIO(b"corrupt installer")]
         with mock.patch.object(sys, "platform", "win32"), mock.patch("platform.machine", return_value="AMD64"), \
-                mock.patch.object(pdfmd, "release_asset_matching", return_value=asset):
+                mock.patch.object(pdfmd, "checked_asset", return_value=asset):
             self.assertFalse(pdfmd.install_extra("ghostscript", assume_yes=True))
         self.assertIn("SHA-256 mismatch", self.output.getvalue())
         self.run_command.assert_not_called()

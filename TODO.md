@@ -131,7 +131,6 @@ is low priority.
 
 ## Colophon for Windows, before the next release, in this order
 
-- [ ] `--install pandoc` as a checked download, and no download without a checksum [colophon-setup.md: Pandoc as a checked download]
 - [ ] `programs.json`, one list for `--install`, `--doctor` and Colophon, with git in it [colophon-setup.md: One list of programs]
 - [ ] Programs fetched by the server as jobs, with progress and Stop [colophon-setup.md: Downloads as jobs]
 - [ ] Colophon's first window [colophon-setup.md: The first window]

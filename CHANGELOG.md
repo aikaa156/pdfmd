@@ -1,5 +1,65 @@
 # Changelog — pdfmd.py
 
+## v3.36.85 — 2026-12-29
+
+Pre-edit state: commit `caeb387c`.
+
+**`pdfmd --install pandoc` now downloads Pandoc directly from GitHub with a mandatory
+SHA-256 check, no program is downloaded without a checksum, and rate-limited networks fall
+back to pinned releases with live download progress.** Colophon's bundled Python has no
+`pip`, and earlier Typst, D2 and node installs went ahead with a note when a checksum was
+missing.
+
+- `pdfmd --install pandoc` (and `core`, `core:typst`, `full`, `core:tex`, `cortex`) now
+  fetches `jgm/pandoc`'s latest GitHub release archive (30 to 46 MB) for Windows (x86_64,
+  also used on Windows ARM), macOS (arm64, x86_64) and Linux (amd64, arm64) into
+  `destination("pandoc")` with no `pip` call. Existing `pypandoc_binary` installs remain
+  usable. Updated Pandoc and group download sizes across `--help`, the catalogue,
+  `README.md`, `docs/agents.md`, `docs/reference.md`, `docs/generated/`, `docker/Dockerfile`
+  and `.github/workflows/test.yml`.
+- **Changed meaning of `pandoc-dir`:** `pandoc-dir` is now the folder for the downloaded
+  Pandoc executable (overriding `tools-dir`, as `typst-dir` does for Typst) rather than a
+  versioned Python package parent; earlier `pypandoc_binary` copies under
+  `pandoc-dir/<major.minor>/` are still found. Tool search order stays `*-path` settings,
+  `PATH`, pdfmd's own copy, then usual install folders.
+- Mandatory checksums and shared installer: `download_file()` refuses any missing or
+  invalid SHA-256 without contacting the network (kits use `download_archive()`).
+  `checked_asset()` replaces `github_release_asset()`, `release_asset_matching()`,
+  `calibre_release_asset()` and `github_latest_release()`; Pandoc, Typst, Tectonic, D2 and
+  resvg share one `_install_github_program()` path, and every program installer (including
+  node, Calibre and Windows Ghostscript) stops with `install-no-checksum` when no checksum
+  can be verified.
+- Pinned-release fallback (`lib/pdfmd_install/pins.py`, refreshed by
+  `scripts/pin_programs.py [--check|--write]`): when GitHub's API is offline, rate-limited
+  (HTTP 403/429), returns an unusable answer (non-object, empty/null `assets`, error
+  message, or a release whose asset for this machine is not uploaded yet), or omits a
+  digest, Pandoc (3.15), Typst (0.15.1) and Tectonic (0.17.0) keep an equal or newer
+  working copy already in pdfmd's own folder, or else fetch the pinned release's URL and
+  check its pinned SHA-256, emitting `install-pinned-release`.
+- Slow networks and safe extraction: on an interactive terminal (never on non-TTY, quiet
+  runs or `--json`), downloads rewrite one progress line (`N of M MB`) at most twice a
+  second, and `download_file()` takes an optional `progress(received, total)` callback.
+  Per-read socket timeouts report how far the download reached; `IncompleteRead` and short
+  reads report `offline` (`broke off after N of M MB`), never `damaged`; `GITHUB_TOKEN` is
+  suggested only on HTTP 403/429. `extract_executable()` extracts only the single regular
+  executable (importing `lzma` lazily so Pythons without `_lzma` still start and unpack
+  non-`.tar.xz` archives; refusing damaged or truncated archives, links and bombs above
+  `install-max-mb`, default 512 MB), stages and probes `--version` via `probe_executable()`
+  under machine-only `install-probe-timeout` (default 60 s, 0 = no limit) before atomically
+  replacing an existing copy, ignores cleanup `OSError` on locked temporary files so it
+  never masks an error or fails a good install, and classifies failures with
+  `ProgramInstallError.reason` (`damaged`, `broken`, `no-room` including `EDQUOT`,
+  `blocked`, `offline`, `no-checksum`). Invalid config numbers (including `.inf`) warn and
+  fall back to defaults; `install_node()` also handles malformed JSON lists and
+  `HTTPException` without tracebacks.
+- Tests: `tests/test_install_pandoc.py` (20 tests) plus updated `test_native`,
+  `test_install_diagram`, `test_install_calibre`, `test_install_core_tex`,
+  `test_install_pdf_tools`, `test_install_dirs` and `test_kit_install`; verified under
+  Python 3.9 without Pandoc. Tried for real on macOS: Pandoc 3.15 and Typst 0.15.1
+  downloaded into an empty folder, Typst with GitHub's list refused (the pinned release),
+  a PDF built with both, and an install without network that left the Pandoc there as it
+  was. Not verified: real downloads on Windows and Linux.
+
 ## v3.36.84a — 2026-12-29 — Colophon 0.6.50
 
 Pre-edit state: commit `26152600`.

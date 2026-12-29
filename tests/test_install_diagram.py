@@ -92,9 +92,6 @@ class Installs(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "a shell script stands in for the binary")
     def test_d2_is_downloaded_checked_and_put_in_the_tools_folder(self):
-        release = {"tag_name": "v9.9.9", "assets": [
-            {"name": pdfmd.d2_asset_name("v9.9.9"), "browser_download_url": "https://example.invalid/d2.tar.gz",
-             "digest": "sha256:" + "0" * 64}]}
         script = b"#!/bin/sh\necho v9.9.9\n"
         seen = {}
 
@@ -102,12 +99,11 @@ class Installs(unittest.TestCase):
             seen["sha256"] = sha256
             tarball(destination, {"d2-v9.9.9/bin/d2": script, "d2-v9.9.9/README.md": b"x"}, 0o755)
 
-        with unittest.mock.patch.object(pdfmd, "github_latest_release", return_value=release), \
+        asset = ("d2-v9.9.9-macos-arm64.tar.gz", "https://example.invalid/d2.tar.gz", "0" * 64)
+        with unittest.mock.patch.object(pdfmd, "checked_asset", return_value=asset), \
                 unittest.mock.patch.object(pdfmd, "download_file", download), \
-                unittest.mock.patch.object(pdfmd, "d2_asset_name", return_value=pdfmd.d2_asset_name("v9.9.9", "Darwin", "arm64")), \
                 unittest.mock.patch.object(pdfmd, "which", return_value=None), \
                 unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
-            release["assets"][0]["name"] = pdfmd.d2_asset_name("v9.9.9")
             self.assertTrue(pdfmd.install_extra("diagram:d2"))
         self.assertEqual(seen["sha256"], "0" * 64)                                 # the digest GitHub lists is the one checked
         installed = pdfmd.tools_directory() / "d2"
@@ -116,8 +112,7 @@ class Installs(unittest.TestCase):
         self.assertIn("Installed D2 v9.9.9", shown.getvalue())
 
     def test_a_release_without_this_machine_is_said_so(self):
-        release = {"tag_name": "v9.9.9", "assets": []}
-        with unittest.mock.patch.object(pdfmd, "github_latest_release", return_value=release), \
+        with unittest.mock.patch.object(pdfmd, "checked_asset", return_value=None), \
                 unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as said:
             self.assertFalse(pdfmd.install_d2())
         self.assertIn("No D2 release is listed", said.getvalue())
@@ -202,9 +197,9 @@ class Resvg(unittest.TestCase):
                     pass
                 with unittest.mock.patch.object(installer, "resvg_asset_pattern", return_value=r"resvg-.*[.]tar[.]gz"), \
                         unittest.mock.patch.object(pdfmd, "open_url", side_effect=lambda *a: Response(payload)), \
-                        unittest.mock.patch.object(pdfmd, "release_asset_matching",
-                                                   side_effect=lambda repo, pattern: installer.release_asset_matching(repo, pattern, release)), \
-                        unittest.mock.patch.object(pdfmd, "run_probe", return_value=subprocess.CompletedProcess([], 0, "resvg 9.9.9", "")), \
+                        unittest.mock.patch.object(pdfmd, "checked_asset",
+                                                   side_effect=lambda repo, pattern, **kw: installer.checked_asset(repo, pattern, release=release)), \
+                        unittest.mock.patch.object(pdfmd, "probe_executable", return_value="resvg 9.9.9"), \
                         unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out, \
                         unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as err:
                     self.assertEqual(pdfmd.install_extra("diagram:resvg"), valid)
@@ -212,7 +207,8 @@ class Resvg(unittest.TestCase):
                 self.assertIn("SHA-256 verified" if valid else "SHA-256 mismatch", out.getvalue() + err.getvalue())
 
     def test_resvg_without_a_digest_downloads_nothing(self):
-        with unittest.mock.patch.object(pdfmd, "release_asset_matching", return_value=None), \
+        with unittest.mock.patch.object(pdfmd, "checked_asset",
+                                        side_effect=pdfmd.ProgramInstallError("no-checksum", "no SHA-256 checksum")), \
                 unittest.mock.patch.object(pdfmd, "download_file") as download, \
                 unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertFalse(pdfmd.pdfmd_install.install_resvg())

@@ -6,3 +6,4 @@ scripts/test_parallel.py subprocess.Popen
 # A member of a zip archive: always bytes.
 lib/pdfmd_mdz/container.py archive.open
 lib/pdfmd_view/piped.py archive.open
+lib/pdfmd_install/__init__.py bundle.open

@@ -22,7 +22,7 @@ SETTINGS = {
     "calibre-dir": "Folder for Calibre downloads. A system package manager chooses its own location.",
     "python-dir": "Parent of the versioned Python package folders for pip extras.",
     "pikepdf-dir": "Parent of the versioned Python folder for pikepdf. Overrides python-dir.",
-    "pandoc-dir": "Parent of the versioned Python folder for pypandoc_binary.",
+    "pandoc-dir": "Folder for the downloaded Pandoc executable. Overrides tools-dir.",
     "translit-dir": "Parent of the versioned Python folder for transliteration packs.",
     "batchocr-dir": "Parent of the versioned Python folder for batchocr.",
     "tui-dir": "Parent of the versioned Python folder for the interactive setup package.",
@@ -61,7 +61,7 @@ def original(kind: str) -> Path | None:
     """The original paths, including the exceptions outside the data root."""
     from pdfmd_base import default_data_root
 
-    if kind in ("typst", "diagram"):
+    if kind in ("pandoc", "typst", "diagram"):
         return original("tools")
     if kind == "emoji":
         return original("fonts")
@@ -88,7 +88,7 @@ def destination(kind: str) -> Path | None:
     override = setting(("calibre" if kind == "calibre-app" else kind) + "-dir")
     if override is not None:
         return override
-    if kind in ("typst", "diagram"):
+    if kind in ("pandoc", "typst", "diagram"):
         return core.tools_directory()
     if kind == "emoji":
         return core.fonts_directory()
@@ -160,7 +160,7 @@ def kit_hit(found):
         fallback(original("kits"))
 
 
-PYTHON_KINDS = ("pandoc", "batchocr", "tui", "translit", "math", "pikepdf")
+PYTHON_KINDS = ("batchocr", "tui", "translit", "math", "pikepdf")
 
 
 def python_setting(kind: str) -> str | None:
@@ -187,3 +187,6 @@ def use_python_folders(stack):
     for kind in PYTHON_KINDS:
         if python_setting(kind):
             use_python_folder(python_folder(kind), stack)
+    # Keep earlier pypandoc_binary installs under pandoc-dir/<major.minor> findable.
+    if legacy := setting("pandoc-dir"):
+        use_python_folder(legacy / f"{sys.version_info.major}.{sys.version_info.minor}", stack)

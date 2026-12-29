@@ -419,9 +419,15 @@ def catalogue():
     add("indent-invalid",
         "The indent value is neither a recognised switch nor a length.",
         "Use indent=false, indent=true or a length such as indent=2em.")
-    add("install-d2-checksum install-typst-checksum node-checksum",
-        "The download could not be verified against its checksum.",
-        "Discard the unverified download and retry from the official distribution.")
+    add("install-d2-checksum install-pandoc-checksum install-typst-checksum node-checksum",
+        "The downloaded program matched the SHA-256 checksum listed for its release.",
+        "No action is needed; the checksum was verified before unpacking.")
+    add("install-no-checksum",
+        "No SHA-256 checksum was available for the requested program download (offline, GitHub's hourly rate limit, or the release lists none).",
+        "pdfmd never downloads a program without a checksum. Try again later, set GITHUB_TOKEN, or install the program yourself.")
+    add("install-pinned-release",
+        "GitHub's release list could not be read or listed no checksum, so pdfmd fell back to its pinned release and SHA-256.",
+        "No action is needed; the downloaded archive is still verified against the pinned SHA-256.")
     add("install-dir-fallback",
         "A requested asset was found in its original folder after the install destination changed.",
         "Keep that copy in place or install it again in the new folder.")

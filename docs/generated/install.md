@@ -20,9 +20,9 @@ Targets use portable placeholders (`<data>`, `<config>`, `<cache>`, `<home>`); r
 | `fonts` | see `pdfmd --install fonts` | list; fonts:NAME downloads font releases (GitHub) | <data>/fonts | --uninstall fonts:NAME |
 | `emoji` | about 11 MB | download: Noto colour emoji font (GitHub) | <data>/fonts | --uninstall fonts:emoji |
 | `math` | about 150 MB | pip: pymd2pdf, matplotlib (PyPI) | Python environment running pdfmd | pip uninstall pymd2pdf matplotlib |
-| `pandoc` | about 35 MB download | pip: pypandoc_binary (PyPI) | Python environment running pdfmd | pip uninstall pypandoc_binary |
+| `pandoc` | 30 to 46 MB download | download: jgm/pandoc GitHub release | <data>/bin | delete pandoc in tools folder (or pip uninstall pypandoc_binary for an older copy) |
 | `typst` | about 15 MB download | download: typst/typst GitHub release | <data>/bin | delete typst in tools folder |
-| `full` | Pandoc 35 MB, Typst 15 MB and fonts 8 MB (about 58 MB download) | pip: pypandoc_binary; download: typst/typst GitHub release and fonts:core | Python environment running pdfmd + <data>/bin + <data>/fonts | pip uninstall pypandoc_binary; delete typst in tools folder; --uninstall fonts:core |
+| `full` | Pandoc 30 to 46 MB, Typst 15 MB and fonts 8 MB (about 53 to 69 MB download) | download: jgm/pandoc and typst/typst GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
 | `diagram` | about 22 MB: D2 17 MB, Graphviz 2 MB, resvg about 3 MB | download: D2/resvg GitHub releases, Graphviz npm; nodejs.org if needed | <data>/graphviz + <data>/bin | delete graphviz folder and its launchers, d2 and resvg in tools folder |
 | `diagram:resvg` | about 3 MB download | download: linebender/resvg GitHub release | <data>/bin | delete resvg in tools folder |
 | `diagram:d2` | about 17 MB download | download: terrastruct/d2 GitHub release | <data>/bin | delete d2 in tools folder |
@@ -31,10 +31,10 @@ Targets use portable placeholders (`<data>`, `<config>`, `<cache>`, `<home>`); r
 | `math:katex` | about 1.5 MB, plus node if needed | download: KaTeX npm package; nodejs.org if needed | <data>/katex + <data>/bin | delete data/katex (shared node may be kept) |
 | `math:mathjax` | about 12 MB, plus node if needed | download: MathJax npm packages, STIX Two font; nodejs.org if needed | <data>/mathjax + <data>/bin | delete data/mathjax (shared node may be kept) |
 | `calibre` | 190 to 360 MB download | package manager, or download: kovidgoyal/calibre GitHub release | <data>/calibre (macOS: <home>/Applications/calibre.app; Windows: winget) | remove with package manager, or delete downloaded Calibre |
-| `core` | Pandoc 35 MB, Typst 15 MB and fonts 8 MB (about 58 MB download) | pip: pypandoc_binary; download: typst/typst GitHub release and fonts:core | Python environment running pdfmd + <data>/bin + <data>/fonts | pip uninstall pypandoc_binary; delete typst in tools folder; --uninstall fonts:core |
-| `core:typst` | Pandoc 35 MB, Typst 15 MB and fonts 8 MB (about 58 MB download) | pip: pypandoc_binary; download: typst/typst GitHub release and fonts:core | Python environment running pdfmd + <data>/bin + <data>/fonts | pip uninstall pypandoc_binary; delete typst in tools folder; --uninstall fonts:core |
-| `core:tex` | Pandoc 35 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 53 to 65 MB download) | pip: pypandoc_binary; download: tectonic-typesetting/tectonic GitHub release and fonts:core | Python environment running pdfmd + <data>/bin + <data>/fonts | pip uninstall pypandoc_binary; delete tectonic in tools folder; --uninstall fonts:core |
-| `cortex` | Pandoc 35 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 53 to 65 MB download) | pip: pypandoc_binary; download: tectonic-typesetting/tectonic GitHub release and fonts:core | Python environment running pdfmd + <data>/bin + <data>/fonts | pip uninstall pypandoc_binary; delete tectonic in tools folder; --uninstall fonts:core |
+| `core` | Pandoc 30 to 46 MB, Typst 15 MB and fonts 8 MB (about 53 to 69 MB download) | download: jgm/pandoc and typst/typst GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
+| `core:typst` | Pandoc 30 to 46 MB, Typst 15 MB and fonts 8 MB (about 53 to 69 MB download) | download: jgm/pandoc and typst/typst GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
+| `core:tex` | Pandoc 30 to 46 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 48 to 76 MB download) | download: jgm/pandoc and tectonic-typesetting/tectonic GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and tectonic in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
+| `cortex` | Pandoc 30 to 46 MB, Tectonic 10 to 22 MB and fonts 8 MB (about 48 to 76 MB download) | download: jgm/pandoc and tectonic-typesetting/tectonic GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and tectonic in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
 | `batchocr` | about 40 MB with PyMuPDF | pip: batchocr[md] (GitHub release), including PyMuPDF | Python environment running pdfmd | pip uninstall batchocr |
 | `pikepdf` | varies by Python and platform | pip: pikepdf (PyPI) | Python environment running pdfmd | pip uninstall pikepdf |
 | `qpdf` | varies by platform | macOS: brew install qpdf; Windows: winget install --source winget --exact --name QPDF | system installer chooses the folder (pdfmd destination settings do not apply) | remove with brew or Windows installed apps |
@@ -251,7 +251,7 @@ Installing any OCR language also fetches `eng`, `osd`.
 | `--kits-dir` | Folder for installed kits. Overrides data-dir/kits. |
 | `--math-dir` | Parent of katex, mathjax and versioned Python math packages. |
 | `--ocr-data-dir` | Folder for OCR language files. Overrides data-dir/tessdata. |
-| `--pandoc-dir` | Parent of the versioned Python folder for pypandoc_binary. |
+| `--pandoc-dir` | Folder for the downloaded Pandoc executable. Overrides tools-dir. |
 | `--pikepdf-dir` | Parent of the versioned Python folder for pikepdf. Overrides python-dir. |
 | `--python-dir` | Parent of the versioned Python package folders for pip extras. |
 | `--templates-dir` | Folder for templates. Pins go under installed/. Overrides data-dir/templates. |

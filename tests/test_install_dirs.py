@@ -199,9 +199,11 @@ class Destinations(unittest.TestCase):
         blocked = self.root / "blocked"
         blocked.touch()
         with mock.patch.dict(os.environ, PDFMD_FONTS_DIR=str(blocked), PDFMD_TOOLS_DIR=str(self.root / "new/bin")), \
+                mock.patch.object(pdfmd, "install_pandoc", side_effect=AssertionError("must not install")) as pandoc, \
                 mock.patch("pdfmd.subprocess.run", return_value=mock.Mock(returncode=1, stderr="")) as pip, \
                 contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(pdfmd.install_extra("core"))
+        pandoc.assert_not_called()
         pip.assert_not_called()
         self.assertIn("fonts-dir", err.getvalue())
         self.assertIn(str(blocked), err.getvalue())
@@ -362,13 +364,16 @@ class Destinations(unittest.TestCase):
     def test_specialised_program_and_emoji_folders(self):
         from pdfmd_install.destinations import targets
 
-        paths = {key: self.root / key for key in ("typst-dir", "diagram-dir", "emoji-dir", "fonts-dir", "tools-dir")}
+        paths = {key: self.root / key for key in ("pandoc-dir", "typst-dir", "diagram-dir", "emoji-dir", "fonts-dir", "tools-dir")}
         with mock.patch.object(pdfmd, "INSTALL_DIRS_CLI", paths), mock.patch.object(pdfmd, "which", return_value="node"):
+            self.assertIn(("pandoc-dir", paths["pandoc-dir"]), targets("core"))
+            self.assertIn(("pandoc-dir", paths["pandoc-dir"]), targets("cortex"))
             self.assertIn(("typst-dir", paths["typst-dir"]), targets("core"))
             self.assertIn(("tools-dir", paths["tools-dir"]), targets("cortex"))
             self.assertIn(("diagram-dir", paths["diagram-dir"]), targets("diagram:d2"))
             for folder in paths.values():
                 folder.mkdir()
+            self.assertIn(paths["pandoc-dir"], pdfmd.managed_tool_directories())
             self.assertIn(paths["typst-dir"], pdfmd.managed_tool_directories())
             self.assertIn(paths["diagram-dir"], pdfmd.managed_tool_directories())
             font = paths["emoji-dir"] / "emoji" / "NotoColorEmoji.ttf"
@@ -397,3 +402,42 @@ class Destinations(unittest.TestCase):
                 self.assertEqual(list(targets(kind)), [])
             else:
                 self.assertIn(names.get(kind, kind) + "-dir", SETTINGS)
+
+    def test_install_max_mb_setting_is_machine_only(self):
+        import pdfmd_install
+
+        self.assertEqual(pdfmd_install.install_max_bytes(), 512 * 1048576)
+        self.user.write_text("options:\n  install-max-mb: 128\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        self.assertEqual(pdfmd_install.install_max_bytes(), 128 * 1048576)
+        self.user.write_text("options:\n  install-max-mb: 0\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        self.assertEqual(pdfmd_install.install_max_bytes(), 0)
+        for bad in (".inf", ".nan", "true"):
+            self.user.write_text(f"options:\n  install-max-mb: {bad}\n", encoding="utf-8")
+            pdfmd.load_config.cache_clear()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(pdfmd_install.install_max_bytes(), 512 * 1048576, bad)
+            self.assertIn("install-max-mb", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(config.folder_options_safe(str(self.root / "config.yaml"), {"install-max-mb": 9999}), {})
+
+    def test_install_probe_timeout_setting_is_machine_only(self):
+        import pdfmd_install
+
+        self.assertEqual(pdfmd_install.install_probe_timeout(), 60)
+        self.user.write_text("options:\n  install-probe-timeout: 120\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        self.assertEqual(pdfmd_install.install_probe_timeout(), 120)
+        self.user.write_text("options:\n  install-probe-timeout: 0\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        self.assertIsNone(pdfmd_install.install_probe_timeout())
+        self.user.write_text("options:\n  install-probe-timeout: .inf\n", encoding="utf-8")
+        pdfmd.load_config.cache_clear()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(pdfmd_install.install_probe_timeout(), 60)
+        self.assertIn("install-probe-timeout", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(config.folder_options_safe(str(self.root / "config.yaml"), {"install-probe-timeout": 999}), {})

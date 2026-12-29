@@ -93,8 +93,8 @@ def which(program: str) -> str | None:
     found = path_program(program)
     if found and Path(found).parent == original("tools"):
         name = Path(program).stem.casefold()
-        kind = ("typst" if name == "typst" else "diagram" if name in ("d2", "resvg", *core.GRAPHVIZ_COMMANDS)
-                else "tools")
+        kind = ("pandoc" if name == "pandoc" else "typst" if name == "typst"
+                else "diagram" if name in ("d2", "resvg", *core.GRAPHVIZ_COMMANDS) else "tools")
         if destination(kind) != original("tools"):
             fallback(Path(found).parent)
     return found
@@ -511,26 +511,46 @@ def tools_directory() -> Path:
 
 
 def bundled_pandoc_directory() -> Path | None:
-    """The folder of the Pandoc that `pip install pypandoc_binary` brings, if any."""
+    """The folder of the Pandoc that `pip install pypandoc_binary` brings, if any
+    (including an earlier pdfmd's versioned subfolder under `pandoc-dir`)."""
+    from pdfmd_config.destinations import setting
+
     try:
         spec = importlib.util.find_spec("pypandoc")
     except (ImportError, ValueError):
-        return None
-    if spec is None or not spec.origin:
-        return None
-    folder = Path(spec.origin).parent / "files"
-    return folder if any((folder / name).is_file() for name in ("pandoc", "pandoc.exe")) else None
+        spec = None
+    if spec is not None and spec.origin:
+        folder = Path(spec.origin).parent / "files"
+        if any((folder / name).is_file() for name in ("pandoc", "pandoc.exe")):
+            return folder
+    legacy = setting("pandoc-dir")
+    if legacy is not None and legacy.is_dir():
+        ver = f"{sys.version_info.major}.{sys.version_info.minor}"
+        candidates = [legacy / ver / "pypandoc" / "files"]
+        try:
+            candidates += sorted(
+                (child / "pypandoc" / "files" for child in legacy.iterdir()
+                 if child.is_dir() and re.fullmatch(r"\d+\.\d+", child.name) and child.name != ver),
+                reverse=True,
+            )
+        except OSError:
+            pass
+        for folder in candidates:
+            if any((folder / name).is_file() for name in ("pandoc", "pandoc.exe")):
+                return folder
+    return None
 
 
 def managed_tool_directories() -> list[Path]:
-    folders = (destination("typst"), destination("diagram"), *search("tools", tools_directory()),
-               bundled_pandoc_directory())
+    folders = (destination("pandoc"), destination("typst"), destination("diagram"),
+               *search("tools", tools_directory()), bundled_pandoc_directory())
     return [folder for folder in dict.fromkeys(folders) if folder is not None and folder.is_dir()]
 
 
 def use_managed_tools() -> None:
     """Make the tools `pdfmd --install` put in place findable, behind whatever the
-    user has on PATH (a system Pandoc or Typst always wins over ours)."""
+    user has on PATH (a system Pandoc or Typst on PATH always wins over ours, while
+    pdfmd's own copy wins over older copies in the usual Windows install folders)."""
     entries = os.environ.get("PATH", "").split(os.pathsep)
     extra = [str(folder) for folder in managed_tool_directories() if str(folder) not in entries]
     if extra:

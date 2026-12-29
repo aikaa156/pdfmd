@@ -72,16 +72,19 @@ def table(request: str = "") -> str:
     diagram_and_node = " + ".join(dict.fromkeys((diagram, tools)))
     calibre = (str(destination("calibre-app") / "calibre.app") if sys.platform == "darwin"
                else show("calibre") + " (Windows: winget)")
+    pandoc = show("pandoc")
+    typst = show("typst")
     rows = {
         "pikepdf": ("pip: pikepdf (PyPI)", python_target("pikepdf"), "pip uninstall pikepdf"),
-        "pandoc": ("pip: pypandoc_binary (PyPI)", python_target("pandoc"), "pip uninstall pypandoc_binary"),
-        "typst": ("download: typst/typst GitHub release", show("typst"), "delete typst in tools folder"),
-        "core:tex": ("pip: pypandoc_binary; download: tectonic-typesetting/tectonic GitHub release and fonts:core",
-                     f"{python_target('pandoc')} + {tools} + {fonts}",
-                     "pip uninstall pypandoc_binary; delete tectonic in tools folder; --uninstall fonts:core"),
-        "full": ("pip: pypandoc_binary; download: typst/typst GitHub release and fonts:core",
-                 f"{python_target('pandoc')} + {show('typst')} + {fonts}",
-                 "pip uninstall pypandoc_binary; delete typst in tools folder; --uninstall fonts:core"),
+        "pandoc": ("download: jgm/pandoc GitHub release", pandoc,
+                   "delete pandoc in tools folder (or pip uninstall pypandoc_binary for an older copy)"),
+        "typst": ("download: typst/typst GitHub release", typst, "delete typst in tools folder"),
+        "core:tex": ("download: jgm/pandoc and tectonic-typesetting/tectonic GitHub releases, and fonts:core",
+                     " + ".join(dict.fromkeys((pandoc, tools, fonts))),
+                     "delete pandoc and tectonic in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core"),
+        "full": ("download: jgm/pandoc and typst/typst GitHub releases, and fonts:core",
+                 " + ".join(dict.fromkeys((pandoc, typst, fonts))),
+                 "delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core"),
         "math": ("pip: pymd2pdf, matplotlib (PyPI)", python_target("math"), "pip uninstall pymd2pdf matplotlib"),
         "math:katex": ("download: KaTeX npm package; nodejs.org if needed", show("katex") + " + " + tools, "delete data/katex (shared node may be kept)"),
         "math:mathjax": ("download: MathJax npm packages, STIX Two font; nodejs.org if needed", show("mathjax") + " + " + tools,
@@ -131,8 +134,7 @@ def table(request: str = "") -> str:
         source, target, removal = rows[kind]
         if kind == "fonts" and "emoji" in keys and show("emoji") != fonts:
             target = show("emoji") if len(keys) == 1 else fonts + " + " + show("emoji")
-        if (kind in PYTHON_KINDS and python_setting(kind)
-                or kind in ("core", "full", "core:typst", "core:tex", "cortex") and python_setting("pandoc")):
+        if kind in PYTHON_KINDS and python_setting(kind):
             removal = removal.replace(removal.partition(";")[0], "remove only the named packages from the target")
         lines.append(f"{kind} | {size} | {source} | {target} | {removal}")
     lines += ["", "Install: pdfmd --install KIND. Use the Python running pdfmd for pip removal (python -m pip).",
