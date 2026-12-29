@@ -33,7 +33,7 @@ from .container import Archive, MdzError, contents, name_problem, open_zip, read
 from .manifest import NAME, Manifest, dump, merge_manifest, parse
 from .route import entry_of, is_sidecar, limits, place
 from .trust import archive_digest, code_digest, inspect_code, is_foreign, is_trusted_code, record_editing, record_saved, remember_trust
-from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, _is_temp_part, verify_archive
+from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, is_working_file, verify_archive
 
 RECORD_VERSION = 1
 RESULT_SUFFIXES = (".pdf", ".html", ".docx", ".pptx", ".epub", ".odt")      # what a build writes beside its document
@@ -398,7 +398,7 @@ def conflict_path(target: Path, *, host_label: str | None = None, now: datetime 
 
 def _is_new_junk_file(filename: str, beside=()) -> bool:
     """``beside``: the names in its folder. LaTeX's own files (`report.log`) are junk only beside their document: `spectrum.out` is somebody's data."""
-    if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+    if filename.casefold() in SKIP_NAMES or is_working_file(filename):
         return True
     lower = filename.casefold()
     stem = next((lower[:-len(end)] for end in pdfmd_attach.BUNDLE_SKIP_SUFFIXES if lower.endswith(end)), None)
@@ -411,7 +411,7 @@ def _new_files(record: OpenRecord, work_dir: Path):
         folder_path = Path(folder)
         dirnames[:] = sorted(
             dirname for dirname in dirnames
-            if dirname not in SKIP_DIRS and not (folder_path / dirname).is_symlink()
+            if dirname not in SKIP_DIRS and not is_working_file(dirname) and not (folder_path / dirname).is_symlink()
         )
         for filename in sorted(filenames):
             if _is_new_junk_file(filename, filenames):

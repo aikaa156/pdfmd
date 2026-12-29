@@ -191,6 +191,8 @@ send it) and never shared by two archives.
   the person writes under such a name, or under that of the generated page of contents, takes its place in the archive.
 - `PDFMD_MDZ_HELD` names everything that was unpacked, `used/` and `tex/` included, while the code is held (until 3.36.20 the project alone, so a packed Lua file ran when a document named it by its path), `PDFMD_MDZ_FOREIGN` as long as the archive is somebody else's: what a run packs out of it (`--to mdz`, `--share`) is not the person's own either. A Quarto file
   of a held folder is not run.
+- **pdfmd's own working files are no part of a project** (`writer.is_working_file()`): the live view puts a copy of a text that is not saved yet beside the document while Pandoc runs. Such a file is neither a change
+  nor packed, by a save, by `--to mdz` or by `--share`.
 - **What a save would write** (`Workspace.changed()`) is told in three words: nothing, `results` (a PDF or another result beside a document of its name that a build record knows and nobody changed since, the build history, backups) or `text`: also a PDF with somebody's marks. Closing asks only for
   `text`; mere results are saved without a question, unless another program changed the archive meanwhile. In a protected folder nothing builds, so any change is `text`.
 - **An archive that is gone** (moved, renamed, deleted) leaves its folder as what may be the last copy: closing asks, nothing is written at the old place unasked, and the folder waits for the next start.

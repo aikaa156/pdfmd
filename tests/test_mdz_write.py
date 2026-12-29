@@ -27,6 +27,12 @@ from pdfmd_mdz import container, manifest, route  # noqa: E402
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 
+# what pdfmd puts beside a document for a moment, and names that only look like it
+WORKING = (".pdfmd-live-a1b2-report.md", ".pdfmd-stdin-77.md", ".inkmd-stdin-x1.md", ".pdfmd-wikilinks-x1.md", ".report.pdfmd-defaults.md", ".report.md.4711.tmp",
+           ".report.md.4711.0a1b2c3d.part", ".report.pdf.edit.tmp", ".pdfmd-uncropped-x1/report.pdf")
+LIKE_WORKING = (".pdfmd-notes.md", "live.tmp", ".draft.md", "report.4711.tmp")
+
+
 class WriteBase(unittest.TestCase):
     def setUp(self):
         holder = tempfile.TemporaryDirectory()
@@ -284,6 +290,10 @@ class PackingRules(WriteBase):
         for suffix in (".aux", ".log", ".out", ".toc", ".bbl", ".blg", ".fls", ".fdb_latexmk", ".synctex.gz", ".assembled.md"):
             self.write(proj / f"report{suffix}", b"leftover")
         self.write(proj / ".pdfmd-mdz-stale.part", b"partial")
+        for name in WORKING:
+            self.write(proj / name, b"a draft")
+        for name in LIKE_WORKING:
+            self.write(proj / name, b"somebody's own")
         out = proj / "report.mdz"
         self.write(out, b"old-archive")
         writer.write_mdz(doc, out)
@@ -294,8 +304,9 @@ class PackingRules(WriteBase):
         self.assertEqual(files[".backups/report.hst"], b"build-1\n")
         for skipped in (".DS_Store", "Thumbs.db", "desktop.ini", ".git/HEAD", "node_modules/x/index.js",
                         "__pycache__/m.cpython-312.pyc", "report.aux", "report.log", "report.assembled.md",
-                        ".pdfmd-mdz-stale.part", "report.mdz"):
+                        ".pdfmd-mdz-stale.part", "report.mdz", *WORKING):
             self.assertNotIn(skipped, files, skipped)
+        self.assertEqual([name for name in LIKE_WORKING if name not in files], [])
 
     def test_compression_choices(self):
         from pdfmd_mdz import writer

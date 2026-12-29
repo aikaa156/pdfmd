@@ -39,7 +39,7 @@ from .writer import (
     _effective_metadata,
     _find_sibling_files,
     _is_relative_to,
-    _is_temp_part,
+    is_working_file,
     _load_existing_manifest,
     _recorded_pages,
     _same_path,
@@ -301,7 +301,7 @@ def _collect_project_files(base: Path, output: Path | None) -> tuple[list[tuple[
         folder_path = Path(folder)
         kept_dirs: list[str] = []
         for dirname in sorted(dirnames):
-            if dirname in SKIP_DIRS:
+            if dirname in SKIP_DIRS or is_working_file(dirname):
                 continue
             dir_full = folder_path / dirname
             if dir_full.is_symlink():
@@ -313,7 +313,7 @@ def _collect_project_files(base: Path, output: Path | None) -> tuple[list[tuple[
                 top_folders.add(dirname)
         dirnames[:] = kept_dirs
         for filename in sorted(filenames):
-            if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+            if filename.casefold() in SKIP_NAMES or is_working_file(filename):
                 continue
             if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
                 continue

@@ -84,8 +84,15 @@ def _same_path(first: Path, second: Path) -> bool:
         return False
 
 
-def _is_temp_part(name: str) -> bool:
-    return name.startswith(".pdfmd-mdz-") and name.endswith(".part")
+# What pdfmd itself puts into a project's folder for a moment: the live view's copy of a text that is not saved yet, standard input, a text with its wikilinks turned,
+# an old PDF while a cropped one is made, and every file that is written beside its place first.
+_WORKING = re.compile(r"\.pdfmd-(?:live|stdin|wikilinks|uncropped|case)-.*|\.inkmd-stdin-.*|\.pdfmd-(?:mdz|office)-.*\.part|\..+\.pdfmd-defaults\.[^.]+"
+                      r"|\..+\.[0-9]+(?:\.[0-9a-f]{8})?\.(?:tmp|part)|\..+\.edit\.tmp", re.S)
+
+
+def is_working_file(name: str) -> bool:
+    """A file or folder of pdfmd's own that is gone in a moment: no part of the project, whatever text it holds."""
+    return _WORKING.fullmatch(name) is not None
 
 
 def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | None, dict[str, bytes]]:
@@ -629,7 +636,7 @@ def write_mdz(
         folder_path = Path(folder)
         kept_dirs: list[str] = []
         for dirname in sorted(dirnames):
-            if dirname in SKIP_DIRS:
+            if dirname in SKIP_DIRS or is_working_file(dirname):
                 continue
             dir_full = folder_path / dirname
             if dir_full.is_symlink() and not dir_full.exists():
@@ -642,7 +649,7 @@ def write_mdz(
         dirnames[:] = kept_dirs
 
         for filename in sorted(filenames):
-            if filename.casefold() in SKIP_NAMES or _is_temp_part(filename):
+            if filename.casefold() in SKIP_NAMES or is_working_file(filename):
                 continue
             if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
                 continue
@@ -762,7 +769,7 @@ def write_mdz(
         and entry.suffix.lower() in DOC_SUFFIXES
         and prefixed(entry.name) not in excluded_docs
         and not entry.name.casefold() in SKIP_NAMES
-        and not _is_temp_part(entry.name)
+        and not is_working_file(entry.name)
         and not entry.name.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES)
         and not _same_path(entry, output)
     )

@@ -139,6 +139,15 @@ class ShareBase(unittest.TestCase):
 
 
 class ShareDefaultsAndExcludes(ShareBase):
+    def test_pdfmds_own_working_files_are_not_shared(self):
+        from pdfmd_mdz import share
+
+        proj = self.work / "proj"
+        for name in ("report.md", ".draft.md", ".pdfmd-live-a1b2-report.md", ".report.md.4711.tmp", ".pdfmd-uncropped-x1/report.pdf"):
+            self.write(proj / name, "text\n")
+        files, folders = share._collect_project_files(proj, None)
+        self.assertEqual((sorted(name for name, _path, _size in files), list(folders)), ([".draft.md", "report.md"], []))
+
     def test_default_exclude_patterns_and_config_override(self):
         from pdfmd_mdz import share
 

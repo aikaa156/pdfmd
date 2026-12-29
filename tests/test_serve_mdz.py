@@ -210,6 +210,16 @@ class Saving(Served):
         self.assertIn("report.pdf", self.names(self.archive))
         self.assertFalse(self.space.root.exists())
 
+    def test_the_live_views_copy_is_no_part_of_the_project(self):
+        """While Pandoc works on a text that is not saved yet, a copy of it lies beside the document."""
+        with self.core.document_file(self.space.folder / "report.md", self.space.folder, "# A draft\n") as copy:
+            self.assertEqual(copy.parent, self.space.folder)
+            self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "")
+            self.write("# Mine\n")
+            self.assertEqual(self.ask("POST", "/api/mdz", {})["changed"], "")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "")
+        self.assertEqual([name for name in self.names(self.archive) if "live" in name], [])
+
     def test_closing_ends_the_live_view(self):
         """Windows removes no folder that a program works in, and the live view's Pandoc works in the project's."""
         from pdfmd_serve import core as serve

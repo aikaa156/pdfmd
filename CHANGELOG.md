@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.48 — 2026-12-29
+
+Pre-edit state: commit `d0fd8ba8`.
+
+**A save of an `.mdz` could pack a draft that nobody saved.** While Pandoc draws the live
+view of a text that is not saved yet, a hidden copy of that text lies beside the document
+(`.pdfmd-live-…`). A save, `--to mdz` or a copy for sharing at that moment packed it. The
+copy also counted as unsaved text, so the page could answer "not everything is saved"
+right after a good save, and a window that was saving in order to close or to open another
+file stayed where it was. `--smoke-mdz` on a slow Windows PC found this in two runs of
+six; v3.36.47a had closed another gap of the same kind.
+
+pdfmd's own working files are now no part of a project (`writer.is_working_file()`): the
+live view's copy, standard input, a text whose wikilinks were turned, the old PDF kept
+while a cropped one is made, a file that is written beside its place first. Hidden files
+of the person travel as before. An archive that already holds such a copy is not repaired:
+delete the file in it by hand.
+
+Tests: the state and a save while such a copy lies there, all these names in the writer
+and names that only look like them, and a copy for sharing.
+
 ## v3.36.47a — 2026-12-29 — Colophon 0.6.38
 
 Pre-edit state: commit `007873c2`.
