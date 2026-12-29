@@ -210,7 +210,7 @@ The server is built (3.36.18) in `lib/pdfmd_serve/archive.py` (`tests/test_serve
 - When the server ends without a word from its window, unsaved text stays for the next start, mere results are saved, and a folder with neither is taken away.
 - The live view runs no filter of the document's own, for any project, so a protected text is shown as it always would be.
 
-The page is built (3.36.19, Colophon 0.6.12) in `gui/web/js/mdz.js` (`tests/test_web_mdz.py`, and `tests/test_mdz_browser.py` in a browser without a window). One line over the window says one thing at a time, in
+The page is built (3.36.19, Colophon 0.6.12) in `gui/web/js/mdz.js` (`tests/test_web_mdz.py`, and `tests/test_mdz_browser.py` in a browser without a window). One line at the top of the text's sheet (of the result's, where that is alone; Colophon 0.6.41) says one thing at a time, in
 this order: a save that failed; a second copy that was made; open to read only, with Enable Editing; the file is gone; text from before a crash; another program changed the file; code that is not run, with Decide.
 - **Read only** is kept three times: the server refuses, the editor takes no key, and every command that would change something says why it does not.
 - **The question about code** comes with the first build, names each file and shows its beginning; its usual answer runs nothing. "Do Not Run It" counts as long as the window is open.

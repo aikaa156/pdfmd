@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.53a — 2026-12-29 — Colophon 0.6.41
+
+Pre-edit state: commit `2b7cd48a`.
+
+**The line about an opened `.mdz` belongs to the text's sheet.** It lay as a bar of its own
+between the tab and the text, cut the tab in front off from its sheet, and pushed the result
+down too. It is the upper end of the sheet under the tab now, as wide as the text; the result
+keeps its whole height. Where only the result is shown, it stands on that.
+
+Tests: `tests/test_mdz_browser.py` measures the line, the sheets and their corners in the four
+layouts, and that nothing of it is left once editing is enabled. Drawn and looked at in the
+light look, 1100 and 640 pixels wide; not seen in the dark look, nor in the windows of the
+Mac and Windows apps.
+
 ## v3.36.53 — 2026-12-29
 
 Pre-edit state: commit `6f9b6797`.

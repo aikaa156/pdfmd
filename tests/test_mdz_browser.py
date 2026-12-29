@@ -113,6 +113,24 @@ class InABrowser(unittest.TestCase):
           return {styles: document.querySelectorAll("#live style").length, shown: $("#mdzBar").checkVisibility(), button: at && at.textContent};''')
         self.assertEqual(seen, {"styles": 0, "shown": True, "button": "Enable Editing"})
 
+    def test_the_line_is_a_part_of_the_sheet_under_the_tab(self):
+        archive = self.root / "report.mdz"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("report.md", "# Hi\n\ntext\n")
+        seen = self.in_page(archive, '''
+          const box = s => { const r = $(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, corner = (s, c) => getComputedStyle($(s))["border" + c + "Radius"];
+          const at = () => ({bar: box("#mdzBar"), text: box("#editorPane"), result: box("#previewPane"), work: box("#work"), tab: box("#tabs .tab.on"), corners: [corner("#mdzBar", "TopRight"), corner("#mdzBar", "BottomRight"), corner("#editorPane", "TopRight"), corner("#previewPane", "TopRight")]});
+          const seen = {}; for (const layout of ["split", "editor", "preview", "focus"]) { document.body.dataset.layout = layout; await new Promise(r => setTimeout(r, 60)); seen[layout] = at(); }
+          document.body.dataset.layout = "split"; press("#mdzBar", "Enable Editing"); await soon(() => $("#mdzBar").hidden); await new Promise(r => setTimeout(r, 60)); seen.without = at(); return seen;''')
+        for layout, sheet in (("split", "text"), ("editor", "text"), ("focus", "text"), ("preview", "result")):
+            with self.subTest(layout):
+                bar, under, work = seen[layout]["bar"], seen[layout][sheet], seen[layout]["work"]
+                self.assertEqual((bar[0], bar[2], bar[3]), (under[0], under[2], under[1]))         # as wide as the sheet, and nothing between them
+                self.assertEqual(bar[1], work[1])                                                  # the tab runs straight into it
+        self.assertEqual(seen["split"]["result"][1], seen["split"]["work"][1])                     # the result keeps its whole height
+        self.assertEqual(seen["split"]["corners"], ["11px", "0px", "0px", "11px"])
+        self.assertEqual((seen["without"]["text"][1], seen["without"]["corners"][2]), (seen["without"]["work"][1], "11px"))
+
     def test_from_read_only_to_a_saved_file(self):
         archive = self.root / "report.mdz"
         with zipfile.ZipFile(archive, "w") as zf:
