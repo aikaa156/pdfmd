@@ -6,6 +6,8 @@ import re
 import unittest
 from pathlib import Path
 
+import isolation_support  # noqa: E402,F401
+
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "gui/win/installer"
 SCRIPT = (HERE / "colophon.iss").read_text(encoding="utf-8")

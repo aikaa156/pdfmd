@@ -317,6 +317,9 @@ def _portable_install_data(pdfmd_mod):
             else:
                 source = f"macOS: brew install {formula}; Windows: winget install --source winget --exact --name {winget_name}"
                 removal = "remove with brew or Windows installed apps"
+        elif kind == "git":        # its row in the catalogue names the way of the computer that asks
+            source = "macOS: xcode-select --install; Windows: MinGit (programs.json); Linux: the system's package manager"
+            removal = "remove with the system's own tools; on Windows pdfmd's folder"
         elif kind == "calibre":
             target = "<data>/calibre (macOS: <home>/Applications/calibre.app; Windows: winget)"
         rows.append((kind, size, source, target, removal))

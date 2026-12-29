@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.91a — 2026-12-30
+
+Pre-edit state: commit `b4df57a5`.
+
+**Three faults of the tests, found by GitHub's run on pull request 42.** None of them is a fault of
+the program.
+
+- `tests/test_colophon_installer.py` did not import `isolation_support`, which every test
+  module does before pdfmd.
+- `docs/generated/install.md` named git's source for the computer that generated the page, so it was
+  right on a Mac only. The row now names all three systems, as the rows for PDF tools do.
+- `tests/test_serve_programs.py`: the made-up download is 153 bytes as a gzip (Linux), 16
+  KB as a zip (Mac and Windows), and two tests send its first 1,024 bytes and then stall:
+  on Linux that was the whole file. The gzip is now stored without compression. The room
+  check looked for "cache" in a path that has no such word on Windows; it now asks pdfmd
+  for the cache folder.
+
+Checked on a Mac, the download tests also with Linux's form of the archive. Not run on Linux and
+Windows: the next run on GitHub does that.
+
 ## v3.36.91 — 2026-12-30
 
 Pre-edit state: commit `c39f3108`.
