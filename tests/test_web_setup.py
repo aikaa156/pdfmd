@@ -98,7 +98,7 @@ class FirstWindow(unittest.TestCase):
 
     def test_a_program_that_failed_says_why_and_the_others_go_on(self):
         self.run_js(r'''run(async () => {
-  const says = {damaged: /damaged or changed/, broken: /does not start/, "broke-off": /after 12 of 22 MB/, "no-checksum": /could not be checked/, "no-room": /needs 45 MB/, "never heard of": /could not be reached/};
+  const says = {damaged: /damaged or changed/, broken: /does not start/, "broke-off": /after 12 of 22 MB/, "no-checksum": /could not be checked/, "no-room": /needs 45 MB/, occupied: /Another folder/, "never heard of": /could not be reached/};
   for (const [reason, text] of Object.entries(says)) {
     queue = [Q("pandoc", "done", 46, 46), Q("typst", "failed", 12, 22, {reason})]; const m = make(); await m.look(); assert.match(row(m, "typst").says, text); assert.equal(row(m, "typst").end, "again"); assert.equal(m.view().lead, words.first.leadPart);
     sent = []; steps = [[Q("pandoc", "done", 46, 46), Q("typst", "done", 22, 22)]]; await m.again("typst"); assert.deepEqual(sent, [["get", ["typst"]]]); assert.equal(row(m, "typst").end, "tick");
@@ -116,6 +116,7 @@ class FirstWindow(unittest.TestCase):
     def test_a_program_that_is_there_already_can_be_shown(self):
         self.run_js(r'''run(async () => {
   const m = make(); await m.look(); place = {state: "other", file: "/x/word"}; await m.have("typst"); assert.equal(row(m, "typst").says, "word is not Typst. Show another or download it."); assert.equal(row(m, "typst").box, true);
+  place = {state: "other"}; await m.have("typst"); assert.equal(row(m, "typst").says, "typst is not Typst. Show another or download it.", "the name of what was picked");
   place = {state: "old", version: "0.9", file: "/x/typst"}; await m.have("typst"); assert.match(row(m, "typst").says, /Yours is 0\.9, too old/);
   place = {state: "yours", version: "0.15", file: "/x/typst"}; await m.have("typst"); assert.equal(row(m, "typst").right, "Yours, 0.15"); assert.equal(row(m, "typst").says, "Uses /x/typst"); assert.deepEqual(sent.at(-1), ["place", "typst", "/x/typst"]);
   const asked = sent.length; picked = null; await m.have("git"); assert.equal(sent.length, asked, "nothing was picked, nothing is said");

@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.87a — 2026-12-29 — Colophon 0.6.53
+
+Pre-edit state: commit `39afdc80`.
+
+- Colophon for Windows shows the first window: at a start without a file, once, in a small window
+  with Windows' own title bar (`SetupWindow`). It picks the program that a person has already,
+  and the folder. Its server lives on while a program is being fetched (`FirstStart`), and the
+  bar below the page says how far it is. If Colophon ends during a download, the window comes
+  again. With a pdfmd that has no list of programs, Colophon opens as before.
+- The page draws no title row of its own in such a window, has words for a folder that is
+  somebody else's (`occupied`), and names the picked file when the server does not.
+- New setting of the Windows window: `DownloadLookMilliseconds` (1000).
+- Tests: `tests/test_web_setup.py`; `--selftest` has two more checks, `--smoke-setup` is new.
+  Compiled without a warning; the page was tried with a stand-in for the native window. Not
+  verified: anything on Windows.
+
 ## v3.36.87 — 2026-12-29
 
 Pre-edit state: commit `f4cd3b7c`.

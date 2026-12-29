@@ -78,7 +78,7 @@
       const p = of(id), path = await o.pick("program", p); if (!path) return;
       try {
         const r = await o.api.placeProgram(id, path);
-        if (r.state === "yours") { shown.delete(id); found = { ...found, [id]: { state: "yours", version: r.version, path: r.file || path } }; } else shown.set(id, r);
+        if (r.state === "yours") { shown.delete(id); found = { ...found, [id]: { state: "yours", version: r.version, path: r.file || path } }; } else shown.set(id, { ...r, file: r.file || path });
       } catch (e) { error = e.message; }
       draw();
     }
@@ -105,7 +105,7 @@
       if (failed(p.id)) {
         const system = o.words.systems[list.system] || "", sizes = { done: done(q.done || 0), mb: mb(q.total || p.size?.download || 0), disk: mb(q.need || p.size?.disk || 0), free: done(q.free ?? free() ?? 0), drive: drive(list.folder?.path || ""), system };
         if (q.reason === "blocked") { words(p.id === "typst" && list.system === "windows" ? "blockedTypst" : "blocked", "warn", sizes); return { ...out, end: "why", right: w.why }; }
-        words({ damaged: "damaged", "broke-off": "brokeOff", broken: "noStart", "no-room": "noRoom", "no-checksum": "noChecksum", offline: "offlineOne" }[q.reason] || "offlineOne", q.reason === "no-room" ? "warn" : "bad", sizes);
+        words({ damaged: "damaged", "broke-off": "brokeOff", broken: "noStart", "no-room": "noRoom", "no-checksum": "noChecksum", occupied: "occupied", offline: "offlineOne" }[q.reason] || "offlineOne", q.reason === "no-room" ? "warn" : "bad", sizes);
         return { ...out, end: "again", right: w.tryAgain };
       }
       if (need) return { ...out, end: "text", right: say("needs", { program: of(need).name }), off: true };
@@ -145,7 +145,7 @@
       return now;
     }
     return {
-      look, tick, stop, have, folder, view, say, words: o.words, picks: !!o.pick,
+      look, tick, stop, have, folder, view, say, words: o.words, picks: !!o.pick, framed: !!o.framed,
       download: () => get(selected().map(p => p.id)), again: id => get([id]),
       places: () => (list?.drives || []).map(d => ({ path: d.path, label: drive(d.path), free: room(d.free), here: !!d.here })),
       mayShow: () => rows().filter(p => p.path && !runs(p.id)).map(p => ({ id: p.id, name: p.name })),
@@ -224,8 +224,11 @@
         ...(model.picks ? [el("div", { className: "setupLine" }, el("span"), el("span", { className: "setupSays" }, w.haveLine), have)] : []),
         el("div", { className: "setupLine" }, icon("folder"), el("span", { className: "setupSays", title: now.folder?.path || "" }, w.goesTo + " ", el("b", {}, now.folder?.short || "…"), now.folder?.free ? ", " + now.folder.free : ""), ...(model.picks || model.places().length > 1 ? [change] : [])),
         el("footer", {}, says, ...now.buttons.map(act2), ...(now.main ? [Object.assign(act2(now.main), { className: "btn setupMain" })] : [])));
-      box.replaceChildren(el("div", { className: "setupTop" }, el("span", {}, model.words.app), button("close", "", () => leave("close"), { className: "setupClose", title: w.close })), sheet);
-      box.querySelector(".setupClose").append(icon("close")); box.querySelector(".setupClose").setAttribute("aria-label", w.close);
+      box.replaceChildren(sheet);
+      if (!model.framed) {                                             // a native window has a title bar of its own
+        const cross = button("close", "", () => leave("close"), { className: "setupClose", title: w.close }); cross.append(icon("close")); cross.setAttribute("aria-label", w.close);
+        sheet.before(el("div", { className: "setupTop" }, el("span", {}, model.words.app), cross));
+      }
       box.querySelector(".setupRows").scrollTop = top; have.disabled = !model.mayShow().length; change.disabled = !now.folder;
       if (open) { box.append(open); inside?.focus(); }
       else if (!moved) focus();
@@ -244,7 +247,7 @@
     root.appPicked = path => { const give = answer; answer = null; give?.(path || null); };
     const pick = (kind, program) => new Promise(give => { answer?.(null); answer = give; host.post({ type: "pick", kind, name: program?.name || "" }); });
     const [words, settings] = await Promise.all([api.words(), api.settings()]);
-    const model = start({ api, words, every: +settings.downloadLookMs || 500, draw: () => draw(), pick: picks ? pick : null });
+    const model = start({ api, words, every: +settings.downloadLookMs || 500, draw: () => draw(), pick: picks ? pick : null, framed: !!(host && root.__colophonHost?.frame) });
     const leave = how => { if (host) host.post({ type: "setup", left: how }); else location.search = ""; };
     document.body.classList.add("setup-only"); document.title = words.first.title.replace("{{app}}", words.app);
     draw = dialog(d, model, el, leave); d.oncancel = e => { e.preventDefault(); leave("close"); };

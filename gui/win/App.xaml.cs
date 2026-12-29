@@ -34,6 +34,17 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--smoke-setup"))
+        {
+            ConsoleSupport.Attach();
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var code = 1;
+            try { code = await Smoke.SetupAsync(); }
+            catch (Exception ex) { Console.Error.WriteLine("FAIL  setup smoke threw: " + ex); }
+            Shutdown(code);
+            return;
+        }
+
         if (e.Args.Contains("--smoke"))
         {
             ConsoleSupport.Attach();
@@ -74,10 +85,26 @@ public partial class App : Application
             await ColophonWin.MainWindow.OpenReaderAsync(target);
             return;
         }
+        FirstStart? first = null;
+        var left = "";
+        if (FirstStart.IsDue(target))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;      // the small window closes before the big one is there
+            first = new FirstStart(AppSettings.Load());
+            var setup = new SetupWindow(first);
+            var closed = new TaskCompletionSource<bool>();
+            setup.Closed += (_, _) => closed.TrySetResult(true);
+            setup.Show();
+            if (await setup.OpenAsync()) { await closed.Task; left = setup.Answer; }
+            else { setup.Close(); first.Dispose(); first = null; }
+        }
         var window = new MainWindow(target);
         MainWindow = window;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
+        if (first is not null) _ = first.WatchAsync(window.SayInstalling);
         await window.StartAsync();
+        if (left.Length > 0) await window.GoOnAsync(left);
         await window.ReopenArchivesAsync();      // after its own server: pdfmd looks into every folder for a moment, and a server that starts then would find it in use
     }
 }

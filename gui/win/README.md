@@ -45,7 +45,12 @@ Mac app's:
   itself, `.Page` (what it exchanges with the page), and `.Closing` (saving and asking before a folder or the window goes).
 - `Server/`: `pdfmd --serve`, and the job object that ends it and its builds with the window.
 - `Page/`: the page's kept settings, the addresses it may open, and the files it may give to their own app.
-- `Checks/`: `--selftest`, `--smoke` and `--smoke-mdz`.
+- `Checks/`: `--selftest`, `--smoke`, `--smoke-mdz` and `--smoke-setup`.
+
+The first start without a file shows the page `?setup=1` in a small window (`SetupWindow`): the programs that pdfmd can use. Its server (`FirstStart`)
+lives on while a program is being fetched, and the bar below the page says how far it is. `first-start.txt` in the data folder says that it was shown;
+Colophon that ends during a download shows it again. A pdfmd without `/api/programs` has no such window, and Colophon opens as always.
+`--smoke-setup` opens it outside the screen and leaves it.
 
 ## Build and run
 

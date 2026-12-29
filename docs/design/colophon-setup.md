@@ -39,8 +39,9 @@ asked for, by their id, never an address from the page. The free space is looked
 
 ### The first window
 Partly built. The window itself is in the page (`gui/web/js/setup.js`, its words in `gui/web/words/en.json`, shown by `index.html?setup=1`; tests/test_web_setup.py). Open: the server's answers it relies
-on (`/api/programs`, with "Downloads as jobs"), the shells that open it the first time and pick files for it (`__colophonHost.pick`), the line about a running download once it is closed, and its rows under
-File > Kits…. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
+on (`/api/programs`, with "Downloads as jobs"), the Mac, and its rows under File > Kits…. On Windows the shell opens it at the first start without a file, picks files for it and says in its bar how far
+a download is that goes on afterwards (`SetupWindow`, `FirstStart` in `gui/win/`; compiled, not yet run on Windows: `--selftest`, `--smoke-setup`). "Start Writing" leads to the page that opens a folder or a
+PDF: a new text without a folder (`pdfmd --serve-new`) is not built on Windows. It comes once, when Colophon starts without a file for the first time; File > Kits… has the same rows later.
 - One column: Pandoc (ticked), git (not ticked), for PDFs Typst (ticked) and Tectonic (not ticked). TinyTeX, LibreOffice and the lines under More follow when they can be fetched: **a row stands there only when
   Colophon can fetch that program.**
 - Without Pandoc the rows that need it lose their box and say so. Programs that are there already show a tick and their version; one that is too old is offered again.

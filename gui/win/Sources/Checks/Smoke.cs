@@ -9,6 +9,38 @@ namespace ColophonWin;
 
 internal static class Smoke
 {
+    /// <summary>The window of the first start with the real pdfmd, outside the screen: its rows come, it is left without a download, and it does not come again.</summary>
+    public static async Task<int> SetupAsync()
+    {
+        using var log = OpenLog();
+        var data = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "colophon-setup-" + Guid.NewGuid().ToString("N"))).FullName;
+        Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", data);
+        using var run = new FirstStart(AppSettings.Load());
+        var window = new SetupWindow(run) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        window.Show();
+        if (!await window.OpenAsync()) { log?.WriteLine("FAIL  this pdfmd has no list of programs, or it did not start"); window.Close(); return 1; }
+        async Task<string> Page(string script) => window.Browser is { } page ? await page.ExecuteScriptAsync(script) : "";
+        async Task<bool> Comes(string script, int seconds)
+        {
+            for (var until = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < until; await Task.Delay(100)) if (await Page("!!(" + script + ")") == "true") return true;
+            return false;
+        }
+        var ok = await Comes("document.querySelector('.setupRow') && document.querySelector('footer .btn')", 60);
+        log?.WriteLine((ok ? "ok    " : "FAIL  ") + "the rows and the buttons came: " + await Page("[...document.querySelectorAll('.setupRow')].map(r => r.innerText.replace(/\\s+/g, ' ')).join(' | ')"));
+        var plain = await Page("!document.querySelector('.setupTop') && document.documentElement.scrollHeight <= innerHeight") == "true";
+        log?.WriteLine((plain ? "ok    " : "FAIL  ") + "one title bar, nothing cut off");
+        await Page("[...document.querySelectorAll('footer .btn')].find(b => /Without|Writing/.test(b.textContent)).click();0");
+        var left = await WaitUntil(() => closed, 10);
+        log?.WriteLine((left ? "ok    " : "FAIL  ") + "it was left: " + window.Answer);
+        if (!left) window.Close();
+        await run.WatchAsync(_ => { });
+        var once = !FirstStart.IsDue(CommandLineTarget.Parse(Array.Empty<string>()));
+        log?.WriteLine((once ? "ok    " : "FAIL  ") + "it does not come again");
+        return ok && plain && left && once ? 0 : 1;
+    }
+
     public static async Task<int> ReaderAsync()
     {
         using var log = OpenLog();

@@ -15,6 +15,9 @@ public sealed class AppSettings
     public int ReopenTries { get; set; } = 5;
     public int ReopenDelaySeconds { get; set; } = 2;
 
+    /// <summary>How often the window asks how far a program is that is still being fetched after the window of the first start was left.</summary>
+    public int DownloadLookMilliseconds { get; set; } = 1000;
+
     /// <summary>How many characters of the server's stderr are kept for the status bar and the start-up message.</summary>
     public int ServerErrorCharacters { get; set; } = 20000;
 

@@ -69,6 +69,39 @@ internal static class SelfTest
             Equal(null, target.File, "file");
         });
 
+        Check("first start: it is due once, and only without a file or folder", () =>
+        {
+            var before = Environment.GetEnvironmentVariable("COLOPHON_DATA_DIR");
+            var dir = Scratch();
+            try
+            {
+                Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", dir);
+                True(FirstStart.IsDue(CommandLineTarget.Parse(Array.Empty<string>())), "the first start without a file");
+                True(!FirstStart.IsDue(CommandLineTarget.Parse(new[] { dir })), "a folder is opened at once");
+                FirstStart.Done();
+                True(!FirstStart.IsDue(CommandLineTarget.Parse(Array.Empty<string>())), "the second start");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("COLOPHON_DATA_DIR", before);
+                Directory.Delete(dir, true);
+            }
+        });
+
+        Check("first start: the line about a download names the program and never more than has arrived", () =>
+        {
+            var names = new Dictionary<string, string> { ["pandoc"] = "Pandoc" };
+            const string say = "Installing {{program}}, {{done}} of {{mb}} MB";
+            System.Text.Json.JsonElement Queue(string rows) => ServerCall.Parsed("{\"queue\":[" + rows + "]}")!.Value;
+            var fetching = Queue("{\"id\":\"typst\",\"state\":\"waiting\"},{\"id\":\"pandoc\",\"state\":\"fetching\",\"done\":31900000,\"total\":46260000}");
+            Equal("Installing Pandoc, 31 of 46 MB", FirstStart.Line(fetching, names, say), "line");
+            True(FirstStart.IsRunning(fetching), "it runs");
+            True(FirstStart.IsRunning(Queue("{\"id\":\"typst\",\"state\":\"waiting\"}")), "one that waits is not over");
+            var over = Queue("{\"id\":\"pandoc\",\"state\":\"done\"},{\"id\":\"typst\",\"state\":\"failed\",\"reason\":\"offline\"}");
+            True(!FirstStart.IsRunning(over) && FirstStart.Line(over, names, say) is null, "done and failed are over");
+            True(!FirstStart.IsRunning(ServerCall.Parsed("{\"error\":\"no\"}")!.Value), "an answer without a queue");
+        });
+
         Check("command line: an .mdz is an archive, a folder of that name is not", () =>
         {
             var dir = Scratch();

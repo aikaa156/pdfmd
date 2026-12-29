@@ -363,6 +363,31 @@ public partial class MainWindow : Window
 
     private void HideStatus() => StatusBar.Visibility = Visibility.Collapsed;
 
+    private const string WelcomeLine = "Open a PDF or a folder.";
+    private string? _installing;      // the line about a download, as long as it stands in the bar
+
+    /// <summary>How far a program is that is still being fetched, in the bar below the page. What else the bar has to say is more important and stays.</summary>
+    internal void SayInstalling(string? line)
+    {
+        if (_closed) return;
+        var ours = _installing is not null && StatusText.Text == _installing;
+        var welcome = StatusBar.Visibility == Visibility.Visible && _folder is null && _archive is null && OpenButton.Visibility == Visibility.Visible
+            && (ours || StatusText.Text == WelcomeLine);
+        if (!ours && !welcome && StatusBar.Visibility == Visibility.Visible) return;
+        _installing = line;
+        if (welcome) StatusText.Text = line ?? WelcomeLine;      // its buttons stay
+        else if (line is not null) Status(line);
+        else if (ours) HideStatus();
+    }
+
+    /// <summary>What was chosen in the window of the first start.</summary>
+    internal async Task GoOnAsync(string left)
+    {
+        if (_closed) return;
+        if (left == "folder") await ChooseFolderAsync();
+        else if (left == "pdf") await PickReader(false);
+    }
+
     private void ShowWelcome()
     {
         if (!_webReady) return;
@@ -371,7 +396,7 @@ public partial class MainWindow : Window
             "<p>Open a PDF to read and annotate it, or a folder to work in Studio.</p>" +
             "<p><b>" + System.Net.WebUtility.HtmlEncode(_settings.OpenFolderChord.Label) + "</b> opens a folder; so does File, Open Folder… inside the studio.</p>" +
             "<p class='dim'>The page is served by <code>pdfmd --serve</code> on 127.0.0.1. Its server stops with this window.</p>"));
-        Status("Open a PDF or a folder.", openButton: true);
+        Status(WelcomeLine, openButton: true);
     }
 
     private void ShowError(string title, string detail)
