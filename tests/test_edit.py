@@ -645,5 +645,260 @@ class EditSafetyAndErrorHandlers(unittest.TestCase):
         self.assertIn(b"Edited body!", (cc_dir / "cc.edited" / "doc.md").read_bytes())
 
 
+class EditReview(unittest.TestCase):
+    """What a second reading of 3.36.79 to 3.36.82 found: texts, notes and copies that were lost on the way."""
+
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = Path(holder.name).resolve()
+
+    def pdf(self, body="Original body.\n", outside=None):
+        import contextlib
+        import io
+        from unittest import mock
+        import pdfmd
+        try:
+            import pypdf
+        except ImportError:
+            self.skipTest("needs pypdf")
+        source = self.root / "from" / "sub"
+        source.mkdir(parents=True)
+        for name, data in (outside or {}).items():
+            (source / name).parent.mkdir(parents=True, exist_ok=True)
+            (source / name).write_bytes(data)
+        document = source / "doc.md"
+        document.write_text(f"---\ntitle: T\n---\n\n{body}", encoding="utf-8", newline="\n")
+        target = self.root / "paper.pdf"
+        writer = pypdf.PdfWriter()
+        writer.add_blank_page(200, 200)
+        with target.open("wb") as handle:
+            writer.write(handle)
+        with mock.patch.object(pdfmd, "BUNDLE_CLI", "referenced" if outside else None), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            attached, _, _ = pdfmd.source_attachments(document, target, [], [], [], None)
+            pdfmd.write_pdf_attachments(target, attached)
+        return target
+
+    def edit(self, pdf, steps, during=(), terminal=False):
+        """Run --edit with an editor that does ``steps`` (one between two looks at the folder) and a build that does ``during``
+        (one for each build) while it runs; (status, what was printed, the source each build got, the delivered bytes)."""
+        import argparse
+        import contextlib
+        import io
+        import itertools
+        from unittest import mock
+        import pdfmd_edit.command as command
+        steps, during, sources, delivered, opened = list(steps), list(during), [], [], []
+
+        class Said(io.StringIO):
+            def isatty(self):
+                return terminal
+
+        def popen(line, **_):
+            opened.append(Path(line[-1]))
+            return mock.Mock(poll=lambda: None if steps else 0)
+
+        def sleep(_seconds):
+            if steps:
+                steps.pop(0)(opened[0])
+
+        def build(line, **_):
+            document = Path(line[-1])
+            sources.append(document.read_text(encoding="utf-8"))
+            document.with_suffix(".pdf").write_bytes(pdf.read_bytes())
+            if during:
+                during.pop(0)(document)
+            return subprocess.CompletedProcess(line, 0, stdout="", stderr="")
+
+        real, said = command.deliver_edited_pdf, Said()
+        with mock.patch.object(subprocess, "Popen", side_effect=popen), mock.patch.object(subprocess, "run", side_effect=build), \
+                mock.patch.object(command.time, "sleep", side_effect=sleep), \
+                mock.patch.object(command.time, "monotonic", side_effect=itertools.count(0.0, 10.0)), \
+                mock.patch.object(command, "source_lost", return_value=None), \
+                mock.patch.object(command, "deliver_edited_pdf", side_effect=lambda made, to: delivered.append(1) or real(made, to)), \
+                contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            status = command.edit_pdf_command(argparse.Namespace(editor="editor", path=[pdf]), pdf, [])
+        return status, said.getvalue(), sources, len(delivered)
+
+    @staticmethod
+    def add(text):
+        def step(document):
+            with document.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+        return step
+
+    @staticmethod
+    def stamp(document):
+        import pdfmd
+        text = document.read_text(encoding="utf-8")
+        line = f"Compiled with pdfmd v3.36.83 -- 2026-12-29 10:00:{len(text) % 60:02d}"
+        document.write_text(pdfmd.update_build_notes(text, line, "history")[0], encoding="utf-8", newline="\n")
+
+    def test_a_text_saved_while_a_build_runs_is_built_too(self):
+        for rest in ([], [lambda document: None] * 3):               # the editor ends at once, or stays open
+            with self.subTest(open=len(rest)):
+                pdf = self.root / "paper.pdf" if (self.root / "from").exists() else self.pdf()
+                status, said, sources, delivered = self.edit(pdf, [self.add("\nFIRST\n"), *rest], [self.add("\nSECOND\n")])
+                self.assertEqual((status, delivered), (0, 1), said)
+                self.assertEqual(len(sources), 2, said)
+                self.assertNotIn("SECOND", sources[0])
+                self.assertIn("SECOND", sources[1])
+
+    def test_a_text_saved_during_the_last_question_is_kept(self):
+        from unittest import mock
+        import pdfmd_edit.command as command
+        pdf, seen = self.pdf(), []
+
+        def answer(_question):
+            self.add("\nTHIRD\n")(seen[0])
+            return "y"
+        with mock.patch.object(command.sys, "stdin", mock.Mock(isatty=lambda: True)), mock.patch("builtins.input", side_effect=answer), \
+                mock.patch.dict(os.environ, {"PDFMD_NO_PROMPT": ""}):
+            status, said, _, delivered = self.edit(pdf, [lambda document: (seen.append(document), self.add("\nFIRST\n")(document))], terminal=True)
+        self.assertEqual((status, delivered), (0, 1), said)
+        self.assertIn("THIRD", (self.root / "paper.edited" / "doc.md").read_text(encoding="utf-8"))
+        self.assertIn("KEPT", said)
+
+    def test_a_stamp_that_every_build_writes_is_no_edit(self):
+        pdf = self.pdf()
+        wait = [lambda document: None] * 4
+        status, said, sources, delivered = self.edit(pdf, [self.add("\nFIRST\n"), *wait], [self.stamp] * 9)
+        self.assertEqual((status, len(sources), delivered), (0, 1, 1), said)
+        touch = lambda document: os.utime(document, (1, 1))         # noqa: E731
+        status, said, sources, delivered = self.edit(pdf, [touch, *wait], [self.stamp] * 9)
+        self.assertEqual((status, delivered), (0, 0), said)
+        self.assertIn("No change", said)
+
+    def test_a_build_that_changes_the_text_each_time_does_not_run_for_ever(self):
+        wait = [lambda document: None] * 20
+        status, said, sources, _ = self.edit(self.pdf(), [self.add("\nFIRST\n"), *wait], [self.add("\nmore\n")] * 40)
+        self.assertEqual(status, 0, said)
+        self.assertLessEqual(len(sources), 4)
+
+    def test_leaving_without_an_edit_changes_nothing_when_the_source_holds_a_file_from_above(self):
+        pdf = self.pdf("\\input{../sib/x.tex}\n", {"../sib/x.tex": b"one\n"})
+        before = pdf.read_bytes()
+        status, said, sources, delivered = self.edit(pdf, [lambda document: os.utime(document, (1, 1)), *[lambda document: None] * 3])
+        self.assertEqual((status, delivered), (0, 0), said)
+        self.assertIn("No change", said)
+        self.assertEqual(pdf.read_bytes(), before)
+        self.assertEqual([path.name for path in self.root.iterdir() if ".edited" in path.name], [])
+
+    def sibling(self, document):
+        found = [path for path in document.parents[1].rglob("x.tex")]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def test_an_edit_of_the_file_from_above_goes_into_its_block(self):
+        pdf = self.pdf("\\input{../sib/x.tex}\n", {"../sib/x.tex": b"one\n"})
+        status, said, sources, delivered = self.edit(pdf, [lambda document: self.sibling(document).write_bytes(b"MY EDIT\n")])
+        self.assertEqual((status, delivered), (0, 1), said)
+        self.assertIn("MY EDIT", sources[-1])
+        self.assertNotIn("one", sources[-1].split("{=pdfmd}")[-1])
+
+    def test_when_block_and_file_were_both_changed_nothing_is_thrown_away(self):
+        pdf = self.pdf("\\input{../sib/x.tex}\n", {"../sib/x.tex": b"one\n"})
+
+        def both(document):
+            self.sibling(document).write_bytes(b"IN THE FILE\n")
+            document.write_text(document.read_text(encoding="utf-8").replace("\none\n", "\nIN THE BLOCK\n"), encoding="utf-8", newline="\n")
+        status, said, sources, delivered = self.edit(pdf, [both])
+        self.assertEqual((status, delivered), (0, 1), said)
+        self.assertIn("IN THE BLOCK", sources[-1])
+        kept = self.root / "paper.edited"
+        self.assertEqual([path.read_bytes() for path in kept.rglob("x.tex")], [b"IN THE FILE\n"])
+        self.assertIn("../sib/x.tex", said)
+
+    def test_the_answer_no_leaves_an_earlier_edited_pdf(self):
+        from unittest import mock
+        import pdfmd_edit.command as command
+        pdf = self.pdf()
+        (self.root / "paper.edited.pdf").write_bytes(b"earlier")
+        terminal = mock.Mock(isatty=lambda: True)
+        with mock.patch.object(command.sys, "stdin", terminal), mock.patch("builtins.input", return_value="n"), \
+                mock.patch.dict(os.environ, {"PDFMD_NO_PROMPT": ""}):
+            status, said, _, delivered = self.edit(pdf, [self.add("\nFIRST\n")], terminal=True)
+        self.assertEqual((status, delivered), (0, 0), said)
+        self.assertEqual((self.root / "paper.edited.pdf").read_bytes(), b"earlier")
+        self.assertTrue((self.root / "paper.edited-2.pdf").is_file(), said)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Skim is a Mac program")
+    def test_the_old_pdf_in_backups_has_its_skim_notes(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_base.xattr import set_xattr
+        from pdfmd_edit.command import deliver_edited_pdf
+        from pdfmd_output.keep import skim_attributes
+        pdf, made = self.root / "a.pdf", self.root / "b.pdf"
+        pdf.write_bytes(b"%PDF-1.4 old")
+        made.write_bytes(b"%PDF-1.4 new")
+        set_xattr(pdf, "net_sourceforge_skim-app_notes", b"notes")
+        backup = deliver_edited_pdf(made, pdf)
+        self.assertEqual(skim_attributes(backup), {"net_sourceforge_skim-app_notes": b"notes"})
+        self.assertEqual((backup.read_bytes(), pdf.read_bytes()), (b"%PDF-1.4 old", b"%PDF-1.4 new"))
+
+    def test_a_stamp_is_told_from_an_edit(self):
+        import random
+        import pdfmd
+        from pdfmd_edit.command import only_stamped
+        rng = random.Random(7)
+        own = f"<!-- {'=' * 60}\n     BUILD NOTES\n\n     my own words\n     {'=' * 60} -->"
+        ignored = own.replace("my own words", "pdfmd: ignore")
+        block = pdfmd.inline_blocks({"../sib/x.tex": b"one\n"})
+        parts = ["Text.", "", "", "# Head", own, ignored, "- a\n- b", "```\ncode\n```", "Last"]
+        for number in range(1500):
+            text = "\n".join(rng.choice(parts) for _ in range(rng.randrange(1, 9))) + "\n" * rng.randrange(4)
+            text += block if rng.random() < .3 else ""
+            before = text.encode()
+            if rng.random() < .3:
+                before = b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode()
+            now = text
+            for turn in range(rng.randrange(1, 4)):
+                now = pdfmd.update_build_notes(now, f"Compiled with pdfmd v3.36.83 -- 2026-12-29 10:00:0{turn}", rng.choice(["replace", "history"]))[0]
+            self.assertTrue(only_stamped(before, now.encode()), (text, now))
+            for old, new in (("Text.", "Text!"), ("my own words", "my words"), ("- a\n- b", "- a\n\n- b"), ("one", "two")):
+                if old in now:
+                    self.assertFalse(only_stamped(before, now.replace(old, new).encode()), (text, old))
+
+    def drive(self, keys, build=None):
+        import pdfmd  # noqa: F401
+        import pdfmd_edit
+        from pdfmd_edit.command import only_stamped
+        if not pdfmd_edit.available():
+            self.skipTest("needs prompt_toolkit")
+        from prompt_toolkit.input import create_pipe_input
+        from prompt_toolkit.output import DummyOutput
+        import threading
+        import time
+        path = self.root / "doc.md"
+        with create_pipe_input() as pipe:
+            def typing():
+                for key in keys:
+                    time.sleep(.3)
+                    pipe.send_bytes(key)
+            hand = threading.Thread(target=typing)
+            hand.start()
+            pdfmd_edit.run(path, build=build, input=pipe, output=DummyOutput(), own_change=only_stamped)
+            hand.join()
+        return path
+
+    def test_the_editor_saves_after_a_build_that_stamped_the_text(self):
+        (self.root / "doc.md").write_bytes(b"Body\n")
+        builds = []
+
+        def build(path):
+            builds.append(path.read_text(encoding="utf-8"))
+            self.stamp(path)
+            return True, "", None
+        path = self.drive([b"A", b"\x02", b"B", b"\x02", b"\x18"], build)
+        self.assertEqual(len(builds), 2)
+        self.assertIn("ABBody", path.read_text(encoding="utf-8"))
+
+    def test_a_pasted_half_character_is_refused_and_the_editor_goes_on(self):
+        (self.root / "doc.md").write_bytes(b"Body\n")
+        path = self.drive([b"\xff", b"\x13", b"\x7f", b"\x7f", b"C", b"\x13", b"\x18", b"\x18"])
+        self.assertIn(b"C", path.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

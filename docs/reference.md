@@ -5500,7 +5500,7 @@ pdfmd --edit lecture          # nano-like full screen; Ctrl-B saves and builds, 
 
 `pdfmd --edit` (alpha) opens the Markdown file in a plain full-screen editor with the build one key away: Ctrl-S
 saves (preserving UTF-8 BOM, symlinks and per-line CRLF/LF endings, refusing read-only files and asking before
-overwriting a file changed on disk by another program), Ctrl-B saves and builds (what pdfmd said stays at the bottom),
+overwriting a file changed on disk by another program; the stamp of `stamp: true` is no such change), Ctrl-B saves and builds (what pdfmd said stays at the bottom),
 Ctrl-P opens the result, Ctrl-W / F3 find,
 Ctrl-G go to a line, Ctrl-K / Ctrl-U cut and paste a line, Ctrl-Z / Ctrl-Y undo and redo, Ctrl-X leaves (asking once
 when there are unsaved changes); F1 lists them. Options given beside it (`pdfmd --edit lecture -e lualatex`) are used
@@ -5519,9 +5519,10 @@ and CSV files it reads, as blocks after the text (`<!-- pdfmd-at: ... -->` comme
 is not text (your package, pictures, files in sibling folders) is beside it. A read-only PDF is refused before any editor
 opens. You edit that file; Ctrl-B (or each save with
 `--editor`) builds it, and when you leave, `report.pdf` is replaced by the rebuilt one, which carries the source again, and
-the old one is kept in `.backups/` beside it (with its original modification time). Before it is replaced pdfmd checks that the rebuilt PDF still carries its source
+the old one is kept in `.backups/` beside it (with its original modification time and Skim notes). A text saved while a build
+runs is built once more; one saved after the last build has read it is kept as `report.edited/`. Before it is replaced pdfmd checks that the rebuilt PDF still carries its source
 and everything the old one carried; a PDF without its source is refused (yours stays as it was), and what is missing is named.
-The temporary folder is removed when you leave without changes or after the PDF (or `report.edited.pdf`) is written; whenever
+The temporary folder is removed when you leave without changes or after the PDF (or `report.edited.pdf`, `report.edited-2.pdf` when there is one) is written; whenever
 any file in the restored folder changed and the PDF was not replaced (failed build, lost source, write error or Ctrl-C), the
 edited source is kept beside the PDF as `report.edited/` (`report.edited-2/`, never overwriting), or left in the temporary
 folder if that folder cannot be written. For the files it was made from, `pdfmd --restore report.pdf` (or `--unpack`). Nothing
@@ -6508,7 +6509,8 @@ style, a compound library, a shared bibliography and parts.
   and `--restore` puts the folder back in the same layout: the document in `<folder>/<its folder's name>/`, the siblings
   beside it. A file with Windows line ends (CRLF all through) is a block with an `eol: crlf` line and comes back byte for
   byte. `pdfmd --edit report.pdf` writes those files where the document reads them before every build, so editing a
-  block is editing the file; a build of the source file alone (no `--edit`) never writes outside its own folder and
+  block is editing the file, and a change you make in the file itself goes into its block (when both were changed the
+  edited source is kept beside the PDF, with a warning); a build of the source file alone (no `--edit`) never writes outside its own folder and
   says so when a file it reads from there is missing. A bibliography the metadata names by the real
   folder of a symlinked metadata file (a shared `nulab.bib`) is embedded, pruned to the entries the text cites.
 - **A newer source is refused, not half restored.** The manifest has a format number (2 since v3.28.45, when the chain of

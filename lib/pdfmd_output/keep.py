@@ -17,6 +17,7 @@ import filecmp
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -409,6 +410,15 @@ def pdf_marks_status(path: Path) -> str:
         pypdf_logger.setLevel(previous_level)
 
 
+def copy_times_and_mode(source: Path, target: Path) -> None:
+    """copystat() without the lock of a file locked in Finder: a locked copy could not be named, or removed, any more."""
+    shutil.copystat(source, target)
+    flags = getattr(target.stat(), "st_flags", 0)
+    locks = stat.UF_IMMUTABLE | stat.UF_APPEND
+    if flags & locks:
+        os.chflags(target, flags & ~locks)
+
+
 def _publish_exclusive(temp: Path, folder: Path, template: str, named: Path, options: dict) -> Path:
     """Publish ``temp`` to a free backup name without ever overwriting a concurrent build's copy."""
     last_target: Path | None = None
@@ -428,9 +438,15 @@ def _publish_exclusive(temp: Path, folder: Path, template: str, named: Path, opt
         except FileExistsError:
             continue
         except OSError:           # a disk without hard links (FAT, a cloud or network folder), whatever code it gives
-            if target.exists() or target.is_symlink():
+            try:
+                os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))      # the name is this build's now
+            except FileExistsError:
                 continue
-            os.replace(temp, target)
+            try:
+                os.replace(temp, target)
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
             return target
         temp.unlink(missing_ok=True)
         return target
@@ -456,7 +472,7 @@ def _write_kept_copy(path: Path, folder: Path, template: str, named: Path, optio
 
             for name, value in source_skim.items():
                 set_xattr(temp, name, value)
-        shutil.copystat(path, temp)
+        copy_times_and_mode(path, temp)
         return _publish_exclusive(temp, folder, template, named, options)
     except BaseException:
         try:

@@ -142,9 +142,11 @@ def find_from(text: str, needle: str, start: int) -> int | None:
 
 
 def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
-        opener: Callable[[Path], None] | None = None, input=None, output=None) -> int:
+        opener: Callable[[Path], None] | None = None, input=None, output=None,
+        own_change: Callable[[bytes, bytes], bool] | None = None) -> int:
     """Edit `path` (a new file when it does not exist yet). `build(path)` returns (ok, what pdfmd said, the file it
-    made); `opener(file)` opens a file. `input`/`output` let a test drive it. Returns an exit status."""
+    made); `opener(file)` opens a file; `own_change(before, now)` says whether the file on disk differs only by what a build
+    writes into it (its stamp). `input`/`output` let a test drive it. Returns an exit status."""
     from prompt_toolkit.application import Application
     from prompt_toolkit.filters import Condition
     from prompt_toolkit.key_binding import KeyBindings
@@ -176,7 +178,7 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
         pass
 
     no_force = object()
-    state = {"mode": "edit", "saved": original, "disk_hash": disk_hash, "force_hash": no_force,
+    state = {"mode": "edit", "saved": original, "disk_hash": disk_hash, "disk_raw": raw, "force_hash": no_force,
              "orig_lines": orig_lines, "orig_eols": orig_eols,
              "message": "Mixed line endings (untouched lines keep theirs)" if mixed else "",
              "build": [], "output": None, "building": False,
@@ -230,7 +232,9 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
             state["message"] = f"Cannot save: {error}"
             return False
         current_hash = hashlib.sha256(current_raw).hexdigest() if current_raw is not None else None
-        if current_hash != state["disk_hash"] and state["force_hash"] != current_hash:
+        stamped = (own_change is not None and current_raw is not None and state["disk_raw"] is not None
+                   and own_change(state["disk_raw"], current_raw))
+        if current_hash != state["disk_hash"] and state["force_hash"] != current_hash and not stamped:
             state["force_hash"] = current_hash
             state["message"] = f"{path.name} changed on disk since it was opened: ^S again overwrites it."
             return False
@@ -240,12 +244,17 @@ def run(path: Path, build: Callable[[Path], BuildResult] | None = None,
         except OSError as error:
             state["message"] = f"Cannot save: {error}"
             return False
+        except UnicodeEncodeError as error:                          # half a character that a paste brought in
+            line = error.object.count("\n", 0, error.start) + 1
+            state["message"] = f"Cannot save: line {line} holds a character that is no text; delete it."
+            return False
         written = (b"\xef\xbb\xbf" if has_bom else b"") + joined.encode("utf-8")
         new_lines, new_eols, _, _ = split_line_ends(joined)
         state["saved"] = editor.text
         state["orig_lines"] = new_lines
         state["orig_eols"] = new_eols
         state["disk_hash"] = hashlib.sha256(written).hexdigest()
+        state["disk_raw"] = written
         state["force_hash"] = no_force
         state["message"] = f"Saved {path.name}"
         state["quit_asked"] = False

@@ -1020,6 +1020,46 @@ class OutputHardening(Project):
         return sorted(place.iterdir()) if place.is_dir() else []
 
     @unittest.skipIf(os.name == "nt", "Windows renames and never links")
+    def test_copies_made_at_once_on_a_disk_without_hard_links_all_stay(self):
+        import errno
+        import threading
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+        files = []
+        for number in range(6):
+            (self.folder / str(number)).mkdir()
+            files.append(self.folder / str(number) / "same.pdf")
+            files[-1].write_bytes(b"%PDF-1.4 " + str(number).encode())
+        shared, copies, gate = self.folder / "shared", [], threading.Barrier(6)
+        shared.mkdir()
+
+        def one(path):
+            gate.wait()
+            copies.append(keep._write_kept_copy(path, shared, "{stem}.{date}{ext}", path, {}, {}))
+        with mock.patch.object(os, "link", side_effect=OSError(errno.ENOTSUP, "no links here")):
+            threads = [threading.Thread(target=one, args=(path,)) for path in files]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(sorted(path.read_bytes() for path in shared.iterdir()), sorted(path.read_bytes() for path in files))
+        self.assertEqual(len(set(copies)), 6)
+
+    @unittest.skipUnless(hasattr(os, "chflags") and sys.platform == "darwin", "a file locked in Finder")
+    def test_the_copy_of_a_locked_pdf_is_made_once_and_is_not_locked(self):
+        import stat
+        import pdfmd  # noqa: F401
+        from pdfmd_output import keep
+        locked = self.folder / "locked.pdf"
+        locked.write_bytes(b"%PDF-1.4 locked")
+        os.chflags(locked, stat.UF_IMMUTABLE)
+        self.addCleanup(os.chflags, locked, 0)
+        first = keep.keep_copy(locked, self.folder / "notes.md", [])
+        self.assertEqual(keep.keep_copy(locked, self.folder / "notes.md", []), first)
+        self.assertEqual(self.kept_files(), [first])
+        self.assertFalse(first.stat().st_flags & stat.UF_IMMUTABLE)
+
+    @unittest.skipIf(os.name == "nt", "Windows renames and never links")
     def test_a_disk_without_hard_links_keeps_the_copy_all_the_same(self):
         import errno
         import pdfmd  # noqa: F401

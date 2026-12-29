@@ -1,5 +1,40 @@
 # Changelog — pdfmd.py
 
+## v3.36.83 — 2026-12-29
+
+Pre-edit state: commit `8cb1025c`.
+
+**`pdfmd --edit report.pdf` no longer loses a text that is saved while a build runs, and
+eight smaller faults that a second reading of 3.36.79 to 3.36.82 found.** Most are older
+than those versions.
+
+- A save made after a running build had read the source counted as built: the PDF was
+  replaced without it and the temporary folder removed. The state is taken before the
+  build now, a text saved during it is built once more, and one saved after the last build
+  has read it (or during the question "Replace?") stays as `NAME.edited/`.
+- With `stamp: true` the built-in editor took the build's own stamp for a change by
+  another program and refused the next save (new in 3.36.81). `without_stamps()` compares
+  two texts without pdfmd's own lines in BUILD NOTES; `--edit` of a PDF uses it too, so a
+  stamp alone is no edit and starts no second build.
+- Leaving without an edit replaced the PDF when its source holds a file from a sibling
+  folder (new in 3.36.81).
+- A change made in such a file itself was overwritten from its block at the next build. It
+  goes into the block now; when both were changed, both stay in `NAME.edited/`
+  (`edit-sibling-kept`).
+- The old PDF in `.backups/` had lost its Skim notes; it has them now, or nothing is replaced.
+- The answer "n" wrote over an earlier `NAME.edited.pdf`; it takes the next free name.
+- A pasted half character ended the built-in editor's save with a traceback; it says in
+  which line it is.
+- `keep_copy()`: on a disk without hard links two builds in the same second could still
+  overwrite each other's copy (the name is taken first now), and the copy of a PDF locked
+  in Finder failed and left locked `.part` files (new in 3.36.82).
+
+Tests: `EditReview` in tests/test_edit.py (12) and two in tests/test_output_guard.py; 13
+of the 14 fail with the code before. Real builds: two saves, one of them during the build,
+both come back from `--restore`; a touched file is "No change"; an edit of `../sib/x.tex`
+comes back. Not verified: Windows, a real disk without hard links, `-r` books with a save
+during the build.
+
 ## v3.36.82 — 2026-12-29
 
 Pre-edit state: commit `43298d6f`.

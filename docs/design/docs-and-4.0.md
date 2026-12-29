@@ -1,5 +1,5 @@
 # Design: the documentation programme and the road to 4.0 (draft 1, public-safe body)
-True as of pdfmd 3.36.82 (2026-12-29, broad error handlers: `lib/pdfmd_mdz/`, `lib/pdfmd_attach/`, `lib/pdfmd_restore/`, `lib/pdfmd_edit/` and `lib/pdfmd_output/` are done).
+True as of pdfmd 3.36.83 (2026-12-29, broad error handlers: `lib/pdfmd_mdz/`, `lib/pdfmd_attach/`, `lib/pdfmd_restore/`, `lib/pdfmd_edit/` and `lib/pdfmd_output/` are done).
 True as of pdfmd 3.36.5 (2026-12-28, three-phase documentation plan, slim README, generated install catalogue).
 True as of pdfmd 3.35.90 (2026-12-23, the open work checked against the code).
 True as of pdfmd 3.34.638 (2026-12-08, rendered index freshness).

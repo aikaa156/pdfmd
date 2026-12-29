@@ -342,6 +342,9 @@ def catalogue():
     add("edit-pdf-readonly edit-deliver-failed",
         "The target PDF or destination folder could not be written.",
         "Check permissions and free disk space, or restore the PDF to a writable folder.")
+    add("edit-sibling-kept",
+        "A file above the document's folder and its block in the edited source were both changed, or the block could not hold the change.",
+        "Take the text you want from the kept folder, put it into the block in the document and edit the PDF again.")
     add("edit-kept",
         "The edited source was kept because the PDF was not replaced.",
         "Continue editing in the named folder and rebuild from there.")

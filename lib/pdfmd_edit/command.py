@@ -136,9 +136,31 @@ def _is_readonly(path: Path) -> bool:
     return target.exists() and (not os.access(target, os.W_OK) or not (target.stat().st_mode & 0o222))
 
 
-def source_snapshot(folder: Path, ignore: set[Path], baseline: set[str] | None = None) -> dict[str, str]:
+def without_stamps(data: bytes) -> bytes:
+    """A document without what a build with `stamp:` writes into it (pdfmd's own lines of BUILD NOTES, the line ends and blank
+    lines that go with them): two versions that differ in nothing else are one text to the person who edits it."""
+    try:
+        text = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
+        return data
+    text = core.notes_to_entries(text)[0]
+    for match in reversed(core.build_notes_blocks(text)):
+        body = "".join(line + "\n" for line in match.group("body").split("\n") if line.strip())
+        text = text[:match.start("body")] + body + text[match.end("body"):]
+    embedded = core.EMBED_BLOCK_RE.search(text)
+    cut = embedded.start() if embedded else len(text)                # a new block is put at the end, before embedded files
+    return (text[:cut].rstrip("\n") + "\n\n" + text[cut:].rstrip("\n")).encode("utf-8")
+
+
+def only_stamped(before: bytes, now: bytes) -> bool:
+    """Whether a build's stamp is all that tells ``now`` from ``before`` (the built-in editor's question before it saves)."""
+    return before == now or without_stamps(before) == without_stamps(now)
+
+
+def source_snapshot(folder: Path, ignore: set[Path], baseline: set[str] | None = None,
+                    documents: set[Path] | None = None) -> dict[str, str]:
     """SHA-256 of every file under ``folder``, hidden ones too, without ``ignore``, backups and, of what is not in
-    ``baseline``, the housekeeping of builds and editors."""
+    ``baseline``, the housekeeping of builds and editors; of ``documents``, without a build's own stamp."""
     found: dict[str, str] = {}
     if not folder.is_dir():
         return found
@@ -155,7 +177,8 @@ def source_snapshot(folder: Path, ignore: set[Path], baseline: set[str] | None =
                 hidden = next((part for part in parts if part.startswith(".")), ".pdfmd")
                 if hidden != ".pdfmd" or item.name.startswith(".") or item.name.lower().endswith(_BUILD_AUX_SUFFIXES):
                     continue
-            found[key] = hashlib.sha256(item.read_bytes()).hexdigest()
+            data = item.read_bytes()
+            found[key] = hashlib.sha256(without_stamps(data) if documents and item in documents else data).hexdigest()
         except (OSError, ValueError):
             pass
     return found
@@ -193,7 +216,11 @@ def _keep_edited_source(folder: Path, pdf: Path, exclude: set[Path]) -> Path | N
 
 def deliver_edited_pdf(built: Path, pdf: Path) -> Path:
     """Put the rebuilt PDF in place of ``pdf``, keeping the old one in `.backups/` beside it; both the backup and the
-    replacement are written atomically, so a failure leaves the old PDF as it was. Returns the backup."""
+    replacement are written atomically, so a failure leaves the old PDF as it was. The backup has the old one's Skim notes.
+    Returns the backup."""
+    from pdfmd_base.xattr import set_xattr
+
+    keep = core.load_package("pdfmd_output.keep")
     if _is_readonly(pdf):
         raise PermissionError(errno.EACCES, "File is read-only", str(pdf))
     folder = pdf.parent / ".backups"
@@ -206,7 +233,13 @@ def deliver_edited_pdf(built: Path, pdf: Path) -> Path:
         counter += 1
     core.atomic_write_bytes(backup, pdf.read_bytes())
     try:
-        shutil.copystat(pdf, backup)
+        for name, value in keep.skim_attributes(pdf).items():
+            set_xattr(backup, name, value)
+    except BaseException:                                            # without the notes it is no copy of the old PDF
+        backup.unlink(missing_ok=True)
+        raise
+    try:
+        keep.copy_times_and_mode(pdf, backup)
     except OSError:
         pass
     core.atomic_write_bytes(pdf, built.read_bytes())
@@ -258,6 +291,9 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
     made: Path | None = None
     document: Path | None = None
     chapters: list[Path] = []
+    outside: dict[Path, bytes] = {}          # what the blocks of files above the document's folder were last written as
+    late = lambda: False                     # noqa: E731 -- whether a text was saved after the last build had read it
+    left: list[str] = []                     # such files that were edited themselves and whose block could not follow
     try:
         manifest = core.deferred("pdfmd_restore", "read_source_manifest")(pdf, attachments)
         if manifest is None:
@@ -300,26 +336,41 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
                 document = found[0]
             made = document.with_suffix(".pdf")
         edited = chapters or [document]
-        state = {"built": None, "ok": False}
-        original_snapshot = source_snapshot(folder, {made})
+        state = {"built": None, "ok": False, "texts": {}}
+        if single:
+            put_outside_blocks(document, folder, manifest, outside, left)     # part of what is opened, not an edit
+        original_snapshot = source_snapshot(folder, {made}, documents=set(edited))
         baseline_paths = set(original_snapshot)
         restored = True
 
         def digest() -> str:
-            snap = source_snapshot(folder, {made}, baseline_paths)
+            snap = source_snapshot(folder, {made}, baseline_paths, set(edited))
             return hashlib.sha256(json.dumps(sorted(snap.items())).encode("utf-8")).hexdigest()
 
+        def texts() -> dict[Path, bytes]:
+            found = {}
+            for item in edited:
+                try:
+                    found[item] = without_stamps(item.read_bytes())
+                except OSError:                                      # gone for the moment in which an editor replaces it
+                    pass
+            return found
+
         original = digest()
+        late = lambda: bool(state["texts"]) and texts() != state["texts"]  # noqa: E731
 
         def build(path: Path):
+            state["built"], state["ok"] = None, False                # a build that is interrupted has built nothing
             if single:
-                put_outside_blocks(document, folder, manifest)
+                put_outside_blocks(document, folder, manifest, outside, left)
+            # what is built is what was there BEFORE the build: a save made while it runs is not in the PDF
+            before, state["texts"] = digest(), texts()
             command = ([sys.executable, str(Path(core.__file__).resolve()), *passed, "-r", *map(str, chapters),
                         "--attach-source", "--rewrite", "-o", str(made)] if chapters else
                        [sys.executable, str(Path(core.__file__).resolve()), *passed, "--attach-source", "--rewrite", str(path)])
             done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   cwd=path.parent)
-            state["built"], state["ok"] = digest(), done.returncode == 0 and made.exists()
+            state["built"], state["ok"] = before, done.returncode == 0 and made.exists()
             return state["ok"], (done.stdout + done.stderr).strip(), made if state["ok"] else None
 
         if external is None:
@@ -327,13 +378,13 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
             if len(chapters) > 1:
                 emit("note", "edit-report", f"NOTE  a report of {len(chapters)} chapters: the built-in editor opens the first, "
                       f"{chapters[0].name}; --editor CMD opens them all ({', '.join(item.name for item in chapters[1:])})")
-            pdfmd_edit.run(document, build=build, opener=core.open_file)
+            pdfmd_edit.run(document, build=build, opener=core.open_file, own_change=only_stamped)
         else:
             print(f"EDIT      {shlex.join(external)} {' '.join(item.name for item in edited)}   (the folder is watched: "
                   "every save rebuilds; Ctrl+C, or quitting the editor, finishes)")
             process = subprocess.Popen([*external, *map(str, edited)])
             started = time.monotonic()
-            seen = tree_stamp(folder, {made})
+            seen, again = tree_stamp(folder, {made}), False
             try:
                 while True:
                     time.sleep(core.WATCH_INTERVAL)
@@ -341,7 +392,12 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
                         break                                    # the editor ended (one that hands over at once keeps us here)
                     if tree_stamp(folder, {made}) != seen:
                         ok, said, _ = build(document)
-                        seen = tree_stamp(folder, {made})            # what the build itself wrote is not a new edit
+                        after = tree_stamp(folder, {made})
+                        # what the build itself wrote is not a new edit; a text saved while it ran is, once (never a loop:
+                        # whatever is still not built when the editor ends is built then)
+                        again = not again and texts() != state["texts"]
+                        if not again:
+                            seen = after
                         print(f"{'BUILT' if ok else 'FAILED':<9} {made.name}" + ("" if ok else "\n" + said[-600:]))
             except KeyboardInterrupt:
                 print()
@@ -350,6 +406,8 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
             return 0
         if state["built"] != digest():
             ok, said, _ = build(document)                         # edited after the last build
+            if ok and texts() != state["texts"]:                  # and again while this one ran (an editor that is still open)
+                ok, said, _ = build(document)
             if not ok:
                 emit("error", "edit-rebuild", f"ERROR  the last version does not build; {core.display_path(pdf)} is as it was.\n{said[-800:]}",
                       file=sys.stderr)
@@ -370,7 +428,10 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
             except (EOFError, KeyboardInterrupt):
                 answer = "n"
             if answer in ("n", "no"):
-                kept = pdf.with_name(f"{pdf.stem}.edited{pdf.suffix}")
+                kept, index = pdf.with_name(f"{pdf.stem}.edited{pdf.suffix}"), 1
+                while os.path.lexists(kept):                         # the one an earlier "n" left stays
+                    index += 1
+                    kept = pdf.with_name(f"{pdf.stem}.edited-{index}{pdf.suffix}")
                 try:
                     core.atomic_write_bytes(kept, made.read_bytes())
                 except OSError as error:
@@ -393,7 +454,10 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
         return 0
     finally:
         ignore = {made} if made is not None else set()
-        if restored and not delivered and source_snapshot(folder, ignore, baseline_paths) != original_snapshot:
+        if left:
+            emit("warning", "edit-sibling-kept", f"WARN  {', '.join(dict.fromkeys(left))}: you changed the file, and pdfmd could not put that into "
+                 "its block in the document; the edited source is kept.", file=sys.stderr)
+        if restored and (left or delivered and late() or not delivered and source_snapshot(folder, ignore, baseline_paths, set(chapters or [document])) != original_snapshot):
             kept_dir = _keep_edited_source(folder, pdf, ignore)
             rel_doc = document.relative_to(folder) if document is not None and document.is_relative_to(folder) else None
             if kept_dir is not None:
@@ -416,10 +480,31 @@ def edit_pdf_command(args, pdf: Path, passed: list[str]) -> int:
             shutil.rmtree(work, ignore_errors=True)
 
 
-def put_outside_blocks(document: Path, folder: Path, manifest: dict) -> list[str]:
+def update_file_block(document: Path, path: str, data: bytes) -> bool:
+    """Give the `type: file` block of ``path`` in ``document`` the content ``data``; False when that one block is not there to change."""
+    try:
+        text = document.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    found = [match for match in core.EMBED_BLOCK_RE.finditer(text)
+             if any(block["type"] == "file" and block["path"] == path and not block["also"] for block in core.parse_embedded_blocks(match.group()))]
+    if len(found) != 1:
+        return False
+    new = core.render_embedded_file(PurePosixPath(path).name, path, data).strip("\n")
+    written = [block for block in core.parse_embedded_blocks(new) if block["path"] == path and block["bytes"] == data]
+    if len(written) != 1:
+        return False                                                 # a text that a block cannot hold as it is
+    core.atomic_write_bytes(document, (text[:found[0].start()] + new + text[found[0].end():]).encode("utf-8"))
+    return True
+
+
+def put_outside_blocks(document: Path, folder: Path, manifest: dict, known: dict[Path, bytes] | None = None,
+                       left: list[str] | None = None) -> list[str]:
     """For --edit of a single file: write the text files the source holds for folders above the document's
     (`../schemes/x.tex`) where the document reads them, in the edit's own folder, from what the file says now. A build reads
-    them from there (a TeX search does not look above the working folder), so an edit of the block is the edit of the file."""
+    them from there (a TeX search does not look above the working folder), so an edit of the block is the edit of the file.
+    ``known`` remembers what was written: a file that says something else since was edited itself, and then the block follows
+    it, or, when it cannot (the block was edited too), both stay as they are and the file's name goes into ``left``."""
     try:
         text = document.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -438,7 +523,17 @@ def put_outside_blocks(document: Path, folder: Path, manifest: dict) -> list[str
                     target = core.deferred("pdfmd_assemble.paths", "confined_destination")(folder, str(where))
                 except (OSError, RuntimeError, ValueError):
                     continue
-                if not target.is_file() or target.read_bytes() != data:
+                now = target.read_bytes() if target.is_file() else None
+                last = known.get(target) if known is not None else None
+                if now is not None and last is not None and now not in (last, data):
+                    if data == last and update_file_block(document, place, now):
+                        known[target] = now
+                    elif left is not None:
+                        left.append(place)
+                    continue
+                if known is not None:
+                    known[target] = data
+                if now != data:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     core.atomic_write_bytes(target, data)
                     written.append(place)
@@ -547,7 +642,7 @@ def edit_command(args) -> int:
         finally:
             watcher.terminate()
         return 0
-    return pdfmd_edit.run(document, build=build, opener=core.open_file)
+    return pdfmd_edit.run(document, build=build, opener=core.open_file, own_change=only_stamped)
 
 
 def gather_stamp_texts(md_path: Path, preamble_files: list[Path]) -> list[str]:
