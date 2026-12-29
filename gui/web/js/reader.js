@@ -86,6 +86,7 @@ window.openReader = async function (path) {
   });
   body.append(surface); document.title = path + " — Colophon";
   const labels = {
+    look: "Look", light: "Light", dark: "Dark", system: "As the system", zoom: "Zoom", fit: "Fit the width",
     locked: "This PDF needs a password", hint: "Whoever made the file has set it. Colophon doesn't keep it.",
     password: "Password", open: "Open", wrong: "That isn't the password. Check capital letters and the keyboard language.",
     broken: "This PDF can't be opened", empty: "The file is empty.",
@@ -94,6 +95,14 @@ window.openReader = async function (path) {
     damaged: "The file is damaged. Ask for a new copy.", unchanged: "The file itself wasn't changed.",
     retry: "Try Again", reveal: "Show in Folder"
   };
+  const look = el("select", ""), appearance = el("label", "", labels.look);
+  look.setAttribute("aria-label", labels.look);
+  for (const key of ["light", "dark", "system"]) look.add(new Option(labels[key], key));
+  look.value = store.get("reader.look", "system");
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const applyLook = () => body.classList.toggle("readerDark", look.value === "dark" || (look.value === "system" && system.matches));
+  look.onchange = () => { store.set("reader.look", look.value); applyLook(); };
+  system.addEventListener("change", applyLook); applyLook(); appearance.append(look);
   const defaults = { pdfPenColors: "#d92d20", pdfHighlightColors: "#ffd60a", pdfPenWidth: 2.6,
     pdfTextColors: "#1668dc", pdfTextOpacity: 100, pdfTextFont: "DejaVu Sans", pdfTextSize: 14, pdfHighlightWidth: 12, pdfEraserSize: 16, pdfPenOpacity: 100, pdfHighlightOpacity: 50,
     autosaveDelayMs: 0, autosaveRetryMs: 0 };
@@ -122,6 +131,7 @@ window.openReader = async function (path) {
   field.placeholder = labels.password; field.setAttribute("aria-label", labels.password);
   function message(title, detail, glyph) {
     box.classList.add("waiting");
+    for (const node of bar.querySelectorAll("button:not([title='Reader settings'])")) node.inert = true;
     bodyArea.append(notice);
     const icon = el("div", "");
     icon.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round">' + glyph + '</svg>';
@@ -156,11 +166,32 @@ window.openReader = async function (path) {
     notice.classList.add("broken"); notice.append(el("div", "", labels.unchanged), row);
     retry.focus();
   }
-  const viewer = AppPdf.open({ password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
+  let reading = 0;
+  const ticks = el("div", "readerTicks");
+  function matches(hits, at) {
+    ticks.replaceChildren();
+    // A single tick per matching page keeps long results cheap.
+    for (const index of new Set(hits.map(hit => hit.page))) {
+      const tick = el("i", hits[at]?.page === index ? "now" : "");
+      tick.style.top = (index + .5) * 100 / viewer.pages.length + "%";
+      ticks.append(tick);
+    }
+  }
+  function pageChanged(index) {
+    reading = index;
+    const active = side.querySelector(".readerThumb[aria-current]");
+    if (active?.dataset.index === String(index)) return;
+    active?.removeAttribute("aria-current");
+    const thumb = side.querySelector('.readerThumb[data-index="' + index + '"]');
+    thumb?.setAttribute("aria-current", "page");
+    if (thumb && thumb.offsetWidth) thumb.scrollIntoView({block:"nearest"});
+  }
+  const viewer = AppPdf.open({ pageChanged, matches, password, failure, path, api, store, setting, colour, reader: true, busy: () => !!transfer, toolChanged: controls, download, editText: notes.edit, notes, changed: report,
     toast: text => status.textContent = text, reopen: () => location.reload(), plain: () => location.assign(url),
     bytes: async () => new Uint8Array(await viewerBytes())
   });
   const box = viewer.box, bar = box.querySelector(".pdfBar"), bodyArea = box.querySelector(".pdfBody");
+  bodyArea.append(ticks);
   const undo = bar.querySelector('button[title="Undo the last mark"]');
   const redo = button("Redo", "redo", viewer.redo), save = button("Save", "save", viewer.save);
   const showSide = button("Contents", "sidebar", () => {
@@ -296,6 +327,18 @@ window.openReader = async function (path) {
   autosave.type = "checkbox"; autosave.checked = setting("autosaveDelayMs") > 0;
   autosave.onchange = () => put("autosaveDelayMs", autosave.checked ? 1500 : 0);
   auto.append(autosave); preferences.append(auto);
+  preferences.append(appearance);
+  const menuZoom = el("div", "menuZoom", labels.zoom), fitWidth = el("button", "", labels.fit);
+  const zoomButtons = [...zoom.querySelectorAll("button:not(.pageNo)")];
+  fitWidth.onclick = () => menuZoom.querySelector(".zoom").click();
+  preferences.prepend(menuZoom, fitWidth);
+  const narrow = matchMedia("(width < 1000px)");
+  function placeZoom() {
+    fitWidth.hidden = menuZoom.hidden = !narrow.matches;
+    if (narrow.matches) menuZoom.append(...zoomButtons);
+    else zoom.prepend(...zoomButtons);
+  }
+  narrow.addEventListener("change", placeZoom);
   const settings = button("Reader settings", "more", () => { preferences.hidden = !preferences.hidden; });
   document.addEventListener("pointerdown", e => {
     if (!preferences.contains(e.target) && !settings.contains(e.target)) preferences.hidden = true;
@@ -465,6 +508,7 @@ window.openReader = async function (path) {
   undo.innerHTML = icons.undo; undo.title = "Undo the last mark";
   zoom.querySelector('[title="Smaller"]').innerHTML = icons.minus;
   zoom.querySelector('[title="Larger"]').innerHTML = icons.plus;
+  placeZoom();
   tools.addEventListener("click", () => controls(viewer.tool));
   controls("select");
   window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
@@ -474,6 +518,7 @@ window.openReader = async function (path) {
   field.value = ""; field.onkeydown = null;
   if (!viewer.pages.length && notice.classList.contains("broken")) return;
   notice.remove(); box.classList.remove("waiting");
+  for (const node of bar.querySelectorAll("button[inert]")) node.inert = false;
   if (!viewer.pages.length) return;
   arrange(0, true);
   const heading = el("div", "readerHeading");
@@ -484,7 +529,7 @@ window.openReader = async function (path) {
     bookmarks.setAttribute("aria-pressed", String(!showPages));
     thumbs.setAttribute("aria-pressed", String(showPages));
   }
-  heading.append(bookmarks, thumbs);
+  heading.append(thumbs, bookmarks);
   bookmarks.onclick = () => panel(false); thumbs.onclick = () => panel(true);
   heading.append(button("Close contents", "close", () => showSide.click())); side.append(heading);
   function outline(items, parent) {
@@ -496,7 +541,7 @@ window.openReader = async function (path) {
   }
   const entries = await viewer.outline()?.catch(() => null);
   if (entries?.length) outline(entries, outlineTree);
-  else outlineTree.append(el("p", "", "This PDF has no bookmarks."));
+  else bookmarks.hidden = true;
   panel(!entries?.length); side.append(outlineTree, previews);
   const visible = new IntersectionObserver(items => {
     for (const item of items) {
@@ -511,4 +556,5 @@ window.openReader = async function (path) {
     b.dataset.index = i; b.onclick = () => viewer.go([i, { name: "Fit" }]);
     previews.append(b); visible.observe(b);
   });
+  pageChanged(reading);
 };

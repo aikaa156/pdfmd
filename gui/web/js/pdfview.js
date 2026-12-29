@@ -181,7 +181,9 @@
       } const mid = list.scrollTop + list.clientHeight / 2; let a = 0, b = pages.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (pages[m].box.offsetTop <= mid) a = m; else b = m - 1; } return columns === 2 ? +spreads[rowIndex(a)].firstChild.dataset.page : a; }
     const showPage = () => {
       if (o.reader && pages.length) {
-        const page = el("b", {textContent:String(current() + 1)});
+        const index = current();
+        o.pageChanged?.(index);
+        const page = el("b", {textContent:String(index + 1)});
         const of = {ru:"из", kk:"/"}[navigator.language.split("-")[0]] || "of";
         pageSays.replaceChildren(page, el("span", {textContent:of + " " + pages.length}));
       } else pageSays.textContent = pages.length ? (current() + 1) + " / " + pages.length : "";
@@ -256,8 +258,9 @@
     what.oninput = () => look(); what.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); next(e.shiftKey ? -1 : 1); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endFind(); } };
     async function textOf(i) { if (!texts[i]) { const page = await doc.getPage(i + 1), t = await page.getTextContent(); texts[i] = t.items.filter(n => n.str !== undefined).map(n => ({ str: n.str, hasEOL: n.hasEOL, x: n.transform[4], y: n.transform[5] })); } return texts[i]; }
     function find(words) { if (!doc) return; search.hidden = false; if (words) what.value = words.replace(/\s+/g, " ").trim(); what.focus(); what.select(); if (what.value !== sought) look(); else { near.forEach(showFound); sayFound(); } }
-    function endFind() { turn++; reading = false; search.hidden = true; sought = ""; hits = []; at = -1; near.forEach(showFound); list.focus({ preventScroll: true }); }
+    function endFind() { turn++; reading = false; search.hidden = true; o.matches?.([], -1); sought = ""; hits = []; at = -1; near.forEach(showFound); list.focus({ preventScroll: true }); }
     function sayFound() {
+      if (!reading) o.matches?.(hits, at);
       foundSays.textContent = !sought.trim() ? "" : at >= 0 ? `${at + 1} of ${hits.length}${reading ? "…" : ""}` : reading ? "Looking…" : texts.some(t => t?.some(n => n.str.trim())) ? "Not found" : "This PDF has no text, only pictures"; backBtn.disabled = onBtn.disabled = !hits.length;
     }
     async function look() {

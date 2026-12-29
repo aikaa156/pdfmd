@@ -43,6 +43,25 @@ if(layout){
   assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,decodeURIComponent(location.href)]).includes('ключ')),false);
   fs.writeFileSync(pdf,original);await page.reload();
 }
+if(layout){
+  await page.locator('.pdfPage canvas').first().waitFor();
+  const scheme=()=>page.locator('body').evaluate(b=>getComputedStyle(b).colorScheme);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForTimeout(100);assert.equal(await scheme(),'dark');
+  await page.setViewportSize({width:720,height:580});
+  assert.equal(await page.locator('.pdfBar .zoom').isVisible(),false);
+  await page.getByTitle('Reader settings').click();
+  const menu=page.locator('.readerSettings');
+  await menu.getByLabel('Look').selectOption('light');
+  assert.equal(await scheme(),'light');
+  const before=await menu.locator('.zoom').innerText();
+  await menu.getByTitle('Larger').click();
+  assert.notEqual(await menu.locator('.zoom').innerText(),before);
+  await menu.getByTitle('Fit the width').click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
+  assert.equal(await scheme(),'light');
+}
 const scope=await page.evaluate(async()=>Promise.all(['/api/project','/api/raw?path=neighbour.pdf','/api/pdf?path=neighbour.pdf'].map(async p=>(await fetch(p)).status)));
 console.log("Project and sibling access",scope);
 await page.locator('.pdfPage canvas').first().waitFor();
@@ -181,11 +200,15 @@ const copied=page.waitForEvent('download',{timeout:6000}); await page.getByRole(
 const copy=await copied;assert.ok(prior.equals(fs.readFileSync(pdf)),'Save a copy changed the original');assert.ok(fs.statSync(await copy.path()).size>prior.length);
 await page.keyboard.press('Control+s');await page.waitForFunction(()=>!window.appDirty());
 await page.reload();await page.locator('.pdfPage canvas').first().waitFor();
-await page.keyboard.press('Control+f');await page.locator('.pdfFind input').fill('acid');
+const top=await page.locator('.pdfPages').boundingBox();
+await page.keyboard.press('Control+f');
+assert.deepEqual(await page.locator('.pdfPages').boundingBox(),top);await page.locator('.pdfFind input').fill('acid');
 await page.waitForFunction(()=>document.querySelector('.pdfFind').textContent.includes('1 of 4'));
 await page.keyboard.press('Escape');await page.getByRole("button",{name:"Contents",exact:true}).click();
 await page.getByRole('button',{name:'Pages',exact:true}).click({timeout:5000});
 await page.locator('.readerSide canvas').first().waitFor({timeout:3000});
+assert.equal(await page.locator('.readerThumb[aria-current=page]').count(),1);
+assert.equal((await page.locator('.readerSide').boundingBox()).width,196);
 await page.getByRole('button',{name:'Bookmarks'}).click();
 await page.setViewportSize({width:900,height:740});
 const height=await page.locator('.pdfBar').evaluate(b=>b.offsetHeight);
