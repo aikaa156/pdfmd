@@ -141,6 +141,7 @@ class SharePlan:
     meta: dict = field(default_factory=dict)
     newest_pdf: Path | None = None
     exclude_patterns: tuple[str, ...] = DEFAULT_SHARE_EXCLUDE
+    whole: bool = False                                 # `--share-whole`: the person's own copy, as `-o FILE.mdz` writes it
     pictures_mode: str = "all"
     parts_mode: str = "as-is"
     comments_mode: str = "in"
@@ -676,13 +677,15 @@ def plan_share(
     no_auto: list[str] | None = None,
     pandoc_options: list[str] | tuple[str, ...] = (),
     keep_deltas: dict | None = None,
+    whole: bool = False,
 ) -> SharePlan:
-    """Build the share choice plan with rows, sizes, warnings and deltas."""
+    """Build the share choice plan with rows, sizes, warnings and deltas. ``whole``: everything is in until somebody leaves it out; what is
+    remembered or set for copies that others get does not count."""
     source, base, parts, metadata_files, no_auto = _resolve_context(source, metadata_files, no_auto, parts)
     output_abs = Path(os.path.abspath(output)) if output is not None else None
     meta = _effective_metadata(source, metadata_files)
-    exclude_patterns = share_exclude_patterns(source, metadata_files)
-    kept = _load_kept_deltas(base) if keep_deltas is None else dict(keep_deltas)
+    exclude_patterns = () if whole else share_exclude_patterns(source, metadata_files)
+    kept = {} if whole else _load_kept_deltas(base) if keep_deltas is None else dict(keep_deltas)
 
     project_files, top_folders = _collect_project_files(base, output_abs)
     main_rel = source.name
@@ -717,12 +720,11 @@ def plan_share(
 
     # Defaults
     default_pictures = "all"
-    default_history = "out"
-    default_backups = "out"
+    default_history = default_backups = "in" if whole else "out"
     default_newest_pdf = "in"
     default_parts = "as-is"
     strip_set = core.resolve_strip_comments(source, metadata_files, default=False)
-    default_comments = "out" if "markdown" in strip_set else "in"
+    default_comments = "out" if "markdown" in strip_set and not whole else "in"
     default_folders: dict[str, str] = {
         folder: ("out" if _matches_exclude(folder, exclude_patterns) else "in")
         for folder in top_folders
@@ -1171,6 +1173,7 @@ def plan_share(
         meta=meta,
         newest_pdf=newest_pdf,
         exclude_patterns=exclude_patterns,
+        whole=whole,
         pictures_mode=pictures_mode,
         parts_mode=parts_mode,
         comments_mode=comments_mode,
@@ -1655,7 +1658,7 @@ def write_shared_mdz(
     def transform_entry(arc_path: str, payload: bytes) -> bytes | None:
         # CRITICAL privacy strip: never let `.pdfmd/config.yaml`'s `share:` key travel in the shared archive.
         norm = arc_path.replace("\\", "/")
-        if norm == ".pdfmd/config.yaml" or (plan.root_prefix and norm == f"{plan.root_prefix}/.pdfmd/config.yaml"):
+        if not plan.whole and (norm == ".pdfmd/config.yaml" or plan.root_prefix and norm == f"{plan.root_prefix}/.pdfmd/config.yaml"):
             return _strip_share_key_from_config(payload)
         if plan.comments_mode == "out" and Path(norm).suffix.lower() in MARKDOWN:
             try:
@@ -1687,7 +1690,7 @@ def write_shared_mdz(
         skip_parts_files=bool(joined_bytes is not None),
         taken=taken,
     )
-    if plan.code:
+    if plan.code and not plan.whole:
         emit("note", "mdz-share-code", f"NOTE  {core.display_path(output)}: {CODE_NOTE.format(names=', '.join(plan.code))}", source=output)
 
     check = None
@@ -1774,7 +1777,7 @@ def _resolve_cli_source_and_output(args) -> tuple[Path, Path | None]:
 
 
 def share_command(args) -> int:
-    """CLI handler for `--share`, `--share-list`, `--share-with`, `--share-without`, `--share-keep`."""
+    """CLI handler for `--share`, `--share-list`, `--share-with`, `--share-without`, `--share-whole`, `--share-keep`."""
     source, out = _resolve_cli_source_and_output(args)
     if not source.is_file():
         emit("error", "mdz-write-error", f"ERROR  {core.display_path(source)}: no such file", file=sys.stderr, source=source)
@@ -1800,6 +1803,7 @@ def share_command(args) -> int:
         metadata_files=metadata_files,
         no_auto=no_auto,
         pandoc_options=list(getattr(args, "pandoc_options", None) or ()),
+        whole=args.share_whole,
     )
 
     if args.share_keep:
@@ -1816,7 +1820,7 @@ def share_command(args) -> int:
     keep = core.load_package("pdfmd_output.keep")
     try:
         keep.guard([out], source, "mdz", metadata_files=metadata_files or (), pandoc_options=list(getattr(args, "pandoc_options", None) or ()))
-        _written, check = write_shared_mdz(source, out, plan=plan, check_build=True)
+        _written, check = write_shared_mdz(source, out, plan=plan, check_build=not plan.whole)
         keep.record_written([source], [out])               # the next copy replaces this one without a word
     except (MdzError, OSError, UsageError) as error:
         emit("error", "mdz-write-error", f"ERROR  {core.display_path(out)}: could not write shared .mdz ({error})",

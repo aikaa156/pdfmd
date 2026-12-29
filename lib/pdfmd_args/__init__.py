@@ -713,6 +713,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "(pictures=used, parts=joined); repeat as needed")
     parser.add_argument("--share-without", action="append", default=[], metavar="NAME",
                         help="with --share or --share-list: exclude a row, folder, file, outside file or package; repeat as needed")
+    parser.add_argument("--share-whole", action="store_true",
+                        help="with --share or --share-list: start from everything in the folder, as -o FILE.mdz writes it, for a copy of "
+                             "your own: history, backups and assistant folders are in, --share-without leaves something out, and nothing is built as a check")
     parser.add_argument("--share-keep", action="store_true",
                         help="with --share or --share-list: persist only differences from defaults under share: in .pdfmd/config.yaml")
     parser.add_argument("--read-cap", type=core.deferred("pdfmd_config.limits", "cli_read_cap"), action="append",

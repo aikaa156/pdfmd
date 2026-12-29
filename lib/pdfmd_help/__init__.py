@@ -34,7 +34,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         "--keep-comments", "--strip-comments-in", "--keep-comments-in", "--attach-bibliography", "--attach-csl", "--attach-source",
         "--no-attach-source", "--no-attach-csl", "--attach-template", "--no-attach-template", "--bundle", "--bundle-packages", "--no-bundle", "--restore", "--list", "--unpack",
         "--slim", "--trust-embedded", "--entry", "--mdz-lenient", "--share", "--share-list",
-        "--share-with", "--share-without", "--share-keep", "--hybrid", "--check-source")),
+        "--share-with", "--share-without", "--share-whole", "--share-keep", "--hybrid", "--check-source")),
     "tables": ("CSV, widths and spacing", (
         "--extract-tables", "--extract-inline-csv", "--expand-tables", "--csv", "--no-csv", "--csv-rows", "--csv-cols", "--csv-note", "--table-keep", "--table-numbers", "--table-names",
         "--tables-dir", "--tables-inline", "--table-repair", "--fix-tables", "--dry-run")),

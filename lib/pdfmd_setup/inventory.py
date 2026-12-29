@@ -81,7 +81,7 @@ FLAGS: dict[str, str | Omitted] = {
     "extract": CMD, "restore": CMD, "list_only": CMD,
     "self_contained": "options.html.self-contained",
     "unpack": CMD, "slim": RUN, "entry": RUN, "mdz_lenient": RUN,
-    "share": CMD, "share_list": CMD, "share_with": RUN, "share_without": RUN, "share_keep": RUN,
+    "share": CMD, "share_list": CMD, "share_with": RUN, "share_without": RUN, "share_whole": RUN, "share_keep": RUN,
     "trust_embedded": Omitted("trust", "the filters embedded in one file, for one run"),
     "allow_document_limits": Omitted("run", "permits selected limit increases for this invocation only"),
     "read_cap": Omitted("run", "overrides an optional read cap for this invocation only. The corresponding setup rows persist values"),

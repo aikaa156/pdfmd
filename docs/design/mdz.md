@@ -125,6 +125,9 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py` (tests in `tests/test_mdz_share.py`).
 - Old versions shrink only in one solid archive (`xz`, `zstd --long`): gzip looks back 32 KB, and a small edit changes a PDF's compressed streams as a whole. So old builds go into `pdfmd/builds.tar.xz`.
 - The author's address goes into the manifest only when asked. Comments and hidden text in a shared copy follow the rules of `--attach-source`.
 
+- **A copy of one's own** is `--share-whole` (3.36.54): the same rows, but everything is in until the person leaves it out, the remembered choices for others do not count, and nothing is built as a check. Without a choice it holds byte
+  for byte what `-o FILE.mdz` writes. "Save as .mdz…" in Colophon uses it.
+
 ### The choice for a shared copy
 Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a word from the person, and what each can be:
 

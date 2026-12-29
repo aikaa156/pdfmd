@@ -116,7 +116,7 @@ class ShareJob(Job):
     """`copy` is the file that the command was told to write, alone in its folder."""
 
     def __init__(self, command: list[str], studio, copy: Path):
-        self.copy, self.studio = copy, studio
+        self.copy, self.studio, self.whole = copy, studio, "--share-whole" in command      # of a whole copy nothing is built as a check
         super().__init__(command, studio.root, studio._name_of)
 
     def _answer(self, printed: str) -> dict:
@@ -128,7 +128,7 @@ class ShareJob(Job):
         skipped, code, not_kept = told(SKIPPED), told(CODE), told(NOT_KEPT)
         done = next((line for line in self.lines if line.startswith("CHECK ")), "")
         failed = error is not None and error.get("id") == FAILED
-        check = {"ok": not failed, "skipped": skipped is not None, "says": self._words(error["message"] if failed else skipped or done)}
+        check = None if self.whole else {"ok": not failed, "skipped": skipped is not None, "says": self._words(error["message"] if failed else skipped or done)}
         return {"ok": error is None and made, "name": self.copy.name if made else None, "size": self.copy.stat().st_size if made else 0,
                 "code": self._words(code) if made and code else None, "not_kept": not_kept and self._words(not_kept),
                 "check": check if made and (failed or error is None) else None,
@@ -146,21 +146,26 @@ class ShareJob(Job):
 
 
 def request(studio, body: dict, *more: str) -> tuple[Path, str, list[str]]:
-    """The document, its name in the project, and the choices in the command's words."""
+    """The document, its name in the project, and the choices in the command's words. `whole` is `--share-whole`: a copy of the person's own, with everything."""
     if studio.build_command is None or studio.shares is None:
         raise ApiError(501, "no_share", "this server cannot make a copy for sharing")
     if studio.unsaved is not None:
         raise ApiError(409, "unsaved", "this text has no place yet: save it first")
-    if body.keys() - {"file", "with", "without", *more}:
-        raise ApiError(400, "body", "a copy for sharing takes " + ", ".join(f"`{key}`" for key in ("file", "with", "without", *more)))
+    if body.keys() - {"file", "with", "without", "whole", *more}:
+        raise ApiError(400, "body", "a copy for sharing takes " + ", ".join(f"`{key}`" for key in ("file", "with", "without", "whole", *more)))
     words = []
     for key in ("with", "without"):
         names = body.get(key, [])
         if not isinstance(names, list) or not all(isinstance(name, str) and name and "\0" not in name for name in names):
             raise ApiError(400, "body", f"`{key}` is a list of names")
         words += [f"--share-{key}={name}" for name in names]
-    if not isinstance(body.get("keep", False), bool):
-        raise ApiError(400, "body", "`keep` is true or false")
+    for key in ("keep", "whole"):
+        if not isinstance(body.get(key, False), bool):
+            raise ApiError(400, "body", f"`{key}` is true or false")
+    if body.get("whole"):
+        if body.get("keep"):
+            raise ApiError(400, "body", "`keep` goes with a copy for others, not with `whole`")
+        words.append("--share-whole")
     for word in (*body.get("with", ()), *body.get("without", ()), body.get("file")):
         try:
             str(word).encode("utf-8")
@@ -179,7 +184,7 @@ def copy_name(studio, source: Path) -> str:
 
 
 def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`POST /api/share/plan {file, with?, without?}`: the rows of `--share-list --json` for these choices, `name` (what the copy will be called) and `folder` (the
+    """`POST /api/share/plan {file, with?, without?, whole?}`: the rows of `--share-list --json` for these choices, `name` (what the copy will be called) and `folder` (the
     one that it is a copy of, from the project's; "" for the whole). The names of the rows and `source` are those within that folder. Nothing is written."""
     source, name, words = request(studio, body)
     done = subprocess.run(studio.build_command(source, "", words=("--share-list", *words)), cwd=studio.root, stdin=subprocess.DEVNULL, capture_output=True,
@@ -194,7 +199,7 @@ def plan(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def start(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`POST /api/share {file, with?, without?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`,
+    """`POST /api/share {file, with?, without?, whole?, keep?}`: makes the copy as a job (202 with its id). Its answer: `ok`, `name`, `size`, `check: {ok, skipped, says}`,
     `code` (what is said of files that a build runs), `not_kept` (why the choices were not remembered) and `error`. A copy whose check failed has a `name` and can be fetched all the same."""
     source, _, words = request(studio, body, "keep")
 

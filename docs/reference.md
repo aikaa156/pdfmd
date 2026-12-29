@@ -997,7 +997,9 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `--share-with NAME` and `--share-without NAME` toggle rows, folders, individual files, outside files, packages or modes
   (`pictures=used`, `parts=joined`). A folder or file whose name is one of these words is chosen as `outside/` or `./pictures=used`,
   as the rows show it. A folder, `history` or `backups` that is named ends what was remembered of single files in it, and a file named in the same
-  command counts on top of its folder (v3.36.28); `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
+  command counts on top of its folder (v3.36.28). `--share-whole` starts from everything instead, for a copy of your own (v3.36.54): it holds
+  what `-o FILE.mdz` writes, history, backups, assistant folders and the remembered choices included, `--share-without backups` or
+  `--share-with pictures=used` leaves something out, and nothing is built as a check. `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
@@ -6679,6 +6681,7 @@ A copy of the project for other people (v3.36.22) is `--share` over HTTP, for a 
 - `POST /api/share/plan {"file": "report.md", "with": [...], "without": [...]}` answers what `--share-list --json` prints, with the names that
   `--share-with` and `--share-without` take, and writes nothing. `name` is what the copy will be called: the name of the document's folder, or the
   archive's. `folder` is that folder when it lies below the project's, else ""; `source` and the rows name files within it (v3.36.25).
+- Both take `"whole": true` for `--share-whole` (v3.36.54); its answer has no `check`.
 - `POST /api/share` with the same names, and `"keep": true` for `--share-keep`, makes the copy as a job like a build (202 with its `job`; the same
   `/api/job/ID`, `/events` and `DELETE`). Its answer is `{ok, name, size, check: {ok, skipped, says}, code, not_kept, error}`; `code` says which files a build runs (v3.36.23), `not_kept` why `keep` was not possible (v3.36.24). A copy that did not build by itself
   has `ok: false` and a `name`: it is kept, and `check.says` is the reason.

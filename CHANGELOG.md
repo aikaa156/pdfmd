@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.54 — 2026-12-29
+
+Pre-edit state: commit `8e62917f`.
+
+**`--share-whole`: a copy of your own, with everything but what you leave out.** `-o
+FILE.mdz` packs the whole folder and has no choice; `--share` has the choice, but starts
+without history, backups and assistants' folders, uses what was remembered for other people
+and builds the result once as a check. `--share FILE --share-whole` starts from everything,
+as `-o` writes it: `--share-without backups` leaves the old copies out, `--share-with
+pictures=used` the photographs that the document does not show. The folder itself is not
+changed, the `share:` choices in `.pdfmd/config.yaml` do not count and stay in the file, and
+nothing is built. `--share-list --share-whole` shows the rows and sizes first. With
+`--share-keep` it is an error.
+
+The server's `/api/share` and `/api/share/plan` take `"whole": true`; the answer of such a
+copy has no `check`. Colophon's "Save as .mdz…" is to use it.
+
+Tests: `tests/test_mdz_share.py` compares it entry by entry with `-o FILE.mdz` on a folder
+with backups, an assistant's folder and remembered choices, and that the folder stays as it
+was; `tests/test_serve_share.py` has the server's half.
+
 ## v3.36.53a — 2026-12-29 — Colophon 0.6.41
 
 Pre-edit state: commit `2b7cd48a`.

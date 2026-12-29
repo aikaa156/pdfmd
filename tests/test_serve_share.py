@@ -153,7 +153,7 @@ class Plan(Shares):
         self.assertEqual(answer["by"]["images"]["files"], ["images/x.png"])
 
     def test_what_is_no_request_is_refused(self):
-        for body in ({"with": "images"}, {"with": [1]}, {"without": [""]}, {"with": ["a\0b"]}, {"keep": True}, {"output": "x.mdz"}, {"with": ["a\ud800"]}, {"file": "a\ud800.md"}):
+        for body in ({"with": "images"}, {"whole": 1}, {"with": [1]}, {"without": [""]}, {"with": ["a\0b"]}, {"keep": True}, {"output": "x.mdz"}, {"with": ["a\ud800"]}, {"file": "a\ud800.md"}):
             self.ask("POST", "/api/share/plan", {"file": "report.md", **body}, 400)
         self.ask("POST", "/api/share/plan", {"file": "../x.md"}, 403)
         self.ask("POST", "/api/share/plan", {"file": "none.md"}, 404)
@@ -175,6 +175,14 @@ class Copy(Shares):
         self.assertEqual(data, b"PK copy of alone")
         self.assertTrue(headers["Content-Disposition"].startswith("attachment; "))
         self.assertNotIn(str(self.root), json.dumps(answer))
+
+    def test_one_of_your_own_holds_everything_and_is_not_built(self):
+        self.project("whole", fake=True)
+        answer = self.share(whole=True, without=["backups"])
+        words = json.loads((self.root / "words.json").read_text(encoding="utf-8"))
+        self.assertEqual(words[1:], ["--share-without=backups", "--share-whole"])
+        self.assertEqual((answer["ok"], answer["name"], answer["check"], answer["error"]), (True, "My report.mdz", None, None))
+        self.ask("POST", "/api/share", {"file": "report.md", "whole": True, "keep": True}, 400)
 
     def test_one_that_does_not_is_kept_and_says_why(self):
         self.project("broken", fake=True)

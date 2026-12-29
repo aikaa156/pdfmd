@@ -461,6 +461,33 @@ class ShareCliAndCheck(ShareBase):
         self.assertEqual(cfg["share"]["folders"]["pics"], "out")
         self.assertFalse((proj / "report.mdz").exists())
 
+    def test_the_whole_folder_is_what_an_mdz_output_writes(self):
+        proj = self.work / "whole"
+        doc = self.write(proj / "report.md", "# R\n\n![u](pics/used.png)\n\n<!-- mine -->\n")
+        self.write(proj / "pics" / "used.png", PNG + b"0" * 50)
+        self.write(proj / "pics" / "other.png", PNG + b"1" * 70)
+        self.write(proj / ".backups" / "report_20260101-000000.md", "# old\n")
+        self.write(proj / ".claude" / "notes.md", "notes\n")
+        self.write(proj / "report.md.bak", "older\n")
+        self.write(proj / ".pdfmd" / "config.yaml", "share:\n  pictures: used\n  folders:\n    pics: out\n")
+        before = {path.relative_to(proj).as_posix(): path.read_bytes() for path in proj.rglob("*") if path.is_file()}
+        plain, whole, used = (self.work / name for name in ("plain.mdz", "whole.mdz", "used.mdz"))
+        self.run_pdfmd(str(doc), "-o", str(plain))
+        said = self.run_pdfmd(str(doc), "--share", str(whole), "--share-whole")
+        def held(path):
+            with zipfile.ZipFile(path) as zf:
+                return {name: zf.read(name) for name in zf.namelist() if name != "manifest.json"}
+        self.assertEqual(held(whole), held(plain))
+        self.assertEqual({name: held(whole)[name] for name in before}, before)                     # the remembered choices for others do not count, and stay in the file
+        self.assertNotIn("CHECK", said.stdout + said.stderr)                                       # nothing is built
+        self.run_pdfmd(str(doc), "--share", str(used), "--share-whole", "--share-with", "pictures=used", "--share-without", "backups")
+        self.assertEqual(set(held(whole)) - set(held(used)), {"pics/other.png", ".backups/report_20260101-000000.md", "report.md.bak"})
+        self.assertEqual({path.relative_to(proj).as_posix(): path.read_bytes() for path in proj.rglob("*") if path.is_file()}, before)
+        rows = {row["name"]: row["choice"] for row in json.loads(self.run_pdfmd(str(doc), "--share-list", "--share-whole", "--json").stdout)["rows"]}
+        self.assertEqual((rows["backups"], rows["history"], rows["pictures"], rows[".claude"]), ("in", "in", "all", "in"))
+        self.run_pdfmd(str(doc), "--share-whole", status=1)
+        self.run_pdfmd(str(doc), "--share", str(used), "--share-whole", "--share-keep", status=1)
+
     def test_cli_argument_guards(self):
         proj = self.work / "guards"
         doc = self.write(proj / "report.md", "# R\n")
