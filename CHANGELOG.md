@@ -1,5 +1,67 @@
 # Changelog — pdfmd.py
 
+## v3.36.93 — 2026-12-30 — Colophon 0.6.61
+
+Pre-edit state: commit `f6deec65`.
+
+**Automatic and explicit `.backups/` versions in the studio server.** `pdfmd --serve` and
+`pdfmd --api` now keep byte-for-byte copies of served text files in `.backups/` before
+periodic saves, before builds and on demand, using pdfmd's single backup mechanism.
+
+- Pre-save (`PUT /api/file`) keeps a copy before overwriting when no version exists yet,
+  or when the newest version is older than `history-minutes` (default 15; 0 = none by
+  time; negative = at every save) and the file on disk differs. Conflicts (409) and binary
+  files (415) keep nothing, and the saved file is still written once.
+- Pre-build (`POST /api/build` over HTTP and `--api`) keeps a copy of the document and its
+  parts when `history-before-build` (default on) is set and the file differs from its
+  newest version. Both settings are read from the user's own config only and apply to the
+  studio server, not `pdfmd FILE` in a terminal; when `backup:` is also on during a studio
+  build, one build keeps one copy, not two.
+- `POST /api/history {"path": NAME}` keeps the file as it lies on disk now and returns the
+  version (`kept: false` with the newest version when nothing differs). `keeps` in
+  `GET /api/history` and `pdfmd --history FILE --json` now carries `minutes`,
+  `beforeBuild` and `failed` beside `copies`, `keep` and `git`.
+- **A limit for the automatic copies alone.** They have a name of their own
+  (`report.md.20261230-014500.auto.bak`, whatever `backup.format` says). The newest
+  `history-keep` (50; 0 = none are made, negative = all stay) of a text stay, and the oldest
+  goes with a new one. A copy that the person or an older pdfmd made is never cleared by it.
+  When `history-warn-percent` (20) of the limit is left, the save or build that gets there
+  says so once (`keeps.warning`), and Colophon shows it. `keeps.automatic` has the numbers.
+- **Git leaves them out** by a `.gitignore` in the backup folder with a rule for the automatic
+  copies alone; a `.gitignore` that exists stays.
+- **Only names that can be nothing else count.** How old the newest version is, and what is
+  cleared, goes by the automatic names and pdfmd's own dated ones; a date in the document's own
+  name (`20260101-100000 note.md`) says nothing about its copies, `data.csv.md` no longer counts
+  as a copy of `data.csv`, and in a shared backup folder two texts of one name are told apart by
+  eight letters in the name of the copy. Unclear names cost one copy more, never one less. This
+  also puts `backup.keep` right for documents with a date in their name.
+- A wrong `backup` setting (`keep: banana`) is reported in `keeps.failed`; it stops neither the
+  save nor the build nor the list of versions. A `backup.format` with more than two codes that
+  can stand for anything (`%c`) is no longer tried on every name in the folder (five of them took
+  16 seconds): such copies are listed, but `backup.keep` does not clear them.
+- Copies are written with the document's permissions and are private until they have them; a
+  disk without hard links is written to in the plain way, whatever error it gives.
+- Shared atomic exclusive snapshot writing (`lib/pdfmd_history/record.py`,
+  `lib/pdfmd_history/keep.py`, `lib/pdfmd_history/backups.py`) never overwrites an
+  existing version under concurrent requests or two servers on one folder, clamps the
+  timestamp when the system clock moves backwards (with monotonic fallback for
+  `history-minutes`), preserves non-UTF-8 and CRLF bytes, and clears nothing whenever the
+  list of versions cannot be read cleanly.
+- Copy failures (disk full, permission denied, `.backups` as a file, symlink outside the
+  project) never stop saves or builds and report `keeps.failed` (`{code, message}`, null
+  when it works again) in save, build and `GET /api/history` answers. Nothing is kept in
+  the PDF reader window, protected `.mdz` archives, paths outside the project, or unsaved
+  text folders; opened `.mdz` copies travel into ordinary archive saves and stay out of
+  shared copies.
+- Save latency for a 1 MB text with 500 versions beside it: 6.64 ms median before,
+  11.49 ms median within `history-minutes` (zero backup reads), 13.05 ms median when
+  writing a new 1 MB copy.
+- Tests: `tests/test_serve_history_keep.py`, `tests/test_serve_history.py`,
+  `tests/test_history.py`, `tests/test_backup_keep.py`, `tests/test_backup_pdfs.py`,
+  `tests/test_backup_summary.py`, `tests/test_setup.py`, `tests/test_setup_folder.py`.
+  Not tried on Windows; the page does not call `POST /api/history` yet and does not show
+  `keeps.failed`.
+
 ## v3.36.92 — 2026-12-30 — Colophon 0.6.60
 
 Pre-edit state: commit `1a671de1`.

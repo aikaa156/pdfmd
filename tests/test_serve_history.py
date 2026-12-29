@@ -397,7 +397,7 @@ class ServeHistory(unittest.TestCase):
         self.assertEqual(answer["api"], API_VERSION)
         self.assertEqual(answer["path"], "report.md")
         self.assertIn("keeps", answer)
-        self.assertEqual(set(answer["keeps"]), {"copies", "keep", "git"})
+        self.assertEqual(set(answer["keeps"]), {"copies", "keep", "git", "minutes", "beforeBuild", "automatic", "failed"})
         self.assertFalse(answer["keeps"]["git"])
         versions = answer["versions"]
         self.assertEqual([v["source"] for v in versions], ["build", "copy", "copy"])
@@ -815,6 +815,17 @@ class CommandLineHistoryJson(unittest.TestCase):
         for flag in ("--history-diff", "--history-restore"):
             refused = self.run_pdfmd(flag, "1", "report.md", "--json")
             self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+
+    def test_keeps_reports_history_minutes_and_history_before_build(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        with mock.patch("pdfmd.config_options", return_value={"history-minutes": 30, "history-before-build": False}):
+            core = serve_core(self.root)
+            self.addCleanup(core.close)
+            st, ans = core.handle("GET", "/api/history?path=report.md")
+            self.assertEqual(st, 200, ans)
+            self.assertEqual(ans["keeps"]["minutes"], 30)
+            self.assertFalse(ans["keeps"]["beforeBuild"])
+            self.assertIsNone(ans["keeps"]["failed"])
 
 
 if __name__ == "__main__":

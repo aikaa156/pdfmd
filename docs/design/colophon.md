@@ -862,12 +862,23 @@ another format exports instead of saving the source, so that export is noticed. 
 popup with the common formats first, an engine popup under PDF, the pdfmd command shown) stays proposed, not chosen.
 
 ### History panel
-Partly built (2026-12-29): step 1 (read-only core and API) is built — `pdfmd --history FILE --json`, `GET /api/history`
-(paged with `limit`/`before`, `serve-history-page`, in-memory metadata and `change` cache, deduplication of unchanged
-plain copies, causal ordering when clocks jump back or share a second) and `GET /api/history/text`, with safe git
-access (`history-git-timeout`, `--no-pager`, no prompts, macOS Command Line Tools check, never started outside a
-repository or in a stranger's `.mdz`). Still open: the History view in the page, restoring from the page, periodic and
-pre-build snapshots, names, failed builds, the `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
+Partly built (2026-12-30): step 1 (read-only core and API) and `.backups/` automatic version keeping are built —
+`pdfmd --history FILE --json`, `GET /api/history` (paged with `limit`/`before`, `serve-history-page`, in-memory
+metadata and `change` cache, deduplication of unchanged plain copies, causal ordering when clocks jump back or share a
+second), `GET /api/history/text`, safe git access (`history-git-timeout`, `--no-pager`, no prompts, macOS Command Line
+Tools check, never started outside a repository or in a stranger's `.mdz`), plus automatic `.backups/` copies on the
+studio server before saves (`history-minutes`, default 15; 0 = none by time; negative = at every save; first save
+keeps one too), before builds for the document and its parts (`history-before-build`, default on; one copy when
+`backup:` is also on), explicit `POST /api/history`, shared exclusive snapshot writing (never overwriting a version),
+non-blocking failure reporting (`keeps.failed`), a limit for the automatic copies alone (`history-keep` 50, told once when
+`history-warn-percent` 20 is left; they have a name of their own, `NAME.DATE-TIME.auto.bak`, so a copy of the person's is never
+cleared, and git leaves them out by a `.gitignore` in the backup folder), and
+exclusions for the PDF reader window, protected `.mdz`, paths outside the project and unsaved text folders. Still open:
+the History view and restore in the page, names, failed builds, the `pdfmd/history` branch, permanent deletion, and
+`.tar.xz` PDF archives.
+The branch opens Colophon 0.7 (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
+The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
+branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
 The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
 - A version is kept by itself: every so many minutes when something changed (1, 15, 30 or any number), and before every build. Each of these is a setting.
 - The user can take a version, or a file, out of the history for good, and say what never enters it.

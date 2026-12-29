@@ -586,6 +586,9 @@
       api.renderLive = real; for (const p of S.tabs.filter(p => !order.includes(p))) await window.appCloseTab(p); await window.appOpen(start); await sleep(150); }
 
     // the find bar
+    { const say = count => { $("#toast").hidden = true; $("#toast").textContent = ""; window.dispatchEvent(new CustomEvent("colophon-keeps", { detail: { file: "a$&.md", count, limit: 50 } })); return $("#toast").textContent; };
+      const first = say(40), again = say(40);
+      check("the notice that few automatic versions are left comes once", first.startsWith("40 of 50") && first.includes("a$&.md") && first.includes("history-keep") && again === "", first + "/" + again); $("#toast").hidden = true; }
     { const start = S.cur, order = [...S.tabs], bar = $("#find"), what = $("#findText"), by = $("#findBy"), says = () => $("#findSays").textContent, text = () => S.editor.getText(), sel = () => { const s = S.editor.selection(); return S.editor.slice(s.from, s.to); };
       const calm = async () => { await sleep(40); while (S.find.busy()) await sleep(20); await sleep(20); };
       const type = async (f, t) => { f.value = t; f.dispatchEvent(new Event("input")); await calm(); }, hit = async (f, key, more = {}) => { f.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); await calm(); };

@@ -129,7 +129,7 @@ UNSET = {
     "options.office.reference-doc": "one beside the document, else Pandoc's",
     "options.keep-source": "off",
     "options.stamp.packages": "none", "options.stamp.include-output": "off", "options.stamp.pdf-metadata": "on", "options.stamp.partial": "off (a partial build leaves no entry)",
-    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)",
+    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-before-build": "on", "options.history-keep": "50", "options.history-warn-percent": "20",
     "options.bundle-packages": "off", "options.cache.plots": "off", "options.cache.max-mb": "1000 (1 GB)",
     "options.csv.enabled": "on", "options.csv.rows": "10", "options.csv.cols": "7", "options.table-keep": "the filter's own (10)", "options.table-ascii": "repair", "options.cell-align": "on", "options.table-tag-brackets": "angle, amp", "options.table-align": "the column's own", "options.table-valign": "top (the baseline of the row)", "options.table-height-mode": "grow (the declared height is a minimum)", "options.md-macro": "on", "options.linebreak": "every spelling, inside table cells only", "options.table-captions": "note", "options.table-caption-label": "strip", "options.table-caption-need-label": "on", "options.table-caption-colon-words": "0 (off)", "options.table-caption-words": "the document language's word, and Table", "options.pager": "on",
     "options.table-height-shrink": "off", "options.table-height-shrink-min": "50% of the original size",
@@ -751,6 +751,24 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.backup.pdfs", "Built PDFs kept per document",
              "Copied into the backup folder after each PDF build (a rebuilt source cannot give an old PDF back). The newest n; "
              "0 keeps none (the default); a negative number requests every one. The lowest global count caps project requests by default.", "Backups", "config", "number"),
+        text("options.history-minutes", "Minutes between automatic versions in the studio",
+             "How many minutes must pass after the newest kept version before a save in `pdfmd --serve` keeps another copy in "
+             "`.backups/` when the file on disk differs (the first save of a file with no version keeps one too). Default 15. "
+             "0: no versions kept by time on save. A negative number (-1): keep a version on every save when the file differs. "
+             "Applies to the studio server only (not `pdfmd FILE` in a terminal). Read from this setup only.",
+             "Backups", "config", "number"),
+        choice("options.history-before-build", "Keep a version before each build in the studio", on_off, "",
+               "When on (the default), `pdfmd --serve` keeps a copy of the document and its parts in `.backups/` before a build "
+               "starts whenever a file differs from its newest version. Applies to the studio server only (not `pdfmd FILE` in a "
+               "terminal); when `backup:` is also on, one build keeps one copy, not two. Read from this setup only.",
+               "Backups"),
+        text("options.history-keep", "Automatic versions kept per document",
+             "How many of the copies that `pdfmd --serve` makes by itself stay (NAME.DATE-TIME.auto.bak in `.backups/`). Default 50: "
+             "with a new one the oldest goes. 0: none are made. A negative number (-1): all stay. Copies you made, and those of "
+             "`backup:`, are never touched by it. Read from this setup only.", "Backups", "config", "number"),
+        text("options.history-warn-percent", "Say so when few automatic versions are left (percent)",
+             "Say once that the oldest versions will soon go, when this share of `history-keep` is left. Default 20 (at 40 of 50). "
+             "0 or a negative number: never. Read from this setup only.", "Backups", "config", "number"),
         # -- the source inside the PDF
         choice("options.attach-source", "Attach the source to the PDF",
                (*on_off, ("private", "keep excerpt markers and attach passages and notes")), "",

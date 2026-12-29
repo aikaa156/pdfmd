@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import filecmp
+import hashlib
 import io
 import json
 import os
@@ -194,7 +195,7 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
                            if entry.kind == "compiled"), None) or next(iter(absorbed), None)
             if newest is not None:
                 summary = f"compiled {newest.text}"
-            result.append(versions.Version(core.backup_sort_key(path)[0], "backup", versions.timestamp_id(path.name),
+            result.append(versions.Version(core.backup_sort_key(path, document)[0], "backup", versions.timestamp_id(path.name),
                                            path.name, summary, path=path, document=document,
                                            lines=len(text.splitlines())))
     backup_times = [version.when for version in result]
@@ -673,14 +674,47 @@ def fill_backup_template(template: str, md_path: Path) -> str:
 
 def backup_tails(md_path: Path) -> tuple[str, ...]:
     """The endings a snapshot's name keeps behind a collision counter, the longest first."""
-    return (md_path.suffix + ".bak", md_path.suffix, ".bak")
+    return (md_path.suffix + ".bak", md_path.suffix, AUTOMATIC_TAIL, ".bak")
+
+
+# The copies that the studio's server makes by itself have a name of their own, whatever `backup.format` says: `history-keep` clears
+# only these, `backup.keep` never does, and git leaves them out by it.
+AUTOMATIC_TAIL = ".auto.bak"
+
+
+def automatic_tag(md_path: Path, backup_dir: Path) -> str:
+    """What tells two texts of one name apart in a backup folder that they share: nothing where the folder stands beside the document,
+    else eight letters made from the way from the folder to it (the same after the whole project has moved)."""
+    folder, home = os.path.realpath(backup_dir), os.path.realpath(md_path.parent)
+    if os.path.dirname(folder) == home:
+        return ""
+    try:
+        way = os.path.relpath(os.path.join(home, md_path.name), folder)
+    except ValueError:            # another drive of Windows
+        way = os.path.join(home, md_path.name)
+    return "." + hashlib.sha256(way.replace(os.sep, "/").encode("utf-8", "surrogatepass")).hexdigest()[:8]
+
+
+def automatic_format(md_path: Path, backup_dir: Path) -> str:
+    return "{name}" + automatic_tag(md_path, backup_dir) + ".%Y%m%d-%H%M%S" + AUTOMATIC_TAIL
+
+
+def automatic_name_regex(md_path: Path, backup_dir: Path) -> re.Pattern:
+    start = re.escape(md_path.name + automatic_tag(md_path, backup_dir))
+    return re.compile(rf"^{start}\.\d{{8}}-\d{{6}}{_COUNTER}{re.escape(AUTOMATIC_TAIL)}$")
 
 
 def backup_name_regex(template: str, md_path: Path) -> re.Pattern:
     """A regex matching every name `template` can produce for md_path,
     including a collision counter before the extension-like tail."""
     literal = fill_backup_template(template, md_path)
-    parts = re.split(r"(%.)", literal)
+    parts = [part for part in re.split(r"(%.)", literal) if part]
+    unknown = [len(part) == 2 and part[0] == "%" and part[1] not in _STRFTIME_PATTERNS for part in parts]
+    parts = [part for i, part in enumerate(parts) if not (unknown[i] and i and unknown[i - 1])]        # `.+?.+?` says no more than `.+?`
+    # A constant: every further "anything" makes one failing name some hundred times slower to refuse (five: 16 seconds), and the
+    # format may be a stranger's. Such names are still listed by the document's name in front; only `keep:` does not clear them.
+    if sum(len(part) == 2 and part[0] == "%" and part[1] not in _STRFTIME_PATTERNS for part in parts) > 2:
+        return re.compile(r"(?!)")
     body = "".join(_STRFTIME_PATTERNS.get(part[1], r".+?") if part.startswith("%") and len(part) == 2
                    else re.escape(part) for part in parts)
     # Counter goes where backup_target() puts it: before the source's own
@@ -716,19 +750,31 @@ def backup_snapshots(backup_dir: Path, md_path: Path, template: str) -> tuple[li
     own = backup_name_regex(template, md_path)
     plain = _plain_backup_patterns(md_path)
     stem_form = re.compile(rf"^{re.escape(md_path.stem)}_\d{{8}}-\d{{6}}.*{re.escape(md_path.suffix)}$")
+    automatic = automatic_name_regex(md_path, backup_dir)
     every, prunable = [], []
-    for path in backup_dir.iterdir():
-        if not path.is_file():
-            continue
-        name = path.name
-        is_plain = bool(own.match(name)) or any(pattern.match(name) for pattern in plain)
-        if is_plain or name.startswith(md_path.name + ".") or stem_form.match(name):
-            every.append(path)
-            if is_plain:
-                prunable.append(path)
-    every.sort(key=core.backup_sort_key)
-    prunable.sort(key=core.backup_sort_key)
-    return every, prunable
+    with os.scandir(backup_dir) as entries:
+        for entry in entries:
+            try:
+                is_link = entry.is_symlink()
+                is_file = entry.is_file()
+            except OSError:
+                continue
+            if not is_file:
+                continue
+            name = entry.name
+            ours = bool(automatic.match(name))
+            if name.endswith(AUTOMATIC_TAIL) and not ours:        # of another text: one of this name elsewhere, or `data.csv.md` beside `data.csv`
+                continue
+            is_plain = not ours and (bool(own.match(name)) or any(pattern.match(name) for pattern in plain))
+            if is_plain or name.startswith(md_path.name + ".") or stem_form.match(name):
+                path = Path(entry.path)
+                key = core.backup_sort_key(path, md_path)
+                every.append((key, path))
+                if is_plain and not is_link:
+                    prunable.append((key, path))
+    every.sort(key=lambda item: item[0])
+    prunable.sort(key=lambda item: item[0])
+    return [path for _, path in every], [path for _, path in prunable]
 
 
 # Lines a --stamp writes (the live "Compiled ... pdfmd vX" line, its demoted
@@ -768,7 +814,10 @@ def _prune_snapshots(snapshots, document, options, field, verbose):
         _, larger = alternative
         ordinary = max(0, len(snapshots) - larger) if larger >= 0 else 0
     for index, old in enumerate(snapshots[:-keep]):
-        old.unlink()
+        try:
+            old.unlink()
+        except FileNotFoundError:
+            continue
         if alternative is not None and index == ordinary:
             source = alternative[0] or core.config_path()
             emit("note", "backup-retention-pruned",
@@ -807,8 +856,11 @@ def backup_after_success(md_path: Path, metadata_files: list[Path], cli_enabled:
             emit("verbose", "BACKUP", f"AUTO BACKUP  {core.display_path(md_path)}: unchanged since "
                   f"{core.display_path(every[-1])}; skipped", shown=verbose)
             return
-        target = core.backup_target(backup_dir, template, md_path, options=options)
-        shutil.copy2(md_path, target)
+        from . import record as history_record
+
+        data = md_path.read_bytes()
+        target = history_record.write_snapshot(backup_dir, template, md_path, data, options=options,
+                                               format_cli=True)
         if collect is None:
             emit("normal", None, f"BACKUP  {core.display_path(target)}")
         else:

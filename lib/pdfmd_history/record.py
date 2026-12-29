@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shutil
+import stat
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -214,9 +216,9 @@ def backup_notice(backup_dir: Path, options: dict) -> None:
 
 
 def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=None,
-                  format_cli=True) -> Path:
+                  format_cli=True, now: datetime | None = None, start_counter: int = 1) -> Path:
     """First free snapshot path for `template` right now."""
-    now = datetime.now()
+    now = now or datetime.now()
     rendered = now.strftime(core.fill_backup_template(template, md_path))
     target = backup_dir / rendered
     origin = (options or {}).get("_project_backup_format")
@@ -229,19 +231,124 @@ def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=Non
                               format_cli=format_cli)
             rendered = now.strftime(core.fill_backup_template(core.backup_template(DEFAULT_BACKUP_OPTIONS["format"]), md_path))
             target = backup_dir / rendered
-    counter = 2
-    while target.exists() or target.is_symlink():
-        head, tail = rendered, ""
-        for candidate in core.backup_tails(md_path):
-            if candidate and rendered.endswith(candidate):
-                head, tail = rendered[:-len(candidate)], candidate
-                break
+    head, tail = rendered, ""
+    for candidate in core.backup_tails(md_path):
+        if candidate and rendered.endswith(candidate):
+            head, tail = rendered[:-len(candidate)], candidate
+            break
+    counter = max(1, start_counter)
+    if counter > 1:
         target = backup_dir / f"{head}-{counter}{tail}"
+    while target.exists() or target.is_symlink():
         counter += 1
+        target = backup_dir / f"{head}-{counter}{tail}"
     return target
 
 
-def backup_sort_key(path: Path) -> tuple:
+def _write_exclusive(target: Path, data: bytes, mode: int = 0o666) -> None:
+    """Create `target` exclusively (never overwriting an existing file) and write `data`."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(target), flags, mode)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+    except BaseException:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _take_over(md_path: Path, target: Path, whole: bool) -> None:
+    """Gives a new copy the document's permissions, with `whole` also its times and what else `shutil.copy2` carries. Until then only the
+    person can read it. An automatic copy stays writable, so that it can be cleared on Windows too."""
+    try:
+        if whole:
+            shutil.copystat(md_path, target)
+        else:
+            os.chmod(target, stat.S_IMODE(md_path.stat().st_mode) | stat.S_IWUSR)
+    except OSError:
+        pass
+
+
+def write_snapshot(backup_dir: Path, template: str, md_path: Path, data: bytes, *, options=None,
+                   format_cli: bool = False, now: datetime | None = None,
+                   like_copy2: bool = True) -> Path:
+    """Write `data` byte-for-byte into a fresh snapshot in `backup_dir` without ever overwriting an existing copy.
+
+    Writes to a hidden temporary file in `backup_dir` first and atomically links it to the first free `backup_target`
+    name (retrying with the next collision counter on `FileExistsError`), falling back to `O_CREAT | O_EXCL` on
+    filesystems without hard links.
+    """
+    stamp_now = now or datetime.now()
+    resolved_dir = backup_dir.resolve()
+    tmp = backup_dir / f".pdfmd-snap-{os.getpid()}-{secrets.token_hex(6)}.tmp"
+    use_link, made = True, None
+    try:
+        _write_exclusive(tmp, data, 0o600)
+        counter = 1
+        while True:
+            target = backup_target(backup_dir, template, md_path, options=options, format_cli=format_cli,
+                                   now=stamp_now, start_counter=counter)
+            try:
+                target.resolve().relative_to(resolved_dir)
+            except (OSError, ValueError):
+                raise PermissionError(f"backup target escapes {backup_dir}") from None
+            if use_link:
+                try:
+                    os.link(tmp, target)
+                    made = target
+                    return target
+                except FileExistsError:
+                    counter += 1
+                    continue
+                except OSError:        # no hard links here (each system says it differently); a real fault shows again below
+                    use_link = False
+            try:
+                _write_exclusive(target, data, 0o600)
+                made = target
+                return target
+            except FileExistsError:
+                counter += 1
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        if made is not None:        # after the temporary name is gone: Windows removes no read-only file
+            _take_over(md_path, made, like_copy2)
+
+
+_FULL_STAMP_RE = re.compile(r"(?<!\d)(\d{8})-?(\d{6})(?:-(\d+))?(?!\d)")
+_SHORT_STAMP_RE = re.compile(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:-(\d+))?(?!\d)")
+
+
+def backup_sort_key_from_parts(name: str, mtime: float, document: Path | None = None) -> tuple:
+    """`backup_sort_key` when `mtime` is already known from `os.DirEntry.stat()`."""
+    if document is not None and name.startswith(document.stem):        # a date in the document's own name says nothing about the copy
+        name = name[len(document.stem):]
+    full = _FULL_STAMP_RE.search(name)
+    if full:
+        try:
+            d, t = full.group(1), full.group(2)
+            counter = int(full.group(3)) if full.group(3) else 1
+            return (datetime(int(d[:4]), int(d[4:6]), int(d[6:8]), int(t[:2]), int(t[2:4]), int(t[4:6])).timestamp(), counter, mtime)
+        except ValueError:
+            pass
+    short = _SHORT_STAMP_RE.search(name)
+    if short:
+        try:
+            year = datetime.fromtimestamp(mtime).year
+            counter = int(short.group(6)) if short.group(6) else 1
+            return (datetime(year, *map(int, short.groups()[:5])).timestamp(), counter, mtime)
+        except ValueError:
+            pass
+    return (mtime, 0, mtime)
+
+
+def backup_sort_key(path: Path, document: Path | None = None) -> tuple:
     """When a snapshot was taken: a full date+time in its name wins
     (20260924-091500 / 20260924091500 / 09-24_09-15-00 with the year from
     mtime), else its mtime. Mixed conventions in one folder still order
@@ -251,23 +358,7 @@ def backup_sort_key(path: Path) -> tuple:
         mtime = path.stat().st_mtime
     except OSError:
         mtime = 0.0
-    tiebreak = mtime
-    full = re.search(r"(?<!\d)(\d{8})-?(\d{6})(?:-(\d+))?(?!\d)", path.name)
-    if full:
-        try:
-            counter = int(full.group(3)) if full.group(3) else 1
-            return (datetime.strptime(full.group(1) + full.group(2), "%Y%m%d%H%M%S").timestamp(), counter, tiebreak)
-        except ValueError:
-            pass
-    short = re.search(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:-(\d+))?(?!\d)", path.name)
-    if short:
-        try:
-            year = datetime.fromtimestamp(mtime).year
-            counter = int(short.group(6)) if short.group(6) else 1
-            return (datetime(year, *map(int, short.groups()[:5])).timestamp(), counter, tiebreak)
-        except ValueError:
-            pass
-    return (mtime, 0, tiebreak)
+    return backup_sort_key_from_parts(path.name, mtime, document)
 
 
 def backup_fields(value, implied_on: bool = True) -> dict:
@@ -325,7 +416,10 @@ def resolve_backup_options(md_path: Path, metadata_files: list[Path], cli_enable
     from pdfmd_config.limits import MISSING, option_value, resolve, trusted_roots, trusted_source
 
     merged, origins, user_folders = {}, {}, []
-    layers = option_layers(md_path, metadata_files)
+    try:
+        layers = option_layers(md_path, metadata_files)
+    except UnicodeDecodeError:
+        layers = option_layers(md_path, metadata_files, include_metadata=False)
     for where, source, own, user_layer in layers:                  # field by field since v3.27.1
         for name in ("backup", "backups"):                           # both spellings (v3.32.43); `backup` first where both are set
             if name in own:
@@ -396,10 +490,9 @@ def backup_before_edit(md_path: Path, metadata_files: list[Path] | None = None, 
     try:
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup_notice(backup_dir, options)
-        target = backup_target(backup_dir, core.backup_template(options["format"]), md_path, options=options,
-                               format_cli=False)
-        shutil.copy2(md_path, target)
-        return target
+        data = md_path.read_bytes()
+        return write_snapshot(backup_dir, core.backup_template(options["format"]), md_path, data,
+                              options=options, format_cli=False)
     except OSError as error:
         emit("warning", "backup-failed", f"WARN  {core.display_path(md_path)}: backup failed: {error}", file=sys.stderr)
         return None

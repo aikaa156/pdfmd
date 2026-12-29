@@ -297,12 +297,14 @@ def serve_command(args) -> int:
 
 def _build_answer(project, raw, profile):
     """The one-shot build of `--api`: it waits and answers with the record. Over HTTP the same request starts a job (core.start_build)."""
+    from . import history as serve_history
     from .core import ApiError, parse_body
     from pdfmd_result.api import build, failure
 
     try:
         source, engine, export = project.build_request(parse_body(raw or b""))
-        return build(source, engine, profile, **export)
+        keeps = serve_history.keep_before_build(project, source)
+        return {**build(source, engine, profile, **export), "keeps": keeps}
     except ApiError as error:
         return failure(error.code, error.message)
     except (OSError, RuntimeError, ValueError) as error:

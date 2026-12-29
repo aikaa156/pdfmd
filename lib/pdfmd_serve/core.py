@@ -364,7 +364,7 @@ class Core:
                  max_files: int | None = None, max_file_bytes: int | None = None, max_picture_bytes: int | None = None, picture_seconds: float | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
-                 history_page: object = ...):
+                 history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -407,7 +407,11 @@ class Core:
         self.opened_why = ""
         self.program_jobs = None                # background program download queue (programs.py)
         self.history_page = history_page        # default page size for GET /api/history (None: all)
+        self.history_minutes = history_minutes  # default period (minutes) for pre-save versions (... reads user config)
+        self.history_before_build = history_before_build  # pre-build versions (... reads user config)
         self.history_cache = None               # in-memory history metadata/change cache (history.py)
+        self.history_failures: dict[str, dict[str, str]] = {}  # last copy failure per project file (keeps.failed)
+        self.history_last_mono: dict[str, float] = {}          # monotonic timestamp of last version kept per file
 
     # ---- dispatch ---------------------------------------------------------------------------------------------------------------
 
@@ -735,10 +739,12 @@ class Core:
             else:
                 form = {"encoding": encoding or body.get("encoding"), "lineEnding": convert or body.get("lineEnding")}
                 data = file_bytes(text, form)            # its bytes say nothing about the text that takes their place
+            from . import history as serve_history
+            keeps = serve_history.keep_before_save(self, path, name, old)
             with writing(name):
                 self.write_bytes(path, data)
             return 200, {"path": name, "encoding": "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8", **line_ends(data),
-                         "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
+                         "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data), "keeps": keeps}
 
     def create_file(self, query: dict, body: dict) -> tuple[int, dict]:
         path, name = self.resolve(body.get("path"))
@@ -848,8 +854,15 @@ class Core:
         if self.build_command is None:
             raise ApiError(501, "no_build", "this server cannot build")
         source, engine, export = self.build_request(body)
+        from . import history as serve_history
         from .jobs import Job
-        return self.start_job(lambda: Job(self.build_command(source, engine, **export), self.root, self._name_of))
+
+        def begin():
+            keeps = serve_history.keep_before_build(self, source)
+            return Job(self.build_command(source, engine, **export), self.root, self._name_of, keeps=keeps)
+
+        status, answer = self.start_job(begin)
+        return status, {**answer, "keeps": self.job.keeps}
 
     def start_job(self, begin: Callable) -> tuple[int, dict]:
         """`begin()` starts the job, unless one runs. A copy for sharing has a code of its own: a page goes on with a build that runs, never with a copy."""
@@ -1273,6 +1286,7 @@ EXCERPT_ROUTES = {
 
 HISTORY_ROUTES = {
     ("GET", "/api/history"): "list_versions",
+    ("POST", "/api/history"): "keep_now",
     ("GET", "/api/history/text"): "version_text",
 }
 

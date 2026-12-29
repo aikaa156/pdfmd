@@ -13,7 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import backups, git, hst
+from pdfmd_base import UsageError
+
+from . import backups, git, hst, record
 from .change import normalize_text, summarize_change
 
 _PDF_IN_NOTE_RE = re.compile(r"`([^`/\\\r\n]+\.pdf)`", re.IGNORECASE)
@@ -131,7 +133,7 @@ def _backup_options(document: Path, metadata_files: list[Path]) -> dict:
     if bound() is not None:
         try:
             return core.resolve_backup_options(document, metadata_files, None)
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError, UsageError):        # a wrong setting: the list is still there
             return dict(DEFAULT_BACKUP_OPTIONS)
     return dict(DEFAULT_BACKUP_OPTIONS)
 
@@ -142,18 +144,18 @@ def _history_path(document: Path, metadata_files: list[Path], options: dict) -> 
     if bound() is not None:
         try:
             return core.history_file(document, metadata_files, existing=True)
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError, UsageError):
             pass
     return backups.backup_directory(document, options) / f"{document.stem}.hst"
 
 
-def _backup_sort_key(path: Path) -> tuple:
+def _backup_sort_key(path: Path, document: Path) -> tuple:
     from pdfmd_base import bound, core
 
     if bound() is not None:
-        return core.backup_sort_key(path)
+        return core.backup_sort_key(path, document)
     from .record import backup_sort_key
-    return backup_sort_key(path)
+    return backup_sort_key(path, document)
 
 
 def _notes_entries(text: str) -> list[hst.Entry]:
@@ -215,7 +217,10 @@ def _collect_candidates(
 ) -> tuple[list[_Candidate], dict[str, object]]:
     """Collect lightweight version candidates without reading backup or commit bodies."""
     options = _backup_options(document, metadata_files)
-    template = backups.backup_template(options["format"])
+    try:
+        template = backups.backup_template(options["format"])
+    except UsageError:        # a wrong setting: the names pdfmd knows by itself are listed
+        template = backups.backup_template(record.DEFAULT_BACKUP_OPTIONS["format"])
 
     # 1. Read .hst entries (and BUILD NOTES from current document if readable UTF-8).
     hst_path = _history_path(document, metadata_files, options)
@@ -269,11 +274,11 @@ def _collect_candidates(
             seen_paths.add(resolved)
             copy_paths.append(path)
 
-    copy_paths.sort(key=lambda item: (_backup_sort_key(item), item.name), reverse=True)
+    copy_paths.sort(key=lambda item: (_backup_sort_key(item, document), item.name), reverse=True)
     copies = [
         _Candidate(
             ident=_copy_id(path, document, id_prefix),
-            when=float(_backup_sort_key(path)[0]),
+            when=float(_backup_sort_key(path, document)[0]),
             source="copy",
             path=path,
             document=document,
@@ -328,10 +333,17 @@ def _collect_candidates(
                     )
                 )
 
+    from . import keep as history_keep
+
+    minutes, before_build = history_keep.history_settings()
     keeps = {
         "copies": bool(options["enabled"] and options["keep"] != 0 and not options.get("_backup_dir_refused")),
         "keep": options["keep"],
         "git": is_git,
+        "minutes": minutes,
+        "beforeBuild": before_build,
+        "automatic": history_keep.automatic_state(document, backups.backup_directory(document, options)),
+        "failed": None,
     }
     return _merge_streams(copies, builds, commits), keeps
 
@@ -618,6 +630,74 @@ def read_version_text(
     raise VersionTextUnavailable("This version has no readable text.")
 
 
+def describe_copy(
+    document: Path,
+    target: Path,
+    previous: Path | None = None,
+    *,
+    cache: HistoryCache | None = None,
+) -> dict:
+    """Serialize one backup copy `target` with the exact item schema of `list_history` without running git."""
+    cache = cache if cache is not None else HistoryCache()
+    candidate = _Candidate(
+        ident=_copy_id(target, document),
+        when=float(_backup_sort_key(target, document)[0]),
+        source="copy",
+        path=target,
+        document=document,
+    )
+    window: dict[str, str] = {}
+    with git.Contents() as contents:
+        meta = _load_meta(candidate, cache, window, contents)
+        if not meta.readable:
+            return {
+                "id": candidate.ident,
+                "when": _format_when(candidate.when),
+                "source": "copy",
+                "title": None,
+                "text": False,
+                "build": meta.note_build,
+                "change": None,
+            }
+        prev_cand = None
+        prev_meta = None
+        if previous is not None:
+            prev_cand = _Candidate(
+                ident=_copy_id(previous, document),
+                when=float(_backup_sort_key(previous, document)[0]),
+                source="copy",
+                path=previous,
+                document=document,
+            )
+            prev_meta = _load_meta(prev_cand, cache, window, contents)
+            if not prev_meta.readable:
+                prev_cand = None
+                prev_meta = None
+        if prev_cand is None or prev_meta is None:
+            change: dict[str, str | None] = {"what": "first", "heading": None}
+        elif meta.content_hash == prev_meta.content_hash:
+            change = {"what": "same", "heading": None}
+        else:
+            change_key = (candidate.ident, meta.content_hash or "", prev_cand.ident, prev_meta.content_hash)
+            cached = cache.get_change(change_key)
+            if cached is not None:
+                change = cached
+            else:
+                curr_text = window.get(candidate.ident) or _read_normalized(candidate, contents)
+                prev_text = window.get(prev_cand.ident) or _read_normalized(prev_cand, contents)
+                change = {"what": "same", "heading": None} if curr_text is None else summarize_change(prev_text, curr_text)
+                cache.put_change(change_key, change)
+        return {
+            "id": candidate.ident,
+            "when": _format_when(candidate.when),
+            "source": "copy",
+            "title": None,
+            "text": True,
+            "build": meta.note_build,
+            "change": change,
+        }
+
+
 def _relative_display(document: Path, base: Path) -> str:
     """Relative POSIX path within `base` or the filename alone: never an absolute path."""
     try:
@@ -647,7 +727,18 @@ def cli_history_report(
     else:
         # Parts document: collect per-file versions (each with its own change and dedupe), then merge newest-first.
         merged_items: list[tuple[float, int, dict]] = []
-        keeps = {"copies": False, "keep": -1, "git": False}
+        from . import keep as history_keep
+
+        minutes, before_build = history_keep.history_settings()
+        keeps = {
+            "copies": False,
+            "keep": -1,
+            "git": False,
+            "minutes": minutes,
+            "beforeBuild": before_build,
+            "automatic": {"count": 0, "limit": history_keep.history_limits()[0], "near": False},
+            "failed": None,
+        }
         for idx, doc in enumerate(documents):
             metadata = backups.linked_metadata(doc, requested_metadata)
             doc_rel = _relative_display(doc, main_doc.parent)

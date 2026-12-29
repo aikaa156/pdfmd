@@ -1659,6 +1659,11 @@
       ch.onmessage = e => { $("#live").innerHTML = e.data.html; }; ch.postMessage({ hello: true }); return;
     }
     if (location.hash === "#result") return startResult();
+    const told = new Set();        // a build says the same with every look at it
+    window.addEventListener("colophon-keeps", e => {
+      const { file: name, count, limit } = e.detail, key = name + "\n" + count; if (told.has(key) || !S.words) return; told.add(key);
+      toast(S.words.history.fewLeft.replace("{{n}}", count).replace("{{all}}", limit).replace("{{file}}", () => name), 8000);
+    });
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
     [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);

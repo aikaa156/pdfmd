@@ -163,6 +163,7 @@
       const r = await fetch(url, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: stop ? stop.signal : undefined });
       const j = await r.json().catch(e => { if (stop && stop.signal.aborted) throw e; return { error: r.statusText || "no answer", code: "bad_answer" }; });
       if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; e.code = j.code; e.answer = j; throw e; }
+      if (j.keeps && j.keeps.warning) window.dispatchEvent(new CustomEvent("colophon-keeps", { detail: j.keeps.warning }));        // few automatic versions are left (a save, a build)
       return j;
     } finally { if (timer) clearTimeout(timer); }
   }

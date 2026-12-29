@@ -4899,6 +4899,9 @@ window.FIXTURES = {
     "replaceAllTip": "Replace every match in this file (one step for Undo)",
     "close": "Close",
     "closeTip": "Close (Esc)"
+   },
+   "history": {
+    "fewLeft": "{{n}} of {{all}} automatic versions of {{file}} are kept. Then the oldest goes with each new one. To keep more: history-keep in pdfmd --setup."
    }
   }
  }

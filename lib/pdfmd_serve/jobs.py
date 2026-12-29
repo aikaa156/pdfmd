@@ -23,7 +23,7 @@ STOP_GRACE_SECONDS = 2
 
 
 class Job:
-    def __init__(self, command: list[str], cwd: Path, locate: Callable[[object], str | None]):
+    def __init__(self, command: list[str], cwd: Path, locate: Callable[[object], str | None], *, keeps: dict | None = None):
         """`locate(path)` is the project's name of a file, or None for one outside it."""
         self.id = secrets.token_hex(8)
         self.lines: list[str] = []
@@ -31,6 +31,7 @@ class Job:
         self.stopped = False
         self.changed = threading.Condition()
         self.locate = locate
+        self.keeps = keeps
         flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         self.process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                         encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1"}, **flags)
@@ -61,7 +62,8 @@ class Job:
         """The first answer stays."""
         with self.changed:
             if self.answer is None:
-                self.answer = self._stopped() if self.stopped else answer
+                final = self._stopped() if self.stopped else answer
+                self.answer = {**final, "keeps": self.keeps} if self.keeps is not None else final
             self.changed.notify_all()
 
     @staticmethod
@@ -121,4 +123,5 @@ class Job:
 
     def state(self) -> dict:
         with self.changed:
-            return {"job": self.id, "state": "running" if self.running else "ended", "lines": list(self.lines), **(self.answer or {})}
+            extra = {"keeps": self.keeps} if self.keeps is not None else {}
+            return {"job": self.id, "state": "running" if self.running else "ended", "lines": list(self.lines), **extra, **(self.answer or {})}

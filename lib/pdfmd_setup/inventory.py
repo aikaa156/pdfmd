@@ -272,6 +272,8 @@ OPTIONS: dict[str, str | Omitted] = {
     "serve-settings-seconds": "options.serve-settings-seconds",
     "serve-picture-mb": "options.serve-picture-mb", "serve-picture-seconds": "options.serve-picture-seconds",
     "serve-history-page": "options.serve-history-page", "history-git-timeout": "options.history-git-timeout",
+    "history-minutes": "options.history-minutes", "history-before-build": "options.history-before-build",
+    "history-keep": "options.history-keep", "history-warn-percent": "options.history-warn-percent",
     "engine-card-timeout": "options.engine-card-timeout",
     "engine-error-scan-kib": "options.engine-error-scan-kib",
     "mdz-max-files": "options.mdz-max-files",
