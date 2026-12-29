@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.72d — 2026-12-29
+
+Pre-edit state: commit `11895db1`.
+
+**A test run on GitHub asks for four Mac machines instead of ten.** GitHub has few of
+them: a job that gets none is cancelled, and a cancelled job stops a release
+(`publish.yml` waits for `test.yml`). From 27 to 29 December 29 of 75 Mac jobs were
+cancelled so.
+
+- Kept: `native` on Python 3.9 and 3.15, `page` for Safari, and Colophon's own `gui.yml`.
+  The Mac job on 3.15 also runs `pdfmd --install full` and builds the examples after its
+  tests.
+- Gone on the Mac: `native` on 3.10 and 3.13 (Linux and Windows run them), `examples` and
+  `install-tools` as jobs of their own, `macos-latex` (it did not gate) and Calibre. LaTeX
+  and Calibre are tried on a real Mac before a release.
+- `tests/test_packaging.py` counts the Mac jobs of `test.yml`. Not verified: the new step
+  on a machine of GitHub's, until the next run.
+
 ## v3.36.72c — 2026-12-29
 
 Pre-edit state: commit `adcb1ca8`.

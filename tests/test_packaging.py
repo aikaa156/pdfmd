@@ -91,21 +91,21 @@ class PyprojectTests(unittest.TestCase):
         math = next(step for step in native["steps"] if step.get("name", "").startswith("With md2pdf and math"))
         self.assertEqual(math["if"], "matrix.python == '3.13'")
 
-    def test_ci_runs_a_non_gating_pandoc_and_latex_subset_on_macos(self):
+    def test_a_run_asks_for_three_mac_machines(self):
+        # a job that gets no machine is cancelled, and a cancelled job stops a release
         from pdfmd_yaml_support import yaml
         workflow = yaml.safe_load((ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"))
-        job = workflow["jobs"]["macos-latex"]
-        self.assertTrue(job["runs-on"].startswith("macos-"))
-        self.assertIs(job["continue-on-error"], True)
-        self.assertTrue(any(step.get("uses", "").startswith("pandoc/actions/setup@") for step in job["steps"]))
-        commands = [line.split() for step in job["steps"] for line in step.get("run", "").splitlines()]
-        install = ["brew", "install", "--cask", "basictex"]
-        self.assertIn(install, commands)
-        run = next(command for command in commands if "scripts/test_parallel.py" in command)
-        self.assertLess(commands.index(install), commands.index(run))
-        self.assertIn("test_sections", run)
-        self.assertIn("test_slide_notes", run)
-        self.assertIn("test_tex_cause", run)
+        macs = []
+        for name, job in workflow["jobs"].items():
+            matrix = (job.get("strategy") or {}).get("matrix") or {}
+            rows = [{"os": system, "python": python} for system in matrix.get("os", []) for python in matrix.get("python", [None])]
+            rows = [row for row in rows if row not in matrix.get("exclude", [])] + matrix.get("include", [])
+            macs += [(name, row.get("python") or row.get("browsers")) for row in rows if str(row.get("os")).startswith("macos")]
+            macs += [(name, None)] * str(job["runs-on"]).startswith("macos")
+        self.assertEqual(macs, [("native", "3.9"), ("native", "3.15"), ("page", "safari firefox")])
+        step = next(step for step in workflow["jobs"]["native"]["steps"] if step.get("name", "").startswith("On a Mac"))
+        self.assertEqual(step["if"], "runner.os == 'macOS' && matrix.python == '3.15'")
+        self.assertIn("pdfmd --install full", step["run"])
 
     def test_yaml_acceleration_is_an_optional_extra(self):
         self.assertEqual(self.project["optional-dependencies"].get("yaml"), ["pyyaml"])

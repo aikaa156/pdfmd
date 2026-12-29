@@ -229,7 +229,7 @@ is low priority.
 - [ ] Flavours [flavour.md: Vault notes with front matter; rst constructs, stages 2 and later; A check code for source comments in HTML]
 - [ ] Input, engines and routes [routes.md: Standard input and URLs through batchocr; Saved web pages and `--html-kind`; `tex-resources` in `--check`; Glyph fallback leftovers; Firefox as a browser engine]
 - [ ] Kits [kits.md: The same bare name in several folders; Attaching a restored report a second time; New project from a kit]
-- [ ] Install and CI [install.md: Updating the tools `--install` put in place; Gating the Windows and macOS LaTeX jobs]
+- [ ] Install and CI [install.md: Updating the tools `--install` put in place; Gating the Windows LaTeX job]
 - [ ] Agents [agents.md: Candidates on a refused name; Fonts and files in the build record; Help sized for a small context; Removing old build records]
 - [ ] Security [security.md: Writer-equivalent lookup for defaults files]
 - [ ] Colophon [colophon.md: Markdown keys, commenting and inserts; Command line verbs; Installing and distribution; Encodings and line endings; Robustness ideas, not decided]

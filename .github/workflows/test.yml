@@ -1,5 +1,6 @@
-# Builds the examples on Windows, macOS and Linux. Called by publish.yml on
-# every push to main (so tests gate every release); also runnable by hand.
+# The tests on Windows, macOS and Linux. Called by publish.yml (so they gate every release); also runnable by hand.
+# GitHub has few Mac machines: a job that gets none is cancelled, and a cancelled job stops a release. So a run asks for
+# three: `native` on the oldest and the newest Python (the newest also installs the tools and builds the examples) and `page` for Safari.
 name: Test
 
 on:
@@ -12,11 +13,11 @@ jobs:
     strategy:
       fail-fast: false      # keep testing the other systems if one fails
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        shell: bash         # same commands on all three systems
+        shell: bash         # same commands on both systems
     env:
       GITHUB_TOKEN: ${{ github.token }}       # --install lists a release of GitHub's: without a token the runners' shared addresses hit the rate limit
     steps:
@@ -80,6 +81,10 @@ jobs:
         exclude:
           - os: ubuntu-latest
             python: "3.9"
+          - os: macos-latest
+            python: "3.10"
+          - os: macos-latest
+            python: "3.13"
         include:
           - os: ubuntu-24.04
             python: "3.9"
@@ -121,6 +126,20 @@ jobs:
         with:
           name: native-pdfs-${{ matrix.os }}-${{ matrix.python }}
           path: native-*.pdf
+      # after the tests, which want no Pandoc: what `examples` and `install-tools` do on the other systems
+      - name: On a Mac, pdfmd --install full, and the examples with what it installed
+        if: runner.os == 'macOS' && matrix.python == '3.15'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pdfmd --install full
+          pdfmd --check-dependencies
+          cd examples
+          pdfmd lecture -e typst
+          pdfmd results -e typst
+          pdfmd book -r -o book.pdf -e typst
+          (cd parts && pdfmd report -e typst && pdfmd 'report#methods' -e typst)
+          pdfmd lecture -o lecture.html
 
   # v3.20.1: `pdfmd --install full` (Pandoc from PyPI, Typst from its GitHub
   # release) really works on each system, and what it installs builds a PDF.
@@ -128,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -337,30 +356,3 @@ jobs:
           export PATH="/c/ProgramData/chocolatey/bin:$PATH"
           pdftotext -v 2>&1 | head -1 || true
           python -m unittest discover -s tests -v
-
-  # Non-gating macOS coverage for regular documents, Beamer decks and LaTeX diagnostics.
-  macos-latex:
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - uses: pandoc/actions/setup@v1
-      - name: Install BasicTeX and Poppler
-        run: |
-          brew install --cask basictex
-          brew install poppler
-          texbin=/Library/TeX/texbin
-          sudo "$texbin/tlmgr" update --self
-          sudo "$texbin/tlmgr" install collection-latexrecommended luaotfload bookmark fvextra
-          printf '%s\n' "$texbin" >> "$GITHUB_PATH"
-      - run: python -m pip install .
-      - name: Run the Pandoc and LaTeX subset
-        run: |
-          pandoc --version
-          lualatex --version
-          pdfinfo -v
-          pdftotext -v
-          python scripts/test_parallel.py -j 2 test_sections test_slide_notes test_tex_cause

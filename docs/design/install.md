@@ -128,8 +128,11 @@ forms of install flags. Further installer work is in section 5.
 - VS Code: an extension lives in `vscode/` (0.1.0); it is not published (section 5).
 - Obsidian plugin: not built (section 5).
 - Colophon: `pip install colophon` is impossible (the PyPI name is taken, as is `pdfmd`; a PEP 541 claim needs 12 months without activity: re-check on/after 2027-04-10); the name itself is unsettled (colophon.md). A cask in this repository (`Casks/…`) is possible; an ad-hoc signed, un-notarised app needs the quarantine flag removed unless the author buys an Apple Developer account.
-- CI: `linux-pandoc` (the whole suite with Pandoc 3.1.3 and latest, plus TeX) gates a release. `windows-latex` and
-  `macos-latex` exist and do not gate (`continue-on-error`).
+- CI: `linux-pandoc` (the whole suite with Pandoc 3.1.3 and latest, plus TeX) gates a release. `windows-latex`
+  exists and does not gate (`continue-on-error`). GitHub has few Mac machines, a job that gets none is cancelled, and a cancelled job stops a
+  release (29 of 75 Mac jobs in three days of December 2026): a run asks for three (`native` on Python 3.9 and 3.15, the latter with
+  `--install full` and the examples; `page` for Safari), and `gui.yml` for one. LaTeX and Calibre on a Mac are not covered there: before a release the
+  whole suite and `test_calibre*` run on a real Mac.
 
 ## 5. Open work
 
@@ -263,15 +266,14 @@ git. To publish: a job in `publish.yml` with its own GitHub environment, after P
 (`VSCE_PAT`) that the author would create; wanted only if that is possible. Before publishing, `vscode/package.json`
 still says `"license": "MIT"` and should follow the dual licence.
 
-### Gating the Windows and macOS LaTeX jobs
-Not built: both jobs exist and neither gates. `windows-latex` runs the whole suite (MiKTeX, Pandoc from Chocolatey);
-`macos-latex` runs `test_sections`, `test_slide_notes` and `test_tex_cause` (BasicTeX).
+### Gating the Windows LaTeX job
+Not built: `windows-latex` runs the whole suite (MiKTeX, Pandoc from Chocolatey) and does not gate.
 - Cost: the Windows suite measured 6,619 s (5,170 tests, 523 skipped, 3.35.56e), and CI time per push is already a
   concern. Ideas: a marked subset, or split the Linux suite into two or three parallel jobs to pay for it.
-- Traps: BasicTeX is older than the package repository, so the job runs `tlmgr update --self` first; Chocolatey can
+- Traps: Chocolatey can
   report success after installing nothing, so check for the executable; failures in an install step before any test
-  (BasicTeX, MiKTeX, Poppler) have been runner or package-feed outages: re-run them.
-- A green workflow run says nothing about these two jobs (`continue-on-error`): read the job.
+  (MiKTeX, Poppler) have been runner or package-feed outages: re-run them.
+- A green workflow run says nothing about this job (`continue-on-error`): read it.
 
 ### Portable stand-ins for POSIX-only tests
 Not built. About 154 test mechanisms (count of 2026-12-13) work on POSIX only: shell stand-ins for pandoc, node, soffice
@@ -316,8 +318,7 @@ checked.
    pdfmd later bootstrap a manager? Publish only `pdfmd` and `pdfmd-cli`, or all the compatibility command names?
    Require independent publisher verification from day one, or start with verified wheels from PyPI? Recommendation on
    timing: after the lean-install boundary audit, because the installer's job changes with the package split.
-2. Make `windows-latex`/`macos-latex` gating? Recommendation: confirm that the macOS job passes, then decide on the
-   Windows cost (section 5).
+2. Make `windows-latex` gating? It depends on what the time may cost (section 5).
 3. Obsidian plugin: when to build it (to be decided after the inter-note link cases, properties and community-plugin
    support of flavour.md are finished).
 4. A private off-machine home for release assets is not needed; but the Colophon cask and notarisation depend on the Colophon name and a paid account decision (colophon.md).

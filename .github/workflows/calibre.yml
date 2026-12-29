@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]         # GitHub has few Mac machines (test.yml): there it is tried by hand before a release
     runs-on: ${{ matrix.os }}
     defaults:
       run:
