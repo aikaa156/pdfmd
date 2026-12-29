@@ -349,6 +349,7 @@ class GitSafety(unittest.TestCase):
 
         (self.root / ".git").mkdir()
         with mock.patch("sys.platform", "darwin"), \
+                mock.patch.object(git, "_TOOLS_THERE", set()), \
                 mock.patch("pdfmd_engines.tools.sys.platform", "darwin"), \
                 mock.patch("pdfmd_engines.tools.macos_clt_installed", return_value=False), \
                 mock.patch("pdfmd.which", return_value="/usr/bin/git"), \

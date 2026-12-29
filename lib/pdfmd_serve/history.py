@@ -14,7 +14,7 @@ import secrets
 import time
 from pathlib import Path
 
-from .core import ApiError, filesystem_error, is_binary, kind_of
+from .core import ApiError, filesystem_error, is_binary, kind_of, restore_line_endings
 
 # Default of the setting `serve-history-page`: how many versions `GET /api/history` returns per page.
 # 0 returns none; a negative number returns all in one page.
@@ -387,14 +387,18 @@ def list_versions(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
-    """`POST /api/history {"path": NAME}`: keeps the file as it is on disk now and returns the version."""
+    """`POST /api/history {"path": NAME[, "text": TEXT]}`: keeps the file as it is on disk now, or TEXT, the text of an open window that is
+    not saved yet (with the BOM and the line endings of the file; nothing but the copy is written), and returns the version."""
     from pdfmd_base import UsageError
     from pdfmd_history import hst
     from pdfmd_history.keep import copy_id, keep_version
     from pdfmd_history.listing import describe_copy
 
-    if body.keys() - {"path"}:
-        raise ApiError(400, "body", "`POST /api/history` takes only `path`")
+    if body.keys() - {"path", "text"}:
+        raise ApiError(400, "body", "`POST /api/history` takes `path` and an optional `text`")
+    text = body.get("text")
+    if text is not None and not isinstance(text, str):
+        raise ApiError(400, "text", "`text` must be a string")
     path, name = studio.resolve(body.get("path"))
     if not path.is_file():
         raise ApiError(404, "no_file", f"{name} is not a file of this project")
@@ -407,6 +411,12 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
             raise filesystem_error(error) from error
         if is_binary(raw):
             raise ApiError(415, "binary", f"{name} is not a text file")
+        if text is not None:
+            bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
+            try:
+                raw = bom + restore_line_endings(raw[len(bom):], text.replace("\r\n", "\n").encode("utf-8"))
+            except UnicodeEncodeError as error:
+                raise ApiError(400, "text", "`text` holds half a character") from error
         metadata = _metadata_for(path, raw)
         result = keep_version(
             path,

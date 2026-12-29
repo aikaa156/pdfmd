@@ -18,7 +18,7 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
-from urllib.parse import urlencode
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
 import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "lib"))
 
 import pdfmd  # noqa: E402
-from pdfmd_mdz import FOREIGN, HELD, trust, workspace  # noqa: E402
+from pdfmd_mdz import FOREIGN, HELD, workspace  # noqa: E402
 from pdfmd_serve import Core  # noqa: E402
 from pdfmd_serve.commands import serve_core, unsaved_place  # noqa: E402
 from pdfmd_serve.unsaved import new_folder  # noqa: E402
@@ -274,6 +274,25 @@ class ExplicitKeepRoute(KeepFixture):
         self.assertNotEqual(second["version"]["id"], ver["id"])
         self.assertEqual(second["version"]["change"], {"what": "added", "heading": "Methods"})
         self.assertEqual(len(self.backups_of()), 2)
+
+    def test_post_history_keeps_the_text_of_an_open_window(self):
+        path = self.root / "report.md"
+        self.make("report.md", "")
+        path.write_bytes(b"\xef\xbb\xbf# Alpha\r\n\r\nOn the disk.\r\n")
+        core = self.serve()
+        st, ans = core.handle("POST", "/api/history", {"path": "report.md", "text": "# Alpha\n\nIn the window \u00e9.\n"})
+        self.assertEqual(st, 200, ans)
+        self.assertTrue(ans["kept"])
+        self.assertEqual([p.read_bytes() for p in self.backups_of()], [b"\xef\xbb\xbf# Alpha\r\n\r\nIn the window \xc3\xa9.\r\n"])
+        self.assertEqual(path.read_bytes(), b"\xef\xbb\xbf# Alpha\r\n\r\nOn the disk.\r\n", "the file is not written")
+        st, text = core.handle("GET", "/api/history/text?path=report.md&id=" + quote(ans["version"]["id"]), None)
+        self.assertEqual((st, text["text"].replace("\r\n", "\n").lstrip("\ufeff")), (200, "# Alpha\n\nIn the window \u00e9.\n"))
+        st, again = core.handle("POST", "/api/history", {"path": "report.md", "text": "# Alpha\n\nIn the window \u00e9.\n"})
+        self.assertEqual((st, again["kept"]), (200, False))
+        for bad in (5, ["a"], "half \ud800"):
+            st, ans = core.handle("POST", "/api/history", {"path": "report.md", "text": bad})
+            self.assertEqual((st, ans["code"]), (400, "text"), bad)
+        self.assertEqual(len(self.backups_of()), 1)
 
     def test_post_history_works_when_automatic_keeping_off_and_refuses_binary(self):
         self.write_config("options:\n  history-minutes: 0\n  history-before-build: false\n  backup:\n    keep: 0\n")

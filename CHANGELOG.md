@@ -1,5 +1,48 @@
 # Changelog — pdfmd.py
 
+## v3.36.95 — 2026-12-30 — Colophon 0.6.63
+
+Pre-edit state: commit `57b5948d`.
+
+**[Colophon] The History view: the versions of a text, what differs, and the way back.**
+
+- The clock in the rail and File > History… open it over the window (`gui/web/js/history.js`,
+  `gui/web/css/history.css`). The versions stand at the side by day, the chosen one in the
+  sheet with its changes marked: against the text now, the version before it, or any other.
+  It opens on the newest version that differs from the text now.
+- Restore Only This brings one change back, Restore This Version all of them, each as one
+  step of Undo; both only when the comparison is with the text now. Before a whole version
+  comes back, the text of the window is kept as a version, saved or not; if that fails,
+  nothing is replaced unless the person presses Restore Anyway. A line over the text then
+  offers Undo and History until the text changes or another file comes in front.
+- `POST /api/history` takes an optional `text`, the text of an open window: it is kept with
+  the byte order mark and the line endings of the file, and the file is not touched. Half a
+  character or anything but a string is refused (400 `text`).
+- A version can be named and opened as a copy beside the text. Failed builds are marked, a
+  failure to keep versions stands at the foot with Try Again, older pages come with Show
+  Older Versions, above 20 versions the older days are folded and the list can be narrowed to
+  named or built ones. Below 700 pixels the list opens from the tab.
+- What differs is found by `gui/web/js/historydiff.js`, which knows neither page nor server.
+  Constants, not settings: lines count as one changed line when half their words agree, and
+  fewer than three equal words between two changes are marked with them.
+- Gone: the hidden History panel with its two lanes and the dialog with a coloured diff,
+  which held sample data. The demo has four versions of its report instead.
+- A reviewer's findings, repaired before this commit: a choice changed while the text was
+  being kept brought back a mixture or another version; a slow file could be compared with
+  another one's versions; a double click after a version that could not be read put changes in
+  the wrong place; Undo did nothing in the plain text box; the line's Undo could take back
+  the typing in another file; Show Older Versions did nothing; a name being typed was lost when
+  the view closed; a part that went was said to be back.
+- Tests: `tests/test_web_history.py` (the comparison under node, among them 4,000 random
+  pairs whose changes are put back one by one and all at once), a test of `text` in
+  `tests/test_serve_history_keep.py`, and the page's own checks. Tried headless in Edge with
+  the demo and with a real server (a file with a byte order mark and Windows line endings, a
+  server that cannot keep the text), light, dark and narrow. At 1000 by 700 pixels two of the
+  page's checks fail, on the commit before as well. One test of
+  `tests/test_serve_history.py` depended on the tests before it and no longer does.
+- Not verified by hand, and not tried in the windows of the Mac and of Windows. Open: old PDFs
+  in the view, pictures and several files, changing the limit there, git, deletion for good.
+
 ## v3.36.94 — 2026-12-30
 
 Pre-edit state: commit `a959cf13`.

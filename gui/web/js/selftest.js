@@ -201,7 +201,7 @@
     S.editor.setSelection(t0.length); inText("ç", "KeyC", { altKey: true }); const fenced = S.editor.getText(); inText("z", "KeyZ"); await sleep(20);
     check("a key with Alt puts in a code block, on lines of its own, and Undo is the editor's own", fenced === t0 + "\n\n```\n\n```" && S.editor.getText() === t0, JSON.stringify(S.editor.getText().slice(-12)));
     $$(".menu").find(b => b.dataset.menu === "file").click();
-    check("the File menu is the shared one, with this system's keys", menuTexts().join() === "New Tab,Close Tab," + (window.NATIVE ? "Close Window," : "") + "Save,Export As,Save as .mdz…,Save for Sharing…,Print PDF…,Build,Build the Whole Document,Pin as the Main Document,Settings…" && $$(".popover .keys").map(k => k.textContent).join(" ") === (MAC ? (window.NATIVE ? "⌘T ⌘W ⇧⌘W " : "") + "⌘S ⌘P ⌘↩ ⇧⌘↩ ⌘," : "Ctrl+S Ctrl+P Ctrl+Enter Ctrl+Shift+Enter Ctrl+,"), menuTexts().join() + " " + $$(".popover .keys").map(k => k.textContent).join(" "));
+    check("the File menu is the shared one, with this system's keys", menuTexts().join() === "New Tab,Close Tab," + (window.NATIVE ? "Close Window," : "") + "Save,History…,Export As,Save as .mdz…,Save for Sharing…,Print PDF…,Build,Build the Whole Document,Pin as the Main Document,Settings…" && $$(".popover .keys").map(k => k.textContent).join(" ") === (MAC ? (window.NATIVE ? "⌘T ⌘W ⇧⌘W " : "") + "⌘S ⌘P ⌘↩ ⇧⌘↩ ⌘," : "Ctrl+S Ctrl+P Ctrl+Enter Ctrl+Shift+Enter Ctrl+,"), menuTexts().join() + " " + $$(".popover .keys").map(k => k.textContent).join(" "));
     closeAll();
 
     // links in the live view: a click must never leave the page
@@ -424,20 +424,63 @@
     $$("#tabs .tab")[1].querySelector(".x").click(); await sleep(150);
     check("closing a tab goes back to the other", S.cur === "report.md" && $$("#tabs .tab").length === 1);
 
-    // search, checks, history
+    // search, checks
     $("#rail [data-panel=search]").click(); const q = $("#side input[type=search]"); q.value = "quench"; on(q, "input"); await sleep(500);
     check("search finds the word in several files", $$("#side .hit").length >= 3, String($$("#side .hit").length));
     $$("#side .hit").find(h => h.textContent.startsWith("notes.md")).click(); await sleep(150);
     check("a hit opens its file at its line", S.cur === "notes.md" && $$("#tabs .tab").length === 2);
-    check("Checks and History have no control on the screen while they show samples", $$("#rail button").filter(b => b.offsetParent).map(b => b.dataset.panel).join() === "files,search,settings", $$("#rail button").filter(b => b.offsetParent).map(b => b.dataset.panel).join());
+    check("Checks has no control on the screen while it shows samples", $$("#rail button").filter(b => b.offsetParent).map(b => b.dataset.panel).join() === "files,search,,settings", $$("#rail button").filter(b => b.offsetParent).map(b => b.dataset.panel).join());
     $("#rail [data-panel=checks]").click(); await sleep(60);
     check("checks list the sample items", $$("#side .item").length === 2 && $("#checkBadge").textContent === "2");
-    $("#rail [data-panel=history]").click(); await sleep(60);
-    check("history: edits lane", $$("#side .item").length === 4);
-    $$("#side .lanes button")[1].click(); await sleep(60);
-    check("history: builds lane (one failed)", $$("#side .item").length === 3 && $$("#side .item .bad").length === 1);
-    $$("#side .lanes button")[0].click(); await sleep(60); $$("#side .item")[0].click(); await sleep(60);
-    check("a git edit opens a coloured diff", !!$("dialog[open] pre.diff .a") && !!$("dialog[open] pre.diff .d")); $("dialog[open] .btn.primary").click();
+    // History: the list, the marks, one change back, the whole version back, a name, and nothing of the window behind it can be used meanwhile
+    if (S.cur !== "report.md") await window.appOpen("report.md");
+    {
+      const was = S.editor.getText(), start = window.FIXTURES.history.versions[0].body.replace("twice, and the mean was taken", "three times").replace("# References", "# Discussion\n\nThe value agrees with the literature.\n\n# References"); S.editor.change([{ from: 0, to: was.length, insert: start }]);
+      const H = () => S.history.state(), said = t => $$("#history button, #historyNote button, .popover .mi").find(b => b.textContent.replace("✓ ", "").trim() === t), text = () => $("#history .hvStrip").textContent;
+      const shown = async n => { await soon(() => H()?.state === "ready" && H().diff && (n == null || H().diff.changes.length === n)); await sleep(20); };
+      $("#historyBtn").click(); await shown();
+      check("History opens on the newest version that differs, with its changes marked", H().at === "copy:4" && H().diff.changes.length === 2 && !!$("#history ins") && !!$("#history del") && $("#work").inert, H().at + " " + text());
+      said("Restore Only This").click(); await shown(1);
+      check("History: one change comes back and says so", S.editor.getText().includes("twice, and the mean") && S.editor.getText().includes("# Discussion") && text().includes("“Method” is back"), text());
+      said("Undo").click(); await shown(2); check("History: Undo takes it out again", S.editor.getText() === start);
+      $("#history .hvAgainst").click(); said("the version before").click(); await shown();
+      check("History: compared with the version before, nothing can be put back", H().against === "before" && !said("Restore Only This") && said("Restore This Version").disabled && text().includes("removed"), text());
+      $("#history .hvMore").click(); said("Name This Version…").click(); { const i = $("#history .hvRow input"); i.value = "For <b>A.</b>"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
+      await soon(() => !$("#history .hvRow input")); check("History: a name stands in the list, as text", $$("#history .hvRow")[1].textContent.includes("For <b>A.</b>"), $$("#history .hvRow")[1].textContent);
+      $("#history .hvAgainst").click(); said("now").click(); await shown(2); said("Restore This Version").click(); await soon(() => !S.history.isOpen());
+      check("History: the whole version comes back in one step, and a line says so", !S.editor.getText().includes("# Discussion") && !$("#historyNote").hidden && !$("#work").inert, $("#historyNote").textContent);
+      said("Undo").click(); await sleep(40); check("History: its Undo brings the text back, and the line goes", S.editor.getText() === start && $("#historyNote").hidden);
+      window.appCommand("file.history"); await shown(); check("History: the text before the restoring is a version", $$("#history .hvRow").length === 6, String($$("#history .hvRow").length));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(20); check("History: Esc leaves it", !S.history.isOpen() && S.editor.getText() === start);
+      // what could put a wrong text in: the choice changes while the text is being kept, the newest version cannot be read, another file comes in front, an editor without the focus
+      const real = { ...window.api }, version = window.FIXTURES.history.versions[0].body, open = async n => { window.appCommand("file.history"); await shown(n); }, row = id => $$("#history .hvRow").find(r => r.dataset.id === id);
+      const again = async () => { S.history.close(); const t = S.editor.getText(); if (t !== start) S.editor.change([{ from: 0, to: t.length, insert: start }]); await sleep(20); };
+      window.api.keepVersion = async (...a) => { await sleep(150); return real.keepVersion(...a); };
+      await open(); row("copy:4").click(); await shown(2); said("Restore This Version").click(); row("commit:2").click(); said("Restore Only This")?.click(); await soon(() => !S.history.isOpen());
+      check("History: what was pressed comes back, whatever is clicked meanwhile", S.editor.getText() === version); await again();
+      window.api.keepVersion = async () => { throw new Error("the disk is full"); }; await open(); row("copy:4").click(); await shown(2); said("Restore This Version").click(); await soon(() => text().includes("the disk is full"));
+      check("History: nothing is replaced when the text there is cannot be kept", S.history.isOpen() && S.editor.getText() === start && !!said("Restore Anyway"), text());
+      said("Restore Anyway").click(); await soon(() => !S.history.isOpen()); check("... unless the person says so", S.editor.getText() === version); window.api.keepVersion = real.keepVersion; await again();
+      window.api.historyText = (p, id) => (id === "copy:4" ? Promise.reject(Object.assign(new Error("gone"), { status: 410 })) : real.historyText(p, id)); const third = window.FIXTURES.history.versions[1].body;
+      await open(); row("copy:3").click(); await shown(); for (let n = 0; n < 9 && H().diff.changes.length; n++) { said("Restore Only This").click(); said("Restore Only This")?.click(); await sleep(30); await shown(); }
+      check("History: change after change gives the version, also when the newest one cannot be read and every click is a double one", S.editor.getText() === third); window.api.historyText = real.historyText; await again();
+      // older versions come in pages, also while a name is being typed; a name that is being typed is kept when the view closes from outside
+      window.api.history = async (p, before) => { const r = await real.history(p), at = before ? r.versions.findIndex(v => v.id === before) + 1 : 0; await sleep(before ? 60 : 0); return { ...r, versions: r.versions.slice(at, at + 2), more: at + 2 < r.versions.length }; };
+      await open(); const few = $$("#history .hvRow").length; row("copy:4").click(); await shown(2); said("Show Older Versions").click(); $("#history .hvMore").click(); said("Name This Version…").click(); $("#history .hvRow input").value = "Half"; await sleep(120);
+      const typing = !!$("#history .hvRow input"), names = []; window.api.nameVersion = async (...a) => { names.push(a.slice(1).join()); return real.nameVersion(...a); }; window.appCommand("view.split"); await sleep(30);
+      check("History: a name that is being typed stays while older versions come, and is kept when the view closes", typing && !S.history.isOpen() && names.join() === "copy:4,Half", names.join() + " " + typing);
+      window.api.nameVersion = real.nameVersion; await open(); const every = (await real.history("report.md")).versions.length; for (let n = 0; n < 9 && said("Show Older Versions"); n++) { const had = H().versions.length; said("Show Older Versions").click(); await soon(() => H().versions.length > had); await sleep(20); }
+      check("History: Show Older Versions brings them, to the last", H().versions.length === every && every > few, H().versions.length + " of " + every); window.api.history = real.history; await again();
+      const other = "notes.md", kept = []; window.api.readFile = async p => { await sleep(120); return real.readFile(p); }; window.api.keepVersion = async (...a) => { kept.push(a); return real.keepVersion(...a); };
+      await open(); const coming = window.appOpen(other); window.appCommand("file.history"); await coming; await sleep(40);
+      check("History closes when another file comes in front, and keeps nothing of it", S.cur === other && !S.history.isOpen() && !kept.length && !$("#work").inert); window.api.readFile = real.readFile; window.api.keepVersion = real.keepVersion; await window.appOpen("report.md");
+      await open(); row("copy:4").click(); await shown(2); said("Restore This Version").click(); await soon(() => !S.history.isOpen()); const beside = !$("#historyNote").hidden; await window.appOpen(other); await sleep(20);
+      check("History: the line belongs to its text and goes with another file", beside && $("#historyNote").hidden); await window.appOpen("report.md"); check("... whose text stays as it was brought back", S.editor.getText() === version); await again();
+      window.appCommand("view.plainBox"); await sleep(60); await open(); row("copy:4").click(); await shown(2); said("Restore Only This").click(); await shown(1); const one = S.editor.getText() !== start; said("Undo").click(); await shown(2);
+      check("History: Undo works in the plain box too", S.editor.kind === "textarea" && one && S.editor.getText() === start, S.editor.kind);
+      said("Restore This Version").click(); await soon(() => !S.history.isOpen()); said("Undo").click(); await sleep(40); check("... and for a whole version", S.editor.getText() === start); window.appCommand("view.codeMirror"); await sleep(60);
+      S.editor.change([{ from: 0, to: S.editor.getText().length, insert: was }]);
+    }
 
     // export and build menus
     $("#buildMore").click(); check("the menu beside Build has no row that does nothing", !$$(".popover .mi").some(m => /sample|prototype|pick:/.test(m.textContent)) && clickMenuHas("Show Build Log")); clickMenu("Export As");

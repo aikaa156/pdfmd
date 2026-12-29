@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Colophon</title>
-<meta name="colophon-version" content="0.6.62">
+<meta name="colophon-version" content="0.6.63">
 <script src="js/look.js"></script>
 <link rel="stylesheet" href="css/icons.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/history.css">
 <link rel="stylesheet" href="css/reader.css">
 <link rel="stylesheet" href="css/setup.css">
 </head>
@@ -21,9 +22,9 @@
     <nav id="rail">
       <button data-panel="files" title="Files and outline" aria-label="Files and outline"><i class="i i-files"></i></button>
       <button data-panel="search" title="Search all files" aria-label="Search all files"><i class="i i-search"></i></button>
-      <!-- Checks and History have their panels but no data yet: hidden until they work -->
+      <!-- Checks has its panel but no data yet: hidden until it works -->
       <button data-panel="checks" hidden title="Checks (pdfmd --check)"><i class="i i-warn"></i><span id="checkBadge" class="badge"></span></button>
-      <button data-panel="history" hidden title="History"><i class="i i-history"></i></button>
+      <button id="historyBtn" data-tip="file.history" aria-label="History"><i class="i i-history"></i></button>
       <span class="grow"></span>
       <button data-panel="settings" title="Settings" aria-label="Settings"><i class="i i-settings"></i></button>
     </nav>
@@ -82,6 +83,7 @@
       </div>
       <div id="noFile" class="project-start" hidden>No file is open. Choose one in the sidebar.</div>
       <div id="outsideNotice" hidden><span role="status"></span></div>
+      <div id="historyNote" hidden></div>
       <div id="hint" hidden></div>
       <div id="editor"></div>
       <div id="viewer" hidden></div>
@@ -102,6 +104,7 @@
     <button type="button" id="stMdz" hidden></button><span id="stBuild"></span><span id="stCore" class="dim" title="Where the data comes from">core: fixtures (prototype)</span>
   </footer>
   <div id="find" hidden></div>
+  <div id="history" role="region" hidden></div>
 </div>
 <div id="toast" hidden></div>
 <dialog id="dialog"></dialog>
@@ -127,6 +130,8 @@
 <script src="js/findbar.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/merge.js"></script>
+<script src="js/historydiff.js"></script>
+<script src="js/history.js"></script>
 <script src="js/mdz.js"></script>
 <script src="js/share.js"></script>
 <script src="js/setup.js"></script>

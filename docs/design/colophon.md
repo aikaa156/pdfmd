@@ -1,5 +1,5 @@
 # Design: Colophon, the GUI, its API and what is planned around it (draft 1, public-safe body)
-True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader and the print window as of Colophon 0.6.62 (2026-12-30).
+True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader and the print window as of Colophon 0.6.63 (2026-12-30).
 Marks: [exists] found in the checkout; [docs] documented (gui/mac/README.md, gui/web/README.md, gui/win/README.md, docs/reference.md).
 The name "Colophon" is probably going to be given up: another well-maintained project holds it, and the author would leave
 it to them. The app, the command (`colophon`) and the bundle id keep their names until a new one is chosen (Decisions
@@ -222,8 +222,7 @@ editor's preview pane already does. Nothing native is laid over the page.
   A button appears with the thing it opens. The first bar costs about 50 ms when a window opens, later ones about 35 ms
   (measured on a busy machine; it is AppKit's own work).
 - Formatting lives in the menus, the keys and the Insert button. The Log is reached from a failed build and from the menu.
-- Search, Checks and History have no button until they work (agreed for Checks and History, which are hidden since
-  Colophon 0.4.37; the page's Search works).
+- What does not work yet has no button (agreed for Checks, hidden since Colophon 0.4.37; Search and History work).
 - **Mac**: no menu row in the window (agreed); the unified toolbar.
 - **Tabs on the Mac** are the system's own window tabs. The tab bar appears with the second file. A click in the sidebar
   goes to the file's tab or opens one; Cmd-T, Cmd-1 to Cmd-8 and dragging a tab out work as they do today. The sidebar,
@@ -712,7 +711,7 @@ the older design for PDFKit on the Mac, from 2026-11-03; its facts about the for
 
 ### Studio connected to the core
 Partly built: Build is a job of the server (3.35.98: a file and an engine, a PDF), and so is an export (3.35.201: a file, a format and an
-output). The page's Checks, History and Settings values are fixtures.
+output). The page's Checks and Settings values are fixtures.
 - The export table is one file, `lib/pdfmd_serve/formats.json`, which `GET /api/formats` answers with. A request names a format, never pdfmd's
   words, so that a page cannot pass an option (a filter, a path of a program). The Mac app carries a copy of the
   file (`gui/mac/build.sh`) and makes its menu and `colophon export` from it (Colophon 0.5.62).
@@ -889,8 +888,15 @@ keeping stable IDs), non-blocking `.hst` fault handling (read-only, held lock ti
 overwritten by studio or terminal writers, a link that must not be followed, disk full). Known and left: with a shared backup folder the
 names of an unpacked document's own `.hst` go out of sight once the shared one begins, and compiles moved into the notes come
 back from `NAME.unpacked/NAME.hst` with the next stamped build. Also built:
-exclusions for the PDF reader window, protected `.mdz`, paths outside the project and unsaved text folders. Still open:
-the History view and restore in the page, the `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
+exclusions for the PDF reader window, protected `.mdz`, paths outside the project and unsaved text folders. The view in
+the page is built (`gui/web/js/history.js`, the comparison in `historydiff.js`): it lies over the window, opens on the
+newest version that differs, and compares with the text now, the version before or any other. One change, or the whole
+version, comes back as one step of Undo, and only when the comparison is with the text now. Before a whole version comes
+back the text of the window is kept, saved or not (`POST /api/history` with `text`); if that fails nothing is replaced
+unless the person says so. Constants, not settings: lines count as one changed line when half their words are the
+same, runs of fewer than three equal words between changes are joined, the list folds older days above 20
+versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there, the
+`pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
 The branch opens Colophon 0.7 (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
 The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
 branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
@@ -913,8 +919,7 @@ The offer to use git stands under the list, also for somebody who left it out in
 - What goes in: the document, its parts and its settings files, not the whole folder; never what `.gitignore` names, nor binaries other than its pictures.
 - To know: `git push --all` and `--mirror` send this branch along, an ordinary `git push` does not. Taking a version out for good means writing the branch anew and
   clearing git's leftovers; a copy that was pushed stays where it went. The viewer has to say so.
-- What exists today: `backup:` in pdfmd (off by default; a copy of the source, and with `pdfs: N` of the PDF, after each good build). The page's History panel
-  is hidden and holds sample data.
+- What exists beside it: `backup:` in pdfmd (off by default; a copy of the source, and with `pdfs: N` of the PDF, after each good build).
 
 The older design:
 - One panel, two lanes: EDITS from git when the folder is a repository (log, diff, restore); BUILDS from `.hst` and the

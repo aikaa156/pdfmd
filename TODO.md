@@ -13,10 +13,8 @@ wanted yet, and the last section holds ideas that nobody has agreed to.
 
 ## First: the next release
 
-What the release waits for: History that can be used in Colophon (the list, a comparison, restore), a try by hand on the Mac and on Windows, and
+What the release waits for: the author's word, a try by hand on the Mac and on Windows, and
 a green run of the full tests on that state. Everything else on this page comes after it.
-
-- [ ] History, before the release: its window with the list, the comparison and restore [colophon.md: History panel]
 
 ## After it, from the queue of November
 
@@ -191,7 +189,7 @@ is low priority.
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
-- [ ] History, after it: the `pdfmd/history` branch (opens Colophon 0.7), the limit of the copies and git offered by the notice, permanent deletion, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
+- [ ] History, after it: the `pdfmd/history` branch (opens Colophon 0.7), the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
 - [ ] Colophon: search the output PDF in the result pane beside the text and pair places with it; a match in a footnote counts once [colophon.md: Search in the live view]
 - [ ] Colophon: every colour a variable, and one strip that folds, for page and reader [colophon.md: Colours as variables, and one strip]
 - [ ] Colophon's PDF reader: try its new states on Windows by hand, bring them to the Mac, then the box of options [colophon.md: PDF reader: states, look and menu]

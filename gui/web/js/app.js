@@ -20,7 +20,7 @@
   const PLATFORM = "browser";    // the platform this page runs as: rows whose `platforms` lack it are hidden. "browser" in the apps too: a row for the Mac alone belongs to the Mac's own Settings window, and would do nothing here
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
-              engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, historyLane: "edits", sideTab: "General", searchQ: "",
+              engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, sideTab: "General", searchQ: "",
               left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {} };      // where the caret was in the files that were closed
 
   // ---------- small helpers ----------------------------------------------------------------------------------------------------
@@ -307,7 +307,7 @@
   function tabsBeyond() { const box = $("#tabs"); box.classList.toggle("before", box.scrollLeft > 1); box.classList.toggle("after", box.scrollWidth - box.clientWidth - box.scrollLeft > 1); }
   function renderTabs() {
     if (!held?.moved) drawTabs();      // a tab that is being dragged is not taken from under the hand: they are drawn when it is let go
-    renderNotice();
+    renderNotice(); historyFollows();
     reportState();
     showEnds();
     keepTabs();
@@ -1053,12 +1053,6 @@
     } else if (S.panel === "checks") {
       const c = await api.checks(); panel.append(el("h3", {}, "Checks"), el("div", { className: "dim small", style: "padding:0 12px 6px" }, c.note));
       for (const it of c.items) panel.append(el("div", { className: "item", onclick: () => openFile(it.file, it.line) }, el("div", { className: "t" }, el("span", { className: "lvl " + it.level }, it.level.toUpperCase()), it.file + ":" + it.line), el("div", { className: "s" }, it.message)));
-    } else if (S.panel === "history") {
-      const h = await api.history(); panel.append(el("h3", {}, "History"), el("div", { className: "dim small", style: "padding:0 12px 6px" }, h.note));
-      const lanes = el("div", { className: "lanes" }, el("div", { className: "seg" }, ...["edits", "builds"].map(l => el("button", { className: S.historyLane === l ? "on" : "", textContent: l === "edits" ? "Edits (git)" : "Builds (.hst)", onclick: () => { S.historyLane = l; renderSide(); } }))));
-      panel.append(lanes);
-      if (S.historyLane === "edits") for (const e of h.edits) panel.append(el("div", { className: "item", onclick: () => diffDialog(e, h) }, el("div", { className: "t" }, e.title), el("div", { className: "s" }, `${e.id} · ${e.when.slice(0, 16).replace("T", " ")} · ${e.files.join(", ")} · +${e.plus} −${e.minus}`)));
-      else for (const b of h.builds) panel.append(el("div", { className: "item", onclick: () => { setView("log"); toast("Build record " + b.id + (b.ok ? "" : ": " + b.why)); } }, el("div", { className: "t" }, el("span", { className: b.ok ? "ok" : "bad" }, b.ok ? "✓ " : "✗ "), b.title), el("div", { className: "s" }, `${b.id} · ${b.when.slice(0, 16).replace("T", " ")} · ${b.seconds} s` + (b.why ? " · " + b.why : ""))));
     } else if (S.panel === "settings") {
       settingsPanel(panel);
     }
@@ -1223,16 +1217,33 @@
     if (key === "focusLeaveButton") document.body.dataset.focusButton = flag("focusLeaveButton") ? "on" : "off";
     if (key === "renderAutoMaxLines" || key === "renderDelayMs") toast(key + " = " + setting(key));
   }
-  function diffDialog(e, h) {
-    const d = $("#dialog"); d.textContent = ""; const diff = h.diff[e.id];
-    d.append(el("h2", {}, e.title), el("div", { className: "dim small", style: "margin-bottom:8px" }, `${e.id} · ${e.files.join(", ")} · +${e.plus} −${e.minus}`));
-    if (diff) { const pre = el("pre", { className: "diff" }); diff.split("\n").forEach(l => pre.append(el("div", { className: l[0] === "+" ? "a" : l[0] === "-" ? "d" : l[0] === "@" ? "h" : "" }, l || " "))); d.append(pre); }
-    else d.append(el("div", { className: "dim" }, "This sample has no diff stored for this edit. The real one is `git diff` of the folder, drawn here."));
-    d.append(el("div", { className: "buttons" }, el("button", { className: "btn", disabled: true, title: "needs the core (git restore)", textContent: "Restore this version" }), el("button", { className: "btn primary", textContent: "Close", onclick: () => d.close() })));
-    d.showModal();
-  }
-
   // ---------- chrome: menus, layouts, views, splitters ---------------------------------------------------------------------------
+  // ---------- History (js/history.js): it lies over the window, which can do nothing meanwhile -------------------------------------
+  function historyNote(note) {                 // the line over the text after a version was restored: {when, path, was, after}; it goes with the next change of the text and with another file
+    const box = $("#historyNote"); box.hidden = !note; box.replaceChildren(); S.restored = note; if (!note) return;
+    const says = el("span", {}, S.words.history.restored.replace("{{when}}", () => note.when)); says.setAttribute("role", "status");
+    const undo = () => { const there = noteHolds(); historyNote(null); if (there) undoTo(note.was); };
+    box.append(says, ...[["undo", undo], ["open", () => S.history.open()]].map(([word, run]) => el("button", { type: "button", className: "btn", textContent: S.words.history[word], onclick: run })));
+  }
+  const noteHolds = () => S.cur === S.restored.path && !file()?.view && S.editor.getText() === S.restored.after;
+  // A file came in front, or its text changed: the line over the text and an open History view hold only for the one they were made for.
+  function historyFollows() { if (S.restored && !noteHolds()) historyNote(null); if (S.history?.isOpen() && S.history.state().path !== S.cur) S.history.close(); }
+  function undoTo(was) {                       // the editor's own step back; where it has none (a plain box after a change without the focus), the text is put back
+    S.editor.undo(); const now = S.editor.getText(); if (now !== was) S.editor.change([{ from: 0, to: now.length, insert: was }]);
+  }
+  function startHistory() {
+    const behind = ["#topbar", "#sidebar", "#splitSide", "#work", "#status", "#find", "#leaveFocus"];
+    const through = run => { behind.forEach(s => ($(s).inert = false)); try { run(); } finally { if (view.isOpen()) behind.forEach(s => ($(s).inert = true)); } };      // an editor that takes no focus keeps no Undo
+    const view = AppHistory.start({ box: $("#history"), api, words: () => S.words.history, path: () => (file() && !file().view ? S.cur : null), now: () => S.editor.getText(), locked: () => !!S.mdz?.readOnly(),
+      apply: edits => through(() => S.editor.change(edits)), undo: was => through(() => undoTo(was)), headings: AppOutline.headings, menu: showAt, toast, note: historyNote,
+      left: () => { behind.forEach(s => ($(s).inert = false)); document.body.classList.remove("in-history"); S.editor.focus(); },
+      copy: async text => { const [, stem, end] = /^(.*?)(\.[^./]*)?$/.exec(S.cur); let n = 2; while (S.project.tree.some(t => t.name === stem + "-" + n + (end || ""))) n++;
+        const name = stem + "-" + n + (end || ""); await api.createFile(name, text); S.project = await api.project(); await openFile(name); } });
+    S.history = { ...view, open: () => {
+      if (view.isOpen()) return view.close(); if (!file() || file().view) { toast(S.words.history.noText); return; }
+      if (S.project.unsaved) { toast(S.words.history.unsaved, 5000); return; }
+      if (S.find?.isOpen()) S.find.close(); historyNote(null); behind.forEach(s => ($(s).inert = true)); document.body.classList.add("in-history"); return view.open(); } };
+  }
   function setLayout(l) {
     if (l === "tab" && window.NATIVE) return;
     if (l === "tab") { window.open(location.pathname + "#preview", "app-preview"); toast("Preview opened in a browser tab; it follows this page"); return; }
@@ -1292,7 +1303,7 @@
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
-    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
+    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.history": () => S.history.open(), "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
     "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),
@@ -1321,7 +1332,7 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",
@@ -1339,6 +1350,12 @@
     if (document.body.inert) return;
     if (S.waiting) { e.preventDefault(); e.stopPropagation(); S.waiting(e); return; }          // a new shortcut is being pressed (settings)
     if (pops.length && menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (S.history?.isOpen()) {                        // the keys are its own; the window's commands wait, but for its own one, closing the window and Undo
+      const id = S.keys.get(AppKeys.pressed(e)), typed = e.target.closest?.("input");
+      if (S.history.key(e) || (id && !typed)) { e.preventDefault(); e.stopPropagation(); }
+      if (id === "file.history" || id === "file.closeWindow") COMMANDS[id](); else if (AppKeys.pressed(e) === keyOf("edit.undo") && !typed) { e.preventDefault(); S.history.undo(); }
+      return;
+    }
     if (e.key === "Escape" && S.layout === "focus") {
       if (S.find?.isOpen()) { e.preventDefault(); e.stopPropagation(); S.find.close(); return; }
       setLayout("split");
@@ -1389,7 +1406,7 @@
   for (let n = 1; n <= 8; n++) COMMANDS["tab" + n] = () => { const p = S.tabs[n - 1]; if (p) openFile(p); };
   COMMANDS.tabLast = () => { const p = S.tabs[S.tabs.length - 1]; if (p) openFile(p); };   // command-9: the last tab, whatever their number
   // The native window opens a file of the project in a tab (the file it was editing); false when there is no such file.
-  window.appOpen = async path => { try { await openFile(path); return true; } catch (e) { toast("Could not open " + path + ": " + (e.message || e)); return false; } };
+  window.appOpen = async path => { S.history?.close(); try { await openFile(path); return true; } catch (e) { toast("Could not open " + path + ": " + (e.message || e)); return false; } };
   // The cross of a tab (true = it is closed), and a tab put in another place, counted from 0 among the others.
   window.appCloseTab = async path => { if (!S.tabs.includes(path)) return false; await closeTab(path); return !S.tabs.includes(path); };
   window.appMoveTab = (path, index) => {
@@ -1498,7 +1515,7 @@
   // The text beside its marks: what the page shows of it is made anew.
   function textTaken(path) {
     if (path !== S.cur) return;
-    countText();
+    historyFollows(); countText();
     if (S.panel === "files") renderSide();       // the outline
     renderLive(false, true);
   }
@@ -1614,7 +1631,11 @@
   }
   window.addEventListener("focus", () => { if (S.project) { checkDisk(); findPdf(); } });
   COMMANDS.checkDisk = () => checkDisk();
-  window.appCommand = name => { const c = COMMANDS[NAMES[name] || name]; if (!c) return false; c(); return true; };
+  window.appCommand = name => {
+    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c) return false;
+    if (S.history?.isOpen()) { if (id === "edit.undo") { S.history.undo(); return true; } if (!/^(file\.(history|closeWindow)|app\.)/.test(id)) S.history.close(); }      // a menu outside the page: the view gives way first
+    c(); return true;
+  };
   window.appHas = name => (NAMES[name] || name) in COMMANDS;
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
   function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
@@ -1716,6 +1737,7 @@
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
     mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
+    startHistory(); $("#historyBtn").onclick = () => COMMANDS["file.history"]();
     $("#createFirstFile").onclick = () => newFile().catch(e => toast(e.message));
     $("#chooseMain").onclick = chooseMain;
     $("#liveMore").onclick = () => showAt($("#liveMore"), ["view.scrollTogether", "view.markSource"].map(c => ({ label: titleOf(c), check: CHECKED[c](), run: COMMANDS[c] })));
