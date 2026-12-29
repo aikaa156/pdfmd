@@ -106,11 +106,25 @@ def heap_note(error, arguments):
     return error
 
 
-def run(arguments, **kwargs):
-    """Run with the cap, keeping the original diagnostic and naming its setting on heap overflow."""
+def _told(arguments, started, *, input=None, capture_output=False, timeout=None, **kwargs):
+    """`subprocess.run()` that hands the process to `started` first, so that another thread can end it."""
+    if capture_output:
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with subprocess.Popen(arguments, stdin=None if input is None else subprocess.PIPE, **kwargs) as process:
+        try:
+            started(process)
+            out, err = process.communicate(input, timeout=timeout)
+        except BaseException:
+            process.kill()
+            raise
+        return subprocess.CompletedProcess(arguments, process.returncode, out, err)
+
+
+def run(arguments, *, started=None, **kwargs):
+    """Run with the cap, keeping the original diagnostic and naming its setting on heap overflow. `started` gets the process as soon as it runs."""
     arguments = command(arguments)
     try:
-        done = subprocess.run(arguments, **kwargs)
+        done = subprocess.run(arguments, **kwargs) if started is None else _told(arguments, started, **kwargs)
     except subprocess.CalledProcessError as error:
         error.stderr = heap_note(error.stderr, arguments)
         raise

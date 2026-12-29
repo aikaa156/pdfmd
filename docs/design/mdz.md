@@ -194,6 +194,8 @@ send it) and never shared by two archives.
 - **What a save would write** (`Workspace.changed()`) is told in three words: nothing, `results` (a PDF or another result beside a document of its name that a build record knows and nobody changed since, the build history, backups) or `text`: also a PDF with somebody's marks. Closing asks only for
   `text`; mere results are saved without a question, unless another program changed the archive meanwhile. In a protected folder nothing builds, so any change is `text`.
 - **An archive that is gone** (moved, renamed, deleted) leaves its folder as what may be the last copy: closing asks, nothing is written at the old place unasked, and the folder waits for the next start.
+- **Closing takes the folder away**, after it ended a build and the live view's Pandoc (`Core.end_views()`): Windows removes no folder that a program works in. One that stays all the same is marked `closed`, is
+  never offered as work, and goes with the next opening of any archive.
 - **A lock of the system's** says that a program has the folder open; it ends with the program. A folder without one that holds something unsaved was left by a crash and is offered (`left_over()`, `resume()`); one
   without changes is taken away. `look()` also names the archives still in use, so a window that starts again does not take "in use" for "nothing left".
 

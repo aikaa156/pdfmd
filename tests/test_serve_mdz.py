@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -208,6 +209,30 @@ class Saving(Served):
         self.assertTrue(self.ask("DELETE", "/api/mdz", {})["closed"])
         self.assertIn("report.pdf", self.names(self.archive))
         self.assertFalse(self.space.root.exists())
+
+    def test_closing_ends_the_live_view(self):
+        """Windows removes no folder that a program works in, and the live view's Pandoc works in the project's."""
+        from pdfmd_serve import core as serve
+
+        started, answers = [], []
+
+        def slow(command, **options):
+            told = options.pop("started")
+            options["timeout"] = 60
+            return pandoc_run([sys.executable, "-c", "import time; time.sleep(60)"], started=lambda process: (told(process), started.append(process), there.set()), **options)
+
+        pandoc_run, there = serve.pandoc_run, threading.Event()
+        with mock.patch.object(serve, "pandoc_run", slow), mock.patch.object(self.core, "which", lambda name: name):
+            view = threading.Thread(target=lambda: answers.append(self.core.handle("POST", "/api/render", {"path": "report.md", "text": "# Hi\n"})))
+            view.start()
+            self.assertTrue(there.wait(30), answers)
+            self.assertIsNone(started[0].poll())
+            self.assertTrue(self.ask("DELETE", "/api/mdz", {})["closed"])
+            self.assertIsNotNone(started[0].poll())
+            self.assertFalse(self.space.root.exists())
+            view.join(30)
+        self.assertFalse(view.is_alive())
+        self.assertGreaterEqual(answers[0][0], 400)
 
     def test_closing_refuses_to_lose_text(self):
         self.write("# Mine\n")

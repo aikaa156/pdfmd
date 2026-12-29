@@ -29,6 +29,7 @@ from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_cod
 
 STATE = "workspace.json"
 LOCK = "lock"
+CLOSED = "closed"          # in a folder that was closed and could not be taken away
 
 
 class InUse(Exception):
@@ -37,6 +38,16 @@ class InUse(Exception):
 
 class CodeChanged(Exception):
     """The code is not what the person was asked about."""
+
+
+def _take_away(root: Path) -> None:
+    """Removes a closed folder. Windows keeps one that another program works in or holds open: it is marked then, and the next opening tries again."""
+    shutil.rmtree(root, ignore_errors=True)
+    if root.is_dir():
+        try:
+            (root / CLOSED).touch()
+        except OSError:
+            pass
 
 
 def _lock(root: Path):
@@ -241,7 +252,7 @@ class Workspace:
         kept = close_editing(self.record, first=self.root / STATE)
         self.unlock()
         if kept is None:
-            shutil.rmtree(self.root, ignore_errors=True)
+            _take_away(self.root)
         return kept
 
     def _keep(self) -> None:
@@ -253,6 +264,9 @@ def open_archive(archive: Path, place: Path) -> Workspace:
     """Unpacks ``archive`` into a new folder below ``place``. Raises MdzError for an archive that is refused, and leaves nothing then."""
     archive = Path(os.path.abspath(archive))
     place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for old in _roots(place):
+        if (old / CLOSED).is_file():
+            _take_away(old)
     root = place / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
     root.mkdir(mode=0o700)
     root = root.resolve()

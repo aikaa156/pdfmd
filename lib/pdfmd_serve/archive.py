@@ -116,6 +116,7 @@ def finish(studio, *, discard: bool = False):
             pass                                                   # a PDF that can be built again
     if studio.root in (Path.cwd().resolve(), *Path.cwd().resolve().parents):
         os.chdir(archive.root.parent)                              # Windows removes no folder that is a program's working one
+    studio.end_views()
     kept = archive.close()
     for file in (studio._pin_file(), studio._folder_file(studio.tabs)):
         if file is not None:

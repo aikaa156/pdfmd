@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.47 — 2026-12-29
+
+Pre-edit state: commit `eed11717`.
+
+**On Windows, closing an `.mdz` could leave its unpacked folder behind.** Closing ended a
+running build but not the live view: its Pandoc works in the project's folder, and Windows
+removes no folder that a program works in. The error was not reported, and nothing took
+the folder away later. The first run on a real Windows PC showed it: the files were gone,
+their empty folders stayed. Now closing ends the live view's Pandoc first, with what it
+started. A folder that stays all the same is marked, and the next opening of an archive
+takes it away. Discarding an unsaved text does the same: there a running live view could
+make Windows refuse.
+
+That Pandoc was the program that held the folder on that PC is concluded from the code,
+not seen; the mark covers any other one.
+
+Tests: a program that works in the folder when the archive is closed (on Windows this is
+the fault itself) and a folder that stays, beside one that another program is just making.
+
 ## v3.36.46d — 2026-12-29 — Colophon 0.6.37
 
 Pre-edit state: commit `882ada2d`.

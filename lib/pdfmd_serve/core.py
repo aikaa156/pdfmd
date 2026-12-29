@@ -382,6 +382,7 @@ class Core:
         self.pdf_of = pdf_of or (lambda path: (path.with_suffix(".pdf"), [path]))        # a document or a part -> its PDF, and the files that hold its text
         self.job = None                         # the running build, or the last one
         self.closed = False
+        self.views: set | None = set()          # the Pandoc processes of the live view; None: the folder goes, and none starts any more
         self.lock = threading.Lock()
         self.pins = pins                        # the folder that remembers which main document was pinned; None: until the server ends
         self.session_pin: str | None = None
@@ -595,9 +596,15 @@ class Core:
         with self.lock:
             if self.job is not None:
                 self.job.stop()
+            if self.unsaved is not None:
+                self.end_views()
             if self.unsaved is not None and Path.cwd().resolve() == self.root:
                 os.chdir(self.unsaved)          # Windows removes no folder that is a program's working one
-            drop(self.unsaved or self.root, self.root)
+            try:
+                drop(self.unsaved or self.root, self.root)
+            except (ApiError, OSError):
+                self.views = set()              # the folder is still here, and so is its live view
+                raise
             for file in (self._pin_file(), self._folder_file(self.tabs)):
                 if file is not None:
                     file.unlink(missing_ok=True)
@@ -868,6 +875,29 @@ class Core:
         job.stop()
         return 200, {"job": job.id}
 
+    def _view_started(self, process) -> None:
+        views = self.views
+        if views is not None:
+            for ended in [one for one in views if one.poll() is not None]:
+                views.discard(ended)
+            views.add(process)
+        if self.views is None:                      # the folder went in the meantime
+            process.kill()
+
+    def end_views(self) -> None:
+        """Before the project's folder is taken away: the live view's Pandoc works in it, and Windows removes no folder that is a program's working one."""
+        from pdfmd_base.process import end_process_tree
+
+        from .jobs import STOP_GRACE_SECONDS
+        views, self.views = self.views or (), None
+        for process in list(views):
+            if process.poll() is None:
+                end_process_tree(process)           # with what it started: `pandoc` can be a small program that starts the real one
+                try:
+                    process.wait(STOP_GRACE_SECONDS)
+                except subprocess.TimeoutExpired:
+                    pass
+
     def close(self) -> None:
         """The server ends: a build that still runs ends with it, and none starts any more."""
         with self.lock:
@@ -998,7 +1028,7 @@ class Core:
                 # the filters open only what is inside the project (and pdfmd's own places): a name in the text is not a way out of it
                 extra, environment = stack.enter_context(contained(self.root, command, places))
                 done = pandoc_run(command + extra, input=rendered_text.encode("utf-8"), capture_output=True, cwd=str(folder),
-                                      timeout=RENDER_TIMEOUT, env=environment)
+                                      timeout=RENDER_TIMEOUT, env=environment, started=self._view_started)
         except subprocess.TimeoutExpired:
             raise ApiError(504, "timeout", f"pandoc did not answer in {RENDER_TIMEOUT} s") from None
         except OSError as error:

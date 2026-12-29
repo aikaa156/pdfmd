@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -498,6 +499,21 @@ class SavingAndClosing(WorkspaceBase):
         made = self.opened(self.pack({"report.md": "# Hi\n"}))
         self.assertIsNone(made.close())
         self.assertFalse(made.root.exists())
+
+    def test_a_folder_that_stays_is_taken_away_by_the_next_opening(self):
+        """Windows removes no folder that another program works in or holds open."""
+        archive = self.pack({"report.md": "# Hi\n"})
+        made = self.opened(archive)
+        real = shutil.rmtree
+        with mock.patch.object(workspace.shutil, "rmtree", lambda path, **options: real(Path(path) / "mdz", ignore_errors=True)):
+            self.assertIsNone(made.close())
+        self.assertTrue(made.root.is_dir())
+        self.assertEqual(workspace.look(self.place), ([], []))
+        fresh = self.place / "20990101-000000-abcdef"          # another program is just making it
+        fresh.mkdir()
+        again = self.opened(archive)
+        self.assertFalse(made.root.exists())
+        self.assertTrue(fresh.is_dir() and again.folder.is_dir())
 
     def test_closing_keeps_a_repository(self):
         archive = self.pack({"report.md": "# Hi\n"})
