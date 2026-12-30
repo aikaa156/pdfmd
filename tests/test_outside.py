@@ -26,6 +26,7 @@ import isolation_support  # noqa: E402,F401  (the run's own cache, config and da
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 
+import pdfmd  # noqa: F401  (binds the settings used by the archive reader)
 from pdfmd_routing.outside import _equation, _Html, _joined, _Maker, _typst_is_text
 from pdfmd_serve import Core
 from pdfmd_serve.shell import Server
@@ -576,6 +577,46 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertEqual(self.ask("DELETE", f"/api/outside?id={one['id']}")[0], 200)
         self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".png")], [])
         self.assertEqual(self.ask("DELETE", f"/api/outside?id={one['id']}")[1]["code"], "no_outside")
+
+    @staticmethod
+    def packed(files):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+        return data.getvalue()
+
+    @PANDOC
+    def test_archive_main_only(self):
+        self.core.outside_bytes = 10000
+        data = self.packed({"manifest.json": '{"entryPoint":"parts/main.md"}',
+                            "parts/main.md": "---\npapersize: a5\n---\n\n# Main only\n\n![](img/a.png) ![](gone.png)",
+                            "parts/img/a.png": PNG, "parts/main.lua": "-- ignored", "index.md": SECRET,
+                            "parts/settings.yml": SECRET, "other.png": PNG})
+        status, item = self.take("Notes.MDZ", data)
+        self.assertEqual(status, 201, item)
+        self.assertEqual(item["name"], "Notes.MDZ")
+        self.assertEqual(item["pictures"], [{"name": "img/a.png", "size": len(PNG)}])
+        self.assertEqual(self.take("gone.png", PNG, item["id"])[1]["code"], "picture")
+        result = self.made(item["id"], "html")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["left_out"]["missing"], ["gone.png"])
+        self.assertIn("papersize", result["left_out"]["settings"])
+        self.assertCountEqual(result["left_out"]["archive"], ["parts/main.lua", "index.md", "parts/settings.yml", "other.png"])
+        name, html = self.bytes_of("/api/result?id=" + result["result"]["id"])
+        self.assertEqual(name, "Notes.html")
+        self.assertIn(b"Main only", html)
+        self.assertIn(b"data:image/png;base64", html)
+        self.assertNotIn(SECRET.encode(), html)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_archive_refusals(self):
+        for data in (b"broken", self.packed({"a.md": "", "b.md": ""}), self.packed({"index.md": "", "../out.png": PNG})):
+            status, answer = self.take("x.mdz", data)
+            self.assertEqual(status, 400, answer)
+            self.assertEqual(answer["code"], "mdz")
+        self.assertEqual(self.take("x.mdz", self.packed({"a.md": "a" * 1200}))[0], 413)
+        self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
 
     def test_two_of_one_name(self):
         first, second = self.take("a.md", b"1")[1], self.take("a.md", b"2")[1]
