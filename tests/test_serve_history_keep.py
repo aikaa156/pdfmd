@@ -523,7 +523,7 @@ class RetentionAndSafety(KeepFixture):
         self.assertIn(named.name, names, "person's named copy must never be pruned")
         for path in own:
             self.assertIn(path.name, names, "a copy of the person's, or of an older pdfmd, stays")
-        self.assertEqual([p.read_text(encoding="utf-8") for p in self.automatic()], ["# v2\n", "# v3\n"])
+        self.assertEqual(sorted(p.read_text(encoding="utf-8") for p in self.automatic()), ["# v2\n", "# v3\n"])       # two of one second do not sort by name
 
         # If listing backup dir fails, nothing is pruned
         if not IS_ROOT and os.name != "nt":

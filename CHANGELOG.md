@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.120d — 2026-12-30
+
+Pre-edit state: commit `9a1498fa`.
+
+**Two tests that made the full run on GitHub red without a fault of today:** the known, put
+off faults of Word files with Pandoc 3.1.3 are skipped there and named (TODO.md), so that the
+job shows new ones again. A test of the versions kept by History compared two copies by the
+order of their names, which is another one when both are of the same second; pdfmd itself
+sorts them right.
+
 ## v3.36.120c — 2026-12-30
 
 Pre-edit state: commit `ec3ddab2`.
