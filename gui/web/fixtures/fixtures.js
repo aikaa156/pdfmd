@@ -4792,6 +4792,8 @@ window.FIXTURES = {
    "convert": {
     "one": "1 file",
     "files": "Files",
+    "map": "Map",
+    "engines": "PDF engines ({n})",
     "madeBy": "Made by",
     "auto": "Auto",
     "missing": "Not installed",

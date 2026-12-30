@@ -463,7 +463,9 @@
     const head = el("div", "cvHead", status, undo, all, chooseFiles, stop);
     const filesView = button("", w.files, () => leave());
     const formatsView = button("", w.formats, () => enter());
-    const views = el("div", "cvViews", filesView, formatsView);
+    const mapView = button("", w.map, showMap);
+    mapView.setAttribute("aria-pressed", false);
+    const views = el("div", "cvViews", filesView, formatsView, mapView);
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
@@ -518,7 +520,100 @@
       if (running || !catalogue) return;
       closeCatalogue();
     }
+    let routeObserver;
+    function showMap() {
+      if (running || !files.length || catalogue?.classList.contains("cvMap")) return;
+      leave(); cancelHold?.();
+      const inputs = el("div", "cvInputs", el("h3", "", w.files));
+      for (const path of targets(files, chosen)) inputs.append(el("div", "", path));
+      const writers = el("div", "cvWriters"), outputs = el("div", "cvOutputs");
+      const diagram = el("div", "cvDiagram", inputs, writers, outputs);
+      const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("aria-hidden", "true");
+      diagram.prepend(svg);
+      catalogue = el("div", "cvMap", diagram);
+      tab.append(catalogue);
+      tab.classList.add("cvBrowsing");
+      chooseFiles.hidden = all.hidden = true;
+      filesView.setAttribute("aria-pressed", false);
+      mapView.setAttribute("aria-pressed", true);
+
+      // Each node groups writers with identical routes. The list comes from the running server.
+      const routes = new Map();
+      for (const f of formats) for (const p of f.programs || []) {
+        if (!routes.has(p.name)) routes.set(p.name, { ...p, targets: [] });
+        routes.get(p.name).targets.push(f);
+      }
+      const families = new Map();
+      for (const p of routes.values()) {
+        const key = p.targets.map(f => f.id).join(" ");
+        if (!families.has(key)) families.set(key, { programs: [], targets: p.targets });
+        families.get(key).programs.push(p);
+      }
+      let selected;
+      const groups = new Map();
+      function connect(from, to, node, dashed) {
+        const area = diagram.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+        const x = a.right - area.left, y = a.top + a.height / 2 - area.top;
+        const u = b.left - area.left, v = b.top + b.height / 2 - area.top, mid = (x + u) / 2;
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", "M" + x + " " + y + " C" + mid + " " + y + " " + mid + " " + v + " " + u + " " + v);
+        path.style.stroke = node.style.getPropertyValue("--route");
+        if (dashed) path.setAttribute("stroke-dasharray", "5 5");
+        svg.append(path);
+      }
+      function lines() {
+        svg.replaceChildren();
+        for (const family of families.values()) {
+          if (selected && selected !== family) continue;
+          const dashed = !family.programs.some(p => p.found);
+          connect(inputs, family.node, family.node, dashed);
+          for (const i of new Set(family.targets.map(group))) if (groups.has(i)) connect(family.node, groups.get(i), family.node, dashed);
+        }
+      }
+      function drawOutputs() {
+        groups.clear(); outputs.replaceChildren();
+        const visible = selected ? selected.targets : formats;
+        w.groups.forEach((label, i) => {
+          const members = visible.filter(f => group(f) === i);
+          if (!members.length) return;
+          const section = el("section", "", el("h3", "", label));
+          groups.set(i, section);
+          for (const f of members) {
+            const b = button("", title(f), () => { leave(); enter(f); });
+            b.dataset.format = f.id;
+            if (f.programs?.length && !f.programs.some(p => p.found)) b.className = "dim";
+            b.title = (f.programs || []).map(p => p.title).join(", ") || title(f);
+            section.append(b);
+          }
+          outputs.append(section);
+        });
+        lines();
+      }
+      let index = 0;
+      for (const family of families.values()) {
+        const names = family.programs.map(p => p.title);
+        const label = names.length > 3 ? w.engines.replace("{n}", names.length) : names.join(" · ");
+        const b = family.node = button("", label, () => {
+          selected = selected === family ? null : family;
+          for (const item of families.values()) item.node.setAttribute("aria-pressed", item === selected);
+          drawOutputs();
+        });
+        b.setAttribute("aria-pressed", false);
+        b.style.setProperty("--route", "hsl(" + (212 + 97 * index++) % 360 + " 62% 57%)");
+        b.title = names.join(", ");
+        if (names.length > 3) b.append(el("small", "", family.programs.filter(p => p.found).map(p => p.title).join(", ")));
+        if (!family.programs.some(p => p.found)) b.append(el("small", "", w.missing));
+        writers.append(b);
+      }
+      drawOutputs();
+      routeObserver = new ResizeObserver(lines);
+      for (const node of [diagram, inputs, writers, outputs]) routeObserver.observe(node);
+      catalogue.onkeydown = e => { if (e.key === "Escape") { leave(); mapView.focus(); } };
+    }
     function closeCatalogue() {
+      routeObserver?.disconnect();
+      mapView.setAttribute("aria-pressed", false);
       clearPreview();
       catalogue.remove(); catalogue = null;
       offerLinked([]);
@@ -527,7 +622,8 @@
       formatsView.setAttribute("aria-pressed", false);
       chooseFiles.hidden = false; all.hidden = !chosen.size;
     }
-    function enter() {
+    function enter(initial) {
+      if (catalogue?.classList.contains("cvMap")) leave();
       if (running || catalogue || !files.length) return;
       cancelHold?.();
       const paths = targets(files, chosen), file = paths[0];
@@ -641,6 +737,10 @@
         if (e.target === search && e.key === "ArrowDown") list.querySelector("button")?.focus();
       };
       populate(); search.focus();
+      if (initial) {
+        choose(initial);
+        list.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+      }
     }
 
     function pickFiles() {
@@ -805,7 +905,7 @@
       cancelHold?.();
       if (waiting || building) leave();
     };
-    tab.dispose = () => { stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => { routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path]);
