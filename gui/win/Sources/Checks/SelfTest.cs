@@ -62,6 +62,31 @@ internal static class SelfTest
             finally { Directory.Delete(dir, true); }
         });
 
+        Check("Explorer: never open the selected file or its folder as a project", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var file = Path.Combine(dir, "Два слова.MD");
+                File.WriteAllText(file, "# Report");
+                var target = CommandLineTarget.Parse(new[] { "--convert", file });
+                Equal(file, target.Conversion.Single(), "outside file");
+                var second = Path.Combine(dir, "note.rtf");
+                File.WriteAllText(second, "");
+                True(CommandLineTarget.Parse(new[] { "--convert", file, second, file }).Conversion.SequenceEqual(new[] { file, second }), "multiple files in order");
+                Equal(null, target.Folder, "project folder");
+                Equal(null, target.File, "project file");
+                Equal(null, target.Error, "error");
+                True(CommandLineTarget.Parse(new[] { "--convert", dir }).Error != null, "reject folders");
+                True(CommandLineTarget.Parse(new[] { "--convert" }).Error != null, "require a selection");
+                True(CommandLineTarget.Parse(new[] { "--convert", file + ".docx" }).Error != null, "require an existing file");
+                var pdf = file + ".pdf";
+                File.WriteAllText(pdf, "");
+                True(CommandLineTarget.Parse(new[] { "--convert", pdf }).Error != null, "reject unsupported input");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
         Check("command line: no argument opens the welcome page", () =>
         {
             var target = CommandLineTarget.Parse(Array.Empty<string>());

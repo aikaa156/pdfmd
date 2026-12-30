@@ -39,9 +39,9 @@ internal static class UnsavedSmoke
     {
         var asked = new List<string>();
         var says = MessageBoxResult.Cancel;
-        MainWindow Window()
+        MainWindow Window(params string[] args)
         {
-            var window = new MainWindow(CommandLineTarget.Parse(Array.Empty<string>())) { IsSmoke = true, ShowInTaskbar = false, ShowActivated = false,
+            var window = new MainWindow(CommandLineTarget.Parse(args)) { IsSmoke = true, ShowInTaskbar = false, ShowActivated = false,
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
             window.AnswerForSmoke = text => { asked.Add(text); return says; };
             open.Add(window);
@@ -66,6 +66,36 @@ internal static class UnsavedSmoke
         var waiting = Path.Combine(root, "LOCALAPPDATA", "pdfmd", "studio", "unsaved");
         string[] Folders() => Directory.Exists(waiting) ? Directory.GetDirectories(waiting) : [];
         var home = Directory.CreateDirectory(Path.Combine(root, "My files & more")).FullName;
+
+        var report = Path.Combine(home, "Доклад.md");
+        var letter = Path.Combine(home, "letter.rtf");
+        File.WriteAllText(report, "# Example");
+        File.WriteAllText(letter, @"{\rtf1 Test}");
+        var converter = Window("--convert", report, letter);
+        converter.Show();
+        await converter.StartAsync();
+        var channel = "Smoke" + Guid.NewGuid().ToString("N");
+        var hub = new ConvertHub();
+        hub.ForwardOrListen([], channel);
+        var third = Path.Combine(home, "third.md");
+        File.WriteAllText(third, "# Another");
+        var accepted = await Task.Run(() => new ConvertHub().ForwardOrListen([third], channel));
+        hub.Ready(converter, [report, letter]);
+        checks.Check("Explorer: the source folder stays out of the project", converter.IsUnsaved && converter.Folder != home, converter.Title);
+        checks.Check("Explorer: a later command reaches the open window", accepted &&
+            await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 3", true, Short),
+            "the same tab should have all three files");
+        checks.Check("Explorer: the initial selection and arrivals during startup are selected together",
+            await converter.EvalBoolAsync("document.querySelectorAll('.convertTab .cvPaper[aria-pressed=true]').length === 3") == true,
+            "some files were left out of the batch");
+        var fourth = Path.Combine(home, "fourth.md");
+        File.WriteAllText(fourth, "# Fourth");
+        checks.Check("Explorer: a new selection joins the same tab after startup",
+            await Task.Run(() => new ConvertHub().ForwardOrListen([fourth], channel)) &&
+            await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 4", true, Short),
+            "the fourth file did not reach the tab");
+        converter.CloseForSmoke();
+        await Gone(converter);
 
         // an empty one
         var a = await New();

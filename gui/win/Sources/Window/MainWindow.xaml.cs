@@ -85,7 +85,9 @@ public partial class MainWindow : Window
         }
 
         if (_closed) return;
-        if ((archive ?? _target.Archive) is { } open) await OpenArchiveAsync(open);
+        if (_target.Conversion.Length > 0)
+            await OpenTextAsync(null);
+        else if ((archive ?? _target.Archive) is { } open) await OpenArchiveAsync(open);
         else if (_target.Folder is not null) await OpenFolderAsync(_target.Folder, _target.File);
         else
         {

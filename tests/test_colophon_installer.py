@@ -60,6 +60,21 @@ class Installer(unittest.TestCase):
         self.assertEqual(set(endings) - known, set(), "a type that Colophon has no sign for")
         self.assertEqual(known - set(endings), {"bak", "html5"}, "a type that is offered nowhere")
 
+    def test_convert_is_a_separate_optional_per_user_verb(self):
+        self.assertRegex(section("Tasks"), r'(?m)^Name: "convert"; Description: "Convert with Colophon".*Flags: unchecked')
+        self.assertIn('#include "convert.ish"', section("Registry"))
+        registry = (HERE / "convert.ish").read_text(encoding="utf-8")
+        for ext in ("md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "doc", "docx", "docm", "odt", "ott", "rtf"):
+            self.assertIn(f'#expr Ext = "{ext}", ConvertFile', registry)
+        self.assertEqual(registry.count(", ConvertFile"), 12)
+        verb = registry.split("#sub ConvertFile")[1].split("#endsub")[0]
+        self.assertIn(r"Software\Classes\SystemFileAssociations\.", verb)
+        self.assertIn(r"\shell\Colophon.Convert", verb)
+        self.assertIn('Tasks: convert; Flags: uninsdeletekey', verb)
+        self.assertIn('Tasks: not convert; Flags: deletekey', verb)
+        self.assertIn('""{app}\\colophon-win.exe"" --convert ""%1""', verb)
+        self.assertIn('ValueName: "MultiSelectModel"; ValueData: "Document"', verb)
+
     def test_it_takes_no_type_over(self):
         self.assertNotIn("UserChoice", SCRIPT)
         for line in section("Registry").splitlines():
