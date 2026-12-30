@@ -1,5 +1,46 @@
 # Changelog — pdfmd.py
 
+## v3.36.125 — 2026-12-30 — Colophon 0.7.20
+
+Pre-edit state: commit `5ca5d076`.
+
+**Convert takes an `.mdz` from outside the project** (the contributor's branch `convert-mdz`,
+commits `b1bfe8fd`, `7d0190d4`). Choose Files and a drop take one now. A refusal names the
+archive, including in a mixed selection. The server uses the MDZip reader and its limits to
+choose the main Markdown text. It checks the size of the upload and the space needed by the text
+and its pictures. Only pictures named beside or below that text inside the archive can come with
+it. Pictures dropped separately cannot be added.
+
+The text goes through the same conversion as outside Markdown, with the archive's code and
+settings files left where they are. Convert names the other files left out and offers a separate
+download. The original stays as it was. Open the project in Colophon to use its own settings.
+
+Added while landing: the text's own front matter (`lang`, `papersize` and the few others) counts
+as in any Markdown file from outside; it was dropped, so a German text lost its language. Two
+pictures whose names differ only in case no longer make a Mac or a Windows PC refuse the archive.
+
+Tests: the API first refused every archive with 415 and the browser showed no card for a dropped
+archive. Checks include the manifest entry, picture and upload limits, missing pictures, corrupt
+or ambiguous input, a Cyrillic archive name, the downloaded HTML and the unchanged original; an
+encrypted archive, a size that lies, a link in the place of the text, Quarto, a broken manifest.
+Headless Edge on Windows and on the Mac.
+
+**Windows: files from the Explorer beside a protected archive** (pull request 52, commits
+`af6dfe11`, `989542a7`, `d1173eeb`). The pipe accepted files for a read-only archive whose server
+refused the uploads. Colophon now asks the archive server whether editing is allowed. When it is
+protected or the answer is unavailable, the selection goes to another editable Studio or a fresh
+untitled window. The archive stays protected. Added while landing: when pdfmd does not start, the
+window that was opened for the files says so, and no second one opens to say it again.
+
+Tests: both destinations failed before the change. All 32 archive checks and 27 unsaved text
+checks passed on Windows. One further run alongside a browser check failed on the new window. The
+test now allows the usual time for Studio to start and reports each stage separately. All 32
+passed on the repeat. They also cover delivery to an editable archive and closing the first
+window.
+
+Not verified by hand: Explorer itself and which window comes to the front, the native picker, very
+large archives. The repair for a pdfmd that does not start compiles; it has no check of its own.
+
 ## v3.36.124 — 2026-12-30 — Colophon 0.7.19
 
 Pre-edit state: commit `716ca5dd`.

@@ -26,7 +26,7 @@ import isolation_support  # noqa: E402,F401  (the run's own cache, config and da
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 
-import pdfmd  # noqa: F401  (binds the settings used by the archive reader)
+import pdfmd  # noqa: E402,F401  (binds the settings used by the archive reader)
 from pdfmd_routing.outside import _equation, _Html, _joined, _Maker, _typst_is_text
 from pdfmd_serve import Core
 from pdfmd_serve.shell import Server
@@ -590,7 +590,7 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
     def test_archive_main_only(self):
         self.core.outside_bytes = 10000
         data = self.packed({"manifest.json": '{"entryPoint":"parts/main.md"}',
-                            "parts/main.md": "---\npapersize: a5\n---\n\n# Main only\n\n![](img/a.png) ![](gone.png)",
+                            "parts/main.md": "---\nlang: de\npdf-engine: evil\n---\n\n# Main only\n\n![](img/a.png) ![](gone.png)",
                             "parts/img/a.png": PNG, "parts/main.lua": "-- ignored", "index.md": SECRET,
                             "parts/settings.yml": SECRET, "other.png": PNG})
         status, item = self.take("Notes.MDZ", data)
@@ -601,14 +601,43 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         result = self.made(item["id"], "html")
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["left_out"]["missing"], ["gone.png"])
-        self.assertIn("papersize", result["left_out"]["settings"])
+        self.assertEqual(result["left_out"]["settings"], ["pdf-engine"], "the text's own settings go by the rules for any Markdown file from outside")
         self.assertCountEqual(result["left_out"]["archive"], ["parts/main.lua", "index.md", "parts/settings.yml", "other.png"])
         name, html = self.bytes_of("/api/result?id=" + result["result"]["id"])
         self.assertEqual(name, "Notes.html")
         self.assertIn(b"Main only", html)
+        self.assertRegex(html, rb"<html[^>]* lang=.de")
         self.assertIn(b"data:image/png;base64", html)
         self.assertNotIn(SECRET.encode(), html)
         self.assertEqual(list(self.root.iterdir()), [])
+
+    @PANDOC
+    def test_archive_with_two_pictures_that_differ_in_case_is_taken(self):
+        status, item = self.take("x.mdz", self.packed({"index.md": "![](a.png) ![](A.png) ![](b.png) ![](B.png/c.png)", "a.png": PNG, "A.png": PNG, "b.png": PNG, "B.png/c.png": PNG}))
+        self.assertEqual(status, 201, item)             # a disk that keeps them apart has them all, another one the first of each
+        self.assertTrue(self.made(item["id"], "html")["ok"])
+
+    def test_archive_with_something_odd_inside_is_refused_and_leaves_nothing(self):
+        locked = bytearray(self.packed({"index.md": "text"}))
+        for mark, at in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+            locked[locked.index(mark) + at] |= 1                  # says that it is encrypted
+        lying = bytearray(self.packed({"index.md": "text" * 50}))
+        place = lying.index(b"PK\x01\x02") + 24
+        lying[place:place + 4] = (3).to_bytes(4, "little")         # says that it has three bytes
+        link = io.BytesIO()
+        with zipfile.ZipFile(link, "w") as archive:
+            info = zipfile.ZipInfo("index.md")
+            info.create_system, info.external_attr = 3, 0o120777 << 16
+            archive.writestr(info, "/etc/passwd")
+        for why, data in {"encrypted": bytes(locked), "a size that lies": bytes(lying), "a link as its text": link.getvalue(),
+                          "Quarto": self.packed({"manifest.json": '{"entryPoint":"a.qmd"}', "a.qmd": "x"}),
+                          "a text of pdfmd's own folder": self.packed({"manifest.json": '{"entryPoint":"pdfmd/a.md"}', "pdfmd/a.md": "x"}),
+                          "a manifest that is no JSON": self.packed({"manifest.json": "{" * 100000, "index.md": "x"}), "nothing": b""}.items():
+            with self.subTest(why):
+                status, answer = self.take("x.mdz", data)
+                self.assertEqual((status, answer["code"]), (400, "mdz"), answer)
+        self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
+        self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".mdz")], [])
 
     @PANDOC
     def test_archive_picture_counts_towards_upload_limit(self):
@@ -659,7 +688,6 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         from unittest.mock import patch
 
         from pdfmd_serve import commands
-        import pdfmd
 
         self.addCleanup(os.chdir, Path.cwd())
         project = self.top / "another"

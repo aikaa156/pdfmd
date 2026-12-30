@@ -1242,13 +1242,14 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
 ### Convert and an `.mdz`
-Built in the page and server, with Explorer routing on Windows. Agreed 2026-12-30.
+Partly built: the page and the server take an `.mdz` from outside, and Windows keeps files away from a protected archive (pull request 52 and the contributor's branch after it). Agreed 2026-12-30.
 - In a project opened from an `.mdz` Convert works once editing is allowed, code stays held, and results go into the archive only when the person saves them there. Before that Convert opens no tab there.
-- Drop an `.mdz` or choose it with Choose Files. A refusal names the archive, also in a mixed selection. The server applies the normal MDZip limits and main file rules.
-  It takes the main Markdown text and the pictures that it names beside or below it in the archive. Pictures dropped separately cannot be added to this copy.
+- An `.mdz` from outside: drop it or choose it with Choose Files. Convert takes the archive's main document by the rules for a Markdown file from outside (made anew, no code, the text's own settings as there), with the
+  pictures that it names beside or below it in the archive, and a Download. No settings file of the archive is read, and the archive is never changed. What stayed behind is named. Pictures dropped separately cannot be
+  added. Whoever wants the project's own look opens it in Colophon.
+- The server reads it with pdfmd's own MDZip reader, its limits and its rule for the main document (`lib/pdfmd_serve/outside_mdz.py`); nothing but that text and those pictures reaches the disk. A refusal names the archive, also in a mixed selection.
 - For files from the Explorer the Windows app asks the archive server whether the document is protected. If it is, or the server cannot confirm editing is allowed, another editable Studio takes the selection, or a fresh untitled window opens.
-- Convert converts the archive's main document by the rules for a Markdown file from outside (made anew, only the pictures that came
-  in the archive, no code, no settings, what was left out is named), with a Download; whoever wants the project's own look opens it in Colophon.
+- Not built: "Convert with Colophon" on an `.mdz` in the Explorer; its list of types is the one from before.
 
 ### New Colophon Document in the Explorer
 Windows: right click in a folder, New, Colophon Document. Explorer copies a blank `.mdz` there and offers to name it.

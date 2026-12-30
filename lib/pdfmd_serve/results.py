@@ -66,8 +66,6 @@ class Preview(Job):
             from .outside import environment
             beside = environment(source, output.parent)
             self.upload = studio.outside.get(source.parent.name)
-            if self.upload and self.upload.archive:
-                beside["PDFMD_OUTSIDE_MDZ"] = "1"
         super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output),
                          source.parent if outside else studio.root, studio._name_of, env=beside)
 

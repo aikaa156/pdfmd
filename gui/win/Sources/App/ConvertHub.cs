@@ -15,8 +15,10 @@ internal sealed class ConvertHub
 
     internal void Ready(MainWindow window, string[] initial)
     {
-        _pending.InsertRange(0, initial);
         _window = window;
+        // The window opened for these files has said why pdfmd does not start. Another one would only say it again.
+        if (initial.Length > 0 && window.HasNoServer) { _pending.Clear(); return; }
+        _pending.InsertRange(0, initial);
         _ = SendAsync();
     }
 

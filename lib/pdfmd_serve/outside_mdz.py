@@ -60,8 +60,12 @@ def take_archive(studio, name: str, data: bytes) -> tuple[int, dict]:
                     with container.open_zip(path) as archive:
                         for relative, key in pictures.items():
                             target = folder.joinpath(*relative.split("/"))
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            with target.open("xb") as handle:
+                            try:
+                                target.parent.mkdir(parents=True, exist_ok=True)
+                                handle = target.open("xb")
+                            except (FileExistsError, NotADirectoryError):
+                                continue            # a.png and A.png are one file on this disk: the first stays, as anywhere else such an archive is unpacked
+                            with handle:
                                 handle.writelines(container.contents(archive, found.files[key], key))
                 except BaseException:
                     shutil.rmtree(folder, ignore_errors=True)

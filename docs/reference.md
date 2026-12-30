@@ -6875,7 +6875,7 @@ text within `serve-outside-seconds` (10; 0 = the names are not looked for, a neg
 The server does not open these names. The desktop app checks each one against the folder of the selected file.
 It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), MDZip (`.mdz`), Word, OpenDocument and Rich Text.
 For an archive, the server uses the MDZip reader and its limits to select the main Markdown document. It keeps that text and only pictures named beside or below it inside the archive.
-The upload name stays visible. The size counts the retained text, with pictures counted separately. Code and project settings are ignored.
+The upload name stays visible. The size counts the retained text, with pictures counted separately. Code and settings files are ignored; the text's own front matter goes by the rules for any Markdown file from outside.
 Other archive members are listed under `left_out.archive` after conversion. Extra picture uploads for an archive are refused.
 The same request with
 `&id=ID` adds a picture to a Markdown file, by the name that the text calls it (`img/a.png`); a picture of the right last name is found too when it is

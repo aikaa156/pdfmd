@@ -6,6 +6,8 @@ namespace ColophonWin;
 
 public partial class MainWindow
 {
+    internal bool HasNoServer => !_closed && !_starting && _serve == null;
+
     internal async Task<bool> CanReceiveConversionAsync()
     {
         bool Available() => !_closed && !_leaving && !_starting && !_pageGone && _readers == null && ServerRuns;
