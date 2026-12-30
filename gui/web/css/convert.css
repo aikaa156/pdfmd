@@ -52,3 +52,27 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvPaper > pre,.cvSample { align-self:start; min-width:0; min-height:0; overflow:hidden; }
 .cvPage { grid-template-columns:minmax(0,1fr); }
 .cvPage small { max-width:100%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+
+/* A batch keeps the same order as its project file picker. */
+.cvHead { display:flex; align-items:center; gap:10px; padding-right:16px; }
+.cvHead .cvStatus { min-width:0; }
+.convertTab .cvAction { border:1px solid var(--line); border-radius:var(--r); padding:5px 12px; white-space:nowrap; }
+.cvAction:hover { background:var(--hover); }
+.cvHead .cvAction:nth-last-child(-n+2) { margin-left:auto; }
+.cvDialog { min-width:min(420px,90vw); max-width:90vw; }
+.cvFiles { display:grid; max-height:55vh; overflow:auto; margin:12px 0; }
+.cvFiles label { display:flex; gap:10px; padding:6px; overflow-wrap:anywhere; }
+.cvFiles label:hover { background:var(--hover); }
+.cvDialog button + button { margin-left:10px; }
+.cvPages.cvMany { display:grid; grid-template-columns:repeat(auto-fit,164px); align-content:safe center; align-items:start; gap:30px; overflow:auto; padding:12px 24px; }
+.cvItem { height:306px; overflow:auto; padding:6px; margin:-6px; width:176px; box-sizing:border-box; text-align:center; overflow-wrap:anywhere; }
+.cvItem button.cvPaper { display:grid; width:164px; height:232px; padding:0; text-align:left; background:var(--raised); border:1px solid var(--line); }
+.cvItem .cvPaper[aria-pressed=true] { outline:2.5px solid var(--accent); outline-offset:3px; }
+.cvItem .cvPaper[aria-pressed=true]::after { content:"✓"; position:absolute; right:7px; top:7px; background:var(--accent); color:var(--accent-fg); border-radius:50%; width:20px; line-height:20px; text-align:center; }
+.cvItem .cvPaper:focus-visible { box-shadow:0 0 0 2px var(--fg); }
+.cvCaption { margin-top:9px; color:var(--good); }
+.cvItem small { display:block; color:var(--dim); }
+.cvItem .cvError { color:var(--bad); }
+.cvWorking .cvCaption::before { content:""; display:inline-block; width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:cvSpin 1s linear infinite; }
+@keyframes cvSpin { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce) { .cvWorking .cvCaption::before { animation:none; } }
