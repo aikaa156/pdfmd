@@ -1064,7 +1064,8 @@ gating). Left: judge layout and look in each engine by the pictures (D160).
 Files of the project, in a tab of their own (`gui/web/js/convert.js`). One press on a format saves
 the result beside the source; a name that is taken gets `-2`, `-3`; the row shows the starred formats and those used most
 (`convertMost`, 2), More all of them in groups with a search. It works through `GET /api/formats` and `POST /api/build`, as Export As
-does. Markdown gives every format, a Word file only a PDF. The first page of a PDF or a picture is the real one; that of Word and
+does. Markdown gives every format; Word, OpenDocument and Rich Text files too, except slides as a PDF and what they are already; an old
+`.doc` only a PDF. Several files are offered what fits them all. The first page of a PDF or a picture is the real one; that of Word and
 EPUB is an approximation from the source and says so. Several files (Project files…, or dropped from the list) are made one after the
 other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
 why under its page and the next goes on.
@@ -1075,8 +1076,7 @@ and converts the other selected files in turn. A changed source refreshes the pr
 ODT and PowerPoint, All Formats shows text from the result, without trying to reproduce its pagination. HTML contributes inert
 text and pictures are drawn as images. A waiting choice is dropped on leaving the view.
 
-Next: the program for each format, and the map of the ways between them. Word files into more than PDF are pdfmd's own work
-(routes.md, "Word, OpenDocument and Rich Text files into every format"). Undecided: files from
+Next: the program for each format and the map of the ways between them. Undecided: files from
 outside the project, and what such a file may read and run.
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:

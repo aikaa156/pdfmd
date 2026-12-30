@@ -1,0 +1,891 @@
+"""Word (.docx), OpenDocument (.odt) and Rich Text (.rtf) inputs into every non-PDF format."""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
+import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import pdfmd  # noqa: E402,F401  (puts lib/ on the path)
+
+PANDOC = shutil.which("pandoc")
+
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000d49444154789c6360f8cfc0f01f0005000201a5f645400000000049454e44ae426082"
+)
+
+ALL_TARGETS = (
+    "html", "epub", "docx", "odt", "rtf", "markdown", "gfm",
+    "txt", "org", "rst", "jira", "docbook", "latex", "typst",
+)
+
+TARGET_EXTENSIONS = {
+    "html": ".html",
+    "epub": ".epub",
+    "docx": ".docx",
+    "odt": ".odt",
+    "rtf": ".rtf",
+    "markdown": ".md",
+    "gfm": ".md",
+    "txt": ".txt",
+    "org": ".org",
+    "rst": ".rst",
+    "jira": ".jira",
+    "docbook": ".xml",
+    "latex": ".tex",
+    "typst": ".typ",
+}
+
+
+def _docx_paragraph(text: str, style: str | None = None) -> str:
+    escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f'<w:p>{ppr}<w:r><w:t xml:space="preserve">{escaped}</w:t></w:r></w:p>'
+
+
+def _replace_zip_entries(source: Path, dest: Path, updates: dict[str, bytes]) -> None:
+    seen = set()
+    with zipfile.ZipFile(source, "r") as zin, zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = updates.get(info.filename, zin.read(info.filename))
+            seen.add(info.filename)
+            zout.writestr(info, data)
+        for name, data in updates.items():
+            if name not in seen:
+                zout.writestr(name, data)
+
+
+def _read_target_text(path: Path, target: str) -> str:
+    if target == "docx":
+        with zipfile.ZipFile(path) as archive:
+            return archive.read("word/document.xml").decode("utf-8", errors="replace")
+    if target == "odt":
+        with zipfile.ZipFile(path) as archive:
+            return archive.read("content.xml").decode("utf-8", errors="replace")
+    if target == "epub":
+        with zipfile.ZipFile(path) as archive:
+            parts = [archive.read(name).decode("utf-8", errors="replace")
+                     for name in archive.namelist() if name.endswith((".xhtml", ".html", ".opf"))]
+            return "\n".join(parts)
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _assert_heading_in_target(test: unittest.TestCase, path: Path, target: str, heading: str) -> None:
+    text = _read_target_text(path, target)
+    if target == "html":
+        test.assertRegex(text, rf"<h1\b[^>]*>.*{re.escape(heading)}.*</h1>")
+    elif target == "epub":
+        test.assertRegex(text, rf"<h1\b[^>]*>.*{re.escape(heading)}.*</h1>")
+    elif target == "docx":
+        test.assertRegex(text, rf'(?s)Heading1.*?{re.escape(heading)}')
+    elif target == "odt":
+        test.assertRegex(text, rf'(?s)<text:h\b[^>]*>.*?{re.escape(heading)}.*?</text:h>')
+    elif target == "rtf":
+        test.assertRegex(text, rf"\\outlinelevel0[^\n}}]*{re.escape(heading)}")
+    elif target in ("markdown", "gfm"):
+        test.assertRegex(text, rf"(?m)^#\s+{re.escape(heading)}\b")
+    elif target == "txt":
+        test.assertRegex(text, rf"(?m)^{re.escape(heading)}\r?\n=+$")
+    elif target == "org":
+        test.assertRegex(text, rf"(?m)^\*\s+{re.escape(heading)}\b")
+    elif target == "rst":
+        test.assertRegex(text, rf"(?m)^{re.escape(heading)}\r?\n=+$")
+    elif target == "jira":
+        test.assertRegex(text, rf"(?m)^h1\.\s+.*{re.escape(heading)}")
+    elif target == "docbook":
+        test.assertRegex(text, rf"<title>{re.escape(heading)}</title>")
+    elif target == "latex":
+        test.assertRegex(text, rf"\\section\{{{re.escape(heading)}\}}")
+    elif target == "typst":
+        test.assertRegex(text, rf"(?m)^=\s+{re.escape(heading)}\b")
+    else:
+        test.assertIn(heading, text)
+
+
+class WithoutPandoc(unittest.TestCase):
+    """Tests that run even when Pandoc is not installed."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory(prefix="pdfmd-office-nopandoc-")
+        self.addCleanup(self._dir.cleanup)
+        self.folder = Path(self._dir.name).resolve()
+
+    def run_pdfmd(self, *args: str, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        env = {**os.environ, "PDFMD_CONFIG": "off", "PDFMD_NO_PROMPT": "1",
+               "PDFMD_NO_SOFFICE": "1", **(env_extra or {})}
+        return subprocess.run(
+            [sys.executable, str(ROOT / "pdfmd.py"), *args, "--no-stamp", "--no-backup"],
+            cwd=self.folder, env=env, capture_output=True, text=True,
+            encoding="utf-8", stdin=subprocess.DEVNULL, timeout=60,
+        )
+
+    def test_missing_pandoc_gives_usual_message(self):
+        for name in ("report.docx", "report.odt", "report.rtf"):
+            (self.folder / name).write_bytes(b"placeholder")
+            with self.subTest(name=name):
+                done = self.run_pdfmd(name, "--to", "html", env_extra={"PATH": str(self.folder / "empty-bin")})
+                self.assertNotEqual(done.returncode, 0)
+                combined = done.stdout + done.stderr
+                self.assertIn("pandoc", combined.lower())
+                self.assertNotIn("Traceback", combined)
+
+    def test_unsupported_office_formats_keep_updated_refusal(self):
+        for suffix in (".doc", ".docm", ".xlsx", ".pptx", ".ott"):
+            path = self.folder / f"slides{suffix}"
+            path.write_bytes(b"placeholder")
+            with self.subTest(suffix=suffix):
+                done = self.run_pdfmd(path.name, "--to", "html")
+                self.assertNotEqual(done.returncode, 0)
+                combined = done.stdout + done.stderr
+                self.assertIn("only direct PDF conversion", combined)
+                self.assertIn(".docx", combined)
+                self.assertIn(".odt", combined)
+                self.assertIn(".rtf", combined)
+                self.assertNotIn("Traceback", combined)
+
+    def test_same_format_refused_with_one_sentence(self):
+        for suffix, target in ((".docx", "docx"), (".odt", "odt"), (".rtf", "rtf")):
+            path = self.folder / f"report{suffix}"
+            path.write_bytes(b"placeholder")
+            for args in (("-o", f"copy{suffix}"), ("--to", target)):
+                with self.subTest(suffix=suffix, args=args):
+                    done = self.run_pdfmd(path.name, *args)
+                    self.assertNotEqual(done.returncode, 0)
+                    combined = (done.stderr or done.stdout).strip()
+                    self.assertNotIn("Traceback", combined)
+                    self.assertFalse((self.folder / f"copy{suffix}").exists())
+                    self.assertIn(target, combined.lower())
+                    lines = [line for line in combined.splitlines() if line.strip() and not line.startswith("NOTE  ")]
+                    self.assertEqual(len(lines), 1, combined)
+
+    def test_pdf_target_stays_on_direct_soffice_route(self):
+        (self.folder / "report.docx").write_bytes(b"PK\x03\x04placeholder")
+        done = self.run_pdfmd("report.docx", env_extra={"PATH": str(self.folder / "empty-bin")})
+        self.assertNotEqual(done.returncode, 0)
+        combined = done.stdout + done.stderr
+        self.assertIn("soffice", combined.lower())
+        self.assertNotIn("Traceback", combined)
+
+
+@unittest.skipUnless(PANDOC, "needs Pandoc")
+class OfficeInputConversions(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory(prefix="pdfmd-test-office-")
+        self.addCleanup(self._dir.cleanup)
+        self.folder = Path(self._dir.name).resolve()
+        self.env = {**os.environ, "PDFMD_CONFIG": "off", "PDFMD_NO_PROMPT": "1", "PDFMD_NO_SOFFICE": "1"}
+
+    def make_office(self, name: str, markdown: str, *, with_image: bool = False) -> Path:
+        if with_image:
+            (self.folder / "dot.png").write_bytes(PNG)
+        src = self.folder / "_src.md"
+        src.write_text(markdown, encoding="utf-8")
+        out = self.folder / name
+        subprocess.run([PANDOC, str(src), "-s", "-o", str(out)], cwd=self.folder, check=True, capture_output=True)
+        src.unlink()
+        return out
+
+    def run_pdfmd(self, *args: str, cwd: Path | None = None, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        env = {**self.env, **(env_extra or {})}
+        return subprocess.run(
+            [sys.executable, str(ROOT / "pdfmd.py"), *args, "--no-stamp", "--no-backup"],
+            cwd=cwd or self.folder, env=env, capture_output=True, text=True,
+            encoding="utf-8", stdin=subprocess.DEVNULL, timeout=90,
+        )
+
+    def test_all_fourteen_targets_keep_single_top_heading(self):
+        heading = "Single Top Heading"
+        markdown = f"# {heading}\n\nA body paragraph with *emphasis*.\n"
+        docx = self.make_office("report.docx", markdown)
+        odt = self.make_office("notes.odt", markdown)
+        rtf = self.make_office("letter.rtf", markdown)
+
+        # Every target from .docx (except docx itself), plus docx from .odt and .rtf, plus odt/rtf from .docx
+        cases = [(docx, target) for target in ALL_TARGETS if target != "docx"]
+        cases += [(odt, "docx"), (odt, "html"), (odt, "markdown"), (odt, "latex"), (odt, "typst")]
+        cases += [(rtf, "docx"), (rtf, "odt"), (rtf, "html"), (rtf, "markdown"), (rtf, "txt")]
+
+        for source, target in cases:
+            with self.subTest(source=source.name, target=target):
+                out_dir = self.folder / f"out_{source.stem}_{target}"
+                out_dir.mkdir()
+                copy = out_dir / source.name
+                shutil.copyfile(source, copy)
+                done = self.run_pdfmd(copy.name, "--to", target, cwd=out_dir)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                expected = out_dir / (copy.stem + TARGET_EXTENSIONS[target])
+                self.assertTrue(expected.is_file(), f"missing {expected}: {done.stdout}\n{done.stderr}")
+                self.assertIn(f"OK    {copy.name} > {expected.name}", done.stdout)
+                self.assertNotIn("pdfmd-office-in-", done.stdout + done.stderr)
+                _assert_heading_in_target(self, expected, target, heading)
+
+    def test_title_paragraph_metadata_for_docx_and_bold_left_alone_for_odt_and_rtf(self):
+        markdown = "---\ntitle: Document Title\nsubtitle: Sub Line\nauthor: A. Writer\ndate: 2026-12-30\n---\n\n# Section One\n\nBody.\n"
+        docx = self.make_office("titled.docx", markdown)
+        odt = self.make_office("titled.odt", markdown)
+        rtf = self.make_office("titled.rtf", markdown)
+
+        done_docx = self.run_pdfmd(docx.name, "--to", "html", "-s", "-o", "titled_docx.html")
+        self.assertEqual(done_docx.returncode, 0, done_docx.stdout + done_docx.stderr)
+        html_docx = (self.folder / "titled_docx.html").read_text(encoding="utf-8")
+        self.assertIn("<title>Document Title</title>", html_docx)
+        self.assertIn("Section One", html_docx)
+
+        for src, name in ((odt, "titled_odt.md"), (rtf, "titled_rtf.md")):
+            with self.subTest(src=src.name):
+                done = self.run_pdfmd(src.name, "-o", name)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                text = (self.folder / name).read_text(encoding="utf-8")
+                self.assertIn("**Document Title**", text)
+                self.assertIn("# Section One", text)
+
+    def test_pictures_embedded_or_copied_beside_without_overwriting(self):
+        markdown = "# Pictures\n\n![dot](dot.png)\n\nAfter.\n"
+        docx = self.make_office("pic.docx", markdown, with_image=True)
+        odt = self.make_office("pic.odt", markdown, with_image=True)
+        rtf = self.make_office("pic.rtf", markdown, with_image=True)
+
+        # Embedded in self-contained HTML, EPUB, ODT, DOCX, RTF
+        done = self.run_pdfmd(docx.name, "--to", "html", "--self-contained", "-o", "embedded.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("data:image/png;base64,", (self.folder / "embedded.html").read_text(encoding="utf-8"))
+        self.assertFalse((self.folder / "media").exists())
+
+        done = self.run_pdfmd(docx.name, "--to", "epub", "-o", "embedded.epub")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with zipfile.ZipFile(self.folder / "embedded.epub") as archive:
+            self.assertTrue(any(name.endswith(".png") for name in archive.namelist()), archive.namelist())
+
+        done = self.run_pdfmd(odt.name, "--to", "docx", "-o", "from_odt.docx")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with zipfile.ZipFile(self.folder / "from_odt.docx") as archive:
+            self.assertTrue(any(name.startswith("word/media/") for name in archive.namelist()), archive.namelist())
+
+        done = self.run_pdfmd(rtf.name, "--to", "html", "--self-contained", "-o", "rtf_pic.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("data:image/png;base64,", (self.folder / "rtf_pic.html").read_text(encoding="utf-8"))
+
+        # Copied beside output for markdown, plain html, typst — never overwriting existing files!
+        md_dir = self.folder / "md_out"
+        md_dir.mkdir()
+        done = self.run_pdfmd(str(docx), "-o", str(md_dir / "pic.md"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        md_text = (md_dir / "pic.md").read_text(encoding="utf-8")
+        match = re.search(r"\((media/[^)]+)\)", md_text)
+        self.assertIsNotNone(match, md_text)
+        copied = md_dir / match.group(1)
+        self.assertTrue(copied.is_file(), (match.group(1), list(md_dir.rglob("*"))))
+        self.assertEqual(copied.read_bytes(), PNG)
+
+        # Must never overwrite an existing file in media/
+        copied.write_bytes(b"KEEP-EXISTING")
+        done = self.run_pdfmd(str(docx), "-o", str(md_dir / "pic2.md"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(copied.read_bytes(), b"KEEP-EXISTING")
+
+        # Typst keeps relative media/ path, no scratch path
+        typ_dir = self.folder / "typ_out"
+        typ_dir.mkdir()
+        done = self.run_pdfmd(str(docx), "-o", str(typ_dir / "pic.typ"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        typ_text = (typ_dir / "pic.typ").read_text(encoding="utf-8")
+        self.assertIn("media/", typ_text)
+        self.assertNotIn("pdfmd-office-in-", typ_text)
+
+    def test_text_stays_text_hostile_docx_odt_and_rtf(self):
+        # Set up files in the folder that hostile content tries to read or execute
+        (self.folder / "secret.md").write_text("TOP_SECRET_INCLUDE_PAYLOAD\n", encoding="utf-8")
+        (self.folder / "secret.csv").write_text("a,b\n10,20\n", encoding="utf-8")
+        (self.folder / "secret.txt").write_text("SECRET_LINK_TARGET\n", encoding="utf-8")
+        secret_png = self.folder / "secret.png"
+        secret_png.write_bytes(PNG)
+
+        # Enable aggressive pdfmd options in user config to prove text STILL stays text!
+        cfg = self.folder / "user-config.yaml"
+        cfg.write_text(
+            "options:\n"
+            "  flavour: obsidian\n"
+            "  markup: all\n"
+            "  pagebreak: all\n"
+            "  linebreak: all\n"
+            "  raw: all\n"
+            "  rst-constructs: true\n"
+            "  dialect-detect: deep\n"
+            "  comment-blocks: true\n",
+            encoding="utf-8",
+        )
+        hostile_env = {"PDFMD_CONFIG": str(cfg)}
+
+        # Build hostile DOCX by editing the zip directly
+        base_docx = self.make_office("base.docx", "# Heading\n\nPLACEHOLDER\n", with_image=True)
+        hostile_lines = [
+            "---",
+            "pdfmd-options: {kit: nonexistent-evil-kit}",
+            "header-includes: \\usepackage{evilpackage}",
+            "---",
+            "+++",
+            "title = \"toml-evil\"",
+            "+++",
+            "![[secret.md]]",
+            "[[secret]]",
+            "\\input{secret.txt}",
+            "\\include{secret}",
+            "\\includegraphics{secret.png}",
+            "\\md{**macro-expanded**}",
+            "\\ce{H2O}",
+            "::: {.csv file=\"secret.csv\"}",
+            ":::",
+            "::: calc",
+            "z = 40 + 2 {ans}",
+            ":::",
+            "::: {.calc-each data=\"secret.csv\"}",
+            "y = {a} + {b} {ans}",
+            ":::",
+            "[40 + 2]{=}",
+            "```mermaid",
+            "graph TD; A-->B;",
+            "```",
+            "```smiles",
+            "CCO",
+            "```",
+            "```{=latex}",
+            "\\write18{id}",
+            "```",
+            "```{=pdfmd}",
+            "kind: lua",
+            "```",
+            "<!-- pdfmd-assembled: true -->",
+            "<!-- pagebreak -->",
+            "%% keep-this-obsidian-comment %%",
+            "::: comment",
+            "keep-this-comment-block",
+            ":::",
+            "[toc]",
+            "==not-highlighted==",
+            "!!! note \"MkDocs\"",
+            ".. note:: rst-text",
+            "![pic](secret.png)",
+            "<img src=\"secret.png\">",
+            "{{< include secret.md >}}",
+        ]
+        paras = "".join(_docx_paragraph(line) for line in hostile_lines)
+        # Also include a real blockquote starting with [!note] and a link to ../secret.txt
+        paras += _docx_paragraph("[!note] Not a callout", style="BlockText")
+        paras += _docx_paragraph("graph TD; A-->B;", style="SourceCode")
+
+        with zipfile.ZipFile(base_docx) as zin:
+            doc_xml = zin.read("word/document.xml").decode("utf-8")
+            core_xml = zin.read("docProps/core.xml").decode("utf-8")
+            rels_xml = zin.read("word/_rels/document.xml.rels").decode("utf-8")
+
+        doc_xml = re.sub(r"<w:p\b[^>]*>.*?PLACEHOLDER.*?</w:p>", lambda _: paras, doc_xml, flags=re.S)
+        # Add a local file hyperlink to ../secret.txt
+        rels_xml = rels_xml.replace(
+            "</Relationships>",
+            '<Relationship Id="rId88" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
+            'Target="../secret.txt" TargetMode="External"/></Relationships>',
+        )
+        link_p = '<w:p><w:hyperlink r:id="rId88"><w:r><w:t>local-link-text</w:t></w:r></w:hyperlink></w:p>'
+        doc_xml = doc_xml.replace("</w:body>", link_p + "</w:body>")
+        core_xml = re.sub(r"<dc:title>.*?</dc:title>|<dc:title\s*/>", "<dc:title>Safe Title</dc:title>", core_xml)
+        custom_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
+            'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="header-includes">'
+            '<vt:lpwstr>\\usepackage{evilprop}</vt:lpwstr></property>'
+            '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="pdfmd-options">'
+            '<vt:lpwstr>kit: evilprop</vt:lpwstr></property>'
+            '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="4" name="bibliography">'
+            '<vt:lpwstr>secret.bib</vt:lpwstr></property>'
+            '</Properties>'
+        )
+        hostile_docx = self.folder / "hostile.docx"
+        _replace_zip_entries(base_docx, hostile_docx, {
+            "word/document.xml": doc_xml.encode("utf-8"),
+            "word/_rels/document.xml.rels": rels_xml.encode("utf-8"),
+            "docProps/core.xml": core_xml.encode("utf-8"),
+            "docProps/custom.xml": custom_xml.encode("utf-8"),
+        })
+
+        for target, ext in (("html", ".html"), ("latex", ".tex")):
+            with self.subTest(target=target):
+                out = self.folder / f"hostile{ext}"
+                done = self.run_pdfmd(hostile_docx.name, "--to", target, "-o", out.name, env_extra=hostile_env)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                text = out.read_text(encoding="utf-8")
+                self.assertNotIn("TOP_SECRET_INCLUDE_PAYLOAD", text)
+                self.assertIn("evilpackage", text)  # literal text in body stays text
+                self.assertNotIn("evilprop", text)  # hostile custom document property is dropped
+                self.assertNotIn("= 42", text)
+                self.assertNotIn("pdfmdcallout", text)
+                self.assertNotIn("callout-note", text)
+                self.assertNotIn("<mark>", text)
+                self.assertNotIn("pdfmdhl", text)
+                self.assertNotIn("../secret.txt", text)
+                self.assertIn("local-link-text", text)
+                self.assertIn("keep-this-obsidian-comment", text)
+                self.assertIn("keep-this-comment-block", text)
+                self.assertIn("==not-highlighted==", text)
+                if target == "html":
+                    self.assertIn("[toc]", text)
+                else:
+                    self.assertIn("{[}toc{]}", text)
+                    self.assertNotIn("\\tableofcontents", text)
+                if target == "latex":
+                    self.assertNotIn("\\usepackage{evil", text)
+                    self.assertNotIn("\\write18", text)
+                    self.assertNotIn("\\input{secret.txt}", text)
+                    self.assertNotIn("\\usepackage{mhchem}", text)
+
+        # Hostile ODT: external absolute picture path + hostile meta.xml properties
+        base_odt = self.make_office("base.odt", "# ODT Heading\n\n![dot](dot.png)\n", with_image=True)
+        with zipfile.ZipFile(base_odt) as zin:
+            odt_content = zin.read("content.xml").decode("utf-8")
+            odt_meta = zin.read("meta.xml").decode("utf-8")
+        odt_content = re.sub(r'xlink:href="Pictures/[^"]+"', f'xlink:href="{secret_png}"', odt_content)
+        odt_meta = odt_meta.replace(
+            "</office:meta>",
+            '<meta:user-defined meta:name="header-includes">\\usepackage{evilodt}</meta:user-defined>'
+            '<meta:user-defined meta:name="pdfmd-options">{kit: evilodt}</meta:user-defined>'
+            "</office:meta>",
+        )
+        hostile_odt = self.folder / "hostile.odt"
+        _replace_zip_entries(base_odt, hostile_odt, {
+            "content.xml": odt_content.encode("utf-8"),
+            "meta.xml": odt_meta.encode("utf-8"),
+        })
+        odt_out_dir = self.folder / "odt_hostile_out"
+        odt_out_dir.mkdir()
+        done = self.run_pdfmd(str(hostile_odt), "--to", "html", "--self-contained",
+                              "-o", str(odt_out_dir / "hostile_odt.html"), env_extra=hostile_env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        odt_html = (odt_out_dir / "hostile_odt.html").read_text(encoding="utf-8")
+        self.assertNotIn("data:image/png;base64,", odt_html)
+        self.assertNotIn("evilodt", odt_html)
+        self.assertNotIn(str(secret_png), odt_html)
+
+        # Hostile RTF: extra \info properties + file:// hyperlink + obsidian comment
+        hostile_rtf = self.folder / "hostile.rtf"
+        hostile_rtf.write_text(
+            r'{\rtf1\ansi {\info{\title RTF Safe}{\author RTF Author}{\subject DropSubject}{\keywords DropKeywords}}'
+            r'%% keep-rtf-comment %%\par '
+            r'{\field{\*\fldinst HYPERLINK "file:///etc/passwd"}{\fldrslt secret-link}}\par }',
+            encoding="utf-8",
+        )
+        done = self.run_pdfmd(hostile_rtf.name, "-s", "--to", "html", "-o", "hostile_rtf.html", env_extra=hostile_env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        rtf_html = (self.folder / "hostile_rtf.html").read_text(encoding="utf-8")
+        self.assertIn("RTF Safe", rtf_html)
+        self.assertIn("keep-rtf-comment", rtf_html)
+        self.assertIn("secret-link", rtf_html)
+        self.assertNotIn("file:///etc/passwd", rtf_html)
+        self.assertNotIn("DropSubject", rtf_html)
+        self.assertNotIn("DropKeywords", rtf_html)
+
+    def test_batch_takes_named_files_and_leaves_those_of_a_folder(self):
+        batch = self.folder / "docs"
+        batch.mkdir()
+        shutil.copyfile(self.make_office("a.docx", "# Alpha\n\nAlpha body.\n"), batch / "a.docx")
+        shutil.copyfile(self.make_office("b.odt", "# Bravo\n\nBravo body.\n"), batch / "b.odt")
+        shutil.copyfile(self.make_office("c.rtf", "# Charlie\n\nCharlie body.\n"), batch / "c.rtf")
+        (batch / "d.md").write_text("# Delta\n\nDelta body.\n", encoding="utf-8")
+
+        for jobs in ("1", "2"):
+            with self.subTest(jobs=jobs):
+                out = self.folder / f"batch_out_{jobs}"
+                done = self.run_pdfmd("-b", str(batch), *(str(batch / name) for name in ("a.docx", "b.odt", "c.rtf")), "--to", "html", "-j", jobs, "-o", str(out))
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                for stem, word in (("a", "Alpha"), ("b", "Bravo"), ("c", "Charlie"), ("d", "Delta")):
+                    target = out / f"{stem}.html"
+                    self.assertTrue(target.is_file(), f"missing {target}: {done.stdout}\n{done.stderr}")
+                    self.assertIn(word, target.read_text(encoding="utf-8"))
+                self.assertNotIn("pdfmd-office-in-", done.stdout + done.stderr)
+                self.assertIn("a.docx", done.stdout)
+                self.assertIn("b.odt", done.stdout)
+                self.assertIn("c.rtf", done.stdout)
+        # a folder gives its .md files, as before: a Word file in it may be what an earlier build made
+        out = self.folder / "batch_folder"
+        done = self.run_pdfmd("-b", str(batch), "--to", "html", "-o", str(out))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([path.name for path in out.iterdir()], ["d.html"])
+
+    def linked_picture(self, page: Path) -> bytes:
+        match = re.search(r'src="(media/[^"]+)"', page.read_text(encoding="utf-8"))
+        self.assertIsNotNone(match, page.read_text(encoding="utf-8"))
+        return (page.parent / match.group(1)).read_bytes()
+
+    def test_two_files_and_a_changed_one_keep_their_own_pictures(self):
+        """Word calls the first picture of every file image1.png."""
+        first = self.make_office("one.docx", "# One\n\n![dot](dot.png)\n", with_image=True)
+        with zipfile.ZipFile(first) as archive:
+            inside = next(name for name in archive.namelist() if name.startswith("word/media/"))
+        other, third = (PNG + extra for extra in (b"other", b"third"))
+        _replace_zip_entries(first, self.folder / "two.docx", {inside: other})
+        for name in ("one", "two"):
+            done = self.run_pdfmd(f"{name}.docx", "-o", f"{name}.html", "--no-self-contained")
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.linked_picture(self.folder / "one.html"), PNG)
+        self.assertEqual(self.linked_picture(self.folder / "two.html"), other)
+        _replace_zip_entries(first, self.folder / "two.docx", {inside: third})
+        self.run_pdfmd("two.docx", "-o", "two.html", "--no-self-contained")
+        self.assertEqual(self.linked_picture(self.folder / "two.html"), third)
+        self.assertEqual(self.linked_picture(self.folder / "one.html"), PNG)
+
+    def with_body(self, name: str, xml: str) -> Path:
+        """A Word file with ``xml`` in its body."""
+        source = self.make_office("lines.docx", "Start.\n")
+        with zipfile.ZipFile(source) as archive:
+            document = archive.read("word/document.xml").decode("utf-8")
+        body = document.index("<w:body>") + len("<w:body>")
+        _replace_zip_entries(source, self.folder / name, {"word/document.xml": (document[:body] + xml + document[body:]).encode("utf-8")})
+        return self.folder / name
+
+    def paragraphs(self, name: str) -> list[str]:
+        """The text of each paragraph in a build; the Markdown that --stop-at gives, read by Pandoc, has the same."""
+        done = self.run_pdfmd(name, "--to", "docbook", "-o", "read.xml")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        done = self.run_pdfmd(name, "--stop-at", "markdown", "-o", "read.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        again = subprocess.run([PANDOC, "read.assembled.md", "-t", "docbook"], cwd=self.folder, check=True, capture_output=True, encoding="utf-8")
+        read = []
+        for text in ((self.folder / "read.xml").read_text(encoding="utf-8"), again.stdout):
+            made = re.findall(r"<(?:para|title)>(.*?)</(?:para|title)>", text, re.S)
+            read.append([re.sub(r"[ \n]+", " ", html.unescape(re.sub(r"<[^>]+>", "", item))).strip(" ") for item in made])
+        # Pandoc's own `smart` sets a no-break space after "Mr." and "e.g." when it reads Markdown.
+        self.assertEqual([item.replace("\u00a0", " ") for item in read[1]], [item.replace("\u00a0", " ") for item in read[0]])
+        return read[0]
+
+    def test_text_comes_through_letter_for_letter(self):
+        lines = ["a==b== and c", "%% hidden? %%", "100%", "% a title?", "+++", "!!! note", "??? more", ".. note:: x", "...", "1==2%%3",
+                 "$x$ and $$y$$", "~~no~~ ^up^ ~down~", "*a* _b_ `c` [d](e) <f> \\g @h #i", "---", "::: comment", ":::: x", "| a | b |", "1. one",
+                 "- two", "http://x.y/?a==b", "See [@smith2020] and (@x), a [-@b]", "\u201990s \u2018x\u2019 rock \u2019n\u2019 roll \u201copen", "Mr. No\u00a0break",
+                 "Table: no caption", ": no definition", "&copy; &lt; a. b) (c) (1) i. x", "{.x} {=html} [x]{.y} [ ] [x] a", "Мир \u2014 \u2026 \u4e2d\u6587 \U0001f600"]
+        self.with_body("hostile.docx", "".join(_docx_paragraph(line) for line in lines))
+        self.assertEqual(self.paragraphs("hostile.docx"), [*lines, "Start."])
+
+    def test_the_markdown_for_a_person_reads_like_prose(self):
+        """Ordinary words carry no backslash; a sign that could mean something does."""
+        prose = "It\u2019s a \u201csimple\u201d text (see p. 3), e.g. 5.5 % of 1,000.5 \u2013 100% = x-y: done! Or not? 12:30, 2026-05-01."
+        self.with_body("prose.docx", _docx_paragraph(prose) + _docx_paragraph("1.5 begins") + _docx_paragraph("1. no list") + _docx_paragraph("Table: no caption"))
+        done = self.run_pdfmd("prose.docx", "--stop-at", "markdown", "-o", "prose.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = (self.folder / "prose.assembled.md").read_text(encoding="utf-8").splitlines()
+        for line in (prose, "1.5 begins", r"1\. no list", r"Table\: no caption"):
+            self.assertIn(line, lines)
+
+    def test_a_sign_before_a_link_makes_no_picture(self):
+        self.make_office("sign.docx", "Look\\![here](https://example.org/a)\n")
+        done = self.run_pdfmd("sign.docx", "--stop-at", "markdown", "-o", "sign.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = subprocess.run([PANDOC, "sign.assembled.md", "-t", "html"], cwd=self.folder, check=True, capture_output=True, encoding="utf-8").stdout
+        self.assertNotIn("<img", page)
+        self.assertIn('href="https://example.org/a"', page)
+
+    def test_no_mix_of_signs_is_read_as_anything(self):
+        """Signs and words in any order (a fixed seed), so that no list of known syntax decides what is safe."""
+        chance = random.Random(3698)
+        parts = [*"!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", "\u2018", "\u2019", "\u201c", "\u201d", "\u2026", "a", "Bc", "12", "x.y", "Table", " ", " ", " "]
+        lines = []
+        while len(lines) < 400:
+            line = " ".join("".join(chance.choice(parts) for _ in range(chance.randint(1, 14))).split())
+            if line:
+                lines.append(line)
+        self.with_body("signs.docx", "".join(_docx_paragraph(line) for line in lines))
+        self.assertEqual(self.paragraphs("signs.docx"), [*lines, "Start."])
+
+    def test_structure_that_markdown_would_join_stays_apart(self):
+        """Read directly by Pandoc and through pdfmd's Markdown, the files say the same."""
+        source = self.folder / "source.md"
+        source.write_text("- one\n- two\n\n<!-- -->\n\n| a | b |\n|---|---|\n| **c** | 5 |\n\nx^2^ H~2~O E^\\*q\\*^ and\n**bold**`code`*it***b** end $x$ 12\n", encoding="utf-8")
+        for suffix in ("docx", "odt", "rtf"):
+            with self.subTest(suffix):
+                document = self.folder / f"apart.{suffix}"
+                subprocess.run([PANDOC, str(source), "-s", "-o", str(document)], check=True)
+                direct = subprocess.run([PANDOC, str(document), "-t", "plain", "--wrap=none"], check=True, capture_output=True, encoding="utf-8").stdout
+                done = self.run_pdfmd(document.name, "--to", "plain", "-o", f"{suffix}.txt")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                made = (self.folder / f"{suffix}.txt").read_text(encoding="utf-8")
+                self.assertEqual(re.sub(r"[\s-]+", " ", made).strip(), re.sub(r"[\s-]+", " ", direct).strip())
+                self.assertNotIn("<!--", made)
+
+    def test_a_table_after_a_list_is_not_in_the_list(self):
+        self.make_office("list.docx", "- one\n- two\n\n<!-- -->\n\n| a | b |\n|---|---|\n| c | d |\n")
+        done = self.run_pdfmd("list.docx", "-o", "list.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = (self.folder / "list.html").read_text(encoding="utf-8")
+        self.assertLess(page.index("</ul>"), page.index("<table"))
+
+    def test_signs_in_superscript_stay_text(self):
+        """Pandoc reads what stands between ^ and ^ twice, so that an escape there is lost."""
+        raised = '<w:r><w:rPr><w:vertAlign w:val="{}"/></w:rPr><w:t>{}</w:t></w:r>'
+        self.with_body("raised.docx", "<w:p><w:r><w:t>a</w:t></w:r>" + raised.format("superscript", "&lt;script&gt;alert(1)&lt;/script&gt;")
+                       + "<w:r><w:t> b</w:t></w:r>" + raised.format("subscript", "\\input{x}") + "<w:r><w:t> c</w:t></w:r>" + raised.format("superscript", "2") + "</w:p>")
+        for target, wanted, never in (("html", "<sup>&lt;script&gt;alert(1)&lt;/script&gt;</sup>", "<script>"), ("latex", r"\textsubscript{\textbackslash input", r"\input{x}")):
+            done = self.run_pdfmd("raised.docx", "--to", target, "-o", f"raised.{target}")
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            made = (self.folder / f"raised.{target}").read_text(encoding="utf-8")
+            self.assertIn(wanted, made)
+            self.assertNotIn(never, made)
+
+    def test_code_and_equations_do_not_end_early(self):
+        """A second reading of the text would end these at a blank line, a carriage return or a space."""
+        code = '<w:r><w:rPr><w:rStyle w:val="VerbatimChar"/></w:rPr>{}</w:r>'
+        math = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t xml:space="preserve">{}</m:t></m:r></m:oMath>'
+        said = "&lt;script&gt;alert(1)&lt;/script&gt; \\write18{id}"
+        self.with_body("early.docx", "<w:p>" + code.format(f"<w:t>x</w:t><w:br/><w:br/><w:t>{said}</w:t>") + "</w:p><w:p>" + code.format(f"<w:t>a`&#13;`{said} b</w:t>")
+                       + "</w:p><w:p><w:r><w:t>mass </w:t></w:r>" + math.format("E=mc ") + "<w:r><w:t> and </w:t></w:r>" + math.format("") + "<w:r><w:t> between </w:t></w:r>"
+                       + math.format("") + "<w:r><w:t> end</w:t></w:r></w:p><w:p>" + code.format('<w:t xml:space="preserve">trail </w:t>') + "<w:r><w:t>y</w:t></w:r></w:p>")
+        done = self.run_pdfmd("early.docx", "--stop-at", "markdown", "-o", "early.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for source in ("early.docx", "early.assembled.md"):
+            for target in ("html", "latex"):
+                with self.subTest(source=source, target=target):
+                    if source.endswith(".md"):
+                        made = subprocess.run([PANDOC, source, "-t", target], cwd=self.folder, check=True, capture_output=True, encoding="utf-8").stdout
+                    else:
+                        done = self.run_pdfmd(source, "--to", target, "-o", f"early.{target}")
+                        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                        made = (self.folder / f"early.{target}").read_text(encoding="utf-8")
+                    self.assertNotIn("<script>alert", made)
+                    if target == "latex":
+                        self.assertNotRegex(made, r"\\write18")
+                    self.assertRegex(made, r"(?s)mass.*E = mc.*and.*between.*end")
+                    self.assertNotIn("traily", re.sub(r"<[^>]+>|\\texttt\{|\}", "", made))
+
+    def test_an_alternative_text_is_no_caption(self):
+        self.make_office("alt.docx", "![dot](dot.png)\\\n", with_image=True)
+        done = self.run_pdfmd("alt.docx", "-o", "alt.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("<figcaption", (self.folder / "alt.html").read_text(encoding="utf-8"))
+
+    def test_wide_signs_in_a_table_cut_nothing(self):
+        cell = "<w:tc><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:tc>"
+        for first in ("\u2764\ufe0f heart", "1\ufe0f\u20e3 one", "\U0001f468\u200d\U0001f469\u200d\U0001f467 family", "\u4e2d\u6587"):
+            with self.subTest(first):
+                self.with_body("wide.docx", "<w:tbl><w:tr>" + cell.format(first) + cell.format("second &lt;cell&gt; text") + cell.format("third") + "</w:tr></w:tbl>")
+                done = self.run_pdfmd("wide.docx", "-o", "wide.html")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                page = (self.folder / "wide.html").read_text(encoding="utf-8")
+                self.assertEqual([html.unescape(re.sub(r"<[^>]+>", "", item)).strip() for item in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", page, re.S)], [first, "second <cell> text", "third"])
+
+    def test_headings_keep_an_id_for_the_contents(self):
+        self.make_office("toc.docx", "# First part\n\nText.\n\n# Second part\n\nText.\n")
+        done = self.run_pdfmd("toc.docx", "-s", "--toc", "-o", "toc.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = (self.folder / "toc.html").read_text(encoding="utf-8")
+        for ident in ("first-part", "second-part"):
+            self.assertIn(f'href="#{ident}"', page)
+            self.assertIn(f'id="{ident}"', page)
+
+    def test_names_and_code_of_the_file_carry_nothing(self):
+        """What a reviewer got through the first version: raw blocks after code, bookmark names, braces of a heading."""
+        secret = self.folder / "secret.png"
+        secret.write_bytes(PNG + b"secret")
+        names = ["b}<script>alert(2)</script>", "a .smiles onclick=alert(1)", "b}`\\input{x}`{=latex}", f"b}}![x]({secret})"]
+        body = _docx_paragraph("Sets {onclick=alert(1)}", "Heading1") + _docx_paragraph("The set {.x}", "Heading1")
+        for raw in ("html", "latex", "typst"):
+            body += ('<w:p><w:r><w:rPr><w:rStyle w:val="VerbatimChar"/></w:rPr><w:t>&lt;script&gt;x\\write18{id}#read("a")&lt;/script&gt;</w:t></w:r>'
+                     f"<w:r><w:t>{{={raw}}}</w:t></w:r></w:p>")
+        for number, name in enumerate(names):
+            shown = html.escape(name)
+            body += (f'<w:p><w:hyperlink w:anchor="{shown}"><w:r><w:t>go</w:t></w:r></w:hyperlink></w:p><w:p><w:bookmarkStart w:id="{number + 50}" w:name="{shown}"/>'
+                     f'<w:r><w:t>place {number}</w:t></w:r><w:bookmarkEnd w:id="{number + 50}"/></w:p>')
+        self.with_body("names.docx", body)
+        made = {}
+        for target in ("html", "latex", "typst"):
+            out = self.folder / f"names.{target}"
+            done = self.run_pdfmd("names.docx", "--to", target, "-o", str(out))
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            made[target] = out.read_text(encoding="utf-8")
+        page = made["html"]
+        self.assertNotRegex(page, r"<script>(x|alert)")
+        self.assertNotRegex(page, r"<[^>]* onclick=")
+        self.assertIn("The set {.x}", page)
+        for link in re.findall(r'href="#([^"]+)"', page):
+            self.assertIn(f'id="{link}"', page)
+        self.assertNotRegex(made["latex"], r"\\(input\{x\}|write18)")
+        self.assertNotRegex(made["typst"], r'(?m)^#?read\("a"\)|[^\\`>}]#read')
+        done = self.run_pdfmd("names.docx", "--to", "epub", "-o", "names.epub")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with zipfile.ZipFile(self.folder / "names.epub") as archive:
+            self.assertFalse([name for name in archive.namelist() if archive.read(name).endswith(b"secret")])
+
+    def test_batch_with_several_formats_reads_the_word_file_itself(self):
+        self.with_body("evil.docx", _docx_paragraph("[toc]") + _docx_paragraph("==hl=="))
+        done = self.run_pdfmd("-b", "evil.docx", "--to", "html,typst", "-o", "both")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("pdfmd-office-in-", done.stdout + done.stderr)
+        page = (self.folder / "both" / "evil.html").read_text(encoding="utf-8")
+        self.assertIn("[toc]", page)
+        self.assertIn("==hl==", page)
+        self.assertTrue((self.folder / "both" / "evil.typ").is_file())
+
+    def test_a_file_called_media_is_left_and_said(self):
+        self.make_office("pic.docx", "# P\n\n![dot](dot.png)\n", with_image=True)
+        (self.folder / "media").write_text("mine", encoding="utf-8")
+        done = self.run_pdfmd("pic.docx", "-o", "pic.html", "--no-self-contained")
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertIn("is a file, so the pictures", done.stderr)
+        self.assertEqual((self.folder / "media").read_text(encoding="utf-8"), "mine")
+
+    def test_only_pictures_leave_the_file(self):
+        source = self.make_office("pic.docx", "# P\n\n![dot](dot.png)\n", with_image=True)
+        with zipfile.ZipFile(source) as archive:
+            inside = next(name for name in archive.namelist() if name.startswith("word/media/"))
+            entries = {name: archive.read(name) for name in archive.namelist()}
+        script = inside.rsplit(".", 1)[0] + ".command"
+        with zipfile.ZipFile(self.folder / "script.docx", "w") as archive:
+            for name, data in entries.items():
+                archive.writestr(script if name == inside else name, data.replace(inside[5:].encode(), script[5:].encode()) if name.endswith(".rels") else data)
+        done = self.run_pdfmd("script.docx", "-o", "out/script.html", "--no-self-contained")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse([path for path in self.folder.rglob("*.command")])
+
+    def test_a_style_sheet_of_the_folder_is_found(self):
+        self.make_office("plain.docx", "# P\n\nText.\n")
+        (self.folder / "metadata.yaml").write_text("css: my.css\n", encoding="utf-8")
+        (self.folder / "my.css").write_text("p { color: red }\n", encoding="utf-8")
+        done = self.run_pdfmd("plain.docx", "-s", "-o", "plain.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("was not found", done.stderr)
+        self.assertIn("my.css", (self.folder / "plain.html").read_text(encoding="utf-8"))
+
+    def test_json_and_dry_run_name_the_word_file_not_scratch(self):
+        docx = self.make_office("report.docx", "# Report Heading\n\nHello.\n")
+
+        # --dry-run (plain)
+        dry = self.run_pdfmd(docx.name, "--to", "html", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+        self.assertIn("report.docx", dry.stdout)
+        self.assertIn("report.html", dry.stdout)
+        self.assertNotIn("pdfmd-office-in-", dry.stdout + dry.stderr)
+        self.assertFalse((self.folder / "report.html").exists())
+
+        # --dry-run --json
+        dry_json = self.run_pdfmd(docx.name, "--to", "html", "--dry-run", "--json")
+        self.assertEqual(dry_json.returncode, 0, dry_json.stdout + dry_json.stderr)
+        plan = json.loads(dry_json.stdout)
+        self.assertTrue(plan["dry_run"])
+        self.assertEqual(len(plan["inputs"]), 1)
+        self.assertTrue(plan["inputs"][0].endswith("report.docx"), plan["inputs"])
+        self.assertNotIn("pdfmd-office-in-", dry_json.stdout)
+        self.assertFalse((self.folder / "report.html").exists())
+
+        # Real --json build: build record names report.docx, not scratch
+        built = self.run_pdfmd(docx.name, "--to", "html", "--json", "--build-log", "on")
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        record = json.loads(built.stdout)
+        self.assertEqual(record["status"], "ok")
+        self.assertTrue(record["outputs"][0]["path"].endswith("report.html"))
+        self.assertNotIn("pdfmd-office-in-", built.stdout)
+        self.assertIsNotNone(record["record"])
+        log_text = Path(record["record"]).read_text(encoding="utf-8")
+        self.assertRegex(log_text, r"(?m)^document:\s+.*report\.docx$")
+        self.assertNotIn("pdfmd-office-in-", log_text.splitlines()[0] + "\n" +
+                         "\n".join(line for line in log_text.splitlines() if line.startswith("document:")))
+
+    def test_project_metadata_reference_doc_and_user_config_apply(self):
+        project = self.folder / "project"
+        project.mkdir()
+        docx = self.make_office("brief.docx", "# Brief\n\nBody.\n")
+        shutil.copyfile(docx, project / "brief.docx")
+
+        # Project metadata.yaml applies
+        (project / "metadata.yaml").write_text(
+            "lang: fr\nauthor: Project Author\npdfmd-options:\n  html:\n    standalone: true\n",
+            encoding="utf-8",
+        )
+        done = self.run_pdfmd("brief.docx", "--to", "html", cwd=project)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        html = (project / "brief.html").read_text(encoding="utf-8")
+        self.assertIn('lang="fr"', html)
+        self.assertIn("Project Author", html)
+
+        # Project reference.docx applies when converting ODT -> DOCX
+        ref_project = self.folder / "ref_project"
+        ref_project.mkdir()
+        odt = self.make_office("memo.odt", "# Memo\n\nBody.\n")
+        shutil.copyfile(odt, ref_project / "memo.odt")
+        ref_bytes = subprocess.run([PANDOC, "--print-default-data-file=reference.docx"],
+                                   capture_output=True, check=True).stdout
+        (ref_project / "reference.docx").write_bytes(ref_bytes)
+        done = self.run_pdfmd("memo.odt", "--to", "docx", "--verbose", cwd=ref_project)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("reference.docx", done.stdout + done.stderr)
+
+        # User config applies
+        cfg_dir = self.folder / "cfg_project"
+        cfg_dir.mkdir()
+        shutil.copyfile(docx, cfg_dir / "brief.docx")
+        cfg = self.folder / "my-config.yaml"
+        cfg.write_text("options:\n  html:\n    standalone: true\n", encoding="utf-8")
+        done = self.run_pdfmd("brief.docx", "--to", "html", cwd=cfg_dir,
+                              env_extra={"PDFMD_CONFIG": str(cfg)})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("<!DOCTYPE html>", (cfg_dir / "brief.html").read_text(encoding="utf-8"))
+
+    def test_damaged_and_password_protected_files_give_one_sentence_no_traceback(self):
+        (self.folder / "broken.docx").write_bytes(b"not a zip archive")
+        (self.folder / "locked.docx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 512)
+        (self.folder / "broken.odt").write_bytes(b"not an odt")
+        (self.folder / "broken.rtf").write_bytes(b"\x00\x01\x02not rtf\xff\xfe")
+
+        # Password-protected ODT has encryption-data in META-INF/manifest.xml
+        base_odt = self.make_office("plain.odt", "# Plain\n\nBody.\n")
+        locked_odt = self.folder / "locked.odt"
+        _replace_zip_entries(base_odt, locked_odt, {
+            "META-INF/manifest.xml": (
+                b'<?xml version="1.0" encoding="UTF-8"?>'
+                b'<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'
+                b'<manifest:file-entry manifest:full-path="content.xml">'
+                b'<manifest:encryption-data manifest:checksum-type="SHA256"/>'
+                b'</manifest:file-entry></manifest:manifest>'
+            ),
+            "content.xml": b"\x00\xffencrypted",
+        })
+
+        for name in ("broken.docx", "locked.docx", "broken.odt", "locked.odt", "broken.rtf"):
+            with self.subTest(name=name):
+                done = self.run_pdfmd(name, "--to", "html")
+                self.assertNotEqual(done.returncode, 0)
+                combined = (done.stderr or done.stdout).strip()
+                self.assertNotIn("Traceback", combined)
+                self.assertIn(name, combined)
+                lines = [line for line in combined.splitlines() if line.strip() and not line.startswith("NOTE  ")]
+                self.assertEqual(len(lines), 1, combined)
+
+    def test_reusable_first_half_function_extracts_markdown_and_pictures(self):
+        from pdfmd_routing.office import office_to_markdown
+
+        docx = self.make_office("importme.docx", "# Imported Heading\n\n![dot](dot.png)\n\nHello.\n", with_image=True)
+        dest = self.folder / "imported"
+        md_path = office_to_markdown(docx, dest)
+        self.assertEqual(md_path, dest / "importme.md")
+        self.assertTrue(md_path.is_file())
+        text = md_path.read_text(encoding="utf-8")
+        self.assertIn("# Imported Heading", text)
+        self.assertIn("Hello", text)
+        media = list((dest / "media").rglob("*.png"))
+        self.assertEqual(len(media), 1)
+        self.assertEqual(media[0].read_bytes(), PNG)
+
+
+if __name__ == "__main__":
+    unittest.main()

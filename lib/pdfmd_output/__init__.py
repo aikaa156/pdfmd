@@ -221,6 +221,10 @@ def require_output_format(path: Path | None) -> str | None:
 def output_extension_for(target_format: str, source: Path | None = None) -> str:
     """The suffix an output gets by default. Flat Markdown (`gfm`, `gfm+raw`) made from a `.md` file is `.gfm.md`: beside
     its source, never over it."""
+    if source is not None:
+        from pdfmd_routing.office import office_origin
+
+        source = office_origin(source) or source
     if target_format in ("gfm", "gfm+raw") and source is not None and source.suffix.lower() == ".md":
         extension = ".gfm.md"
     else:

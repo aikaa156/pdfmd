@@ -222,22 +222,25 @@ def find_reference_doc(md_path: Path, metadata_files: list[Path], target: str, o
     """(reference document, where it came from) for a docx/odt/pptx build, or (None, '')."""
     from pdfmd_config.pandoc_defaults import template_candidate_file
     from pdfmd_config.project_styles import template_path_allowed
+    from pdfmd_routing.office import folder_anchor
+
+    anchor = folder_anchor(md_path)
 
     def eligible(path):
-        return template_candidate_file(path, lambda file: template_path_allowed(md_path, file))
+        return template_candidate_file(path, lambda file: template_path_allowed(anchor, file))
 
     extensions = core.OFFICE_REFERENCE_EXTENSIONS[target]
     named = options.get("reference-doc")
     if isinstance(named, str) and named.strip():
         path = Path(named).expanduser()
-        path = path if path.is_absolute() else md_path.parent / path
-        if not template_candidate_file(path, lambda file: template_path_allowed(md_path, file, explicit=True)):
+        path = path if path.is_absolute() else anchor.parent / path
+        if not template_candidate_file(path, lambda file: template_path_allowed(anchor, file, explicit=True)):
             raise UsageError(f"{md_path}: office.reference-doc {named!r} does not exist")
         return path.resolve(), "office: reference-doc"
-    folders = [*core.accessory_directories(md_path.parent, md_path.stem)]
+    folders = [*core.accessory_directories(anchor.parent, anchor.stem)]
     folders += [path.parent for path in metadata_files if path.parent not in folders]
     for folder in folders:
-        for name in (f"{md_path.stem}-reference", "reference"):
+        for name in (f"{anchor.stem}-reference", "reference"):
             for extension in extensions:
                 candidate = folder / f"{name}.{extension}"
                 if eligible(candidate) and candidate.resolve() != output.resolve():

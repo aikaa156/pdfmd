@@ -36,10 +36,14 @@ def css_sources(md_path: Path, metadata_files: list[Path], no_auto: list[str] | 
                 ) -> tuple[list[Path], list[Path], list[Path]]:
     """(found beside the document, named by `css:` of the front matter or a metadata file, named by pdfmd-options or the
     command line): each in the order the page reads them, files that exist only (a missing one is a WARN)."""
+    from pdfmd_routing.office import folder_anchor
+
+    folder = folder_anchor(md_path).parent
+
     def existing(names: list[str], origin: str) -> list[Path]:
         found: list[Path] = []
         for name in names:
-            path = (md_path.parent / name).resolve()
+            path = (folder / name).resolve()
             if path.is_file():
                 found.append(path)
             else:
@@ -62,9 +66,9 @@ def css_sources(md_path: Path, metadata_files: list[Path], no_auto: list[str] | 
     options = pandoc_options[:pandoc_options.index("--")] if "--" in pandoc_options else pandoc_options
     metadata, _ = metadata_command_layers(options)[0]
     command_css = css_names(metadata.get("css"))
-    path_base = md_path.parent
+    path_base = folder
     if not paths and option_values(pandoc_options, "--defaults", "-d"):
-        path_base = core.pandoc_working_directory(core.metadata_cwd(metadata_files, md_path.parent))
+        path_base = core.pandoc_working_directory(core.metadata_cwd(metadata_files, folder))
         try:
             paths = css_names(defaults_value("css", list(pandoc_options), path_base))
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -79,7 +83,7 @@ def css_sources(md_path: Path, metadata_files: list[Path], no_auto: list[str] | 
     # Pandoc gets the paths supplied in its own options directly. Include local
     # ones among the sheets read for css-scope: all.
     pandoc_sheets = [path for name in paths if (path := path_base / name).is_file()]
-    pandoc_sheets += [path for name in command_css if (path := md_path.parent / name).is_file()]
+    pandoc_sheets += [path for name in command_css if (path := folder / name).is_file()]
     return beside, [*existing(keys, "css:"), *pandoc_sheets], existing(named, "pdfmd-options.css / --css")
 
 

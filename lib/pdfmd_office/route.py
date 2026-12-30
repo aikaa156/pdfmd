@@ -185,10 +185,13 @@ def _office_options(md_path, metadata_files, no_auto):
                                     for name, file in options["media"].items()}
     # the config file (pdfmd --setup) is below a house style's own defaults (v3.27.9): a global reference-doc must not
     # replace the department template nulabreport ships; the document and its metadata files are above both
-    configured = core.config_options(md_path).get("office")
+    from pdfmd_routing.office import folder_anchor
+
+    anchor = folder_anchor(md_path)
+    configured = core.config_options(anchor).get("office")
     if isinstance(configured, dict):
         if "profile" not in options and "profile" in configured:
-            layers = [(Path(path), layer, False) for path, layer in folder_layer_files(str(md_path.resolve().parent))]
+            layers = [(Path(path), layer, False) for path, layer in folder_layer_files(str(anchor.resolve().parent))]
             layers.extend((path, data, True) for _, path, data in global_option_layers())
             for source, layer, global_layer in layers:
                 office = layer.get("office")
@@ -222,8 +225,10 @@ def office_label_data(md_path: Path, metadata_files: list[Path], variables: list
     """The numbers LaTeX gave this document's labels (an .aux from a real PDF build, reused while it is
     newer than the sources), with the caption separator and reference names its preamble sets, written
     as JSON for the Lua filter. None when the document has nothing to refer to or the build fails."""
+    from pdfmd_routing.office import is_office_routed
+
     module = office_module()
-    if module is None or md_path.suffix.lower() not in (".md", ".markdown", ".txt", ""):
+    if module is None or is_office_routed(md_path) or md_path.suffix.lower() not in (".md", ".markdown", ".txt", ""):
         return None
     try:
         text = md_path.read_text(encoding="utf-8-sig")
@@ -300,7 +305,9 @@ def office_reference(md_path: Path, metadata_files: list[Path], variables: list[
             latex = "auto"                  # the raw option has this output take LaTeX: the route that draws what it can
         # Word and ODF always; Typst and HTML files only when the document asks (`office: {latex: auto}`); a Typst,
         # WeasyPrint or Calibre PDF when office_fallback_wanted says so (force_filter)
-        wanted = target in ("docx", "odt") or force_filter or latex in ("auto", "images")
+        from pdfmd_routing.office import is_office_routed
+
+        wanted = not is_office_routed(md_path) and (target in ("docx", "odt") or force_filter or latex in ("auto", "images"))
         if (module is not None and (target in ("docx", "odt", "typst", "html") or ebook) and wanted
                 and latex not in ("off", "false", "no")
                 and not core.auto_disabled(no_auto, "officelatex")):
@@ -518,11 +525,13 @@ def office_reference_document(md_path: Path, metadata_files: list[Path], variabl
         return
     from pdfmd_config.pandoc_defaults import defaults_value, office_defaults_preflights, option_values
     from pdfmd_config.project_styles import template_path_allowed
+    from pdfmd_routing.office import folder_anchor
 
+    anchor = folder_anchor(md_path)
     explicit = option_values(pandoc_options, "--reference-doc")
-    cwd = core.pandoc_working_directory(core.metadata_cwd(metadata_files, md_path.parent))
+    cwd = core.pandoc_working_directory(core.metadata_cwd(metadata_files, anchor.parent))
     if explicit:
-        template_path_allowed(md_path, cwd / explicit[-1], explicit=True)
+        template_path_allowed(anchor, cwd / explicit[-1], explicit=True)
         yield []
         return
     try:

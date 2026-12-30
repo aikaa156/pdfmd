@@ -187,7 +187,7 @@ is low priority.
 - [ ] Colophon, Convert: the map [colophon.md: Convert view]
 - [ ] Colophon, Convert: Undo on macOS and Linux [colophon.md: Convert: a result before it is saved, and Undo]
 - [ ] Colophon, Convert: the program for each format [colophon.md: Convert: the program for each format]
-- [ ] Word, OpenDocument and Rich Text files into every format [routes.md: Word, OpenDocument and Rich Text files into every format]
+- [ ] Older Office formats (`.doc`, `.docm`, `.dot`, `.ott`) through LibreOffice and `.xlsx`/`.pptx` into other formats [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]

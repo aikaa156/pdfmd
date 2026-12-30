@@ -246,14 +246,17 @@ def config_options(md_path: Path | None = None) -> dict:
     options = options if isinstance(options, dict) else {}
     if md_path is None:
         return options
+    from pdfmd_routing.office import folder_anchor
+
+    anchor = folder_anchor(Path(md_path))
     try:
-        layers = folder_layer_files(str(Path(md_path).resolve().parent))
+        layers = folder_layer_files(str(anchor.resolve().parent))
     except OSError:
         return options
     from .tool_paths import project_pins
 
     for path, folder_options in reversed(layers):
-        options = merge_options(options, project_pins(md_path, Path(path), folder_options_safe(path, folder_options)))
+        options = merge_options(options, project_pins(anchor, Path(path), folder_options_safe(path, folder_options)))
     return options
 
 
@@ -559,13 +562,14 @@ def option_sources(md_path: Path, metadata_files: list[Path], with_config: bool 
 def option_layers(md_path, metadata_files, *, with_config=True, folder_document=None,
                   metadata_options=None, include_metadata=True):
     """The ordinary option cascade, retaining file paths and the user/project boundary."""
+    from pdfmd_routing.office import folder_anchor, is_office_routed
     from .limits import project_options
     from .tool_paths import project_pins
 
     sources, global_metadata = [], []
     if include_metadata:
-        document_options = core.frontmatter_pdfmd_options(md_path)
-        if metadata_options:
+        document_options = {} if is_office_routed(md_path) else core.frontmatter_pdfmd_options(md_path)
+        if metadata_options and not is_office_routed(md_path):
             document_options = metadata_options(md_path, document_options)
         sources.append(("document", md_path, project_pins(md_path, md_path, document_options), False))
         for metadata_file in core.metadata_files_by_priority(metadata_files):
@@ -586,7 +590,8 @@ def option_layers(md_path, metadata_files, *, with_config=True, folder_document=
             layers.append((metadata_file.name, metadata_file, options, global_layer))
     if not with_config:
         return sources + global_metadata
-    sources.extend((where, path, options, False) for where, path, options in _folder_options(folder_document or md_path))
+    sources.extend((where, path, options, False)
+                   for where, path, options in _folder_options(folder_document or folder_anchor(md_path)))
     global_options = global_option_layers()
     if global_options and global_options[0][0] == "per-install":
         sources.append(("per-install", global_options[0][1], global_options[0][2], True))

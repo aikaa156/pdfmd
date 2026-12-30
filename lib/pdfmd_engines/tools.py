@@ -183,8 +183,10 @@ def tool_paths(document: Path | None = None, metadata_files=(), *, directory: Pa
     layers = None
     if document is not None:
         try:
+            from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
+
             original = core.DISPLAY_ALIAS.get(document)
-            if original is not None and original.suffix.casefold() in core.EBOOK_INPUT_EXTENSIONS:
+            if original is not None and original.suffix.casefold() in (*core.EBOOK_INPUT_EXTENSIONS, *PANDOC_OFFICE_EXTENSIONS):
                 layers = core.option_sources(document, metadata_files, folder_document=original)
             else:
                 layers = core.option_sources(document, metadata_files)

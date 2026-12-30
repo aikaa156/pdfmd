@@ -545,6 +545,12 @@ def catalogue():
     add("office-defaults-timeout",
         "Preparing Office defaults exceeded the time limit.",
         "Check the Office converter and its timeout setting.")
+    add("office-input-pictures",
+        "The pictures of a .docx, .odt or .rtf file could not be saved beside the output, where a file has the name media.",
+        "Choose another output folder with -o, or --self-contained for a web page.")
+    add("office-input",
+        "A .docx, .odt or .rtf input was converted to sanitized Markdown for a non-PDF target.",
+        "Use default PDF output for direct LibreOffice conversion, or --mute office-input to silence this line.")
     add("office-kit-preamble-changed office-kit-preamble-invalid-utf8 "
         "office-kit-preamble-mode-conflict office-kit-preamble-unsettled office-latex-preamble",
         "An Office preamble could not be used consistently.",

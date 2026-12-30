@@ -121,6 +121,10 @@ class Result:
         if str(path).startswith(("http://", "https://")):
             return str(path)
         absolute = self.absolute(path)
+        if getattr(core, "DISPLAY_ALIAS", None):
+            from pdfmd_routing.office import folder_anchor
+
+            absolute = self.absolute(folder_anchor(absolute))
         if self.mode == "typed":
             if absolute in self.typed:
                 return self.typed[absolute]

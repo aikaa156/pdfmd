@@ -1,5 +1,108 @@
 # Changelog — pdfmd.py
 
+## v3.36.99 — 2026-12-30
+
+Pre-edit state: commit `6302b117`.
+
+**The Markdown that `--stop-at markdown` makes of a Word file reads like prose again.**
+
+- Since 3.36.98 every sign of the text had a backslash there (`Hello\.`, `\(p\. 3\)`), so
+  that nothing in a stranger's file is read as a command. A person who wants to edit the
+  file saw little else. An ordinary word now goes without: letters and digits, single
+  signs inside (`e.g.`, `1,000.5`, `x-y`, `It’s`), and the marks of a sentence around it.
+  Every other sign keeps its backslash, and so do the number of a list or `Table:` at the
+  start of a line. Builds are not affected: they never read this Markdown.
+- 44 random documents (prose with signs among it, and signs only) read by Pandoc directly
+  and through this Markdown gave the same text and blocks. They found one fault on the
+  way: a `!` before a link made a picture of it; it is escaped there.
+- Two new tests in `tests/test_office_input.py`; the comparison letter for letter lets
+  pass the no-break space that Pandoc sets after `Mr.` and `e.g.` in any Markdown.
+
+## v3.36.98a — 2026-12-30 — Colophon 0.7.3
+
+Pre-edit state: commit `222f8407`.
+
+**[Colophon] Convert makes every format out of a Word file.**
+
+- `.docx`, `.odt` and `.rtf` files of the project offer what pdfmd makes of them since
+  3.36.98: all but slides as a PDF and the format they have already. An old `.doc` still
+  gives a PDF only. Before, a Word file had one button.
+- Several files are offered what fits them all. A Word file among Markdown files does not
+  take Word from the others: it says that it is one already, and the rest is made.
+- A file that failed no longer says beside the reason that a name "was there already".
+- `tests/convert.cjs` checks the choice for each kind and for mixed files. Tried in Edge with
+  a real server: Word into a web page with its picture, two Word files, a Markdown and an
+  OpenDocument file into Word and into Markdown.
+
+## v3.36.98 — 2026-12-30
+
+Pre-edit state: commit `1b287fdd`.
+
+**Word (`.docx`), OpenDocument (`.odt`) and Rich Text (`.rtf`) inputs convert into every
+non-PDF format.**
+
+- `.docx`, `.odt` and `.rtf` inputs targeting any non-PDF format (`-o report.html`,
+  `--to epub`, `-t markdown`, `gfm`, `txt`, `org`, `rst`, `jira`, `docbook`, `latex`,
+  `typst`, and cross-office targets) now convert through Pandoc, cleaned with their
+  embedded pictures in a scratch folder (`lib/pdfmd_routing/office.py`,
+  `lib/pdfmd_lua/office_input.lua`, `office_markdown.lua`) before running the normal
+  build. The reusable first half, `office_to_markdown(source, directory)`, is ready for a
+  later `--import` command.
+- PDF output and formats derived from a PDF (such as PNG or cropped output) stay on the
+  existing direct LibreOffice route unchanged. Converting a file to its own format
+  (`report.docx -o copy.docx`) is refused with one sentence. `.doc`, `.docm`, `.ott`,
+  `.xlsx`, `.pptx` and other office formats keep their direct-PDF-only refusal, now
+  stating that `.docx`, `.odt` and `.rtf` work for other targets (`.docm` is added to
+  `OFFICE_INPUT_EXTENSIONS`).
+- Text stays text. Two reviews found that a file which goes to the build as Markdown can
+  carry a script, a command or an attribute through it (`{=html}` after a run in a code
+  style, a bookmark's name, braces in a heading, a blank line in code), and that spaces,
+  equations and wide table cells suffer. So the build reads the cleaned document as
+  Pandoc's own JSON, and no text of the file is read a second time. `office_input.lua`
+  takes over `title`, `subtitle`, `author`, `date` and `abstract` only; raw pieces become
+  text, classes and attributes go, each place that a link points to gets a name of its
+  own, citations and links to local files are unwrapped, and only pictures (by their type)
+  inside the file leave it.
+- `--stop-at markdown` and a later import need Markdown. `office_markdown.lua` writes it
+  so that it may be read again: every sign of the text is escaped, whatever it means, and
+  empty comments (`<!-- -->`) keep apart what Markdown would join, such as a table after a
+  list or neighbouring bold pieces. Pandoc 3.13 reads what stands in `^...^` and `~...~`
+  twice, so a superscript or subscript with signs in it stands on the line there.
+- pdfmd's own syntax steps and filters, and the title from a single heading, are not for
+  these files (`document_filter_args()` ends early for them), so one top heading stays a
+  heading in every target. A `css:` of the folder's `metadata.yaml` is found beside the
+  document, and `-b` with several formats hands the file itself to each writer.
+- Embedded pictures travel with the document: embedded in formats that embed them
+  (`docx`, `odt`, `pptx`, `epub`, `rtf`, self-contained `html`), and copied into `media/`
+  beside the output for linking targets. Word calls the first picture of every file
+  `image1.png`: each name gets a part of the picture's hash, so two files in one folder,
+  or one that was changed, never show each other's or an old picture.
+  A file named `media` beside the output is left alone and said (`office-input-pictures`).
+- `-b` takes such files by name; a folder gives its `.md` files only, as before (a Word
+  file in it may be what an earlier build made). `-j`, `--json` (build records and JSON
+  paths name the office input via `DISPLAY_ALIAS`, never the scratch file), `--dry-run`,
+  project `metadata.yaml`, reference documents and user configuration apply; damaged and
+  password-protected files stop with one clear sentence and no traceback.
+- Updated `docs/reference.md`, `docs/recipes.md`, `docs/agents.md`, `docs/design/routes.md`,
+  `TODO.md`, `--help` (`lib/pdfmd_args/__init__.py`), `lib/pdfmd_result/explain.py`
+  (`office-input`), regenerated `docs/generated/`, and updated `tests/test_rewrite.py`
+  to use `.pptx` for the direct-PDF-only binary check.
+- Beyond the tests, random documents (`.docx`, `.odt`, `.rtf`; 120 blocks each, text made
+  of signs, nested emphasis, links, equations, lists, tables) read directly by Pandoc,
+  through the build's tree and through the Markdown gave the same text and blocks. Known
+  and left: Word comments are not taken over, and nothing says so during the run
+  (`docs/reference.md` does); in the Markdown, emoji in a table laid out by width can
+  shift the borders of its cells.
+- Added `tests/test_office_input.py` covering all 14 targets, single top heading,
+  pictures, hostile zip/RTF inputs, `-b`/`-j`/`--json`/`--dry-run`, project metadata,
+  reference documents, user config, damaged/password-protected files, missing Pandoc
+  (`PATH=/usr/bin:/bin`) and `office_to_markdown()`. Verified with `test_office_input`,
+  `test_ebook_input`, `test_text_input`, `test_undecodable_input`, `test_soffice_parts`
+  (non-LibreOffice tests; the 2 live LibreOffice tests in `SofficeParts` did not run
+  under the sandbox), `test_result`, `test_packaging`, `test_diagnostic_ids`,
+  `test_docs_consistency`, `test_wrap_changelog`, `test_encoding_guard`,
+  `test_gen_reference`, `test_old_python_syntax`, `test_rewrite` and `test_batch_paths`.
+
 ## v3.36.97b — 2026-12-30 — Colophon 0.7.2
 
 Pre-edit state: commit `b4dd4b8b`.

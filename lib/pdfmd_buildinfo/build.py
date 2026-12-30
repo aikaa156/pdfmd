@@ -327,6 +327,12 @@ class BuildRecorder:
             sys.stderr = self.err
         core.BUILD["record"] = None
 
+    def canonical_source(self, path: Path | None = None) -> Path:
+        """The document of a record: the Word file, not the scratch Markdown made of it."""
+        from pdfmd_routing.office import folder_anchor
+
+        return folder_anchor(self.md_path if path is None else path)
+
     def header(self, built, failure: str) -> list[str]:
         ok = built is not None and bool(built[1])
         command = os.environ.get("PDFMD_COMMAND_LINE") or shlex.join(sys.argv[1:])
@@ -335,7 +341,7 @@ class BuildRecorder:
                                      (built.engine if built is not None else "") or ""] if name]
         rows = [("pdfmd", f"{core.PDFMD_VERSION}   python {platform.python_version()}   {platform.platform()}"),
                 ("when", f"{self.started:%Y-%m-%d %H:%M:%S}"),
-                ("document", str(self.md_path.resolve())),
+                ("document", str(self.canonical_source().resolve())),
                 ("folder", str(Path.cwd())),
                 ("command", f"pdfmd {command}"),
                 ("pandoc", pandoc),
@@ -370,7 +376,10 @@ class BuildRecorder:
                     written.append(f"written:   {record.output_key(output)} {fingerprint}")
             header = self.header(built, failure)
             if written:           # what the output was made from: the document, the parts, the other files of a report
-                sources = dict.fromkeys(record.output_key(Path(path)) for path in [self.md_path, *core.BUILD["sources"]])
+                sources = dict.fromkeys(
+                    record.output_key(self.canonical_source(Path(path)))
+                    for path in [self.md_path, *core.BUILD["sources"]]
+                )
                 written += [f"source:    {key}" for key in sources]
             header[1:1] = written
             steps = time_breakdown(built) if built is not None else []
@@ -396,7 +405,7 @@ class BuildRecorder:
             return None
 
     def build_folder(self) -> Path:
-        return build_record_folders(self.md_path, self.metadata_files)[0]
+        return build_record_folders(self.canonical_source(), self.metadata_files)[0]
 
 
 @contextmanager

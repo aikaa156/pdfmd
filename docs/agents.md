@@ -421,7 +421,7 @@ Both warn.
 |---|---|
 | the best PDF of a Markdown file | `pdfmd file.md` (Pandoc and a LaTeX or Typst engine) |
 | a Word, OpenDocument or e-book file | `-o file.docx`, `.odt`, `.epub`, `.azw3` (Calibre writes the Kindle formats) |
-| the Markdown of a PDF, a Word file or an e-book | `pdfmd file.pdf`, `file.docx`, `book.epub` |
+| the Markdown of a PDF, a Word file or an e-book | `pdfmd file.pdf`, `file.docx -o file.md` (`.odt`, `.rtf` to any non-PDF format), `book.epub -o book.md` |
 | a self-contained, restorable PDF | `--attach-source` (off unless asked, or `attach-source: true` in `pdfmd-options:`) puts the source into the PDF. `--restore` writes it back. `--bundle` and `--attach-source private` carry local excerpt passages and notes by default. |
 | what is wrong with this machine | `pdfmd --doctor --deep` |
 
