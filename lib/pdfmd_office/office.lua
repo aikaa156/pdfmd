@@ -153,7 +153,7 @@ end
 -- pictures. If Python cannot be run, LaTeX draws these as before (one WARN). The Lua side is pdfmd_lua/chem_client.lua
 -- (v3.28.10), which chem.lua shares for the outputs this filter does not run for.
 
-local here = (debug.getinfo(1, "S").source or ""):match("^@(.*)$") or ""
+local here = PANDOC_SCRIPT_FILE or ""      -- not debug.getinfo(): on Windows that name is in the code page, and pandoc.pipe wants UTF-8
 local root = (here:gsub("[/\\][^/\\]*$", ""):gsub("[/\\][^/\\]*$", ""))
 local loaded, chem_client = pcall(dofile, root .. "/pdfmd_lua/chem_client.lua")
 if not loaded then

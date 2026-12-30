@@ -156,9 +156,11 @@ def convert_pages(pdf: Path, count: int, folder: Path, kinds: list[str] | None =
             return {"svg": str(svg), "png": str(png), "trimmed": True, "width": width, "height": height}
         single = crop_page(pdf, page, kinds[page - 1], folder) if kinds is not None else None
         source, first = (single, 1) if single is not None else (pdf, page)
-        _run(["pdftocairo", "-svg", "-f", str(first), "-l", str(first), str(source), f"{stem}.svg"])
+        # from inside the folder: on Windows pdftocairo writes no file whose path has letters beyond ASCII (a user's name)
+        source = source.absolute()
+        _run(["pdftocairo", "-svg", "-f", str(first), "-l", str(first), str(source), f"{stem.name}.svg"], cwd=folder)
         _run(["pdftocairo", "-png", "-r", "300", "-transp", "-singlefile", "-f", str(first), "-l", str(first),
-              str(source), str(stem)])
+              str(source), stem.name], cwd=folder)
         svg = Path(f"{stem}.svg")
         size = re.search(r'<svg[^>]*\bwidth="([\d.]+)(?:pt)?"[^>]*\bheight="([\d.]+)(?:pt)?"', svg.read_text(encoding="utf-8")[:2000]) \
             if svg.is_file() else None
@@ -210,6 +212,10 @@ def render(items: list[dict], preamble: str, labels_aux: Path | None, work: Path
             converted = convert_pages(pdf, pages, folder, [item["kind"] for item in group])
             inline_index = 0
             for item, picture in zip(group, converted):
+                if not (Path(picture["svg"]).is_file() and Path(picture["png"]).is_file()):
+                    failures[item["id"]] = "pdftocairo made no picture"
+                    inline_index += item["kind"] in INLINE_KINDS
+                    continue
                 depth = 0.0
                 if item["kind"] in INLINE_KINDS:
                     if inline_index < len(measured) and len(measured[inline_index]) == 3:

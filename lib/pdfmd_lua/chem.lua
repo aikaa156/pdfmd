@@ -9,7 +9,7 @@
 -- \DeclareSIUnit). Both are removed once read, so that no output writes them out.
 
 if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
-local here = (debug.getinfo(1, "S").source or ""):match("^@(.*)$") or ""
+local here = PANDOC_SCRIPT_FILE or ""      -- not debug.getinfo(): on Windows that name is in the code page, and pandoc.pipe wants UTF-8
 local folder = (here:gsub("[/\\][^/\\]*$", ""))
 local loaded, chem = pcall(dofile, folder .. "/chem_client.lua")
 if not loaded then

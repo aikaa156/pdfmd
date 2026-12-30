@@ -33,6 +33,12 @@ WINDOWS = r"""if not PDFMD_TEST_WINDOWS then PDFMD_TEST_WINDOWS = true
   pandoc.text.toencoding = function(text, name) return to(text, name or page) end
   pandoc.text.fromencoding = function(text, name) return from(text, name or page) end
   local function named(path) local ok, name = pcall(from, path, page); return ok and name or "/no such name" end
+  local info = debug.getinfo                       -- the name a script was loaded by is in the code page
+  debug.getinfo = function(level, what)
+    local found = info(type(level) == "number" and level + 1 or level, what)
+    if found and found.source then local ok, name = pcall(to, found.source, page); if ok then found.source = name end end
+    return found
+  end
   local open, rename, remove, load = io.open, os.rename, os.remove, dofile
   io.open = function(path, mode) return open(named(path), mode) end
   os.rename = function(old, new) return rename(named(old), named(new)) end

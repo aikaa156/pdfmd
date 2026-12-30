@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.132 — 2026-12-31
+
+Pre-edit state: commit `5d4702e5`.
+
+On Windows, formulas and units are no longer lost when pdfmd or the document lies under a name
+with letters beyond ASCII ("Zoë", a Cyrillic user name). `\ce{H2O}` and `\qty{25}{\celsius}`
+vanished from a text output without a word, and a page or a Word file ended in a traceback.
+
+- Three filters (`chem.lua`, `raw.lua`, `office.lua`) took their own place from Lua, which has
+  it in the PC's code page; Pandoc then found no converter under that name. They ask Pandoc now,
+  as every other filter does.
+- `pdftocairo` writes no file into such a folder. It is run from inside it.
+- A formula whose picture was not made is left out and named; it ended the build.
+
+Tests: tests/test_windows_paths.py imitates the name in the code page now and failed in the same
+three places as GitHub's Windows machine; tests/test_office_latex.py (a folder "Zoë", a picture
+that was not made). Not verified on Windows before the next run there.
+
 ## v3.36.131 — 2026-12-31
 
 Pre-edit state: commit `f153a475`.

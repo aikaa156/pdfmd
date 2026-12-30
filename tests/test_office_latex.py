@@ -78,7 +78,7 @@ class Labels(unittest.TestCase):
 class Translators(unittest.TestCase):
     def lua(self, code: str) -> str:
         # the interpreter is the one running the tests, as pdfmd passes it (`python3` is not a command everywhere, Windows)
-        script = ("FORMAT = 'docx'\nPDFMD_OFFICE_EXPORT = {}\ndofile('" + FILTER.as_posix() + "')\nlocal E = PDFMD_OFFICE_EXPORT\n"
+        script = ("FORMAT = 'docx'\nPDFMD_OFFICE_EXPORT = {}\nPANDOC_SCRIPT_FILE = '" + FILTER.as_posix() + "'\ndofile(PANDOC_SCRIPT_FILE)\nlocal E = PDFMD_OFFICE_EXPORT\n"
                   "E.chem.python = '" + Path(sys.executable).as_posix() + "'\n" + code)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "t.lua"
@@ -1300,6 +1300,51 @@ FALLBACK_DOCUMENT = ("---\ntitle: T\npapersize: a4\n{options}---\n\nWater \\ce{{
                      "\\begin{{tikzpicture}}\\draw (0,0) circle (1cm);\\end{{tikzpicture}}\n\nAfter.\n")
 
 
+class Drawing(unittest.TestCase):
+    """The pictures of formulas, from a PDF of one page each."""
+
+    def test_a_folder_with_letters_beyond_ascii(self):
+        if not shutil.which("pdftocairo"):
+            self.skipTest("needs pdftocairo")
+        try:
+            from pypdf import PdfWriter
+        except ImportError:
+            self.skipTest("needs pypdf")
+        from pdfmd_office import fragments
+        with tempfile.TemporaryDirectory() as top:
+            folder = Path(top) / "Zo\u00eb"
+            folder.mkdir()
+            writer = PdfWriter()
+            writer.add_blank_page(30, 40)
+            writer.write(folder / "one.pdf")
+            picture = fragments.convert_pages(folder / "one.pdf", 1, folder)[0]
+            self.assertEqual(sorted(path.name for path in Path(top).rglob("page-1.*")), ["page-1.png", "page-1.svg"])
+            self.assertTrue(Path(picture["svg"]).is_file() and Path(picture["png"]).is_file())
+            self.assertEqual((picture["width"], picture["height"]), (30, 40))
+
+    def test_a_picture_that_was_not_made_is_named_and_the_others_stay(self):
+        from pdfmd_office import fragments
+        with tempfile.TemporaryDirectory() as top:
+            work, store = Path(top) / "work", Path(top) / "store"
+            (work / "group-1").mkdir(parents=True)
+            (work / "group-1" / "page-2.svg").write_text("<svg/>", encoding="utf-8")
+            (work / "group-1" / "page-2.png").write_bytes(b"png")
+            made = [{"svg": str(work / "group-1" / f"page-{n}.svg"), "png": str(work / "group-1" / f"page-{n}.png"), "width": 1.0, "height": 1.0,
+                     "trimmed": True} for n in (1, 2)]
+
+            def compile_tex(tex, pdf):
+                pdf.write_bytes(b"%PDF")
+                (tex.parent / "fragments.pdfmdlog").write_text("1pt:1pt:3pt\n1pt:1pt:7pt\n", encoding="utf-8")
+                return True, ""
+
+            items = [{"id": name, "kind": "inline", "tex": "x"} for name in ("one", "two")]
+            with mock.patch.object(fragments, "page_count", return_value=2), mock.patch.object(fragments, "convert_pages", return_value=made):
+                failures = fragments.render(items, "", None, work, store, compile_tex)
+            self.assertEqual(failures, {"one": "pdftocairo made no picture"})
+            self.assertEqual(json.loads((store / "two.json").read_text(encoding="utf-8"))["depth"], 7.0)
+            self.assertFalse((store / "one.json").exists())
+
+
 @unittest.skipUnless(PANDOC and LUALATEX and POPPLER and shutil.which("pdfinfo"), "needs Pandoc, LuaLaTeX and Poppler")
 class OtherOutputs(unittest.TestCase):
     def folder(self, options: str = "") -> Path:
@@ -1329,8 +1374,9 @@ class OtherOutputs(unittest.TestCase):
         self.assertEqual(self.run_pdfmd(plain, "-o", "d.html", "--self-contained").returncode, 0)
         self.assertNotIn("<img", (plain / "d.html").read_text(encoding="utf-8"))
         asked = self.folder("pdfmd-options:\n  office: {latex: auto, labels: off}\n")
-        self.assertEqual(self.run_pdfmd(asked, "-o", "d.html", "--self-contained").returncode, 0)
-        self.assertIn("<img", (asked / "d.html").read_text(encoding="utf-8"))
+        done = self.run_pdfmd(asked, "-o", "d.html", "--self-contained")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("<img", (asked / "d.html").read_text(encoding="utf-8"), done.stderr)
 
     @unittest.skipUnless(SOFFICE_PATH, "needs LibreOffice")
     @unittest.skipIf(os.environ.get("CODEX_SANDBOX"), "LibreOffice crashes under the Codex sandbox")

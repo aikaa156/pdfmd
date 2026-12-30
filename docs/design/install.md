@@ -308,7 +308,8 @@ still says `"license": "MIT"` and should follow the dual licence.
 ### Names beyond ASCII on Windows
 Partly built (3.36.97; a Word file from a folder with a Cyrillic name was made on a real Windows 11 on 2026-12-30). Pandoc's filters get UTF-8 names, and Lua's `io.open`, `os.rename`, `os.remove` and `dofile` read them in the PC's code page
 on Windows. `lib/pdfmd_lua/files.lua`, loaded first by every filter that reaches files and on Windows only, tries the name in the code page, then
-from inside the file's folder. So the temporary folder, the cache and, where the code page has the letters, pdfmd itself may lie under a
+from inside the file's folder. A filter takes its own place from `PANDOC_SCRIPT_FILE`, never from `debug.getinfo()`, whose name is in the code page and
+finds no program (3.36.132); `pdftocairo` is run from inside the folder it writes to. So the temporary folder, the cache and, where the code page has the letters, pdfmd itself may lie under a
 Cyrillic user name. `tests/test_windows_paths.py` imitates the code page on other systems and makes real builds on Windows.
 Open: pdfmd installed under letters the code page lacks (a Cyrillic user name on an English Windows): Pandoc itself then opens none of its
 filters; the short 8.3 name of the folder is the candidate, to be tried on Windows. A data file whose own name has such letters is refused with its name.

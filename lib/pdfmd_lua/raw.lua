@@ -45,7 +45,7 @@ local family_syntax = family and NATIVE_SYNTAX[family] or nil
 local included = nil      -- set of syntaxes this family takes; nil = the filter is off
 local office_reads_tex = false   -- pdfmd's LaTeX route (office.lua, which runs after this filter) is on: it takes the LaTeX
 local chem_after = false         -- chem.lua runs after this filter (v3.28.10): it takes a \ce or siunitx command
-local here = (debug.getinfo(1, "S").source or ""):match("^@(.*)$") or ""
+local here = PANDOC_SCRIPT_FILE or ""      -- not debug.getinfo(): on Windows that name is in the code page, and pandoc.pipe wants UTF-8
 local chem_loaded, chem_client = pcall(dofile, (here:gsub("[/\\][^/\\]*$", "")) .. "/chem_client.lua")
 if not chem_loaded then chem_client = nil end
 local cache_dir = nil
