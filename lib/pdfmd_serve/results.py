@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import shutil
+import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import share
@@ -13,10 +16,27 @@ from .jobs import Job
 from .stream import Download
 
 
+def digest(path):
+    with path.open("rb") as file:
+        value = hashlib.sha256()
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            value.update(chunk)
+        return value.digest()
+
+
+@dataclass
+class Result:
+    output: Path
+    source: Path
+    format: str
+    original: bytes
+
+
 class Preview(Job):
-    def __init__(self, studio, source, output, words):
+    def __init__(self, studio, source, output, row):
         self.studio, self.output = studio, output
-        super().__init__(studio.build_command(source, "", words=words, output=output), studio.root, studio._name_of)
+        self.result = Result(output, source, row["id"], digest(source))
+        super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output), studio.root, studio._name_of)
 
     def _read_lines(self):
         # Both the progress lines and the full build record may contain private paths.
@@ -34,7 +54,7 @@ class Preview(Job):
         with self.studio.lock:
             if self.stopped or self.studio.closed:
                 return self._stopped()
-            self.studio.results[ident] = output
+            self.studio.results[ident] = self.result
         return {**answer, "result": info}
 
     def _end(self, answer, **kwargs):
@@ -49,7 +69,7 @@ def begin(studio, source: Path, row: dict):
     folder = share._home(studio) / secrets.token_hex(16)
     folder.mkdir(mode=0o700)
     try:
-        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, tuple(row["pdfmd"]))
+        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -64,7 +84,7 @@ def find(studio, query):
 
 def fetch(studio, query):
     with studio.lock:
-        output = find(studio, query)
+        output = find(studio, query).output
         file = output.open("rb")
         size = os.fstat(file.fileno()).st_size
         download = Download(file, 0, size, size, False, name=output.name)
@@ -74,7 +94,48 @@ def fetch(studio, query):
 
 def discard(studio, query):
     with studio.lock:
-        output = find(studio, query)
+        output = find(studio, query).output
         del studio.results[query["id"]]
         shutil.rmtree(output.parent, ignore_errors=True)
         return 200, {"ok": True}
+
+
+def publish(temp: Path, output: Path):
+    """Create the final name atomically. Neither operation replaces an existing destination."""
+    if os.name == "nt":
+        temp.rename(output)
+    else:
+        os.link(temp, output)
+
+
+def save(studio, body):
+    with studio.lock:
+        result = find(studio, body)
+        if body.keys() != {"id", "output"}:
+            raise ApiError(400, "body", "Save takes an id and an output name.")
+        source = result.source
+        request = {"file": source.relative_to(studio.root).as_posix(), "format": result.format, "output": body["output"]}
+
+        def check():
+            if not source.is_file() or source.resolve() != source or digest(source) != result.original:
+                raise ApiError(409, "source_changed", "The source has changed. Make the preview again.")
+            return studio.build_request(request)[2]["output"]
+
+        output = check()
+        written = tempfile.NamedTemporaryFile(dir=output.parent, delete=False)
+        temp = Path(written.name)
+        try:
+            with written, result.output.open("rb") as data:
+                shutil.copyfileobj(data, written)
+            if check() != output:
+                raise ApiError(409, "path", "The destination has changed.")
+            try:
+                publish(temp, output)
+                if os.name == "nt":
+                    temp = None  # rename consumed the temporary name
+            except FileExistsError:
+                raise ApiError(409, "exists", "The file is there already.", exists=body["output"]) from None
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+        return 200, {"file": body["output"]}

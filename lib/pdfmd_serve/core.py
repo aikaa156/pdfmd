@@ -901,6 +901,10 @@ class Core:
         from . import results
         return results.fetch(self, query)
 
+    def result_save(self, query, body):
+        from . import results
+        return results.save(self, body)
+
     def result_delete(self, query, body):
         from . import results
         return results.discard(self, query)
@@ -1283,6 +1287,7 @@ ROUTES: dict = {
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,
     ("GET", "/api/result"): Core.result_fetch,
+    ("POST", "/api/result"): Core.result_save,
     ("DELETE", "/api/result"): Core.result_delete,
     ("GET", "/api/programs"): Core.programs_list,
     ("GET", "/api/programs/found"): Core.programs_found,

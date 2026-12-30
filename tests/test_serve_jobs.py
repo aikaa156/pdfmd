@@ -178,6 +178,42 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.ask("GET", url)[0], 404)
         self.assertFalse(list(self.core.shares.rglob("report.txt")))
 
+    def test_save_private_result(self):
+        from unittest.mock import patch
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(b'sample'); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        result = self.events(self.start("report.md", format="txt", keep=False))[-1][2]["result"]
+        url = "/api/result"
+        body = {"id": result["id"], "output": "report.txt"}
+        target = self.root / "report.txt"
+        self.assertEqual(self.ask("POST", url, {**body, "id": "../other"})[0], 404)
+        self.assertEqual(self.ask("POST", url, {**body, "output": "report.md"})[1]["code"], "output_is_source")
+        self.assertIn(self.ask("POST", url, {**body, "output": "../other"})[0], (400, 403))
+        before = set(self.root.iterdir())
+        with patch("pdfmd_serve.results.shutil.copyfileobj", side_effect=OSError("disk full")):
+            self.assertGreaterEqual(self.ask("POST", url, body)[0], 400)
+        self.assertEqual(set(self.root.iterdir()), before)
+
+        def race(*args):
+            target.write_bytes(b"another")
+            raise FileExistsError()
+
+        with patch("pdfmd_serve.results.publish", side_effect=race):
+            status, answer, _ = self.ask("POST", url, body)
+        self.assertEqual((status, answer["code"], answer["exists"]), (409, "exists", "report.txt"))
+        self.assertEqual(target.read_bytes(), b"another")
+        self.assertEqual(self.ask("POST", url, body)[0], 409)
+        body["output"] = "sub/saved.txt"
+        self.assertEqual(self.ask("POST", url, body)[0], 200)
+        self.assertEqual((self.root / "sub/saved.txt").read_bytes(), b"sample")
+        (self.root / "report.md").write_bytes(b"edit")
+        body["output"] = "later.txt"
+        status, answer, _ = self.ask("POST", url, body)
+        self.assertEqual((status, answer["code"]), (409, "source_changed"))
+        self.assertFalse((self.root / "later.txt").exists())
+
     def test_the_lines_come_first_and_the_record_ends_the_stream(self):
         job = self.start("report.md", engine="typst")
         found = self.events(job)

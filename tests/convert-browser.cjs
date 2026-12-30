@@ -1,4 +1,4 @@
-// From the checkout, node tests/convert-browser.cjs PYTHON [SCREENSHOT_FOLDER]. Needs Playwright, Pandoc and a PDF engine. On Windows use an ASCII temporary directory for the Office filter.
+// From the checkout, node tests/convert-browser.cjs PYTHON [SCREENSHOT_FOLDER]. Needs Playwright, Pandoc and a PDF engine.
 const {chromium}=require('playwright'), fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),rl=require('node:readline'),assert=require('node:assert/strict');
 async function test(){
 const py=process.argv[2]||'python',out=process.argv[3];
@@ -28,6 +28,20 @@ const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(!many){
+  const preview=await page.evaluate(()=>window.api.build({file:'report.md',format:'txt',keep:false},()=>{}));
+  assert.ok(preview.ok && preview.result?.id,JSON.stringify(preview));
+  assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
+  assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
+  const text=await page.evaluate(async id=>{
+    const bytes=await window.api.resultBytes(id);
+    await window.api.saveResult(id,'copy.txt');
+    await window.api.discardResult(id);
+    return new TextDecoder().decode(bytes);
+  },preview.result.id);
+  assert.match(text,/Rates of reaction/);
+  assert.equal(fs.readFileSync(path.join(project,'copy.txt'),'utf8'),text);
+}
 if(many)await page.evaluate(()=>window.appOpen('report.md'));
 await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
