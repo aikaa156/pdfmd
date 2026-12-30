@@ -4834,6 +4834,7 @@ window.FIXTURES = {
      "settings": "Settings left out",
      "drawings": "Drawings with missing parts"
     },
+    "holdOutside": "Click to convert, or hold to preview",
     "projectFiles": "Project files…",
     "apply": "Apply",
     "cancel": "Cancel",

@@ -61,10 +61,11 @@ if(process.argv.includes('--outside')){
   await outside.waitFor();
   assert.equal(await tab.locator('.cvItem').count(),2);
   assert.match(await outside.innerText(),/report.md/);
-  await outside.locator('.cvPaper').click();
+  assert.equal(await outside.locator('.cvPaper').getAttribute('aria-pressed'),'true','New outside files must be the only targets until project files are selected');
   const plain=tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'});
   await plain.click();
   await tab.locator('.cvItem .cvActions, .cvItem .cvError').first().waitFor();
+  await outside.locator('.cvPaper').getByText(/Outside only/).first().waitFor();
   const download=outside.getByRole('link',{name:'Download'});
   assert.equal(await download.count(),1,'Outside conversions must offer a private download');
   const [copy]=await Promise.all([page.waitForEvent('download'),download.click()]);
@@ -101,7 +102,7 @@ if(process.argv.includes('--outside')){
   await tab.getByText('notes.md',{exact:true}).first().waitFor({timeout:4000});
   const held=await page.evaluate(()=>window.api.outside());
   assert.equal(held.files[0].pictures[0].name,'img/a.png');
-  if(await tab.locator('.cvItem').count()>1)await outside.locator('.cvPaper').click();
+  assert.equal(await outside.locator('.cvPaper').getAttribute('aria-pressed'),'true');
   await tab.locator('.cvStrip .cvFormat').filter({hasText:'Web page'}).first().click();
   await outside.getByText(/Missing pictures.*b.png/).waitFor();
   await outside.getByText(/Web.*web.png/).waitFor();
@@ -123,7 +124,7 @@ if(process.argv.includes('--outside')){
   cp.execFileSync('pandoc',['-o',doc],{input:'![test](img/a.png)',cwd:folder});
   await drop([doc]);
   const letter=outside.filter({hasText:'letter.docx'});
-  await letter.locator('.cvPaper').click();
+  await letter.locator('.cvPaper[aria-pressed=true]').waitFor();
   await tab.getByText('All Formats',{exact:true}).click();
   await catalogue.locator('[data-format=md]').click();
   const [markdown]=await Promise.all([page.waitForEvent('download'),catalogue.getByRole('link',{name:'Download'}).click()]);
