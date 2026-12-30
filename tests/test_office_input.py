@@ -464,7 +464,7 @@ class OfficeInputConversions(unittest.TestCase):
         with zipfile.ZipFile(base_odt) as zin:
             odt_content = zin.read("content.xml").decode("utf-8")
             odt_meta = zin.read("meta.xml").decode("utf-8")
-        odt_content = re.sub(r'xlink:href="Pictures/[^"]+"', f'xlink:href="{secret_png}"', odt_content)
+        odt_content = re.sub(r'xlink:href="Pictures/[^"]+"', lambda _: f'xlink:href="{secret_png}"', odt_content)
         odt_meta = odt_meta.replace(
             "</office:meta>",
             '<meta:user-defined meta:name="header-includes">\\usepackage{evilodt}</meta:user-defined>'
