@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.130f — 2026-12-30
+
+Pre-edit state: commit `cd8b2151`.
+
+Running the failed jobs of a release again no longer turns it red. On 8 December 3.34.643 was on
+PyPI, one Windows job was run again, and with it the upload: PyPI refused the files it had, so
+the repository's page shows the PyPI deployment as failed since, and the steps after it were
+skipped. The upload now passes over files that are there (`skip-existing`).
+
+Test: tests/test_packaging.py. Not verified on GitHub: only a release runs it.
+
 ## v3.36.130e — 2026-12-30
 
 Pre-edit state: commit `603cfe8c`.

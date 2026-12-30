@@ -62,6 +62,8 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true      # "Re-run failed jobs" after the upload comes here again: PyPI has the files, and what follows still runs
 
   tag:
     needs: [publish, version]

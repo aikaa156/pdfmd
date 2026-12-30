@@ -124,6 +124,12 @@ class PyprojectTests(unittest.TestCase):
         self.assertEqual(step["if"], "runner.os == 'macOS' && matrix.python == '3.15'")
         self.assertIn("pdfmd --install full", step["run"])
 
+    def test_a_release_that_is_run_again_does_not_fail_at_the_files_pypi_has(self):
+        from pdfmd_yaml_support import yaml
+        release = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8"))
+        upload = next(step for step in release["jobs"]["publish"]["steps"] if "gh-action-pypi-publish" in step.get("uses", ""))
+        self.assertIs(upload["with"]["skip-existing"], True)
+
     def test_yaml_acceleration_is_an_optional_extra(self):
         self.assertEqual(self.project["optional-dependencies"].get("yaml"), ["pyyaml"])
 
