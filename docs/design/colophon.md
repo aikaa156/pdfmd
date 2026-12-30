@@ -1,5 +1,5 @@
 # Design: Colophon, the GUI, its API and what is planned around it (draft 1, public-safe body)
-True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader and the print window as of Colophon 0.6.63 (2026-12-30).
+True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader, the print window and Convert as of Colophon 0.7.0 (2026-12-30).
 Marks: [exists] found in the checkout; [docs] documented (gui/mac/README.md, gui/web/README.md, gui/win/README.md, docs/reference.md).
 The name "Colophon" is probably going to be given up: another well-maintained project holds it, and the author would leave
 it to them. The app, the command (`colophon`) and the bundle id keep their names until a new one is chosen (Decisions
@@ -897,7 +897,7 @@ unless the person says so. Constants, not settings: lines count as one changed l
 same, runs of fewer than three equal words between changes are joined, the list folds older days above 20
 versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there, the
 `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
-The branch opens Colophon 0.7 (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
+The branch comes in a later 0.7.x (Convert opened 0.7, decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
 The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
 branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
 The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
@@ -1061,8 +1061,17 @@ against a real `pdfmd --serve`, and takes pictures; the job `page` of `test.yml`
 gating). Left: judge layout and look in each engine by the pictures (D160).
 
 ### Convert view
-Not built (decided: our own view, postponed with the Colophon work, N140). A "Convert" view in the web UI and Colophon,
-modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
+Partly built (Colophon 0.7.0): one file of the project, in a tab of its own (`gui/web/js/convert.js`). One press on a format saves
+the result beside the source; a name that is taken gets `-2`, `-3`; the row shows the starred formats and those used most
+(`convertMost`, 2), More all of them in groups with a search. It works through `GET /api/formats` and `POST /api/build`, as Export As
+does. Markdown gives every format, a Word file only a PDF. The first page of a PDF or a picture is the real one; that of Word and
+EPUB is an approximation from the source and says so. Next, in this order: many files with Stop; all formats with the result shown
+before it is saved; the program for each format, and the map of the ways between them. The server still needs calls for: a result that is
+not saved, the programs of each format, Undo, Word files into more than PDF, and files from outside the project (undecided: what such
+a file may read and run). Known: a Word export failed once on Windows with Cyrillic letters in the temporary folder's path
+("Office collect pass did not write its report"); the cause is not found.
+
+The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
   beside each source or into one folder, extra files and folders for pictures and includes;
 - option tabs (general, headings, media, citations, math, code, format-specific, template, metadata, filters, wrapping)

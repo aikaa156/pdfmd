@@ -1,5 +1,28 @@
 # Changelog — pdfmd.py
 
+## v3.36.95a — 2026-12-30 — Colophon 0.7.0
+
+Pre-edit state: commit `9bff0213`.
+
+**[Colophon] Convert: a project file in another format, beside the original. It opens
+Colophon 0.7.**
+
+- From pull request 43 (the merge before this commit): File > Convert, the right button on a
+  file or a drop from the file list opens a tab with the first page of the file and a row of
+  formats: the starred ones, those used most, and More with all of them in groups, a search
+  and the stars. One press saves the result beside the source. A name that is taken is left
+  alone, and the new file gets `-2`, `-3` and so on.
+- With it, in this commit: the new setting `convertMost` (2: how many formats used most follow
+  the stars) has its name and its sentence in the settings window; the file's name in the top
+  line stands level with the words beside it; the page's own checks know the new entries of
+  the File menu and of the right button, and look at the tab itself.
+- `tests/test_web_convert.py` runs the pull request's two node scripts, which nothing ran
+  before. The one for the browser needs Playwright and is skipped without it.
+- Tried headless in Edge with a real server, beside the History view: a text that was not
+  saved, names that were taken, the tab closed during a build, a second build during the
+  first. Not verified by hand, nor in the windows of the Mac and of Windows. Open: a Word
+  export failed once on Windows with Cyrillic letters in the temporary folder's path.
+
 ## v3.36.95 — 2026-12-30 — Colophon 0.6.63
 
 Pre-edit state: commit `57b5948d`.

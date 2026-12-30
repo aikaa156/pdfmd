@@ -201,7 +201,7 @@
     S.editor.setSelection(t0.length); inText("ç", "KeyC", { altKey: true }); const fenced = S.editor.getText(); inText("z", "KeyZ"); await sleep(20);
     check("a key with Alt puts in a code block, on lines of its own, and Undo is the editor's own", fenced === t0 + "\n\n```\n\n```" && S.editor.getText() === t0, JSON.stringify(S.editor.getText().slice(-12)));
     $$(".menu").find(b => b.dataset.menu === "file").click();
-    check("the File menu is the shared one, with this system's keys", menuTexts().join() === "New Tab,Close Tab," + (window.NATIVE ? "Close Window," : "") + "Save,History…,Export As,Save as .mdz…,Save for Sharing…,Print PDF…,Build,Build the Whole Document,Pin as the Main Document,Settings…" && $$(".popover .keys").map(k => k.textContent).join(" ") === (MAC ? (window.NATIVE ? "⌘T ⌘W ⇧⌘W " : "") + "⌘S ⌘P ⌘↩ ⇧⌘↩ ⌘," : "Ctrl+S Ctrl+P Ctrl+Enter Ctrl+Shift+Enter Ctrl+,"), menuTexts().join() + " " + $$(".popover .keys").map(k => k.textContent).join(" "));
+    check("the File menu is the shared one, with this system's keys", menuTexts().join() === "New Tab,Close Tab," + (window.NATIVE ? "Close Window," : "") + "Save,History…,Convert,Export As,Save as .mdz…,Save for Sharing…,Print PDF…,Build,Build the Whole Document,Pin as the Main Document,Settings…" && $$(".popover .keys").map(k => k.textContent).join(" ") === (MAC ? (window.NATIVE ? "⌘T ⌘W ⇧⌘W " : "") + "⌘S ⌘P ⌘↩ ⇧⌘↩ ⌘," : "Ctrl+S Ctrl+P Ctrl+Enter Ctrl+Shift+Enter Ctrl+,"), menuTexts().join() + " " + $$(".popover .keys").map(k => k.textContent).join(" "));
     closeAll();
 
     // links in the live view: a click must never leave the page
@@ -553,8 +553,14 @@
       check("Export As beside Build opens beside its row", subs().length === 2 && !over(box(subs()[1]), box(parent)) && box(subs()[1]).left >= 4 && box(subs()[1]).right <= innerWidth - 5, JSON.stringify([box(subs()[1]), box(parent)]));
       const deeper = $$(".mi.sub", subs()[1])[0]; deeper.dispatchEvent(new MouseEvent("mouseenter")); check("... and the one inside it too", subs().length === 3 && !over(box(subs()[2]), box(deeper)), JSON.stringify([box(subs()[2]), box(deeper)])); window.appCloseMenus();
       $("#rail [data-panel=files]").click(); await sleep(40); const right = r => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 200 }); r.dispatchEvent(e); return e.defaultPrevented; }, rows = $$("#side .row:not(.dir)"), md = rows.find(r => r.querySelector(".pin")), plain = rows.find(r => !r.querySelector(".pin") && r.querySelector(".i"));
-      check("the right button on a document offers Open and the pin", right(md) && $$(".popover .mi").map(r => r.textContent).join() === "Open,Pin as the Main Document"); window.appCloseMenus();
+      check("the right button on a document offers Open, Convert and the pin", right(md) && $$(".popover .mi").map(r => r.textContent).join() === "Open,Convert,Pin as the Main Document"); window.appCloseMenus();
       check("... on another file only Open", right(plain) && $$(".popover .mi").map(r => r.textContent).join() === "Open"); window.appCloseMenus();
+      { const was = S.cur, text = S.files[was].text, starred = () => $$(".cvStrip .cvFormat"), top = r => Math.round(r.getBoundingClientRect().top);
+        right(md); $$(".popover .mi").find(r => r.textContent === "Convert").click(); for (let i = 0; i < 100 && !starred().length; i++) await sleep(20);
+        check("Convert opens as a tab with the first page of the file and the starred formats", document.body.classList.contains("converting") && $$(".cvPage").length === 1 && starred().length === 5 && $("#tabs .tab.on .name").textContent === "Convert", starred().map(b => b.textContent).join());
+        const line = $(".cvStatus"), kept = [...line.childNodes], word = document.createElement("span"), link = document.createElement("button"), inner = r => { const range = document.createRange(); range.selectNodeContents(r); return range; };
+        word.textContent = link.textContent = "a.pdf"; link.className = "cvName"; line.replaceChildren(word, link); check("... the name in its top line stands level with the words", Math.abs(top(inner(word)) - top(inner(link))) <= 1, top(inner(word)) + " " + top(inner(link))); line.replaceChildren(...kept);
+        $("#tabs .tab.on .x").click(); for (let i = 0; i < 100 && $(".convertTab"); i++) await sleep(20); await window.appOpen(was); check("... and leaves the text as it was", !document.body.classList.contains("converting") && !$(".convertTab") && S.cur === was && S.files[was].text === text); }
       check("... and beside the rows no menu at all", right($("#side")) && !$(".popover")); }
 
     // settings: the schema, platforms, validation

@@ -124,6 +124,9 @@ The placeholder `APP` stands for the product name (undecided).
 - **History** (`js/history.js`, `css/history.css`; the clock in the rail, File > History…) lies over the window: the versions by day, the chosen one with its changes marked against the text now, the
   version before or any other, one change or the whole version brought back as one step of Undo (the text there was is kept as a version first), names, a copy. What differs is
   `js/historydiff.js`'s, which knows neither page nor server (`tests/test_web_history.py`).
+- **Convert** (`js/convert.js`, `css/convert.css`, the icons in `convert/`; File > Convert, the right button on a file, or a file of the project dropped into the tab) saves one
+  file of the project in another format, beside it and never over a file that is there: `-2`, `-3` and so on. The row has the starred formats and the ones used most (setting
+  `convertMost`), More has them all. It uses the calls of Export As (`tests/test_web_convert.py`).
 - **Toggles, not repeats**: a template pressed again takes itself out (B, I, code, link, comment, math, footnote, citation, code block wrap and unwrap the selection; a table,
   div, calc block or image inserted twice at one place is inserted once). Symbol… in the Insert menu inserts the LaTeX equivalent (`$\alpha$`, plain ASCII, the default) or the Unicode
   character: a switch in the picker and the setting `symbolInsert`.
