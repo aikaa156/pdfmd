@@ -1,5 +1,12 @@
 # Changelog — pdfmd.py
 
+## v3.36.130b — 2026-12-30
+
+Pre-edit state: commit `e72cda54`.
+
+tests/test_serve_removal.py loads the isolation helper with the standard library's modules, as
+every test module has to: tests/test_isolation.py failed on it in the full run.
+
 ## v3.36.130a — 2026-12-30
 
 Pre-edit state: commit `93c7033d`.
