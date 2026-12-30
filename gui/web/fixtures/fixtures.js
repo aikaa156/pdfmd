@@ -4817,6 +4817,9 @@ window.FIXTURES = {
      "missing": "no longer there",
      "changed": "changed or replaced"
     },
+    "chooseFiles": "Choose Files…",
+    "outside": "Outside the project",
+    "remove": "Remove {name}",
     "projectFiles": "Project files…",
     "apply": "Apply",
     "cancel": "Cancel",

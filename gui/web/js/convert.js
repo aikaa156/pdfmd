@@ -141,10 +141,33 @@
     status.setAttribute("role", "status");
     const stars = api.store.get("convertStars", ["pdf", "docx", "md", "txt", "html"]);
     const counts = api.store.get("convertCounts", {});
+    // Project paths are relative. Keep the server id apart from the visible name, even for two identical names.
+    const outside = new Map();
+    const display = file => outside.get(file)?.name || file;
+    function register(info) {
+      const key = "/" + info.id + "/" + info.name;
+      outside.set(key, info);
+      return key;
+    }
+    function badge(file) {
+      const remove = button("cvAction", "×", async () => {
+        if (running) return;
+        remove.disabled = true;
+        try {
+          await api.dropOutside(outside.get(file).id);
+          outside.delete(file);
+          showFiles(files.filter(path => path !== file));
+        } catch (e) { status.textContent = e.message; remove.disabled = false; }
+      });
+      remove.title = w.remove.replace("{name}", name(file));
+      remove.setAttribute("aria-label", remove.title);
+      return el("small", "cvOutside", el("span", "", w.outside), remove);
+    }
     const link = path => button("cvName", name(path), () => ctx.open(path));
     let observer, source, formats, running = false, selected;
     function card(path, result) {
       const paper = el("div", "cvPaper");
+      if (outside.has(path)) return el("div", "cvPage", el("div", "cvPaper", name(path)), badge(path));
       const page = el("div", "cvPage", paper, link(path), el("small", "", result?.renamed ? w.taken.replace("{name}", name(result.original)) : ""));
       preview(paper, path, ctx, result && source);
       return page;
@@ -156,7 +179,10 @@
     const programTitle = name => ctx.formats.flatMap(f => f.programs || []).find(p => p.name === name)?.title || name;
     function convert(request) {
       const program = programs[request.format], f = ctx.formats.find(f => f.id === request.format);
-      return ctx.build(program && offered(f, request.file).some(p => p.name === program) ? { ...request, program } : request);
+      const item = outside.get(request.file);
+      const file = request.file;
+      if (item) request = { outside: item.id, format: request.format, keep: false, linked: request.linked };
+      return ctx.build(program && offered(f, file).some(p => p.name === program) ? { ...request, program } : request);
     }
     function programMenu(f, anchor, again) {
       if (!selectable(f) || running) return;
@@ -247,6 +273,7 @@
     }
     async function run(f, linked = false, only = null) {
       if (running || building) return;
+      if (targets(files, chosen).some(file => outside.has(file))) return enter(f);
       running = true;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
@@ -457,6 +484,24 @@
       d.style.bottom = innerHeight - rect.top + 16 + "px";
       input.focus();
     }
+    const picker = el("input", "");
+    picker.type = "file"; picker.multiple = picker.hidden = true;
+    picker.accept = ".md,.markdown,.mdown,.mkd,.mkdn,.mdwn,.doc,.docx,.docm,.odt,.ott,.rtf";
+    const browse = button("cvAction", w.chooseFiles, () => picker.click());
+    async function take(entries) {
+      if (running || !entries.length) return;
+      const added = [], errors = [];
+      tab.inert = true;
+      try {
+        for (const file of entries) {
+          try { added.push(register(await api.takeOutside(file))); }
+          catch (e) { errors.push(e.message); }
+        }
+        if (added.length) showFiles([...new Set([...files, ...added])]);
+        if (errors.length) status.textContent = status.title = errors.join(" · ");
+      } finally { tab.inert = false; }
+    }
+    picker.onchange = () => { take([...picker.files]); picker.value = ""; };
     const chooseFiles = button("cvAction", w.projectFiles, pickFiles);
     const all = button("cvAction", w.all, () => { chosen.clear(); anchor = null; selection(); });
     const stop = button("cvAction", w.stop, () => {
@@ -464,7 +509,7 @@
       stop.disabled = true;
       stop.textContent = w.stopping;
     });
-    const head = el("div", "cvHead", status, undo, all, chooseFiles, stop);
+    const head = el("div", "cvHead", status, undo, all, browse, picker, chooseFiles, stop);
     const filesView = button("", w.files, () => leave());
     const formatsView = button("", w.formats, () => enter());
     const mapView = button("", w.map, showMap);
@@ -529,7 +574,7 @@
       if (running || !files.length || catalogue?.classList.contains("cvMap")) return;
       leave(); cancelHold?.();
       const inputs = el("div", "cvInputs", el("h3", "", w.files));
-      for (const path of targets(files, chosen)) inputs.append(el("div", "", path));
+      for (const path of targets(files, chosen)) inputs.append(el("div", "", display(path)));
       const writers = el("div", "cvWriters"), outputs = el("div", "cvOutputs");
       const diagram = el("div", "cvDiagram", inputs, writers, outputs);
       const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
@@ -710,7 +755,7 @@
         try {
           const left = await ctx.unsaved();
           if (left) throw Error(left);
-          const saved = await make(file, f, async ({ output }) => {
+          const saved = await make(display(file), f, async ({ output }) => {
             try {
               const receipt = await api.saveResult(result.id, output);
               return { ok: true, outputs: [receipt.file], undo: receipt.undo, linked: active?.names || [] };
@@ -764,7 +809,7 @@
         const input = el("input", "");
         input.type = "checkbox"; input.value = path; input.checked = files.includes(path);
         input.onchange = () => { apply.disabled = !list.querySelector("input:checked"); };
-        list.append(el("label", "", input, path));
+        list.append(el("label", "", input, display(path)));
       }
       apply.disabled = !files.length;
       d.append(button("cvAction", w.cancel, () => d.close()), apply);
@@ -796,9 +841,14 @@
     function paint(file, index) {
       const result = results.get(file), path = result?.ok ? result.path : file;
       const paper = button("cvPaper", "", e => toggle(index, e.shiftKey));
-      paper.setAttribute("aria-label", file);
+      paper.setAttribute("aria-label", display(file));
       paper.setAttribute("aria-pressed", chosen.has(file));
       const item = items.get(file);
+      if (outside.has(file)) {
+        paper.append(el("span", "dim", ending(file).toUpperCase()));
+        item.replaceChildren(paper, el("div", "cvCaption", name(file)), badge(file));
+        return;
+      }
       item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
       if (result && !result.ok) {
         const said = el("small", "cvError", result.summary || result.message || w.failed);       // the short sentence; the whole message under the pointer
@@ -811,6 +861,7 @@
     function folders() {
       const seen = new Map();
       for (const [file, item] of items) {
+        if (outside.has(file)) continue;
         item.querySelector(".cvFolder")?.remove();
         const path = results.get(file)?.ok ? results.get(file).path : file;
         const key = name(path).toLowerCase();
@@ -829,11 +880,16 @@
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       files = paths;
+      if (!files.length) {
+        source = null; views.hidden = all.hidden = true;
+        items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();
+        return tab.choose("", ctx.tree());
+      }
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
-      pages.classList.toggle("cvMany", files.length > 1);
+      pages.classList.toggle("cvMany", files.length > 1 || outside.has(source));
       all.hidden = true;
-      if (files.length === 1) {
+      if (files.length === 1 && !outside.has(source)) {
         formats = choices(ctx.formats, source);
         status.replaceChildren(w.one);
         pages.replaceChildren(card(source));
@@ -913,13 +969,16 @@
       if (waiting || building) leave();
     };
     tab.dispose = () => { routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
+    api.outside().then(answer => {
+      if (answer.files.length && tab.isConnected) showFiles([...new Set([...files, ...answer.files.map(register)])]);
+    }).catch(e => { status.textContent = e.message; });
     tab.choose = (path, tree) => {
       if (running) return;
-      if (choices(ctx.formats, path).length) return showFiles([path]);
+      if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()]);
       if (source) return;
       status.replaceChildren(w.pick);
       pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
-        .map(n => button("cvName", n.name, () => showFiles([n.name])))));
+        .map(n => button("cvName", n.name, () => showFiles([n.name, ...outside.keys()])))));
     };
     return tab;
   }

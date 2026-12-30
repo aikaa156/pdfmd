@@ -52,6 +52,29 @@ await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
+if(process.argv.includes('--outside')){
+  const choose=tab.getByRole('button',{name:/Choose Files/});
+  assert.equal(await choose.count(),1,'Convert must offer a system file picker');
+  const [picker]=await Promise.all([page.waitForEvent('filechooser'),choose.click()]);
+  await picker.setFiles({name:'report.md',mimeType:'text/markdown',buffer:Buffer.from('# Outside only')});
+  const outside=tab.locator('.cvItem').filter({hasText:'Outside the project'});
+  await outside.waitFor();
+  assert.equal(await tab.locator('.cvItem').count(),2);
+  assert.match(await outside.innerText(),/report.md/);
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  if(!await tab.isVisible()){
+    await page.locator('#menus').getByText('File',{exact:true}).click();
+    await page.getByText('Convert',{exact:true}).click();
+  }
+  await tab.getByText('Outside the project',{exact:true}).first().waitFor();
+  await tab.getByRole('button',{name:/Remove report.md/}).click();
+  await tab.getByText('Outside the project',{exact:true}).waitFor({state:'detached'});
+  assert.deepEqual((await page.evaluate(()=>window.api.outside())).files,[]);
+  assert.match(fs.readFileSync(path.join(project,file),'utf8'),/Hydrolysis/);
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(programs){
   const requests=[];
   page.on('request',r=>{if(r.url().endsWith('/api/build'))requests.push(r.postDataJSON())});

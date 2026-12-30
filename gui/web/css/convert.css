@@ -58,7 +58,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvHead .cvStatus { min-width:0; }
 .convertTab .cvAction { border:1px solid var(--line); border-radius:var(--r); padding:5px 12px; white-space:nowrap; }
 .cvAction:hover { background:var(--hover); }
-.cvHead .cvAction:nth-last-child(-n+2) { margin-left:auto; }
+.cvOutside button.cvAction { padding:0 5px; margin-left:3px; font-size:16px; }
+.cvHead:has(input[type=file]) .cvViews { position:static; transform:none; }
+.cvHead > button:has(+ input[type=file]) { margin-left:auto; }
 .cvDialog { min-width:min(420px,90vw); max-width:90vw; }
 .cvFiles { display:grid; max-height:55vh; overflow:auto; margin:12px 0; }
 .cvFiles label { display:flex; gap:10px; padding:6px; overflow-wrap:anywhere; }
