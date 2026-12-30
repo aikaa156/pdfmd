@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.132e — 2026-12-31
+
+Pre-edit state: commit `6c72958a`.
+
+The test that a repository starts no program of its own has a stand-in for GnuPG that reads what
+Git sends it. It ended without reading, and when it ended before Git had written everything, Git
+said "gpg failed to sign the data": by luck, once in GitHub's run 226. With a commit message larger
+than a pipe holds it happened four times of four, and never with a program that reads.
+
+Test: tests/test_serve_history.py.
+
 ## v3.36.132d — 2026-12-31
 
 Pre-edit state: commit `8e044721`.

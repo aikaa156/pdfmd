@@ -297,7 +297,8 @@ class ManyCommits(unittest.TestCase):
         from pdfmd_history import git, listing
 
         ran = self.base / "ran"
-        program = make(self.base, "program", f'#!/bin/sh\necho x >> "{ran}"\necho "[GNUPG:] SIG_CREATED " >&2\necho "-----BEGIN PGP SIGNATURE-----"\necho\necho "-----END PGP SIGNATURE-----"\n')
+        # As a signature program (its first word is an option) it reads what git sends: git calls it a failure when it ends before that is written.
+        program = make(self.base, "program", f'#!/bin/sh\necho x >> "{ran}"\ncase "$1" in --*) cat > /dev/null;; esac\necho "[GNUPG:] SIG_CREATED " >&2\necho "-----BEGIN PGP SIGNATURE-----"\necho\necho "-----END PGP SIGNATURE-----"\n')
         program.chmod(0o755)
         make(self.root, "a.md", "# A\n")
         self.commit("signed", "-c", f"gpg.program={program}", "-c", "commit.gpgsign=true", "-c", "user.signingkey=x")
