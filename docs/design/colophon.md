@@ -1179,8 +1179,8 @@ survive).
 Until then the studio says that a Word file is no text (3.35.211; before, "Convert to UTF-8" destroyed it). Such a file has a card of its own with Open in Its Own App (Colophon 0.5.103; the Mac opens documents, pictures, sound and fonts, and only shows in the Finder what could be a program; the Windows shell needs `openFiles`). Next: Show as PDF (LibreOffice makes it).
 
 ### Convert: files from outside the project
-Partly built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. The server's part is built (3.36.108: `lib/pdfmd_serve/outside.py`,
-`lib/pdfmd_routing/outside.py`, `/api/outside` in the reference); the page still offers files of the open project only.
+Built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. The server's part is built (3.36.108: `lib/pdfmd_serve/outside.py`,
+`lib/pdfmd_routing/outside.py`, `/api/outside` in the reference); the page lists these files beside those of the project.
 - **Ways in:** a button that opens the system's panel, files dropped on the tab from the Finder or the Explorer, several at once, mixed with files of the
   project. The page gets a file's bytes and its name, never its place.
 - **On the server:** each file goes alone into a folder of its own in the private folder of the results, under its own name, and is known by a random id. It is
@@ -1209,7 +1209,9 @@ How the server keeps the rule that nothing else is read (3.36.108):
   390 (LaTeX, LuaLaTeX, XeLaTeX, the usual program, HTML, Word), none of 260 with Pandoc 3.1.3 (LaTeX, Typst, HTML, the usual program), and none of 56 with 8 drawings in 7 formats.
 - Not kept: pdfmd's own syntax in such a file (`calc`, `csv`, diagrams, embeds, citations). It stands as written.
 
-What the page needs (not built):
+On the page:
+- The newly chosen files are selected so that converting them does not also export an open project file. Choose All includes the project files in the list.
+- Adding another file keeps the earlier downloads within the server's limit for results. Reloading the page restores the sources only.
 - Choose Files and dropping, on the whole tab; a folder that is dropped gives its Markdown and Word files, and of its pictures those beside or below the text. The names of
   pictures are relative to the text's folder. A picture that is dropped alone goes to the text that misses it.
 - An outside file in the list says so, and has a way to take it off (`DELETE /api/outside`).

@@ -125,6 +125,8 @@ if(process.argv.includes('--outside')){
   await drop([doc]);
   const letter=outside.filter({hasText:'letter.docx'});
   await letter.locator('.cvPaper[aria-pressed=true]').waitFor();
+  assert.equal(await outside.filter({hasText:'notes.md'}).getByRole('link',{name:'Download'}).count(),1,
+    'Adding a file must leave earlier outside downloads available');
   await tab.getByText('All Formats',{exact:true}).click();
   await catalogue.locator('[data-format=md]').click();
   const [markdown]=await Promise.all([page.waitForEvent('download'),catalogue.getByRole('link',{name:'Download'}).click()]);

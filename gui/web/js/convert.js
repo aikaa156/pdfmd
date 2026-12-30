@@ -996,7 +996,11 @@
     function showFiles(paths, selectedFiles = []) {
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
-      for (const answer of results.values()) release(answer.result);
+      for (const [file, answer] of results) {
+        if (outside.has(file) && paths.includes(file)) continue;
+        release(answer.result);
+        results.delete(file);
+      }
       files = paths;
       if (!files.length) {
         source = null; views.hidden = all.hidden = true;
@@ -1004,7 +1008,7 @@
         return tab.choose("", ctx.tree());
       }
       source = paths[0]; selected = null; anchor = null;
-      items.clear(); results.clear(); chosen.clear();
+      items.clear(); chosen.clear();
       for (const file of selectedFiles) chosen.add(file);
       pages.classList.toggle("cvMany", files.length > 1 || outside.has(source));
       all.hidden = true;
@@ -1091,7 +1095,10 @@
       cancelHold?.();
       if (waiting || building) leave();
     };
-    tab.dispose = () => { for (const answer of results.values()) release(answer.result); routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => {
+      for (const answer of results.values()) release(answer.result);
+      routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
+    };
     api.outside().then(answer => {
       if (answer.files?.length) {
         const held = answer.files.map(register);
