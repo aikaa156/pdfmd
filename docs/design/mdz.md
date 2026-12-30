@@ -3,6 +3,8 @@ Investigated against pdfmd 3.35.224 and MDZip's specification 1.2.2, and on 65 r
 
 ## 1. Current truth (one screen)
 - `pdfmd x.mdz` builds the first file (or `pdfmd.main`), `--list`, `--check` and `--unpack` show, check and unpack it, and code in a foreign archive does not run without trust (3.36.0, first-use prompt and trust memory in 3.36.9). `pdfmd report.md -o report.mdz` / `--to mdz` writes one atomically with read-back verification, `pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, symlink recording, `bundle_reach` lifting and generated TOCs (3.36.7), recording its SHA-256 locally in `mdz-saved.txt` (3.36.9). `pdfmd report.md --share [shared.mdz]` writes a shared copy using the choice table, `options.mdz-share-exclude`, delta persistence under `share:` (stripped from the archived `.pdfmd/config.yaml`) and mandatory isolated post-write build check (3.36.8). `lib/pdfmd_mdz/save.py` provides the save-back backend (`open_for_editing`, `load_record`, `has_external_change`, `conflict_path`, `save_back`, `close_editing`) with sibling record and preserved-entries ZIP, hash-based conflict copies, recursive manifest preservation, symlink repair policies and MDZip producer conformance `P-001`–`P-008` (3.36.10). Colophon open/save UI is not built yet.
+- Without a name (3.36.121, `lib/pdfmd_mdz/found.py`): a bare `pdfmd` builds the `.mdz` of a folder that has no Markdown file, and `pdfmd report` takes report.mdz when no Markdown file has exactly that name. Markdown
+  comes first, `-b` and `-r` do not look for archives, and the question about foreign code is the same. The README calls Colophon fully compatible with MDZip: before that is said of a new version of the specification, its fixtures have to pass.
 - MDZip (github.com/mdzip-project/mdzip-spec, CC BY 4.0) is a ZIP with Markdown files, what they use, and an optional `manifest.json`. It fixes the container, which file opens first, how links
   resolve and what a program that saves must keep. It does not fix the Markdown dialect, a reading order or any way to include one file in another.
 - An `.mdz` is the project's folder as an ordinary ZIP, with what the build takes from outside the folder beside it, found as `--attach-source` finds it. The path checks of `--restore`,
@@ -63,7 +65,7 @@ Partly built (3.36.0, 3.36.11): the container, the manifest, the first file by t
 - Other packing methods that Python reads (bzip2, LZMA) are accepted in reading; the specification asks only for stored and deflated files.
 - The extension is shared: at least one other format has a ZIP with `index.md` and `manifest.json`, others are 7z. Only a ZIP is MDZip; in doubt it is opened as MDZip.
 - Python's `zipfile` leaves four things to do by hand (tried on 3.14): a UTF-8 name without its flag comes out garbled (`caf├⌐.md`; encode as cp437, decode as UTF-8); a name written twice gives the
-  last one and says nothing; a name that differs between the directory and the file's own header is an error, where the specification takes the directory's; and `json` turns `1e400` into
+  last one and says nothing; a name that differs between the directory and the file's own header is an error there, where the specification takes the directory's (so does pdfmd since 3.36.121, `container.Listed`); and `json` turns `1e400` into
   `Infinity`, which is no JSON when the manifest is written again.
 
 ### Tests that can be taken over

@@ -13,6 +13,7 @@ import secrets
 import shutil
 import unicodedata
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
 
 from . import share
@@ -58,6 +59,54 @@ def _name(given: object) -> str:
     if problem:
         raise ApiError(400, "name", f"This file name cannot be used: {problem}.")
     return name
+
+
+class _Sources(HTMLParser):
+    """The pictures that a piece of raw HTML names."""
+
+    def __init__(self, text: str):
+        super().__init__(convert_charrefs=True)
+        self.found: list[str] = []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.found += [value for name, value in attrs if name == "src" and value]
+
+
+def _wanted(data: bytes, seconds: float | None = None) -> list[str]:
+    """Ask for image names only. The server never looks beside the original file."""
+    from subprocess import TimeoutExpired
+    from urllib.parse import unquote
+
+    from pdfmd_base import pandoc_run
+    from pdfmd_routing.outside import PICTURES, _walk
+
+    try:
+        done = pandoc_run(["pandoc", "--sandbox", "-f", "markdown", "-t", "json"],
+                          input=data.decode("utf-8-sig"), encoding="utf-8", capture_output=True, timeout=seconds)
+        if done.returncode:
+            return []
+        names = {}
+        for node in _walk(json.loads(done.stdout)["blocks"]):
+            if node["t"] == "Image":
+                targets = [node["c"][2][0]]
+            elif node["t"] in ("RawInline", "RawBlock") and node["c"][0].startswith("html"):
+                targets = _Sources(node["c"][1]).found
+            else:
+                continue
+            for target in targets:
+                target = unquote(re.split(r"[?#]", target, maxsplit=1)[0])
+                try:
+                    name = _name("/".join(part for part in target.split("/") if part != "."))
+                except ApiError:
+                    continue
+                if Path(name).suffix.lower() in PICTURES:
+                    names[name] = None
+        return list(names)
+    except (OSError, TimeoutExpired, ValueError, RecursionError):
+        return []          # the document is still usable and the page can take missing pictures
 
 
 def find(studio, query) -> Outside:
@@ -123,7 +172,10 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         studio.outside[ident] = Outside(folder / name, len(data))
-        return 201, studio.outside[ident].told(ident)
+        answer = studio.outside[ident].told(ident)
+    if suffix in markdown and query.get("pictures") == "1":
+        answer["wanted"] = [] if studio.outside_seconds == 0 else _wanted(data, studio.outside_seconds)
+    return 201, answer
 
 
 def listed(studio, query: dict, body: dict) -> tuple[int, dict]:

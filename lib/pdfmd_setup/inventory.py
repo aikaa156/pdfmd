@@ -272,7 +272,7 @@ OPTIONS: dict[str, str | Omitted] = {
     "serve-settings-seconds": "options.serve-settings-seconds",
     "serve-picture-mb": "options.serve-picture-mb", "serve-picture-seconds": "options.serve-picture-seconds",
     "serve-history-page": "options.serve-history-page", "serve-results": "options.serve-results", "serve-results-warn-percent": "options.serve-results-warn-percent",
-    "serve-outside-files": "options.serve-outside-files", "serve-outside-mb": "options.serve-outside-mb", "history-git-timeout": "options.history-git-timeout",
+    "serve-outside-files": "options.serve-outside-files", "serve-outside-mb": "options.serve-outside-mb", "serve-outside-seconds": "options.serve-outside-seconds", "history-git-timeout": "options.history-git-timeout",
     "history-minutes": "options.history-minutes", "history-before-build": "options.history-before-build",
     "history-keep": "options.history-keep", "history-keep-failed": "options.history-keep-failed",
     "history-lock-seconds": "options.history-lock-seconds",

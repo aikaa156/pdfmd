@@ -81,6 +81,14 @@ def refuse_disabled(args: argparse.Namespace, hidden: list[argparse.Action],
                              f"`pdfmd --disabled {name} ...`, or switch them back on.")
 
 
+class ArchiveMeant(Exception):
+    """A bare build has nothing to build but this `.mdz`: the run starts again with it named."""
+
+    def __init__(self, path: Path):
+        super().__init__(str(path))
+        self.path = path
+
+
 def run_main() -> None:
     argv, excerpts = sys.argv[1:], None
     want_json = False
@@ -104,6 +112,13 @@ def run_main() -> None:
 @transcript.scope(pending=True)
 @summary.scope(display=True)
 def _run_command(argv, excerpts) -> None:
+    try:
+        _run_once(argv, excerpts)
+    except ArchiveMeant as meant:                                    # a bare `pdfmd` in a folder that holds an .mdz and no Markdown
+        _run_once([str(meant.path), *argv], excerpts)
+
+
+def _run_once(argv, excerpts) -> None:
     from pdfmd_output import stale
 
     with stale.track(), ExitStack() as tools, ExitStack() as document_tools:
@@ -592,6 +607,9 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         status = core.cache_command(args)                        # --cache-info, --clear-cache WHAT (pdfmd_cache.manage)
         if status is not None:
             raise SystemExit(status)
+    if len(args.path or []) == 1 and not (agent or args.batch or args.report or args.init is not None) and not args.path[0].exists():
+        if (archive := core.load_package("pdfmd_mdz.found").named(args.path[0])) is not None:
+            args.path = [archive]                                    # `pdfmd report`, where only report.mdz has that name
     if any(path.suffix.casefold() == ".mdz" for path in args.path or []):
         if agent:
             profiles.require_markdown(args.path, args.from_format)
@@ -979,6 +997,9 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         return markdown_files[0]
 
     if not args.path and not args.batch and not args.report:
+        if not agent and next(Path.cwd().glob("*.md"), None) is None:
+            if (archive := core.load_package("pdfmd_mdz.found").bare(Path.cwd(), args.newest)) is not None:
+                raise ArchiveMeant(archive)
         paths = [only_markdown_in(Path.cwd())]
     # `pdfmd report#intro` is shorthand for --section: a part in parts mode,
     # any heading (or {#id}) otherwise. A literal path with a '#' in its name

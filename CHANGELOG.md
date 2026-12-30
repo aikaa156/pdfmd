@@ -1,5 +1,95 @@
 # Changelog — pdfmd.py
 
+## v3.36.122 — 2026-12-30 — Colophon 0.7.17
+
+Pre-edit state: commit `07c60bb3`.
+
+**Windows: pictures beside Markdown files sent from the Explorer** (pull request 50, commits
+`a0c2c91f`, `1f369916`, `933b3352`). Convert received the text alone, so even a picture beside
+it had to be dropped by hand. For Markdown, the Windows app now asks for picture names with
+`pictures=1` on the upload. Pandoc reads the supplied text in its sandbox. The server returns
+the names in `wanted` without looking on the person's disk.
+
+Windows sends each available picture beside or below the selected document with its relative
+name and the document's id. It refuses junctions and symbolic links and checks where the
+opened file lies. No folder is searched. A missing picture can still be supplied on the page.
+Without Pandoc the list of names is empty. Other uploads are unchanged.
+
+Added while landing: pictures written as `<img src>` are named too, and the ten seconds that
+Pandoc may take are a setting, `serve-outside-seconds` (0: names are not looked for, a negative
+number: no limit). The window's check of the pictures expected them without Pandoc as well, so
+the installer's job at GitHub was red. It asks now whether Pandoc is there, and says so when not.
+
+Tests: on Windows the API test first got no names, and the window test saw no pictures. Both
+passed after the change, including a Cyrillic name with a space, a subfolder and a document
+with no pictures in the same selection. The 43 Windows self-tests and 26 off-screen window
+checks passed. On the Mac: raw HTML with a comment, a script and a way out of the folder, a
+text that Pandoc cannot read in time, the setting off, and the program compiles.
+
+Not verified by hand: the installed Explorer menu, large selections, network drives, a folder
+in OneDrive, or the Mac.
+
+**Windows: Convert with Colophon after closing the first window** (pull request 49, commit
+`bf23261c`). The listener stayed with the first window after it closed. It refused every later
+file from the Explorer, so each opened a window of its own. Another Studio in the same process
+now takes the files, including those still waiting to go to the page. A PDF reader is never
+chosen as the replacement.
+
+Tests: on Windows, --smoke-unsaved sent two commands through the pipe after closing the first
+of two windows. Both were refused before the change. Afterwards both files appeared in the
+same surviving tab and all 26 checks passed. Four checks on discarding a text and recovering
+after a crash also failed in the first run and passed on the repeat.
+
+Not verified by hand: the installed Explorer menu, a recovered archive and the appearance of
+the windows. Known and open: a window that shows a protected archive refuses such files
+(docs/design/colophon.md).
+
+## v3.36.121a — 2026-12-30
+
+Pre-edit state: commit `f323e7ff`.
+
+**Tests: foreign code in an archive that pdfmd found by itself.** The check of v3.36.121 used an
+archive without anything to run, so it proved nothing. Its place is taken by one with filters
+that leave a file behind when they run, built by a bare `pdfmd` and by name.
+
+## v3.36.121 — 2026-12-30
+
+Pre-edit state: commit `a3c3a43d`.
+
+**`pdfmd` finds an `.mdz` by itself.** In a folder with an archive and no Markdown file a bare
+`pdfmd` stopped with "No Markdown files found", and `pdfmd report` did not find report.mdz.
+Both build it now. Markdown comes first: a bare run looks for an archive only when the folder
+has no Markdown file, and a name takes one only when no Markdown file is called exactly so.
+Several archives are ranked by their names and then by age, as Markdown files are;
+`--no-auto priority` stops with the list. `--which` says the same. `-b`, `-r` and the agent
+profile do not look for archives, and the question about foreign code is the one asked for a
+named archive.
+
+**An archive whose directory and file headers name a file differently is read,** by the name
+in the directory, as MDZip's specification asks. Python's `zipfile` calls such a file damaged.
+
+The README says that Colophon is fully compatible with MDZip, and names `pdfmd` alone and
+`pdfmd report.mdz` among the common commands.
+
+Tests: 11 new ones in tests/test_mdz.py (one archive, several, Markdown beside it, a name in
+another case, names that are none, options, the build record, other commands). Tried besides:
+the five sample archives of the specification build, and an archive written by pdfmd has no
+error under its manifest schema. Not tried: MDZip's own `mdz validate`.
+
+## v3.36.120f — 2026-12-30 — Colophon 0.7.15
+
+Pre-edit state: commit `487a6eec`.
+
+**Colophon for Windows lost the last words of a pdfmd that ended at once.** When pdfmd ended
+within the few milliseconds between its start and the first reading of its output, the end was
+handled first: the address it had printed counted as never printed, and the reason of a failed
+start could be missing from the message. The end is now handled only once the output is being
+read, and then waits for the last lines. Seen as one failed check of `--selftest` in the
+installer's job at GitHub.
+
+Tests: `--selftest` has a check that lets pdfmd end before its output is read, once with an
+address and once with an error. Compiled on a Mac; not run yet, as it needs Windows.
+
 ## v3.36.120e — 2026-12-30
 
 Pre-edit state: commit `d8eba556`.

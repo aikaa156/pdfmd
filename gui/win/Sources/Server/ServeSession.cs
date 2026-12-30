@@ -19,6 +19,7 @@ public sealed class ServeSession : IDisposable
     private readonly object _gate = new();
     private readonly TaskCompletionSource<ServeInfo> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _exitHandled;
+    private volatile bool _reading;
     private int _errorLimit = 20000;
     private bool _disposed;
 
@@ -57,9 +58,11 @@ public sealed class ServeSession : IDisposable
         get { try { return Process.ExitCode; } catch { return -1; } }
     }
 
+    /// <param name="beforeReading">For the checks: called between the start and the first reading of the output.</param>
     /// <param name="text">A text without a place: its folder, or "" for a new one. pdfmd is started elsewhere, since Windows removes no folder that a program works in.</param>
     public static async Task<ServeSession> StartAsync(string folder, int timeoutSeconds, CancellationToken cancellation,
-                                                      int errorCharacters = 20000, string? readerFile = null, string? archive = null, string? text = null)
+                                                      int errorCharacters = 20000, string? readerFile = null, string? archive = null, string? text = null,
+                                                      Action<Process>? beforeReading = null)
     {
         var command = PdfmdLocator.Find();
         var arguments = text == "" ? new[] { "--serve-new" } : new[] { "--serve", text ?? archive ?? folder };
@@ -74,7 +77,8 @@ public sealed class ServeSession : IDisposable
         // Every handler is in place before the process starts, so no output line and no exit can be missed.
         process.OutputDataReceived += (_, e) => session.OnOutput(e.Data);
         process.ErrorDataReceived += (_, e) => session.OnError(e.Data);
-        process.Exited += (_, _) => session.OnExited();
+        // Waiting for the end also waits for the last lines, but only once they are being read: an earlier end is seen below.
+        process.Exited += (_, _) => { if (session._reading) session.OnExited(); };
 
         try
         {
@@ -88,9 +92,11 @@ public sealed class ServeSession : IDisposable
         }
 
         session.JobWarning = session._job.Assign(process) ? null : session._job.Warning;
+        beforeReading?.Invoke(process);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        if (process.HasExited) session.OnExited();   // it ended before anything could be said about it
+        session._reading = true;
+        if (process.HasExited) _ = Task.Run(session.OnExited);   // it ended before its output was read; not on the window's thread, for it waits
 
         try
         {

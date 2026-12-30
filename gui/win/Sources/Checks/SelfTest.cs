@@ -295,6 +295,13 @@ internal static class SelfTest
                     made.WaitForExit(20000);
                     True(File.Exists(Path.Combine(from, from == link ? "other.docx" : "б.docx")), "the junction " + from + " was not made");
                 }
+                File.WriteAllText(Path.Combine(dir, "project-2", "private.png"), "private");
+                File.WriteAllText(Path.Combine(project, "parts, & more", "picture.png"), "image");
+                using (var picture = OwnApp.OpenPicture(project, "parts, & more/picture.png"))
+                    True(picture?.Length == 5, "a picture in a real folder");
+                foreach (var path in new[] { "way out/private.png", "way in/picture.png", "../project-2/private.png",
+                    "/private.png", "a.docx", "a.docx:picture.png" })
+                    using (var picture = OwnApp.OpenPicture(project, path)) True(picture == null, "refuse " + path);
                 Equal(Path.Combine(project, "a.docx"), OwnApp.Inside(project, "a.docx"), "a file at the top");
                 Equal(Path.Combine(project, "a.docx"), OwnApp.Inside(project + "\\", "parts, & more/../a.docx"), "a way round that stays inside");
                 Equal(Path.Combine(project, "parts, & more", "б.docx"), OwnApp.Inside(project, "parts, & more/б.docx"), "a file in a subfolder");
@@ -678,6 +685,16 @@ internal static class SelfTest
             finally { session?.Dispose(); }
         });
 
+        Check("serve: a server that has ended before its output is read loses neither its URL nor its last words", () =>
+        {
+            static void Ended(System.Diagnostics.Process process) { process.WaitForExit(); Thread.Sleep(500); }      // and its Exited event has come
+            var message = StartFake("@echo off\r\n" + UrlLine + "\r\nexit /b 5\r\n", 20, out var session, beforeReading: Ended);
+            try { True(message is null && session is not null, "the start failed: " + message); }
+            finally { session?.Dispose(); }
+            message = StartFake("@echo off\r\necho no such folder 1>&2\r\nexit /b 3\r\n", 20, out _, beforeReading: Ended);
+            True(message is not null && message.Contains("exit status 3") && message.Contains("no such folder"), "its stderr is in the message: " + message);
+        });
+
         Check("serve: a server that prints its URL and ends at once still starts, and is seen to have ended", () =>
         {
             var message = StartFake("@echo off\r\n" + UrlLine + "\r\nexit /b 5\r\n", 20, out var session);
@@ -703,7 +720,7 @@ internal static class SelfTest
     /// Starts a <see cref="ServeSession"/> against a fake pdfmd script with the given text. Returns null and the session when it
     /// started, or the failure message and no session. <paramref name="listen"/> runs on the session before the caller sees it.
     /// </summary>
-    private static string? StartFake(string script, int timeoutSeconds, out ServeSession? session, Action<ServeSession>? listen = null)
+    private static string? StartFake(string script, int timeoutSeconds, out ServeSession? session, Action<ServeSession>? listen = null, Action<System.Diagnostics.Process>? beforeReading = null)
     {
         var dir = Scratch();
         var previous = Environment.GetEnvironmentVariable("COLOPHON_PDFMD");
@@ -716,7 +733,7 @@ internal static class SelfTest
             ServeSession? made = null;
             try
             {
-                made = Task.Run(() => ServeSession.StartAsync(dir, timeoutSeconds, CancellationToken.None)).GetAwaiter().GetResult();
+                made = Task.Run(() => ServeSession.StartAsync(dir, timeoutSeconds, CancellationToken.None, beforeReading: beforeReading)).GetAwaiter().GetResult();
                 if (listen is not null) listen(made);
                 session = made;
                 return null;

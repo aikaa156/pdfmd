@@ -880,6 +880,12 @@ folder gives -b, -r, --merge and --view as well; a named document is always buil
 rules and the files they came from, and builds nothing; `--which NAME` says which
 file a name finds.
 
+An `.mdz` is found as well (v3.36.121), where no Markdown file answers. Bare `pdfmd` in a
+folder without Markdown files builds its `.mdz`; several are ranked by their names and
+then by age, as above, and `--no-auto priority` stops with the list. `pdfmd report` takes
+report.mdz when no Markdown file is called exactly report.md; for an archive only the exact
+name counts, in any case, never a guess. An `AUTO MDZ` line says what a bare run took.
+
 ## Output formats
 
 Default is PDF. Ask for something else with --to FORMAT (any Pandoc
@@ -6851,6 +6857,9 @@ A changed source needs another preview. This checks the main file only, not its 
 The setup setting `serve-results` keeps the last eight previews by default, oldest out first, at least one; a negative number keeps all. Closing the server clears them.
 
 Files from outside the project (v3.36.108): `POST /api/outside?name=NAME` with the file's bytes as the body gives back `{id, name, size, pictures}` (201).
+With `&pictures=1` a Markdown upload also returns `wanted`, the relative picture names found by Pandoc (`<img src>` too), or an empty list when it cannot read the
+text within `serve-outside-seconds` (10; 0 = the names are not looked for, a negative number = no limit).
+The server does not open these names. The desktop app checks each one against the folder of the selected file.
 It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), Word, OpenDocument and Rich Text. The same request with
 `&id=ID` adds a picture to a Markdown file, by the name that the text calls it (`img/a.png`); a picture of the right last name is found too when it is
 the only one. `GET /api/outside` lists the files held, `DELETE /api/outside?id=ID` lets one go. Closing the server clears them.

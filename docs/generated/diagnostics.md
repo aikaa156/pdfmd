@@ -470,7 +470,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `ranking-generated` | [lib/pdfmd_ranking/choice.py](../../lib/pdfmd_ranking/choice.py) |
 | `ranking-invalid` | [lib/pdfmd_lookup/find.py](../../lib/pdfmd_lookup/find.py) |
 | `ranking-scope` | [lib/pdfmd_ranking/choice.py](../../lib/pdfmd_ranking/choice.py) |
-| `ranking-selection` | [lib/pdfmd_lookup/find.py](../../lib/pdfmd_lookup/find.py) |
+| `ranking-selection` | [lib/pdfmd_lookup/find.py](../../lib/pdfmd_lookup/find.py), [lib/pdfmd_mdz/found.py](../../lib/pdfmd_mdz/found.py) |
 | `raw-block-image` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
 | `raw-inline-image` | [lib/pdfmd_lua/raw.lua](../../lib/pdfmd_lua/raw.lua) |
 | `raw-invalid` | [lib/pdfmd_filters/__init__.py](../../lib/pdfmd_filters/__init__.py) |

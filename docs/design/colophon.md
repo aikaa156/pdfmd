@@ -1228,15 +1228,25 @@ On the page:
 Partly built; agreed 2026-12-30. Windows: Colophon 0.7.14 (pull request 48); the Mac is open. A file in the Finder or the Explorer has "Convert with Colophon": it opens Colophon
 on the Convert tab with the chosen files in the list, all of them in one window.
 - File types: those that Convert takes from outside. The files come in as outside files also when they lie in the open project's folder.
-- The app hands the files to the server itself (`POST /api/outside` with its token) and tells the page their ids: the page never gets a path. A Markdown file brings the
-  pictures it names that lie beside or below it, since here the app can see the folder (the pictures are not built; the page names those that are missing and takes them).
+- The app hands the files to the server itself (`POST /api/outside` with its token) and tells the page their ids: the page never gets a path. On Windows a Markdown file brings the
+  pictures it names that lie beside or below it. With `pictures=1` the server asks Pandoc for image names.
+  Windows skips links and checks the open file against the original folder before sending it with the document id. The page still names missing pictures and takes them.
 - With no window open one opens without a project; with one open it is used.
 - Windows: a tick in the installer, entries for this user under `SystemFileAssociations`, taken away by the uninstaller. It stands under "Show more options" on Windows 11;
   the short menu needs a signed package and waits. The Explorer starts the program once for each file: the first Colophon of this login listens (`ConvertHub`, a pipe that only this login may use) and
   collects them, the others hand their file over and end. Files that come while a conversion runs wait until it has ended.
-  Open there: once the first window is closed while another one of the same program stays (a text or an archive after a crash), each file opens a window of its own. Not tried by hand: the real menu,
+  If the first window closes, another open Studio in the same process takes the next files, including those waiting to be sent. Open: a window with a protected archive (somebody else's `.mdz`, open to read only)
+  takes them too, and its server refuses them until Enable Editing. Not tried by hand: the real menu,
   a choice of many files, taking the tick away with an update, the uninstaller.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
+
+### Convert and an `.mdz`
+Not built; agreed 2026-12-30. Tried by the contributor on Windows, 2026-12-30, with the real server and Edge:
+- In a project opened from an `.mdz` Convert works once editing is allowed, code stays held, and results go into the archive only when the person saves them there. Before that Convert opens no tab, and files from the Explorer are refused.
+- An `.mdz` from outside is not taken: alone it gives the message with the kinds that are; in a choice of several files it is passed over without a word.
+- First, small: a protected archive stays read only, and files from the Explorer go to another Studio that can be edited or to a new window without a project; a choice of files names the archives that were left out.
+- Then, an `.mdz` from outside: Convert converts the archive's main document by the rules for a Markdown file from outside (made anew, only the pictures that came
+  in the archive, no code, no settings, what was left out is named), with a Download; whoever wants the project's own look opens it in Colophon.
 
 ### New Colophon Document in the Explorer
 Windows: right click in a folder, New, Colophon Document. Explorer copies a blank `.mdz` there and offers to name it.

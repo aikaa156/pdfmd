@@ -5,6 +5,7 @@ here so that nothing is chosen in silence: a name that could mean two files, or 
 
 from __future__ import annotations
 
+import copy
 import stat
 import unicodedata
 import zipfile
@@ -90,9 +91,28 @@ def name_problem(name: str) -> str | None:
     return None
 
 
+class Listed(zipfile.ZipFile):
+    """A ZIP whose directory has the last word on names. The specification asks for it where a file's own header says another one [4]; Python's
+    `zipfile` calls such a file damaged, so it is given the header's name to compare with."""
+
+    def open(self, name, mode="r", pwd=None, *, force_zip64=False):
+        if mode == "r":
+            info = name if isinstance(name, zipfile.ZipInfo) else self.getinfo(name)
+            self.fp.seek(info.header_offset)
+            header = self.fp.read(30)
+            if len(header) == 30 and header.startswith(b"PK\3\4"):
+                own = self.fp.read(int.from_bytes(header[26:28], "little"))
+                name = copy.copy(info)
+                try:
+                    name.orig_filename = own.decode("utf-8" if header[7] & 0x08 else "cp437")         # as `zipfile` reads it: by the header's own flag
+                except UnicodeDecodeError as error:
+                    raise zipfile.BadZipFile(f"the name in its header is not the UTF-8 it says it is ({error.reason})") from None
+        return super().open(name, mode, pwd, force_zip64=force_zip64)
+
+
 def open_zip(path: Path) -> zipfile.ZipFile:
     try:
-        return zipfile.ZipFile(path)
+        return Listed(path)
     except zipfile.BadZipFile as error:
         with path.open("rb") as handle:
             start = handle.read(8)
