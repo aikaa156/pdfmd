@@ -115,6 +115,12 @@ public partial class App : Application
             await ColophonWin.MainWindow.OpenReaderAsync(target);
             return;
         }
+        var conversions = new ConvertHub();
+        if (conversions.ForwardOrListen(target.Conversion))
+        {
+            Shutdown();
+            return;
+        }
         FirstStart? first = null;
         var left = "";
         if (target.Conversion.Length == 0 && FirstStart.IsDue(target))
@@ -134,6 +140,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnLastWindowClose;      // texts and archives of a crash may come in windows of their own, and each asks when it is closed
         if (first is not null) _ = first.WatchAsync(window.SayInstalling);
         await window.StartAsync(left);
+        conversions.Ready(window);
         if (target.Conversion.Length > 0) return;
         await window.ReopenTextsAsync();
         await window.ReopenArchivesAsync();      // after its own server: pdfmd looks into every folder for a moment, and a server that starts then would find it in use
