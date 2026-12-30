@@ -144,15 +144,40 @@
       preview(paper, path, ctx, result && source);
       return page;
     }
+    let receipts = [];
+    const undo = button("cvAction", w.undo, async () => {
+      if (running) return;
+      running = true; undo.disabled = bar.inert = chooseFiles.disabled = true;
+      try {
+        const { moved, left } = await api.undoExports(receipts);
+        const message = [w.undone.replace("{n}", moved.length), ...left.map(r => r.file + " — " + (w.reasons[r.why] || w.left))].join(" · ");
+        status.textContent = status.title = message;
+        if (files.length === 1 && moved.length) pages.replaceChildren(card(source));
+        for (const [file, result] of results) if (moved.includes(result.path)) {
+          results.delete(file); paint(file, files.indexOf(file));
+        }
+        folders();
+        offerUndo([]);
+        await ctx.refresh();
+      } catch (e) { status.textContent = e.message; }
+      finally { running = false; undo.disabled = bar.inert = chooseFiles.disabled = false; }
+    });
+    function offerUndo(ids) {
+      receipts = ids.filter(Boolean);
+      undo.hidden = !receipts.length;
+    }
+    offerUndo([]);
     async function run(f) {
       if (running) return;
       running = true;
+      offerUndo([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
         if (files.length > 1) { await runMany(f); return; }
         const result = await make(source, f, ctx.build);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
+        offerUndo([result.undo]);
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
@@ -291,7 +316,7 @@
       stop.disabled = true;
       stop.textContent = w.stopping;
     });
-    const head = el("div", "cvHead", status, all, chooseFiles, stop);
+    const head = el("div", "cvHead", status, undo, all, chooseFiles, stop);
     tab.prepend(head);
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
@@ -373,6 +398,7 @@
     }
 
     function showFiles(paths) {
+      offerUndo([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
@@ -409,6 +435,7 @@
       stop.textContent = w.stop;
       all.hidden = true;
       pages.inert = true;
+      const ids = [];
       let done = 0;
       try {
         const summary = await batch(paths, f, ctx.build, () => stopping, (file, result) => {
@@ -419,6 +446,7 @@
             return;
           }
           done++;
+          if (result.undo) ids.push(result.undo);
           results.set(file, result);
           paint(file, files.indexOf(file));
           folders();
@@ -426,6 +454,7 @@
         const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
+        offerUndo(ids);
         if (summary.made) remember(f);
       } finally {
         pages.inert = false;

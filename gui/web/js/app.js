@@ -1104,6 +1104,7 @@
       api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
+      async refresh() { S.project = await api.project().catch(() => S.project); renderSide(); },
       async build(request) {
         if (S.building) throw Error(words.busy);
         S.exporting = true; busy(true);

@@ -95,6 +95,17 @@ if(many){
   await cards.first().locator('.cvPaper').getByText('Rates of reaction.',{exact:true}).first().waitFor({timeout:2500});
   assert.equal(await position(),top);
   if(out)await page.screenshot({path:path.join(out,'convert-11.png')});
+  const undo=tab.getByRole('button',{name:'Undo',exact:true});
+  assert.equal(await undo.count(),1);
+  let receipts;
+  await page.route('**/api/undo',route=>{
+    receipts=route.request().postDataJSON().ids;
+    return route.fulfill({json:{moved:['report-2.html','Coast/notes.html'],left:[{file:'Valleys/notes.html',why:'changed'}]}});
+  });
+  await undo.click();
+  await tab.locator('.cvStatus').getByText(/Valleys.*changed/).waitFor();
+  assert.equal(new Set(receipts).size,3);
+  assert.equal(await undo.isVisible(),false);
   assert.deepEqual(errors,[]);
   console.log('Batch conversion passed');
   return;

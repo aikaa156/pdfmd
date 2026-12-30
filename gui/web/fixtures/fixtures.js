@@ -4791,6 +4791,14 @@ window.FIXTURES = {
    "app": "Colophon",
    "convert": {
     "one": "1 file",
+    "undo": "Undo",
+    "undone": "{n} moved to the bin",
+    "left": "left in place",
+    "reasons": {
+     "no_bin": "no bin available",
+     "missing": "no longer there",
+     "changed": "changed or replaced"
+    },
     "projectFiles": "Project files…",
     "apply": "Apply",
     "cancel": "Cancel",
