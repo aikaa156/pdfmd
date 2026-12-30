@@ -1228,8 +1228,9 @@ On the page:
 Partly built; agreed 2026-12-30. Windows: Colophon 0.7.14 (pull request 48); the Mac is open. A file in the Finder or the Explorer has "Convert with Colophon": it opens Colophon
 on the Convert tab with the chosen files in the list, all of them in one window.
 - File types: those that Convert takes from outside. The files come in as outside files also when they lie in the open project's folder.
-- The app hands the files to the server itself (`POST /api/outside` with its token) and tells the page their ids: the page never gets a path. A Markdown file brings the
-  pictures it names that lie beside or below it, since here the app can see the folder (the pictures are not built; the page names those that are missing and takes them).
+- The app hands the files to the server itself (`POST /api/outside` with its token) and tells the page their ids: the page never gets a path. On Windows a Markdown file brings the
+  pictures it names that lie beside or below it. With `pictures=1` the server asks Pandoc for image names.
+  Windows skips links and checks the open file against the original folder before sending it with the document id. The page still names missing pictures and takes them.
 - With no window open one opens without a project; with one open it is used.
 - Windows: a tick in the installer, entries for this user under `SystemFileAssociations`, taken away by the uninstaller. It stands under "Show more options" on Windows 11;
   the short menu needs a signed package and waits. The Explorer starts the program once for each file: the first Colophon of this login listens (`ConvertHub`, a pipe that only this login may use) and

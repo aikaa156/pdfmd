@@ -44,6 +44,28 @@ public static class OwnApp
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException) { return null; }
     }
 
+    private static readonly HashSet<string> Pictures = new(
+        ".png .jpg .jpeg .gif .svg .webp .bmp .tif .tiff .ico .avif .heic".Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    // Never follow a junction or a link, even to an image. Check the open handle again before sending any bytes.
+    internal static FileStream? OpenPicture(string folder, string name)
+    {
+        if (name.IndexOfAny([':', '\\', '\0']) >= 0 || !Pictures.Contains(Path.GetExtension(name))) return null;
+        var path = folder;
+        foreach (var part in name.Split('/'))
+        {
+            if (part.Length == 0 || part[0] == '.' || part.TrimEnd(' ', '.') != part) return null;
+            path = Path.Combine(path, part);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
+        }
+        if (!File.Exists(path) || RealPath(folder) is not { } root) return null;
+        var file = File.OpenRead(path);
+        if (string.Equals(RealPath(file.SafeFileHandle), Path.Combine(root, name.Replace('/', '\\')), StringComparison.OrdinalIgnoreCase))
+            return file;
+        file.Dispose();
+        return null;
+    }
+
     private static string? Below(string root, string file)
     {
         var start = root.EndsWith("\\", StringComparison.Ordinal) ? root : root + "\\";
@@ -54,6 +76,11 @@ public static class OwnApp
     {
         // 7: others may read, write and delete it meanwhile; 3: it must be there; the flag is what lets a folder be asked.
         using var handle = CreateFile(path, 0, 7, 0, 3, 0x02000000, 0);
+        return RealPath(handle);
+    }
+
+    private static string? RealPath(SafeFileHandle handle)
+    {
         if (handle.IsInvalid) return null;
         var text = new StringBuilder(32768);
         var length = GetFinalPathNameByHandle(handle, text, (uint)text.Capacity, 0);

@@ -522,6 +522,26 @@ class Api(Folder):
 
         return self.ask("POST", f"/api/outside?name={quote(name)}" + (f"&id={ident}" if ident else ""), data)
 
+    @PANDOC
+    def test_explorer_picture_names(self):
+        data = """![one](./a.png) ![two][id] ![](a.png) ![](missing.jpg)
+
+[id]: pictures/Фото%201.png
+
+![](../other.png) ![](%2e%2e/other.png) ![](https://example.org/x.jpg)
+![](/absolute.jpg) ![](secret.txt) [link](other.png) `![](code.png)`
+
+```
+![](sample.png)
+```
+""".encode()
+        status, item = self.ask("POST", "/api/outside?name=doc.md&pictures=1", data)
+        self.assertEqual(status, 201)
+        self.assertEqual(item.get("wanted"), ["a.png", "pictures/Фото 1.png", "missing.jpg"])
+        self.assertEqual(item["pictures"], [])
+        self.assertNotIn("wanted", self.take("doc.md", data)[1])
+        self.assertNotIn("wanted", self.ask("POST", "/api/outside?name=file.rtf&pictures=1", b"x")[1])
+
     def test_take_list_drop(self):
         status, one = self.take("Отчёт 1.md", b"# A\n")
         self.assertEqual((status, one["name"], one["size"], one["pictures"]), (201, "Отчёт 1.md", 4, []))

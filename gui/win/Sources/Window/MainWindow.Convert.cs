@@ -22,12 +22,41 @@ public partial class MainWindow
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
                 using var request = ServerCall.Request(session.Info, HttpMethod.Post,
-                    "/api/outside?name=" + Uri.EscapeDataString(Path.GetFileName(path)));
+                    "/api/outside?pictures=1&name=" + Uri.EscapeDataString(Path.GetFileName(path)));
                 request.Content = new StreamContent(File.OpenRead(path));
                 using var response = await ServerCall.Client.SendAsync(request, limit.Token);
                 var answer = ServerCall.Parsed(await response.Content.ReadAsStringAsync());
-                if (response.IsSuccessStatusCode && ServerCall.Text(answer, "id") is { } id) ids.Add(id);
-                else errors.Add(ServerCall.Text(answer, "error") ?? response.ReasonPhrase);
+                if (!response.IsSuccessStatusCode || ServerCall.Text(answer, "id") is not { } id)
+                {
+                    errors.Add(ServerCall.Text(answer, "error") ?? response.ReasonPhrase);
+                    continue;
+                }
+                ids.Add(id);
+                // The desktop app alone knows the original folder. Send each picture under the document id.
+                if (!answer!.Value.TryGetProperty("wanted", out var names) || names.ValueKind != JsonValueKind.Array) continue;
+                foreach (var item in names.EnumerateArray())
+                {
+                    if (_closed || session != _serve) return;
+                    if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } name) continue;
+                    try
+                    {
+                        using var file = OwnApp.OpenPicture(Path.GetDirectoryName(path)!, name);
+                        if (file == null) continue;
+                        using var picture = ServerCall.Request(session.Info, HttpMethod.Post,
+                            "/api/outside?id=" + Uri.EscapeDataString(id) + "&name=" + Uri.EscapeDataString(name));
+                        picture.Content = new StreamContent(file);
+                        using var sent = await ServerCall.Client.SendAsync(picture, limit.Token);
+                        if (!sent.IsSuccessStatusCode)
+                        {
+                            errors.Add(ServerCall.Text(ServerCall.Parsed(await sent.Content.ReadAsStringAsync()), "error") ?? sent.ReasonPhrase);
+                            if ((int)sent.StatusCode == 413) break;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        // A missing or unreadable picture stays on the page's list after conversion.
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
             {
