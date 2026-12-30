@@ -280,6 +280,17 @@ global limit supplies each budget by default.
 ## 7. Open work
 Nothing under these headings is promised. TODO.md carries the one-line items.
 
+### Word, OpenDocument and Rich Text files into every format
+Not built; designed 2026-12-30. Today such a file gives only a PDF, through LibreOffice; every other target is refused.
+- `.docx`, `.odt` and `.rtf` are read by Pandoc into Markdown in a scratch folder with their pictures, then the ordinary build runs, as an
+  e-book's does (`route_ebook_input`). PDF stays with LibreOffice, whose pages look like the original.
+- Text stays text: nothing written in the file becomes a setting, a command or pdfmd's own syntax, and of its metadata only title,
+  subtitle, authors, date and abstract go on.
+- A single top heading stays a heading. pdfmd makes it the title of a Markdown file; in a format without titles it would be lost here.
+- The format that the file has already is refused with a sentence that says so.
+- Later: `.doc`, `.docm`, `.dot` and `.ott` through LibreOffice first; `.xlsx` and `.pptx` when Pandoc reads them well enough.
+- `pdfmd --import` (colophon.md, "Opening a Word file as a project") has the same first half: one function for both.
+
 ### Mixed-format parts
 Not built. `parts: auto` collects only `.md` files (`collect_parts()`, lib/pdfmd_parts). Another document in the parts
 folder (docx, tex, odt, html, rst, org, ipynb, pdf ...) is left out with one warning that names the files

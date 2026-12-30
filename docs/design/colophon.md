@@ -1068,9 +1068,9 @@ does. Markdown gives every format, a Word file only a PDF. The first page of a P
 EPUB is an approximation from the source and says so. Several files (Project files…, or dropped from the list) are made one after the
 other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
 why under its page and the next goes on. Next, in this order: all formats with the result shown before it is saved; the program for
-each format, and the map of the ways between them. The server still needs calls for: a result that is
-not saved, the programs of each format, Undo, Word files into more than PDF, and files from outside the project (undecided: what such
-a file may read and run).
+each format, and the map of the ways between them. The server still needs calls for the first two (the next two sections); Word files
+into more than PDF are pdfmd's own work (routes.md, "Word, OpenDocument and Rich Text files into every format"). Undecided: files from
+outside the project, and what such a file may read and run.
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
@@ -1081,6 +1081,60 @@ The older idea, of which the rest is open: a view modelled on the layout of pand
   it offers `--install core` or `core:tex`.
 Rejected: vendoring pandoc.wasm and its app (GPL code in a permissive project, tens of MB in the wheel, a second Pandoc
 to track, no batchocr or LaTeX routes). pandoc.wasm may come later as a compatibility path, fetched only when asked.
+
+### Convert: a result before it is saved, and Undo
+Not built; designed 2026-12-30. The view of all formats shows a real result, and nothing is written into the project before Save.
+Names of calls and fields are a proposal; the rules are not.
+
+**The calls**
+- `POST /api/build {file, format, keep: false}`, without `output`: an export as today, one job at a time, but the server chooses the
+  place, a folder of its own outside the project. The job's end carries `result: {id, name, extension, size}`; the page never learns
+  or sends a path of that folder.
+- `GET /api/result?id=`: the bytes, for the page to draw. A result that is a folder (pictures of pages) lists its files, and one is
+  fetched by its name from that list.
+- `POST /api/result {id, output}`: Save. The file goes to `output` in the project, checked as an export's is.
+- `DELETE /api/result?id=`: one that is no longer needed.
+- `POST /api/undo {ids}`: takes back what Convert wrote in this session, by the ids that a build or a Save answered with.
+
+**Results: the rules**
+- The folder is private to the person and to this server, as the copies for sharing are (`lib/pdfmd_serve/share.py` is the pattern). It
+  is cleared when the server ends, and what a crash left is cleared at the next start, never a folder that another server still uses.
+- An id is random and known to this server only. Another id is answered with 404, whatever it looks like.
+- Save never replaces a file, also when one appears between the check and the writing: 409 with `exists`, as an export. A Save that
+  breaks off (a full disk) leaves no half file, and the result is still there.
+- A source that was changed since is said before Save: the page makes the result again. Files that a document includes are not seen
+  by that check; the page does not promise it.
+- HTML and SVG results never run in the page's own origin: they are drawn without scripts and without fetching anything from the web.
+- What an opened `.mdz` may do is the same as for `POST /api/build`: read-only stays read-only, and code that is not allowed does not run.
+- How much is kept is a setting with a documented default (the oldest go first; the one on screen stays).
+- Nothing is made ahead: a result is built when its format is chosen, and leaving the view stops what still waits.
+
+**Undo: the rules**
+- It moves files to the computer's bin and never deletes one. Where there is no bin (some network folders, a system without one) the
+  file stays and the answer says so.
+- The server remembers what it wrote, with size and SHA-256, once the file is complete. Only a file that is still the same goes. One
+  that was changed, replaced, or is a link now stays, and the answer names it with the reason: `{moved: [...], left: [{file, why}]}`.
+- Only what this run made: never the source, never a file that was there before, no folder that holds anything else. An export that
+  replaced a file (`replace`) has no Undo.
+- The bin: `/usr/bin/trash` on a Mac that has it, the shell's recycle bin on Windows, the freedesktop.org rules on Linux. No new
+  dependency. Names with spaces, quotes, a leading `-` and letters beyond ASCII are tested.
+
+Tests hold each rule with a real server and scratch folders. The bin is replaced by a stand-in there, so that no test fills a real one.
+
+### Convert: the program for each format
+Not built; designed 2026-12-30. It comes after the results.
+- `GET /api/formats` gives each row its `programs`: `{name, title, found}`, pdfmd's own first choice first. The names come from pdfmd's
+  tables (`lib/pdfmd_bridge/converters.py`, for PDF the engines), never from a list in the page or a second one in the server. Looking
+  whether a program is there does not start it.
+- A format with one program has no choice, and the page shows none.
+- `POST /api/build` takes `program`, one of the names listed for that format. Anything else is refused: never a path, an option or free
+  text. It is passed as `--converter FORMAT=NAME`, for PDF as the engine.
+- One name is passed, not a list. When the program is gone the run fails with `converter-missing`; no other one takes over in silence.
+  Without `program` ("Auto") everything is as today.
+- The end of the job says which program made the file (`engine.used` in the build record), for "made by".
+- The choice for each format is kept in Colophon's settings and sent with the build. It is not written into pdfmd's own config, which
+  would change every build in the terminal.
+- Only pdfmd's built-in programs are listed. Programs that come with a kit are a later step of ours.
 
 ### Opening a Word file as a project
 Not built; the core is agreed (2026-11-18). `pdfmd --import x.docx` makes a folder with `x.md`, `media/`, the comments
