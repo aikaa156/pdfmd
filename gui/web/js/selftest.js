@@ -568,8 +568,8 @@
       check("Export As beside Build opens beside its row", subs().length === 2 && !over(box(subs()[1]), box(parent)) && box(subs()[1]).left >= 4 && box(subs()[1]).right <= innerWidth - 5, JSON.stringify([box(subs()[1]), box(parent)]));
       const deeper = $$(".mi.sub", subs()[1])[0]; deeper.dispatchEvent(new MouseEvent("mouseenter")); check("... and the one inside it too", subs().length === 3 && !over(box(subs()[2]), box(deeper)), JSON.stringify([box(subs()[2]), box(deeper)])); window.appCloseMenus();
       $("#rail [data-panel=files]").click(); await sleep(40); const right = r => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 200 }); r.dispatchEvent(e); return e.defaultPrevented; }, rows = $$("#side .row:not(.dir)"), md = rows.find(r => r.querySelector(".pin")), plain = rows.find(r => !r.querySelector(".pin") && r.querySelector(".i"));
-      check("the right button on a document offers Open, Convert and the pin", right(md) && $$(".popover .mi").map(r => r.textContent).join() === "Open,Convert,Pin as the Main Document"); window.appCloseMenus();
-      check("... on another file only Open", right(plain) && $$(".popover .mi").map(r => r.textContent).join() === "Open"); window.appCloseMenus();
+      check("the right button on a document offers Open, Convert, the pin and Delete", right(md) && $$(".popover .mi").map(r => r.textContent).join() === "Open,Convert,Pin as the Main Document,Delete…"); window.appCloseMenus();
+      check("... on another file only Open and Delete", right(plain) && $$(".popover .mi").map(r => r.textContent).join() === "Open,Delete…"); window.appCloseMenus();
       { const was = S.cur, text = S.files[was].text, starred = () => $$(".cvStrip .cvFormat"), top = r => Math.round(r.getBoundingClientRect().top);
         right(md); $$(".popover .mi").find(r => r.textContent === "Convert").click(); for (let i = 0; i < 100 && !starred().length; i++) await sleep(20);
         check("Convert opens as a tab with the first page of the file and the starred formats", document.body.classList.contains("converting") && $$(".cvPage").length === 1 && starred().length === 5 && $("#tabs .tab.on .name").textContent === "Convert", starred().map(b => b.textContent).join());
@@ -731,6 +731,23 @@
         got.push(await at("Harbour", "Harbour\n=======\n\nOld boats, seen.\n"), await at("Harbour", "```\n# Harbour\n```\n\n# Harbour\n"), await at("Harbour: old", '---\nauthor: X\ntitle: "Harbour: old"\n---\n\nOld boats, seen.\n'), await at("Another", "# Harbour\n\nOld boats, seen.\n"));
         check("the title over the live view belongs to its line in the text, and a word in it is found once", got.join("|") === "2:1-3:1|1 of 1|1:1-3:1|5:1-6:1|3:1-4:1|", got.join("|"));
         api.renderLive = realRender; await put(savedText); await calm(); }
+      // a file goes to the bin and comes back
+      { const front = S.cur, sideWas = [S.sideOpen, S.panel], files = () => { window.appCommand("edit.findAll"); window.appCommand("view.files"); }, F = window.FIXTURES, d = $("#dialog");
+        const menu = async name => { const at = [...document.querySelectorAll("#side *")].filter(n => !n.children.length && n.textContent === name)[0]; at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 90 })); await soon(() => clickMenuHas("Delete…")); $$(".popover .mi").find(m => m.textContent.includes("Delete…")).click(); };
+        const undo = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: /Mac/.test(navigator.platform), ctrlKey: !/Mac/.test(navigator.platform), bubbles: true, cancelable: true }));
+        await api.createFile("away.md", "# Away\n"); S.project = await api.project(); await window.appOpen("away.md"); files(); await sleep(40);
+        await menu("away.md"); await soon(() => d.open); const asked = d.textContent, onCancel = document.activeElement.textContent; document.activeElement.click(); await sleep(40);
+        check("deleting a file asks, and Return is Cancel", asked.includes("Move “away.md” to the Bin?") && onCancel === "Cancel" && !!F.files["away.md"] && S.tabs.includes("away.md"), [asked, onCancel].join(" / "));
+        await menu("away.md"); await soon(() => d.open); $$("#dialog .btn").find(b => b.textContent === "Move to Bin").click(); await soon(() => !F.files["away.md"] && !S.tabs.includes("away.md")); await sleep(60);
+        const gone = !F.files["away.md"] && !S.tabs.includes("away.md") && !S.project.tree.some(n => n.name === "away.md");
+        undo(); await soon(() => S.cur === "away.md"); await sleep(60);
+        check("... a yes takes it off the list and closes its tab, and Undo brings both back", gone && F.files["away.md"].text === "# Away\n" && S.cur === "away.md" && S.editor.getText() === "# Away\n", [gone, S.cur].join());
+        await api.createFile("empty.md", ""); S.project = await api.project(); files(); await sleep(40);
+        await menu("empty.md"); await soon(() => !F.files["empty.md"]); await sleep(40);
+        check("an empty file goes without a question", !F.files["empty.md"] && !d.open);
+        S.editor.setSelection(0); S.editor.replaceSelection("x", false); await sleep(20); window.appCommand("edit.undo"); await sleep(40);
+        check("after typing, Undo is the text's again", !F.files["empty.md"] && S.editor.getText() === "# Away\n", S.editor.getText());
+        S.deleted = []; await api.deleteFile("away.md", F.files["away.md"].text); S.project = await api.project(); window.appCommand("file.closeTab"); await sleep(60); await window.appOpen(front); if (sideWas[1] !== "files") $(`#rail [data-panel=${sideWas[1]}]`).click(); if (S.sideOpen !== sideWas[0]) window.appCommand("view.sidePanel"); await sleep(40); }
       // Part B: one search across text and live view (chooser, pairing, mirror marks, comments, Replace, Not here, single sheet, narrow 640px)
       { const realRender = api.renderLive, savedText = text();
         const lakeText = "# The harbour\n\nAralsk was a *fishing port*. The water drew\nback so far that the **ships stayed behind**\nin the sand.\n\n<!-- find the water level for 1960 -->\n\nTwo rivers fed the lake:\n\n## The north comes back\n\nIn 2005 a dam closed off the northern part,\nthe [Small Aral](north.md). The water has\nrisen since, and it is less salty [@atlas].\n";

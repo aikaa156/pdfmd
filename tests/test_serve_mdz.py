@@ -98,7 +98,7 @@ class Protected(Served):
     def test_nothing_can_be_written_or_built(self):
         had = self.ask("GET", "/api/file?path=report.md")["hash"]
         before = {path: path.read_bytes() for path in self.space.folder.rglob("*") if path.is_file()}
-        for method, path, body in (("PUT", "/api/file", {"path": "report.md", "text": "x", "hash": had}), ("POST", "/api/file", {"path": "new.md", "text": ""}),
+        for method, path, body in (("PUT", "/api/file", {"path": "report.md", "text": "x", "hash": had}), ("POST", "/api/file", {"path": "new.md", "text": ""}), ("DELETE", "/api/file", {"path": "report.md"}), ("POST", "/api/file/back", {"id": "x"}),
                                    ("POST", "/api/build", {"file": "report.md"}), ("POST", "/api/mdz", {}), ("POST", "/api/attach", {}), ("PUT", "/api/pdf", {}),
                                    ("POST", "/api/pdf", {}), ("POST", "/api/excerpts", {}), ("DELETE", "/api/excerpts", {}), ("DELETE", "/api/unsaved", None)):
             self.assertEqual(self.ask(method, path, body, 403)["code"], "protected", f"{method} {path}")
@@ -163,6 +163,25 @@ class Saving(Served):
         answer = self.ask("POST", "/api/mdz", {})
         self.assertEqual((answer["saved"], answer["conflict"], answer["changed"]), ("report.mdz", None, ""))
         self.assertEqual(self.names(self.archive)["report.md"], b"# Mine\n")
+
+    def test_a_deleted_file_leaves_the_archive_with_its_save_and_can_come_back(self):
+        from unittest import mock
+        from pdfmd_serve import removal
+        self.archive = self.pack({"report.md": "# Hi\n", "data.csv": "a,b\n", "empty.md": ""})
+        trust.record_saved(self.archive)
+        self.core.close()
+        self.serve(self.archive)
+        self.core.shares = self.root.parent / "shares"
+        with mock.patch.object(removal, "recycle", side_effect=lambda path: path.unlink() or True):       # never the person's own bin
+            sure = self.ask("DELETE", "/api/file", {"path": "data.csv"}, 409)["hash"]
+            back = self.ask("DELETE", "/api/file", {"path": "data.csv", "sure": sure})["back"]
+        self.ask("DELETE", "/api/file", {"path": "empty.md"})
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.ask("POST", "/api/mdz", {})
+        self.assertEqual({"data.csv", "empty.md"} & set(self.names(self.archive)), set())
+        self.ask("POST", "/api/file/back", {"id": back})
+        self.ask("POST", "/api/mdz", {})
+        self.assertEqual(self.names(self.archive)["data.csv"], b"a,b\n")
 
     def test_an_archive_that_another_program_changed_is_not_written_over(self):
         self.write("# Mine\n")

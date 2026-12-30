@@ -21,7 +21,7 @@
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
               engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, sideTab: "General", searchQ: "",
-              left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {} };      // where the caret was in the files that were closed
+              left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {}, deleted: [] };      // where the caret was in the files that were closed
 
   // ---------- small helpers ----------------------------------------------------------------------------------------------------
   function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
@@ -284,11 +284,45 @@
       f.pdf.close();
     }
     if (f?.view === "convert") f.panel.dispose();
+    dropTab(path);
+  }
+  function dropTab(path) {
     S.editor.forgetDocument(path);
     delete S.files[path];                         // the next open reads it again
     S.tabs = S.tabs.filter(p => p !== path);
     if (S.cur === path) { S.cur = null; if (S.tabs.length) openFile(S.tabs[S.tabs.length - 1]); else { S.editor.setText("", null); S.find?.shown(); renderTabs(); refreshAll(); renderSide(); $("#live").textContent = ""; banner(""); } }
     else renderTabs();
+  }
+  // ---------- a file goes to the bin and comes back ----------
+  // Its newest text is saved first, so that the bin has it. The server says whether there is anything in the file; an empty one goes without a question.
+  // Undo brings the last one back, as long as nothing was typed since: from then on it is the text's own again.
+  const fill = (text, values) => text.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+  async function deleteFile(path) {
+    if (S.mdz?.refuse()) return;
+    const f = S.files[path], w = S.words.files, says = { name: path, undo: keyLabel("edit.undo") };
+    if (f && !f.view) { const left = await unsaved(); if (left) { toast(left, 5000); return; } }
+    if (f?.pdf && !await f.pdf.save()) { toast(fill(w.marks, says), 5000); return; }
+    let gone;
+    for (let sure; !gone;) {
+      try { gone = await api.deleteFile(path, sure); } catch (e) {
+        if (e.code !== "sure") { toast(e.message, 5000); return; }
+        if (!await ask(fill(w.ask, says), fill(w.askMore, says), [["yes", w.move]], true)) return;
+        sure = e.answer.hash;
+      }
+    }
+    if (path === S.cur && f && !f.view) f.text = S.editor.getText();
+    const open = S.files[path] === f && f && !(!f.view && isDirty(f));          // typed into meanwhile: the tab stays and says that its file is gone
+    if (open) { f.pdf?.close(); dropTab(path); }
+    S.deleted.push({ path, id: gone.back, open });
+    S.project = await api.project().catch(() => S.project); showMain();
+    toast(fill(gone.bin ? w.moved : w.gone, says), 5000);
+  }
+  async function undoDelete() {
+    const last = S.deleted.pop();
+    try { await api.putFileBack(last.id); } catch (e) { toast(e.message, 5000); return; }
+    S.project = await api.project().catch(() => S.project); showMain();
+    if (last.open) await openFile(last.path);
+    toast(fill(S.words.files.back, { name: last.path }));
   }
   // What the pause in the typing would save is saved, and what is left is asked about. Nothing is dropped before the last answer: until then the tab may stay.
   async function mayClose(path, f, told) {
@@ -532,7 +566,7 @@
     return S.editor.lineCount() <= num("renderAutoMaxLines") ? "instant" : "watch";
   }
   function onEdit() {
-    const f = file(); if (!f) return; f.ahead = true;
+    const f = file(); if (!f) return; f.ahead = true; S.deleted = [];
     S.edits++; showAge();
     f.anew = null;                                // the offer to put back a file that was written anew: it would take this edit out too
     renderTabs(); saveSoon(); S.find?.edited();
@@ -1142,7 +1176,8 @@
   }
   function rowMenu(e, n) {
     e.preventDefault(); e.stopPropagation();
-    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) }].filter(Boolean), e.clientX, e.clientY);
+    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) },
+      ...(S.project.unsaved && S.project.tree.length < 2 ? [] : ["-", { label: S.words.files.delete, run: () => deleteFile(n.name).catch(e => toast(e.message, 5000)) }])].filter(Boolean), e.clientX, e.clientY);      // the only file of a text without a place is that text: closing the window drops it
   }
   function pinButton(r, path) {
     const main = path === S.project.main, on = main && !!S.project.mainPinned, b = el("button", { className: "pin" + (on ? " on" : ""), title: on ? "The main document of this folder, pinned. Click to take the pin away." : (main ? "The main document: " + (S.project.mainWhy || "") + ". Click to pin it." : "Pin as the main document"), onclick: e => { e.stopPropagation(); pinMain(path); } }, icon("pin"));
@@ -1358,7 +1393,7 @@
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
     "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.history": () => S.history.open(), "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
-    "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
+    "edit.undo": () => S.deleted.length ? undoDelete() : (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),
     "edit.nextChange": () => withOutside(o => o.next()), "edit.keepChanges": () => withOutside(o => o.keepAll()), "edit.putBackChanges": () => withOutside(o => o.putAllBack()),
@@ -1415,18 +1450,20 @@
       setLayout("split");
     }
     const key = AppKeys.pressed(e), id = S.keys.get(key) || tabOf(key) || (/[=+]$/.test(key) && S.keys.get(key.replace("shift+", "").replace(/\+$/, "=")));      // the + of Zoom In is the = key with Shift, or a key of its own
+    if (!id && S.deleted.length && key === keyOf("edit.undo") && (e.target.closest?.("#editor") || !e.target.closest?.("input, textarea, dialog"))) { e.preventDefault(); e.stopPropagation(); undoDelete(); return; }
     if (!id && pdfHere() && key === keyOf("edit.undo") && !e.target.closest?.("input, textarea")) { e.preventDefault(); e.stopPropagation(); COMMANDS["edit.undo"](); return; }      // no editor has it here
     if (!id || ((puts(id) || zooms(id)) && !(e.target.closest && (e.target.closest("#editor") || ((zooms(id) || S.commands.commands[id].shift) && pdfHere() && !e.target.closest("input, textarea")))))) return;      // a template goes into the text, not into a search field; outside of the text the zoom is the browser's
     e.preventDefault(); e.stopPropagation();                                                 // before the editor's own binding (Mod-i selects the parent syntax)
     if (!e.repeat || zooms(id)) COMMANDS[id]();                                                         // a key that is held down is pressed once (a second Build would be Stop)
   }
   // A question with its answers as buttons ([word, label], the first is the usual one); "" when it is closed without one.
-  const ask = (title, text, answers) => new Promise(done => {
+  // `careful`: Return is Cancel, so that nothing happens by a key pressed too early.
+  const ask = (title, text, answers, careful = false) => new Promise(done => {
     const d = $("#dialog"); let said = ""; d.textContent = "";
     d.append(el("h2", {}, title), el("div", { className: "dim" }, text), el("div", { className: "buttons" }, el("button", { className: "btn", textContent: "Cancel", onclick: () => d.close() }),
       ...answers.map(([word, label], i) => el("button", { className: i ? "btn" : "btn primary", textContent: label, onclick: () => { said = word; d.close(); } })).reverse()));
     const closed = () => { if (d.open) return; d.removeEventListener("close", closed); done(said); };       // while it is open: the event of the dialog before it, which comes late
-    d.addEventListener("close", closed); d.showModal(); d.querySelector(".primary").focus();
+    d.addEventListener("close", closed); d.showModal(); d.querySelector(careful ? ".buttons .btn" : ".primary").focus();
   });
   // Print PDF: the one in front, with its marks, else the one of the text; it is built first where there is none, or a newer text and the person wants that.
   // A browser prints a PDF in a frame; the Mac's web view cannot, its window does.

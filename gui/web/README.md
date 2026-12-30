@@ -82,6 +82,8 @@ sends `PUT /api/project` with `{"main":"name.md"}`, as the pin in the files list
 any readable Markdown file of the project is taken and remembered for the folder in pdfmd's data folder (`studio/main/`); null takes the
 pin away. Without a pin the main document stays the one the folder was opened with (setting `mainDocument`).
 Insert Image and Insert Table (`js/attach.js`) take a file from the system's panel; `POST /api/attach` links or copies it.
+Delete… in the files list sends `DELETE /api/file`, asks when the server says that the file is not empty, and sends it again with the hash it was
+asked about. Undo sends `POST /api/file/back` until something is typed (`S.deleted`).
 A folder opens with the tabs it had (setting `reopenTabs`; `GET` and `PUT /api/tabs`, kept by the server in pdfmd's data folder).
 A text without a place (`pdfmd --serve-new`; `unsaved: true` in `GET /api/project`) counts as not saved, whatever is written to its folder. Save posts
 `place` to the native window, which has the panel; `appPlace` gives it the proposed name, `appMoved` takes the tabs over in the folder it was

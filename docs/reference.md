@@ -6896,6 +6896,11 @@ into the person's own setup (-1: all).
 `serve-outside-files` (500, pictures counted) and `serve-outside-mb` (500, together) bound what is held; for both, 0 = none is taken in and a negative
 number = no limit.
 
+`DELETE /api/file` with `{"path":"notes.md"}` deletes an empty file; one with something in it answers 409 `sure` with its `hash` and `size`, and goes to
+the bin when the same request comes with `"sure":HASH`. Without a bin it stays (`no_bin`). The answer holds `bin` and `back`, an id for
+`POST /api/file/back` with `{"id":ID}`: until the server ends, that puts the file back where it was, never over another one (409 `exists`).
+Only `--serve` does this, not a single `--api` call.
+
 A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
 Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin or the Mac's Trash. Without a bin no
 `undo` id is given. An edited file, a replacement or

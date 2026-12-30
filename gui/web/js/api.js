@@ -191,6 +191,7 @@
     chooseMain: name => call("PUT", "/api/project", {main: name}),
     readFile: async p => { const r = await call("GET", "/api/file?path=" + encodeURIComponent(p)); versions[p] = versionOf(r); return r; },
     peekFile: p => call("GET", "/api/file?path=" + encodeURIComponent(p), undefined, quick()),      // the same, without taking its version for the next save: a look at what the disk has
+    deleteFile: (path, sure) => call("DELETE", "/api/file", { path, sure }), putFileBack: id => call("POST", "/api/file/back", { id }),        // 409 `sure`: it is not empty, `answer.hash` is what to ask about
     // `again`: a file that was open and is gone, not a new one
     createFile: async (name, text = "", again = false) => {
       const { encoding, lineEnding } = (again && versions[name]) || {}, r = await call("POST", "/api/file", { path: name, text, encoding, lineEnding }, quick());
@@ -293,7 +294,7 @@
     const q = demoQueue.find(x => x.state === "fetching") || demoQueue.find(x => x.state === "waiting"); if (!q) return;
     q.state = "fetching"; q.done = Math.min(q.total, q.done + 4 * MB); if (q.done === q.total) q.state = "done";
   };
-  let demoGit = false; const demoKept = Object.create(null), demoVersions = p => (demoKept[p] = demoKept[p] || (p === "report.md" ? F.history.versions : []).map(({ ago, ...v }) => ({ ...v, when: new Date(Date.now() - ago * 6e4).toISOString() })));
+  const demoDeleted = []; let demoGit = false; const demoKept = Object.create(null), demoVersions = p => (demoKept[p] = demoKept[p] || (p === "report.md" ? F.history.versions : []).map(({ ago, ...v }) => ({ ...v, when: new Date(Date.now() - ago * 6e4).toISOString() })));
   const fixture = {
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
@@ -309,6 +310,13 @@
     chooseMain: name => later(Object.assign(F.project, { main: name || F.project.mainByRule || F.project.main, mainByRule: F.project.mainByRule || F.project.main, mainPinned: !!name })),       // PUT /project {main}; null = no pin
     readFile: p => later(F.files[p]),                                  // GET /file?path=
     peekFile: p => later(F.files[p]),
+    deleteFile: (path, sure) => {
+      const { text } = F.files[path], row = F.project.tree.find(n => n.name === path);
+      if (text && sure !== text) return Promise.reject(Object.assign(new Error("ask first"), { status: 409, code: "sure", answer: { hash: text } }));
+      demoDeleted.push({ path, text, row }); delete F.files[path]; F.project.tree = F.project.tree.filter(n => n !== row);
+      return later({ path, bin: !!text, back: String(demoDeleted.length - 1) });
+    },
+    putFileBack: id => { const { path, text, row } = demoDeleted[id]; F.files[path] = { text }; F.project.tree.push(row); return later({ path }); },
     createFile: (name, text = "") => { F.files[name] = { text }; if (!F.project.tree.some(n => n.name === name)) F.project.tree.push({ name, kind: "markdown" }); F.outline[name] = F.outline[name] || []; F.preview[name] = F.preview[name] || ""; return later({ ok: true }); },   // POST /file (new)
     writeFile: (p, text) => { F.files[p].text = text; return later({ ok: true, mtime: new Date().toISOString() }); },   // PUT /file (409 on a newer mtime)
     fileIcons: () => later(F.fileIcons),                               // fileicons.json, as syntaxes

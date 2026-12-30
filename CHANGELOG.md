@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.128 — 2026-12-30 — Colophon 0.7.26
+
+Pre-edit state: commit `da031b4d`.
+
+A file can be deleted from the file list of the studio (the author: an empty one is just
+discarded, a larger one goes to the bin, ⌘Z brings it back, and a second question stands
+before it).
+
+- Delete… stands in the right-click menu of every file. An empty file goes at once; for one
+  with something in it the studio asks, with Cancel under Return, and moves it to the Mac's
+  Trash or Windows' Recycle Bin. The text of an open tab is saved first, so the bin has the
+  newest one.
+- Undo brings the last deleted file back, with its date and its tab, until something is
+  typed. The server keeps it in its private folder for that until it ends. It never replaces
+  a file that has taken the name meanwhile.
+- Nothing is deleted when the copy for Undo cannot be kept, where there is no bin, through a
+  link, while a build runs, in an archive that is open to read only, or when the file is no
+  longer the one that was asked about.
+- `DELETE /api/file` and `POST /api/file/back` (`lib/pdfmd_serve/removal.py`); only `--serve`
+  answers them, not a single `--api` call.
+
+Tests: tests/test_serve_removal.py (new), one for an opened `.mdz` in
+tests/test_serve_mdz.py, four checks of the page's self-test, and a run in a real browser
+against a real server with a scratch folder as the bin. Not verified by hand: the Recycle
+Bin on a Windows PC, the menu in the windows of the Mac and Windows apps.
+
 ## v3.36.127e — 2026-12-30
 
 Pre-edit state: commit `948c4d1f`.

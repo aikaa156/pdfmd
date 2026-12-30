@@ -418,6 +418,7 @@ class Core:
             share._tidy(self)
         self.shared = None                      # the job that made the last one
         self.share_folders: list[Path] = []     # the folders this server made for them
+        self.removed: dict[str, tuple] = {}    # what the person deleted here: its name and the kept file (removal.py)
         self.share_home = None                  # the folder that they lie in, and its lock
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
@@ -779,6 +780,14 @@ class Core:
                 self.write_bytes(path, data)
             return 201, {"path": name, "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
 
+    def remove_file(self, query: dict, body: dict) -> tuple[int, dict]:
+        from .removal import remove
+        return remove(self, body)
+
+    def put_file_back(self, query: dict, body: dict) -> tuple[int, dict]:
+        from .removal import put_back
+        return put_back(self, body)
+
     # ---- builds -----------------------------------------------------------------------------------------------------------------
 
     def _name_of(self, path: object) -> str | None:
@@ -1059,6 +1068,7 @@ class Core:
             self.results.clear()
             self.outside.clear()
             self.receipts.clear()
+            self.removed.clear()
             if self.share_home is not None:
                 from .share import end
                 end(self)
@@ -1324,6 +1334,8 @@ ROUTES: dict = {
     ("GET", "/api/file"): Core.read_file,
     ("PUT", "/api/file"): Core.put_file,
     ("POST", "/api/file"): Core.create_file,
+    ("DELETE", "/api/file"): Core.remove_file,
+    ("POST", "/api/file/back"): Core.put_file_back,
     ("GET", "/api/document"): Core.document,
     ("GET", "/api/built"): Core.built,
     ("GET", "/api/outline"): Core.outline,

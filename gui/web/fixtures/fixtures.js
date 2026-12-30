@@ -5106,6 +5106,21 @@ window.FIXTURES = {
     "nextChange": "Next change",
     "noText": "Open a text first: History shows its versions.",
     "unsaved": "This text has no place yet. Save it first, then its versions are kept."
+   },
+   "files": {
+    "delete": "Delete…",
+    "ask": "Move “{{name}}” to the Bin?",
+    "askMore": "{{undo}} brings it back until you type again.",
+    "move": "Move to Bin",
+    "moved": "“{{name}}” is in the Bin. {{undo}} brings it back.",
+    "gone": "“{{name}}” was empty and is deleted. {{undo}} brings it back.",
+    "back": "“{{name}}” is back.",
+    "marks": "The marks in “{{name}}” could not be saved, so it stays."
+   },
+   "update": {
+    "newer": "Version {{version}} is out",
+    "tip": "Opens its page on GitHub. You have the choice what to do there; nothing is installed by itself.",
+    "hide": "Don’t show this version again"
    }
   }
  }
