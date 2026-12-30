@@ -998,6 +998,7 @@ class Core:
             if self.job is not None:
                 self.job.stop()
             program_jobs = self.program_jobs
+            self.results.clear()
             if self.share_home is not None:
                 from .share import end
                 end(self)

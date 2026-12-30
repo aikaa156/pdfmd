@@ -178,19 +178,33 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.ask("GET", url)[0], 404)
         self.assertFalse(list(self.core.shares.rglob("report.txt")))
 
-    def test_save_private_result(self):
-        from unittest.mock import patch
+    def sample_result(self):
         self.core.shares = Path(self.tmp.name) / "shared"
         script = ("import json, sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(b'sample'); "
                   "print(json.dumps(dict(error=None, outputs=[])))")
         self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
-        result = self.events(self.start("report.md", format="txt", keep=False))[-1][2]["result"]
+        return self.events(self.start("report.md", format="txt", keep=False))[-1][2]["result"]
+
+    def test_save_private_result(self):
+        from unittest.mock import patch
+        result = self.sample_result()
         url = "/api/result"
         body = {"id": result["id"], "output": "report.txt"}
         target = self.root / "report.txt"
         self.assertEqual(self.ask("POST", url, {**body, "id": "../other"})[0], 404)
         self.assertEqual(self.ask("POST", url, {**body, "output": "report.md"})[1]["code"], "output_is_source")
         self.assertIn(self.ask("POST", url, {**body, "output": "../other"})[0], (400, 403))
+        link = self.root / "link.txt"
+        try:
+            link.symlink_to("absent.txt")
+        except OSError:
+            # Windows without permission to make links: stand in for the directory entry.
+            is_link = Path.is_symlink
+            with patch.object(Path, "is_symlink", lambda p: p == link or is_link(p)):
+                self.assertEqual(self.ask("POST", url, {**body, "output": link.name})[0], 409)
+        else:
+            self.assertEqual(self.ask("POST", url, {**body, "output": link.name})[0], 409)
+            self.assertFalse((self.root / "absent.txt").exists())
         before = set(self.root.iterdir())
         with patch("pdfmd_serve.results.shutil.copyfileobj", side_effect=OSError("disk full")):
             self.assertGreaterEqual(self.ask("POST", url, body)[0], 400)
@@ -213,6 +227,18 @@ class Jobs(unittest.TestCase):
         status, answer, _ = self.ask("POST", url, body)
         self.assertEqual((status, answer["code"]), (409, "source_changed"))
         self.assertFalse((self.root / "later.txt").exists())
+
+    def test_result_belongs_only_to_its_server(self):
+        result = self.sample_result()
+        shared = self.core.shares
+        url = "/api/result?id=" + result["id"]
+        other = Core(self.root, shares=shared)
+        self.addCleanup(other.close)
+        self.assertEqual(other.handle("GET", url)[0], 404)
+        self.assertEqual(self.ask("GET", url)[1], "sample")
+        self.core.close()
+        self.assertFalse(list(shared.rglob("report.txt")))
+        self.assertEqual(self.ask("DELETE", url)[0], 404)
 
     def test_the_lines_come_first_and_the_record_ends_the_stream(self):
         job = self.start("report.md", engine="typst")

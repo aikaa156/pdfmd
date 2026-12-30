@@ -119,7 +119,10 @@ def save(studio, body):
         def check():
             if not source.is_file() or source.resolve() != source or digest(source) != result.original:
                 raise ApiError(409, "source_changed", "The source has changed. Make the preview again.")
-            return studio.build_request(request)[2]["output"]
+            target = studio.build_request(request)[2]["output"]
+            if (studio.root / body["output"]).is_symlink():
+                raise ApiError(409, "exists", "The file is there already.", exists=body["output"])
+            return target
 
         output = check()
         written = tempfile.NamedTemporaryFile(dir=output.parent, delete=False)
