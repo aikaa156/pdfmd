@@ -78,6 +78,28 @@ if(inspecting){
   assert.match(await tab.locator('[data-format=pdf-cropped]').innerText(),/cut to the text/);
   await tab.getByRole('button',{name:'Files',exact:true}).click();
 
+  const plain=tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'});
+  await plain.hover();
+  const count=jobs.length;
+  await page.mouse.down();
+  await page.mouse.move(400,300);
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  assert.equal(jobs.length,count,'releasing off the button must not export');
+  await plain.hover();
+  await page.mouse.down();
+  await tab.locator('.cvHold .cvPage:last-child').getByText(/Rates of reaction/).last().waitFor({timeout:6000});
+  if(out)await page.screenshot({path:path.join(out,'hold.png')});
+  await page.mouse.up();
+  assert.equal(await tab.locator('.cvHold').count(),0);
+  assert.ok(!fs.existsSync(path.join(project,'report-4.txt')));
+  assert.equal(jobs.at(-1).keep,false);
+  await plain.press('Space',{delay:600});
+  assert.equal(jobs.length,count+2);
+  assert.ok(jobs.slice(count).every(r=>r.keep===false));
+  assert.equal(await tab.locator('.cvHold').count(),0);
+  await page.waitForFunction(()=>!document.querySelector('.cvStrip').inert && !document.querySelector('.cvBar').inert);
+  assert.ok(!fs.existsSync(path.join(project,'report-4.txt')));
   assert.deepEqual(errors,[]);
   console.log('Convert preview passed');
   return;

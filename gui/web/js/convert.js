@@ -186,6 +186,62 @@
       finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
+    let cancelHold;
+    function formatButton(f) {
+      let timer, comparison, suppress = false;
+      const b = button("cvFormat", title(f), e => {
+        if (suppress && e.detail) { suppress = false; return; }
+        run(f);
+      });
+      b.title = w.hold;
+      function begin() {
+        if (running || catalogue || building) return;
+        cancelHold?.();
+        suppress = false;
+        cancelHold = end;
+        timer = setTimeout(() => {
+          const file = targets(files, chosen)[0];
+          const paper = el("div", "cvPaper"), label = el("span", "", title(f));
+          comparison = el("div", "cvHold", card(file), el("div", "cvPage", paper, label));
+          tab.insertBefore(comparison, bar);
+          tab.classList.add("cvHolding");
+          head.append(el("div", "cvReturn", w.release));
+          requestPreview(file, f, paper, r => { label.textContent = r.name; });
+          suppress = true;
+        }, 410);
+      }
+      function end() {
+        clearTimeout(timer);
+        if (cancelHold === end) cancelHold = null;
+        if (!comparison) return;
+        comparison.remove(); comparison = null;
+        if (building) bar.inert = true;
+        tab.classList.remove("cvHolding");
+        head.querySelector(".cvReturn")?.remove();
+        clearPreview();
+      }
+      b.onpointerdown = e => {
+        if (e.button || !e.isPrimary) return;
+        b.setPointerCapture(e.pointerId);
+        begin();
+      };
+      b.onpointerup = e => {
+        if (!b.contains(document.elementFromPoint(e.clientX, e.clientY))) suppress = true;
+        end();
+      };
+      b.onpointercancel = b.onlostpointercapture = b.onblur = end;
+      b.oncontextmenu = e => { if (comparison) e.preventDefault(); };
+      b.onkeydown = e => {
+        if (e.key === " ") { e.preventDefault(); if (!e.repeat) begin(); }
+        if (e.key === "Escape") end();
+      };
+      b.onkeyup = e => {
+        if (e.key !== " " || cancelHold !== end) return;
+        e.preventDefault(); end();
+        if (!suppress) run(f);
+      };
+      return b;
+    }
     function draw() {
       const strip = el("div", "cvStrip");
       (formats.length === 1 ? [[formats[0].id]] : row(formats, stars, counts, ctx.limit())).forEach((ids, i) => {
@@ -194,7 +250,7 @@
         if (formats.length > 1) group.append(el("small", "", i ? w.used : "★ " + w.starred));
         for (const id of ids) {
           const f = formats.find(item => item.id === id);
-          const b = button("cvFormat", title(f), () => run(f));
+          const b = formatButton(f);
           const icon = new Image();
           icon.alt = "";
           icon.src = "convert/" + id.replace("+", "-plus-").replace(":", "-") + ".svg";
@@ -339,7 +395,7 @@
       active = waiting = { file, format, box, ready };
       box.textContent = w.running;
       if (building) return;
-      building = true;
+      building = true; bar.inert = !cancelHold;
       try {
         while (waiting) {
           const choice = waiting;
@@ -357,7 +413,7 @@
             if (choice === active) choice.box.textContent = e.message;
           }
         }
-      } finally { building = false; }
+      } finally { building = false; if (!running) bar.inert = false; }
     }
     function clearPreview() {
       release(active?.result);
@@ -377,6 +433,7 @@
     }
     function enter() {
       if (running || catalogue || !files.length) return;
+      cancelHold?.();
       const paths = targets(files, chosen), file = paths[0];
       const list = el("div", "cvNames"), search = el("input", "cvSearch");
       const page = el("div", "cvResult", w.selectFormat), caption = el("strong", "", name(file));
@@ -540,7 +597,7 @@
     }
 
     function showFiles(paths) {
-      leave(); views.hidden = false;
+      cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
@@ -616,7 +673,7 @@
       dragged = null;
     };
     views.hidden = true;
-    tab.dispose = () => { stopping = true; clearPreview(); observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => { stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path]);

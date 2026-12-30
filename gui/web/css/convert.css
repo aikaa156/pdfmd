@@ -114,3 +114,14 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
   .cvCatalogue { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .cvBrowse { padding:3px 5px 8px; }
 }
+
+.cvHolding > .cvPages,.cvHolding .cvStatus,.cvHolding .cvAction { display:none; }
+.cvHold { display:flex; justify-content:center; align-items:center; gap:3%; background:var(--hover); container-type:size; overflow:hidden; }
+.cvHold .cvPage { width:min(40%,68cqh - 20px); grid-template-rows:minmax(0,1fr) 26px; align-items:end; }
+.cvHold .cvPage small:empty { display:none; }
+.cvHold .cvPage:last-child { width:min(53%,92cqh - 27px); }
+.cvHold .cvPage:last-child .cvPaper { aspect-ratio:.96; }
+.cvHold .cvPage:last-child pre { font-size:2.6cqw; padding:5%; }
+.cvReturn { order:-1; padding-left:18px; font-weight:600; }
+.cvFormat { user-select:none; touch-action:pan-x; }
+.cvFormat img { -webkit-user-drag:none; }
