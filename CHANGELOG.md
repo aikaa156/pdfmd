@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.129a — 2026-12-30
+
+Pre-edit state: commit `490e88f4`.
+
+A release no longer waits for GitHub's Mac machines (the author: they are cancelled too often).
+`publish.yml` calls the tests with `without-macs`, which leaves the Mac rows of `native` and
+`page` out; a run by hand and one for a pull request still ask for three. The full suite runs
+on a real Mac before a release instead. The Homebrew job keeps its Mac: it runs after the
+upload, and nothing waits for it.
+
+Test: tests/test_packaging.py works out the jobs of both kinds of run from the files. Not
+verified: the expression on GitHub itself, until the next run there.
+
 ## v3.36.129 — 2026-12-30 — Colophon 0.7.27
 
 Pre-edit state: commit `23f796cb`.

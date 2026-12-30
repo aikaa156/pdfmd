@@ -91,18 +91,33 @@ class PyprojectTests(unittest.TestCase):
         math = next(step for step in native["steps"] if step.get("name", "").startswith("With md2pdf and math"))
         self.assertEqual(math["if"], "matrix.python == '3.13'")
 
-    def test_a_run_asks_for_three_mac_machines(self):
+    def test_a_release_waits_for_no_mac_machine_and_another_run_asks_for_three(self):
         # a job that gets no machine is cancelled, and a cancelled job stops a release
         from pdfmd_yaml_support import yaml
         workflow = yaml.safe_load((ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"))
-        macs = []
-        for name, job in workflow["jobs"].items():
-            matrix = (job.get("strategy") or {}).get("matrix") or {}
-            rows = [{"os": system, "python": python} for system in matrix.get("os", []) for python in matrix.get("python", [None])]
-            rows = [row for row in rows if row not in matrix.get("exclude", [])] + matrix.get("include", [])
-            macs += [(name, row.get("python") or row.get("browsers")) for row in rows if str(row.get("os")).startswith("macos")]
-            macs += [(name, None)] * str(job["runs-on"]).startswith("macos")
-        self.assertEqual(macs, [("native", "3.9"), ("native", "3.15"), ("page", "safari firefox")])
+        release = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8"))
+        self.assertIs(release["jobs"]["test"]["with"]["without-macs"], True)
+        self.assertEqual([name for name, job in release["jobs"].items() if "macos" in str(job.get("runs-on"))], ["homebrew"])
+        self.assertFalse([name for name, job in release["jobs"].items() if "homebrew" in str(job.get("needs"))], "it runs after the upload, and nothing waits for it")
+
+        def systems(given, without):
+            if isinstance(given, list):
+                return given
+            found = re.fullmatch(r"\$\{\{ fromJSON\(inputs\.without-macs && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}", given)
+            self.assertIsNotNone(found, given)
+            return json.loads(found[1 if without else 2])
+
+        for without, wanted in ((False, [("native", "3.9"), ("native", "3.15"), ("page", None)]), (True, [])):
+            macs, others = [], set()
+            for name, job in workflow["jobs"].items():
+                matrix = (job.get("strategy") or {}).get("matrix") or {}
+                rows = [{"os": system, "python": python} for system in systems(matrix.get("os", []), without) for python in matrix.get("python", [None])]
+                rows = [row for row in rows if row not in matrix.get("exclude", [])] + matrix.get("include", [])
+                macs += [(name, row.get("python")) for row in rows if str(row.get("os")).startswith("macos")]
+                macs += [(name, None)] * str(job["runs-on"]).startswith("macos")
+                others |= {(name, row["os"], row.get("python")) for row in rows if "macos" not in str(row.get("os"))}
+            self.assertEqual(macs, wanted)
+            self.assertLessEqual({("native", "windows-latest", "3.9"), ("native", "ubuntu-latest", "3.15"), ("native", "ubuntu-24.04", "3.9"), ("page", "windows-latest", None)}, others)
         step = next(step for step in workflow["jobs"]["native"]["steps"] if step.get("name", "").startswith("On a Mac"))
         self.assertEqual(step["if"], "runner.os == 'macOS' && matrix.python == '3.15'")
         self.assertIn("pdfmd --install full", step["run"])

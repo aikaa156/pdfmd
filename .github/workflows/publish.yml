@@ -1,5 +1,5 @@
 # Run by hand (workflow_dispatch) to cut a release from main: run the tests on
-# Windows/macOS/Linux, then, if they pass AND PDFMD_VERSION isn't on PyPI yet,
+# Windows and Linux (GitHub has too few Macs: the suite runs on a real one before), then, if they pass AND PDFMD_VERSION isn't on PyPI yet,
 # build, publish to PyPI and tag the commit vX.Y.Z. Pushing to main does not
 # publish anything.
 #
@@ -14,6 +14,8 @@ on:
 jobs:
   test:
     uses: ./.github/workflows/test.yml
+    with:
+      without-macs: true
 
   version:
     runs-on: ubuntu-latest

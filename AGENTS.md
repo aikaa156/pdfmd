@@ -214,9 +214,9 @@ by hand on screen (windows, save panels, visual behaviour) is reported as "not v
 ## Releases
 
 Releases are triggered by hand via `.github/workflows/publish.yml` (`workflow_dispatch`, e.g. `gh workflow run
-publish.yml --ref main`); pushing to `main` does not publish. `publish.yml` runs the Windows/macOS/Linux tests and then,
-only if they pass and `PDFMD_VERSION` is not on PyPI yet, builds, uploads `pdfmd-cli` and tags `vX.Y.Z`; without a
-version bump it publishes nothing, so a release whose only news is Colophon's page (`gui/web/`, which the wheel carries)
+publish.yml --ref main`); pushing to `main` does not publish. `publish.yml` runs the tests on Windows and Linux (GitHub's
+few Macs do not hold a release: the full suite runs on a real Mac before it) and then, only if they pass and
+`PDFMD_VERSION` is not on PyPI yet, builds, uploads `pdfmd-cli` and tags `vX.Y.Z`; without a version bump it publishes nothing, so a release whose only news is Colophon's page (`gui/web/`, which the wheel carries)
 needs one bump of pdfmd. The same run builds the container images (docker.yml: four variants, two architectures,
 smoke-tested) and, with Colophon's Windows installer, the page under GitHub's Releases (gui-win.yml, scripts/release_page.py; 4.0.0 stays
 a draft for the author). A change to docker/ is tried with the push off or with `docker/smoke.sh IMAGE`. Do not rename

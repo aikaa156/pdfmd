@@ -130,13 +130,14 @@ forms of install flags. Further installer work is in section 5.
 - Homebrew: the tap moved into this repository (`Formula/`, release-bot bump, `brew tap OWNER/pdfmd <repo URL>`). Homebrew 7 refuses formulae of untrusted taps (`brew trust`).
   The release job changes only the formula's own `url` and `sha256` (`scripts/bump_formula.py`); its pypdf and PyYAML
   resources are pinned by hand and need touching when pdfmd's dependencies do.
-- PyPI trusted publishing: `publish.yml` runs the three-OS tests and then, only if `PDFMD_VERSION` is not on PyPI, uploads and tags; the same run builds the container images; the release jobs commit Formula/bucket files back to `main` as a bot, so pull `--ff-only` before the next push. A push to `main` is a release and waits for the author's go (D150).
+- PyPI trusted publishing: `publish.yml` runs the tests on Windows and Linux and then, only if `PDFMD_VERSION` is not on PyPI, uploads and tags; the same run builds the container images; the release jobs commit Formula/bucket files back to `main` as a bot, so pull `--ff-only` before the next push. A push to `main` is a release and waits for the author's go (D150).
 - VS Code: an extension lives in `vscode/` (0.1.0); it is not published (section 5).
 - Obsidian plugin: not built (section 5).
 - Colophon: `pip install colophon` is impossible (the PyPI name is taken, as is `pdfmd`; a PEP 541 claim needs 12 months without activity: re-check on/after 2027-04-10); the name itself is unsettled (colophon.md). A cask in this repository (`Casks/…`) is possible; an ad-hoc signed, un-notarised app needs the quarantine flag removed unless the author buys an Apple Developer account.
 - CI: `linux-pandoc` (the whole suite with Pandoc 3.1.3 and latest, plus TeX) gates a release. `windows-latex`
-  exists and does not gate (`continue-on-error`). GitHub has few Mac machines, a job that gets none is cancelled, and a cancelled job stops a
-  release (29 of 75 Mac jobs in three days of December 2026): a run asks for three (`native` on Python 3.9 and 3.15, the latter with
+  exists and does not gate (`continue-on-error`). GitHub has few Mac machines, a job that gets none is cancelled, and a cancelled job
+  stops what waits for it (29 of 75 Mac jobs in three days of December 2026): a release asks for none (`without-macs` in `publish.yml`; the author's
+  choice of 30 December 2026), any other run for three (`native` on Python 3.9 and 3.15, the latter with
   `--install full` and the examples; `page` for Safari), and `gui.yml` for one. LaTeX and Calibre on a Mac are not covered there: before a release the
   whole suite and `test_calibre*` run on a real Mac.
 
