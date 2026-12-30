@@ -468,7 +468,8 @@ Inserting:
 - Citation offers the entries of the document's bibliography while a key is typed, by key, author and title. Later.
 Larger:
 - Built (Colophon 0.5.123; its look may still change): one row at the top of the studio. It has the columns of what is under it: over the sidebar its button, Files, Search and Settings; over the text the menus (in
-  a browser and on Windows) or Insert (on the Mac) and the tabs; over the result Live, PDF, Build and the result button. No pane has a head of its own.
+  a browser and on Windows) or Insert (on the Mac) and the tabs; over the result Live, PDF, Build and the result button. No pane has a head of its own. The sidebar and the part over it
+  are one column of the page's grid, so the sidebar is never narrower than the buttons over it (Colophon 0.7.23).
   - A first try, the tabs moved up and the heads of the sidebar and the result left where they were, was refused: two rows of boxes in one colour. So were a flush box, curved feet a little way in from the edge, and a button as the shape of a tab: the empty piece before the first tab was what disturbed.
   - Look: the text and the result are two sheets with round corners (`--sheet`) and a gap (`--gap`) on one ground (`--bg2`), a tone darker than they are, in the dark deeper; the row, the sidebar and the status bar are that
     ground, without lines. Dragging the gap resizes. The tab in front is one piece with its sheet: the first one stands on the sheet's edge and runs straight down into it, any other runs out into it with

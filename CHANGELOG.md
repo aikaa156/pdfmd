@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.127a — 2026-12-30 — Colophon 0.7.23
+
+Pre-edit state: commit `fca9a985`.
+
+**Colophon: the tabs stand on the edge of their panes again.** On the Mac the window's own three
+buttons stand over the sidebar, beside the page's. With the clock of History they need five
+points more than the sidebar's 240. The row above made room for them and the sidebar did not, so
+the first tab stood five points beside the text, and Live half of that beside the result; with a
+narrower sidebar up to 85. The sidebar and the buttons over it share one column now, so the
+sidebar is never narrower than they are.
+
+Tests: a new check of the page's self-test, with three widths of the sidebar and three of the
+window's buttons, failed before. A browser older than CSS subgrid (2023) keeps the old look.
+
 ## v3.36.127 — 2026-12-30 — Colophon 0.7.22
 
 Pre-edit state: commit `7364fbb7`.
