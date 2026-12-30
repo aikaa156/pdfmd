@@ -103,6 +103,10 @@ bumps pdfmd as above and its heading carries the Colophon number too. The Coloph
 heading, so `grep 'Colophon 0\.5\.1\b' CHANGELOG.md` finds the entry. Tests-only, workflow-only and docs-only commits do
 not bump Colophon. The author chooses when to start a new minor version of either project.
 
+A pull request from outside carries no version and leaves CHANGELOG.md alone. Its entry is a file in `docs/design/changelog/` (the
+rules are in the README.md there), with its commit numbers. Whoever lands it moves that text into CHANGELOG.md, under the version
+the change gets, and deletes the file in the same commit.
+
 `python3 scripts/bump.py` does all this for the change in the working tree: it says which number rises by the rules above, and with
 `--write [--entry FILE]` it raises it and starts the changelog entry with its heading and "Pre-edit state" line. `--pdfmd X.Y.Z` and
 `--colophon X.Y.Z` name a number, for a new minor version. Run it last, when the change is complete.

@@ -13,11 +13,22 @@ core, in Colophon and in kits. You may also fork the project and take it your ow
 - **Something that stands nowhere:** open an issue as well, with what you want to do with it. Items marked *decide* or *later* are
   not agreed yet.
 
-## Kit or core?
+## Kits, and what they are to become
 
-A kit adds a document type, a style or a template without a change to pdfmd ([docs/reference.md](docs/reference.md), "Kits").
-Kits cannot do nearly everything yet, and a place to share them is planned. So changes to the core are welcome too, most of all those that let
-kits do more, and also features that you believe belong in the core. Say in the pull request why.
+Kits are pdfmd's extension format, its plugins and add-ons: there will be no second system beside them.
+
+**Today** a kit is a folder with a `.kit` file. It can carry a LaTeX package or class, modes, settings, a Lua filter, a citation
+style and files of its own, and an engine kit adds another program that makes PDFs ([docs/reference.md](docs/reference.md), "Kits").
+
+**The plan** goes much further: kits that run code of their own, change how things look, bring themes, new syntax and engines, add parts to Colophon,
+or do something entirely new. Several features of today's core are to move into kits too, and a place to find and share kits is
+planned. Most of this is not built: pdfmd still refuses the kinds `code`, `filter`, `theme` and `gui`. The design, with the
+questions of trust that come with running code, is in [docs/design/container.md](docs/design/container.md) and
+[docs/design/kits.md](docs/design/kits.md).
+
+So work on the kit system itself is among the most useful things you can do here. Until it can carry your idea, the core is open to it as well: if you
+believe that something belongs there, propose it and say why. Build it as a package of its own with few ties to the
+rest (AGENTS.md, "Layout and the core"), so that it can become a kit later.
 
 ## Tests come first
 
@@ -42,7 +53,8 @@ Tests skip what needs a program you do not have (Pandoc, a PDF engine, git). Col
 
 - One subject for each pull request, against `main`.
 - Say what changes for the person who uses it, what you tested and on which system, and what you did **not** test. The last one helps most.
-- Leave the version numbers and `CHANGELOG.md` alone: they are raised when the change lands.
+- Write what changed into a file of your own in [docs/design/changelog/](docs/design/changelog/README.md), by the rules of the changelog and with your commit
+  numbers. Leave out the version, and leave `CHANGELOG.md` and the version numbers alone: your text moves into the changelog when the change lands.
 - No personal data, home folders or private documents in files, tests or commit messages. The repository is public.
 - A person reads each pull request before it is merged. We may add a commit of our own to it.
 
@@ -65,8 +77,8 @@ You answer for what you send, whoever wrote it. No other sign-off is needed.
 
 ## Security problems
 
-Please do not open a public issue for a weakness that others could use. Report it privately: on GitHub under
-[Security, Report a vulnerability](https://github.com/aliperdehan/pdfmd/security/advisories/new).
+Please do not describe a weakness that others could use in a public issue. Open an issue that only says you found one, without
+any detail, and we agree on a private way from there.
 
 ## Licence
 
