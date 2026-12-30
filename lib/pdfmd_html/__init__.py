@@ -320,8 +320,12 @@ def html_pandoc_args(md_path: Path, metadata_files: list[Path], pandoc_options: 
         note("HTML", f"{md_path}: a full page (--standalone)")
     out += core.deferred("pdfmd_bridge.html_math", "arguments")(settings, pandoc_options, md_path, metadata_files)
     css = settings.get("css")
-    for name in ([css] if isinstance(css, str) else css if isinstance(css, list) else []):
-        out += ["--css", str((md_path.parent / str(name)).resolve())]
+    if css:
+        from pdfmd_routing.office import folder_anchor
+
+        css_base = folder_anchor(md_path).parent
+        for name in ([css] if isinstance(css, str) else css if isinstance(css, list) else []):
+            out += ["--css", str((css_base / str(name)).resolve())]
     if standalone and not any(item.startswith(("--metadata=pagetitle", "-Mpagetitle")) for item in pandoc_options):
         if not (document_title or core.frontmatter_value(md_path, "title") or core.frontmatter_value(md_path, "pagetitle")
                 or any(core.metadata_file_yaml(item).get("title") or core.metadata_file_yaml(item).get("pagetitle")

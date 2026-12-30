@@ -892,11 +892,16 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         """The metadata files of a document, looked up once. They are announced (FOUND) at the first call that
         has ``announce``: a batch looks every file up before building any (announce=False) and announces each file's
         metadata when it builds it, so each file's FOUND line lists its own files (v3.34.34)."""
-        directory = file.parent.resolve()
+        from pdfmd_routing.office import office_origin
+
+        origin = office_origin(file)
+        anchor = origin or file
+        directory = anchor.parent.resolve()
         cache_key = str(file.resolve())
         if cache_key not in metadata_by_dir:
             if (document_class is None and not args.batch
-                    and file.suffix.lower() not in core.OFFICE_INPUT_EXTENSIONS):
+                    and file.suffix.lower() not in core.OFFICE_INPUT_EXTENSIONS
+                    and origin is None):
                 document_class = (core.frontmatter_value(file, "documentclass")
                                   or core.frontmatter_value(file, "class"))
             # An explicit -y/--metadata-file always wins over --no-auto
@@ -911,13 +916,13 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
                 requested = []
             if agent and requested == ["all"]:
                 profiles.reject("name each metadata file with -y, or use --profile off.")
-            if requested is None:
+            if requested is None and origin is None:
                 # pdfmd-options.yaml / .metadata: the document names its own
                 # metadata files (like -y, but written in the document).
                 requested = core.option_names(core.frontmatter_pdfmd_options(file), "yaml") or None
             metadata_by_dir[cache_key] = core.find_metadata(directory, requested,
                                                         document_class=document_class,
-                                                        document_stem=file.stem, document=file,
+                                                        document_stem=anchor.stem, document=file,
                                                         discover=not (requested is None and core.discovery_disabled(file_no_auto, "metadata")),
                                                         no_auto=file_no_auto)
         if announce and cache_key not in metadata_announced:
@@ -996,9 +1001,18 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     single_input = not args.batch and not args.report and len(paths) == 1
     presentation_request = cli_presentation
     if single_input:
+        from pdfmd_routing.office import refusal_message, same_format_error, wants_pandoc_route
+
         try:
             plan_source = core.find_markdown(paths[0])
-            if plan_source.suffix.lower() not in {".qmd", *core.OFFICE_INPUT_EXTENSIONS}:
+            if plan_source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and not args.to_many:
+                if error := same_format_error(plan_source, target_format):
+                    raise UsageError(error)
+                if (target_format != "pdf" and cli_export is None
+                        and not wants_pandoc_route(plan_source, target_format, export=cli_export)):
+                    raise UsageError(refusal_message(plan_source, target_format=target_format))
+            if (plan_source.suffix.lower() not in {".qmd", *core.OFFICE_INPUT_EXTENSIONS}
+                    or wants_pandoc_route(plan_source, target_format, export=cli_export)):
                 given = metadata_for(plan_source, announce=False)
             else:
                 given = None
@@ -1197,10 +1211,19 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         if not single_input:
             raise UsageError("Single-file mode accepts one Markdown name or path")
         source = plan_source
+        from pdfmd_routing.office import (
+            OFFICE_FORMAT_BY_SUFFIX,
+            PANDOC_OFFICE_EXTENSIONS,
+            refusal_message,
+            same_format_error,
+            unpack_to_scratch,
+            wants_pandoc_route,
+        )
+
         if target_format == core.ASSEMBLED_FORMAT:
-            if source.suffix.lower() not in (".md", ".markdown"):
+            if source.suffix.lower() not in (".md", ".markdown", *PANDOC_OFFICE_EXTENSIONS):
                 raise UsageError(f"{source}: --stop-at markdown assembles Markdown files only")
-            if core.is_assembled_document(source):
+            if source.suffix.lower() not in PANDOC_OFFICE_EXTENSIONS and core.is_assembled_document(source):
                 raise UsageError(f"{core.display_path(source)} is already an assembled file "
                                  f"({core.ASSEMBLED_KEY}: true); there is nothing left to assemble")
         # A parts-mode build is the scaffold plus its parts: it takes the
@@ -1299,6 +1322,18 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         if not preview:
             transcript.CURRENT.get().start(transcript.destination(args.log, source, log_metadata), source, logged_output, log_metadata)
         if preview and (source.suffix.lower() in {".qmd", *core.OFFICE_INPUT_EXTENSIONS} or direct_kind):
+            if source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
+                goal = convert_job["goal"] if convert_job else target_format
+                if error := same_format_error(source, goal):
+                    raise UsageError(error)
+                if export is None and target_format != "pdf":
+                    if not wants_pandoc_route(source, target_format, export=export):
+                        raise UsageError(refusal_message(source, target_format=target_format))
+                    if not core.which("pandoc"):
+                        raise SystemExit(core.PANDOC_MISSING)
+                    metadata_for(source)
+                    return core.load_package("pdfmd_result.plan").preview(
+                        [source], logged_output, target_format, export, [], job=convert_job)
             choices = engines if target_format == "pdf" else []
             if source.suffix.lower() == ".qmd":
                 choices = ["quarto"]
@@ -1314,28 +1349,23 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             converters = core.load_package("pdfmd_bridge.converters")
             if converters.configured(source, source_metadata, converters.output_name(target_format)):
                 raise UsageError("Quarto uses its own writers. Choose a Quarto output with --to.")
+        routed_office_source = None
+        if source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and wants_pandoc_route(source, target_format, export=export):
+            goal = convert_job["goal"] if convert_job else target_format
+            if error := same_format_error(source, goal):
+                raise UsageError(error)
+            if args.from_format is not None and args.from_format.casefold() != OFFICE_FORMAT_BY_SUFFIX[source.suffix.lower()]:
+                raise UsageError(f"{core.display_path(source)}: --from {args.from_format} does not match a {source.suffix.lower()} file.")
+            routed_office_source = source
+            source = unpack_to_scratch(source, verbose=args.verbose)
         if source.suffix.lower() == ".qmd" or direct_kind is not None:
             from pdfmd_direct.route import build_standalone
             kind, crop_metadata = (("quarto", []) if source.suffix.lower() == ".qmd" else (direct_kind, source_metadata))
             results = [build_standalone(kind, source, output, crop_metadata, target_format, args, variables,
                                         pandoc_options, export=export, convert_job=convert_job)]
         elif source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
-            # A binary office document (.docx/.pptx/.xlsx/.odt/etc.) has no
-            # YAML front matter, documentclass, or LaTeX preamble to go
-            # looking for -- frontmatter_value()/metadata_for() below both
-            # read the file as text, which crashes outright on a zip-based
-            # binary format (caught testing this Phase's own new feature: a
-            # real .docx/.pptx crashed here immediately, unrelated to
-            # convert_one, before this branch existed). convert_one's own
-            # OFFICE_INPUT_EXTENSIONS branch handles the actual conversion
-            # -- including raising a clear error for --to/--from/--no-auto
-            # officedirect combinations that have no working route, rather
-            # than reaching this branch's own only-slightly-later crash.
-            # No resolve_engines() call: it would read the file as text
-            # looking for a pdf-engine front-matter key, which an office
-            # document never has and can't be read as (same crash as
-            # above) -- engines (from select_engines(args.engine, ...) at
-            # the top of main()) is used as-is.
+            # A binary office document (.docx/.pptx/.xlsx/.odt/etc.) targeting PDF
+            # (or a PDF-derived format) goes straight to LibreOffice.
             if target_format == "pdf":
                 result_event("candidates", engines)
             results = [core.convert_one(source, out_dir, False, args.font, engines, variables, args.slide_level, pandoc_options, None, output_file, [], target_format=target_format, from_format=args.from_format, no_auto=args.no_auto, verbose=args.verbose, debug=args.debug, stamp_overrides=stamp_overrides, keep_aux=args.keep_aux, backup=args.backup, backup_format=args.backup_format, output_resolved=True, export=export, convert_job=convert_job)]
@@ -1363,7 +1393,8 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
                 return core.load_package("pdfmd_result.plan").preview(
                     files, logged_output, target_format, export, file_engines, job=convert_job,
                     options=(engine_metadata_files, preambles, variables, core.effective_no_auto(source, args.no_auto)))
-            results = [core.convert_one(source, out_dir, presentation, args.font, file_engines, variables, args.slide_level, pandoc_options, metadata, output_file, preambles, target_format=target_format, from_format=args.from_format, no_auto=args.no_auto, verbose=args.verbose, debug=args.debug, stamp_overrides=stamp_overrides, keep_aux=args.keep_aux, backup=False if agent else args.backup, backup_format=args.backup_format,
+            build_from = None if routed_office_source is not None else args.from_format
+            results = [core.convert_one(source, out_dir, presentation, args.font, file_engines, variables, args.slide_level, pandoc_options, metadata, output_file, preambles, target_format=target_format, from_format=build_from, no_auto=args.no_auto, verbose=args.verbose, debug=args.debug, stamp_overrides=stamp_overrides, keep_aux=args.keep_aux, backup=False if (agent or routed_office_source is not None) else args.backup, backup_format=args.backup_format,
                                    extra_inputs=(scaffold_plan.files[1:] if scaffold_plan is not None else None),
                                    all_parts=(scaffold_plan.parts if scaffold_plan is not None else None),
                                    cache_cli=False if agent else args.cache, embed=embed_request, trust_embedded=args.trust_embedded,

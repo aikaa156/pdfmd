@@ -908,6 +908,9 @@ def prepared_latex_inputs(paths: list[Path], latex_engine: bool,
     prepared: list[Path] = []
     try:
         for index, path in enumerate(paths):
+            if index < doc_count and reader == "json":         # Pandoc's own tree: no text to repair in it
+                prepared.append(path)
+                continue
             original = path.read_text(encoding="utf-8-sig")
             text = repair_controls(original, path) if index < doc_count else original
             if drop_embedded_preamble and index < doc_count:

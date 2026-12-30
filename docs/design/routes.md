@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.98 (2026-12-30, `.docx`, `.odt` and `.rtf` inputs into every non-PDF format).
 True as of pdfmd 3.36.60 (2026-12-29, marked PDFs kept before rebuild).
 True as of pdfmd 3.36.51 (2026-12-29, Typst errors name the source line).
 True as of pdfmd 3.36.50 (2026-12-29, raw LaTeX left out in Typst).
@@ -128,7 +129,7 @@ History: notes entries 3ac-3bg (3.28-3.29 releases), D15/D25/D27 (Typst parity, 
   output is known by its place, folder and name, and never by what a link there leads to; every other listed file is
   kept from each file the run writes, through symbolic and hard links too (3.35.161, `keep_unread`). A folder that cannot be opened has the same rule; one
   without a Markdown file is a warning (`report-folder-empty`), which stops `--strict` before anything is written (3.35.158), and so is a folder further down that cannot be opened (`report-folder-closed`, 3.35.186). `--from docx` does not build
-  such a file: Office files have no route through Pandoc, under their own extension either.
+  a misnamed file: `.docx`, `.odt` and `.rtf` route through Pandoc only under their own extensions for non-PDF targets (3.36.98); PDF output from all office files stays with LibreOffice, and `.doc`/`.docm`/`.ott`/`.pptx`/`.xlsx` have no Pandoc input route.
 - Windows PATH lookup skips unlaunchable bare files with `tool-path-unusable`, checking the same folder for an executable before moving on.
 - Pandoc template and partial text uses LF before editing, so the Typst page-number override also matches Windows CRLF output.
 - Typst vs LaTeX parity is a standing goal: Typst takes LaTeX's line pitch by default (3.33.73; `typst-line-spacing: latex|pandoc`, default latex); tables, indent, page numbers, margins and metadata are mirrored where possible. [exists]
@@ -281,15 +282,13 @@ global limit supplies each budget by default.
 Nothing under these headings is promised. TODO.md carries the one-line items.
 
 ### Word, OpenDocument and Rich Text files into every format
-Not built; designed 2026-12-30. Today such a file gives only a PDF, through LibreOffice; every other target is refused.
-- `.docx`, `.odt` and `.rtf` are read by Pandoc into Markdown in a scratch folder with their pictures, then the ordinary build runs, as an
-  e-book's does (`route_ebook_input`). PDF stays with LibreOffice, whose pages look like the original.
-- Text stays text: nothing written in the file becomes a setting, a command or pdfmd's own syntax, and of its metadata only title,
-  subtitle, authors, date and abstract go on.
-- A single top heading stays a heading. pdfmd makes it the title of a Markdown file; in a format without titles it would be lost here.
-- The format that the file has already is refused with a sentence that says so.
-- Later: `.doc`, `.docm`, `.dot` and `.ott` through LibreOffice first; `.xlsx` and `.pptx` when Pandoc reads them well enough.
-- `pdfmd --import` (colophon.md, "Opening a Word file as a project") has the same first half: one function for both.
+Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_input.lua`, `office_markdown.lua`); designed 2026-12-30.
+- Built: `.docx`, `.odt` and `.rtf` are read and cleaned by Pandoc in a scratch folder with their pictures (`office_to_markdown()`, reusable by `pdfmd --import` later), then the ordinary build runs for every non-PDF target (`-b` with files by name, `-j`, `--json`, `--dry-run`, project `metadata.yaml`, reference documents and user config included). PDF and formats made out of a PDF stay with LibreOffice.
+- Built: text stays text (only `title`, `subtitle`, `author`, `date` and `abstract` metadata go on; raw blocks/inlines, classes/attributes, local links, external pictures and pdfmd syntaxes are neutralized).
+- Rule: the build reads the cleaned document as Pandoc's JSON (`office_tree()`), never as Markdown: a second reading of the text let a file's words become commands, and lost spaces, equations and cells. The Markdown beside it is for `--stop-at markdown` and an import (`office_markdown.lua`): there every sign is escaped, not a list of known syntax, and empty comments keep neighbours apart.
+- Built: a single top heading stays a heading in every target; Pandoc's Title metadata in `.docx` and bold paragraph in `.odt`/`.rtf` are left as Pandoc gives them.
+- Built: converting to the file's own format is refused with one sentence; damaged and password-protected files give one clear sentence; `.doc`, `.docm`, `.ott`, `.xlsx`, `.pptx` and the other office formats keep their direct-PDF-only refusal, naming `.docx`, `.odt` and `.rtf`.
+- Not built (left for later): `.doc`, `.docm`, `.dot` and `.ott` through LibreOffice first; `.xlsx` and `.pptx` when Pandoc reads them well enough; `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
 
 ### Mixed-format parts
 Not built. `parts: auto` collects only `.md` files (`collect_parts()`, lib/pdfmd_parts). Another document in the parts

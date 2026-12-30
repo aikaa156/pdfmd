@@ -687,7 +687,8 @@ More in the README: [HTML, LaTeX, Typst and Word pieces inside Markdown](referen
 
 ```sh
 pdfmd paper.tex                 # a LaTeX engine directly: reruns until references settle, bibtex/biber, no clutter (--keep-aux keeps)
-pdfmd minutes.docx              # Word, PowerPoint, Excel, ODF: converted by LibreOffice
+pdfmd minutes.docx              # Word, PowerPoint, Excel, ODF to PDF: converted directly by LibreOffice
+pdfmd minutes.docx -o out.html  # .docx, .odt and .rtf to any other format (html, epub, md, tex, typ...): via Pandoc
 pdfmd analysis.qmd              # handed to Quarto, so code chunks run
 pdfmd page.html                 # WeasyPrint, or a browser if the page runs scripts: no Pandoc, the page's own CSS is kept
 pdfmd note.typ                  # Typst itself: the page setup in the file is kept

@@ -103,9 +103,17 @@ def prepare_inputs(core, args) -> None:
     args.path = collect_inputs(core, args.batch_original_paths, args.recursive, args.include_never, args.batch_skipped, args.ignore)
 
 
-def prepare_epubs(core, args, files: list[Path], output: Path | None) -> dict[Path, Path | None]:
-    """Use the single-file EPUB reader before helpers inspect text; retain each original output folder."""
+def prepare_epubs(core, args, files: list[Path], output: Path | None, *,
+                  file_plan=None, failed: dict | None = None) -> dict[Path, Path | None]:
+    """Use the single-file EPUB and Pandoc-Office readers before helpers inspect text; retain each output folder."""
     from copy import copy
+    from pdfmd_routing.office import (
+        PANDOC_OFFICE_EXTENSIONS,
+        same_format_error,
+        unpack_to_scratch,
+        wants_pandoc_route,
+    )
+
     destinations = {}
     for file in files:
         destination = output
@@ -118,6 +126,31 @@ def prepare_epubs(core, args, files: list[Path], output: Path | None) -> dict[Pa
                 core.route_ebook_input(document)
             destination = output or file.parent
             file = document.path[0]
+        elif file.suffix.lower() in PANDOC_OFFICE_EXTENSIONS and file_plan is not None:
+            target, export = file_plan(file)
+            if wants_pandoc_route(file, target, export=export):
+                if error := same_format_error(file, target):
+                    if failed is not None:
+                        built = core.Built((file, False, error))
+                        built.log_path = None
+                        failed[file] = built
+                        continue
+                    raise SystemExit(error)
+                from pdfmd_engines.tools import tool_paths
+                try:
+                    with tool_paths(directory=file.parent):
+                        markdown = unpack_to_scratch(file, verbose=args.verbose)
+                except SystemExit as error:
+                    if str(error) == core.PANDOC_MISSING:
+                        raise
+                    if failed is not None:
+                        built = core.Built((file, False, str(error)))
+                        built.log_path = None
+                        failed[file] = built
+                        continue
+                    raise
+                destination = output or file.parent
+                file = markdown
         destinations[file] = destination
     return destinations
 
@@ -212,6 +245,7 @@ def _run(core, *, unread,
     from pdfmd_engines.tools import tool_paths
     from pdfmd_output import reservation_key
     from pdfmd_routing import output as routing
+    from pdfmd_routing.office import office_origin
     from pdfmd_run import presentation as slides
 
     # the helpers of pdfmd.py this function calls, bound here so the body reads as it did in run_main()
@@ -247,8 +281,8 @@ def _run(core, *, unread,
     def file_presentation(file):
         if args.presentation is not None:
             return slides.source(file, None, args.presentation)
-        # EPUB is unpacked to Markdown before reading its options.
-        if file.suffix.lower() == ".epub":
+        # EPUB and Office files are unpacked to Markdown (or built directly) without reading front matter.
+        if file.suffix.lower() == ".epub" or original(file).suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
             return None
         return slides.source(file, metadata_for(file, announce=False), None)
 
@@ -257,7 +291,8 @@ def _run(core, *, unread,
         """This file's target: the command line's, else its own default-output."""
         if file_presentation(file) and stop_at == "tex":
             return "beamer"
-        if file_presentation(file) or target_explicit or file.suffix.lower() not in (".md", ".markdown"):
+        if (file_presentation(file) or target_explicit
+                or original(file).suffix.lower() not in (".md", ".markdown")):
             return ",".join(args.to_many) if args.to_many else cli_export.primary if cli_export else target_format
         found = metadata_for(file, announce=False)
         chosen = default_output_format(file, found if isinstance(found, list) else ([found] if found else []))
@@ -348,10 +383,13 @@ def _run(core, *, unread,
         selection_note(core, args.batch_original_paths, files, args.batch_skipped, outputs)
         return list(unread.values())
 
+    from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
+
     collisions = []
     epubs = {file for file in files if file.suffix.lower() == ".epub"}
-    if epubs and target_explicit:
-        # With a fixed target we can skip a losing EPUB before unpacking its Markdown.
+    unpackable = epubs | {file for file in files if file.suffix.lower() in PANDOC_OFFICE_EXTENSIONS}
+    if unpackable and target_explicit:
+        # With a fixed target we can skip a losing EPUB or Office file before unpacking its Markdown.
         plans = {}
         for file in files:
             source = file.with_suffix(".md") if file in epubs else file
@@ -360,7 +398,7 @@ def _run(core, *, unread,
         collisions = shared_destinations(plans)
         excluded = {file for file, _ in collisions}
         files = [file for file in files if file not in excluded]
-    destinations = prepare_epubs(core, args, files, output)
+    destinations = prepare_epubs(core, args, files, output, file_plan=file_plan, failed=unread)
     planned_outputs = {file: routing.planned(file, directory, file_output(file)) for file, directory in destinations.items()}
     separate_outputs = {file: writer_outputs(file, directory) for file, directory in destinations.items()}
     plans = {file: all_outputs(file, path, separate_outputs[file]) for file, path in planned_outputs.items()}
@@ -448,11 +486,12 @@ def _run(core, *, unread,
                         destination = protect_output(file, planned, writer_target, metadata_files, writer_export)
                         if destination != planned or original(file) != file:
                             overrides[names] = destination
+                    source = office_origin(file) or file         # another process: it knows nothing of the scratch Markdown
                     if parallel:
                         AUTO_LOG.flush(shown=not verbose_output(args.verbose))
-                        return partial(build_batch_writers, args, file, formats, cropped, sys.argv[1:],
+                        return partial(build_batch_writers, args, source, formats, cropped, sys.argv[1:],
                                        chatter=chatter, output_overrides=overrides)
-                    return build_batch_writers(args, file, formats, cropped, chatter=chatter, output_overrides=overrides)
+                    return build_batch_writers(args, source, formats, cropped, chatter=chatter, output_overrides=overrides)
                 log_path = transcript.destination(args.log, file, metadata_files)
                 output_file = protect_output(file, planned_outputs[file], target, metadata_files, export)
                 stale.remember_build(output_file, export, sources=(file,))

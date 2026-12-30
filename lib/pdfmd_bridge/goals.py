@@ -14,7 +14,7 @@ from pdfmd_log import emit
 
 
 OFFICE_INPUT_EXTENSIONS = frozenset({
-    ".docx", ".doc", ".odt", ".ott", ".rtf",
+    ".docx", ".doc", ".docm", ".odt", ".ott", ".rtf",
     ".pptx", ".ppt", ".odp",
     ".xlsx", ".xls", ".ods",
 })

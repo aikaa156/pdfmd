@@ -146,23 +146,32 @@ editable Word or OpenDocument writer from source.
 When a cropped Office destination is an input or a file without a matching
 build record, pdfmd keeps it and prints the numbered output name.
 
-An office document (.docx, .doc, .odt, .ott, .rtf, .pptx, .ppt, .odp,
-.xlsx, .xls, .ods) targeting PDF is a third special case, as of
-v3.2.0: it converts straight to PDF via headless LibreOffice
-(`soffice --convert-to pdf`), no Pandoc involved at all -- a default
-change for .docx/.odt specifically, which Pandoc CAN also read as
-input (lossily -- through the same kind of AST round-trip the .tex
-case above exists to avoid, here losing the original document's own
-layout instead of raw macros); .pptx/.xlsx/.ppt/.xls/etc. have no
-Pandoc reader at all and could never reach a PDF through pdfmd before
-this. Unlike `.tex`, there is no working "opt back into Pandoc" route
-for any of these: --no-auto officedirect, an explicit --from, or a
-non-PDF --to target all raise a clear error instead of the crash they
-used to reach a few calls later, since Pandoc's own docx/odt reader
-is a strictly worse outcome here anyway (loses the original
-formatting soffice preserves) and every Pandoc-side auto-discovery
-helper (front matter, citations, Lua filters, font/margin defaults)
-assumes text input, which a binary office document never is.
+An office document (.docx, .doc, .docm, .odt, .ott, .rtf, .pptx, .ppt,
+.odp, .xlsx, .xls, .ods) targeting PDF (or a format derived from a PDF,
+such as PNG or cropped output) is a third special case, as of v3.2.0:
+it converts straight to PDF via headless LibreOffice (`soffice --convert-to
+pdf`), with no Pandoc involved, preserving the original document's layout.
+Disabling that direct PDF path with `--no-auto officedirect` or passing
+`--from` for a PDF target is refused.
+
+For non-PDF targets (`-o report.html`, `--to epub`, `-t markdown`, `-t
+latex`, `-t typst`, and every other Pandoc target), `.docx`, `.odt` and
+`.rtf` inputs are read and cleaned by Pandoc in a scratch folder (with their
+embedded pictures) and then run through the normal build
+(v3.36.98). Text stays text: nothing written in the file becomes a
+setting, a command, a raw block or pdfmd's own syntax; comments and
+deleted text of tracked changes are left out, insertions are kept; only `title`,
+`subtitle`, `author`, `date` and `abstract` metadata carry over; a
+single top heading stays a heading; pictures are embedded where the
+target supports it or copied into `media/` beside the output, under a
+name that holds a part of the picture's hash, so that two Word files
+never share one; and the file's own format (`report.docx -o
+copy.docx`) is refused. Project `metadata.yaml`, reference documents
+and user configuration apply as to a Markdown file in that folder, and
+`-b` takes such files by name (`-b *.docx`); a folder gives its `.md`
+files only, as before.
+Other office formats (`.doc`, `.docm`, `.ott`, `.pptx`, `.ppt`, `.odp`,
+`.xlsx`, `.xls`, `.ods`) remain direct-PDF-only via LibreOffice.
 
 The route is chosen by the extension. A Word file called `x.md`, a PDF called `x.txt`
 or a text in another encoding than UTF-8 stops the run with `input-not-text`, which names
@@ -4116,9 +4125,9 @@ context --standalone default), metadata/yaml (the auto-discovered
 lua), texdirect (the v3.1.0 direct-.tex-compile path under "Input
 formats" above -- disabling it routes a .tex input back through Pandoc
 the old way), officedirect (the direct office-document-to-PDF path,
-also under "Input formats" -- disabling it on a .docx/.odt is an
-error in this version, not a route back through Pandoc; see that
-section for why), typstdirect and htmldirect (the same for a .typ and an
+also under "Input formats" -- PDF output from office files always uses
+LibreOffice directly, so disabling it is an error; for non-PDF targets
+from .docx, .odt and .rtf, choose the target with --to or -o), typstdirect and htmldirect (the same for a .typ and an
 .html file: off, they go through Pandoc), svg and remoteimages (see "Images LaTeX cannot read" above), pdfimages (PDF images in HTML builds become SVG), diagrams (fenced mermaid/d2/dot blocks drawn by mmdc/d2/dot), smiles (smiles blocks drawn as chemical structures), crossref (the auto-detected `--filter pandoc-
 crossref` for `@fig:`/`@eq:`/`@tbl:`/`@sec:`/`@lst:` syntax or a
 `{#fig:...}`-style attribute -- see crossref_filter_args()),

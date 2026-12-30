@@ -69,9 +69,11 @@ def message(error: UnicodeDecodeError) -> str | None:
         return None
     kind = binary_kind(path, data)
     if kind is not None:
+        from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
+
         what, extension = kind
         name = f"to {path.stem}.{extension}" if extension else "with its own extension"
-        office = not extension or "." + extension in core.OFFICE_INPUT_EXTENSIONS
+        office = not extension or "." + extension in (core.OFFICE_INPUT_EXTENSIONS - PANDOC_OFFICE_EXTENSIONS)
         only = " (an Office file can only become a PDF, and takes no --from)" if office else ""
         return f"{shown} is {what}, not text. pdfmd goes by the extension: rename it {name} and run that{only}."
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):

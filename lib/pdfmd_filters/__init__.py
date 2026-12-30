@@ -779,6 +779,11 @@ def document_filter_args(inputs: Path | list[Path], md_path: Path | list[Path], 
         guard = shipped_filter("internal_metadata")
     if guard is not None:
         args += ["--lua-filter", str(guard)]
+    if core.DISPLAY_ALIAS and not isinstance(md_path, list):
+        from pdfmd_routing.office import is_office_routed
+
+        if is_office_routed(md_path):       # a Word file says nothing in pdfmd's own syntax: none of what follows reads it
+            return args
     header_sources = md_path if isinstance(md_path, list) else [md_path]
     tex_inputs = core.load_package("pdfmd_tex.inputs")
     headers = tex_inputs.document_header_paths(header_sources[0], header_sources, metadata_files)

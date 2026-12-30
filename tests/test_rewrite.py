@@ -178,7 +178,7 @@ class ClassMetadata(unittest.TestCase):
         self.assertNotIn("Traceback", done.stderr)
 
     def test_binary_office_input_still_skips_the_frontmatter_class_read(self):
-        source = self.folder / "input.docx"
+        source = self.folder / "input.pptx"
         made = subprocess.run([shutil.which("pandoc"), "-f", "markdown", "-o", str(source)],
                               input="Office body.\n", cwd=self.folder, env=self.env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(made.returncode, 0, made.stderr)

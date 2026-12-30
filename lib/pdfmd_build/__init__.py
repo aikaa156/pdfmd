@@ -202,7 +202,19 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     # Pandoc run -- see plan_scaffold(). partial: only some of them, so this
     # isn't the report itself and writes no BUILD NOTES stamp.
     from pdfmd_config.project_styles import pdf_writer, template_args
+    from pdfmd_routing.office import (
+        NO_PICTURE_TARGETS,
+        copy_media_beside,
+        embeds_pictures,
+        folder_anchor,
+        is_office_routed,
+        office_tree,
+        refusal_message,
+    )
     from pdfmd_tables.settings import writer_width_filter_args
+
+    routed_office = is_office_routed(md_path)
+    anchor_path = folder_anchor(md_path)
 
     stamp_overrides = stamp_overrides or {}
     body_classes = core.HTML_CLI.get("body_classes", [])
@@ -233,7 +245,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     if kit_kinds:
         no_auto = core.effective_no_auto(md_path, cli_no_auto, kit_kinds)
     # the style sheets of the document (v3.28.41): linked for an HTML-family build, read for settings with css-scope: all
-    for layer_path, _ in core.folder_layer_files(str(md_path.resolve().parent)):        # the folder settings in force (v3.29.10)
+    for layer_path, _ in core.folder_layer_files(str(anchor_path.resolve().parent)):        # the folder settings in force (v3.29.10)
         if Path(layer_path) not in core.DISPLAY_ALIAS:                                # (not the one written over an unpacked .mdz)
             core.AUTO_LOG.record_file("SETTINGS", Path(layer_path), verbose)
     html_family = (target_format in core.HTML_TARGETS or target_format.startswith("epub")
@@ -256,7 +268,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     core.BUILD["output"], core.BUILD["sources"] = output, [md_path, *parts_inputs]
     if parts_inputs:
         core.BUILD["root"] = parts_root
-    if md_path.suffix.lower() in core.MARKDOWN_LIKE_SUFFIXES:
+    if md_path.suffix.lower() in core.MARKDOWN_LIKE_SUFFIXES and not routed_office:
         core.check_asset_budget(core.BUILD["sources"], md_path, metadata_files)
         core.check_nonmath_dollars(core.BUILD["sources"], from_format, metadata_files, core.auto_disabled(no_auto, "reader"))
     for source_file in (md_path, *parts_inputs):
@@ -354,31 +366,11 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
               "trying it through Pandoc, which rewrites the LaTeX and may change its look", file=sys.stderr)
 
     if md_path.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
-        # A .docx/.pptx/.xlsx/.odt/etc. source converts straight to PDF
-        # via headless soffice -- no Pandoc involved (see the module-level
-        # comment above convert_office_direct). Unlike the .tex branch
-        # above, there is no working "opt back into Pandoc" route here:
-        # every Pandoc-mediated helper below this point (has_mainfont,
-        # contains_citations, find_lua_filters, promote_bare_title, ...)
-        # unconditionally reads md_path as text, which crashes outright on
-        # a binary office document even for .docx/.odt (the two formats
-        # Pandoc's reader actually supports) -- caught directly, as a real
-        # traceback, testing --no-auto officedirect against a real .docx.
-        # Properly supporting that route would mean auditing/guarding
-        # every one of those helpers for binary input, out of scope for
-        # this phase (and arguably not worth it: direct soffice conversion
-        # already preserves the original document's own formatting better
-        # than Pandoc's docx/odt reader would). So a non-PDF --to, an
-        # explicit --from, or --no-auto officedirect on an office document
-        # is a clear error instead of a route that would only crash a few
-        # calls later.
+        # An Office file converts straight to PDF by headless soffice, no Pandoc involved (convert_office_direct). For every other
+        # target a .docx, .odt or .rtf became Markdown before this point (pdfmd_routing/office.py); what is refused here has no route:
+        # every helper below reads md_path as text and would crash on a binary file.
         if target_format != "pdf" or from_format is not None or core.auto_disabled(no_auto, "officedirect"):
-            raise UsageError(
-                f"{md_path}: only direct PDF conversion (via soffice) is supported for an "
-                f"office document in this version -- a non-PDF --to, --no-auto officedirect, "
-                f"and --from all have no working Pandoc-mediated route for {md_path.suffix} "
-                "input (see CHANGELOG-pdfmd.md's known-limitation note)."
-            )
+            raise UsageError(refusal_message(md_path, target_format=target_format))
         result_event("route", "office-direct")
         ok, reason = core.convert_office_direct(md_path, output, verbose, debug)
         if ok:
@@ -395,16 +387,19 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         raise SystemExit(core.PANDOC_MISSING)
     core.warn_old_pandoc()
 
-    effective_from, reader_reason = (
-        (from_format, None) if core.auto_disabled(no_auto, "reader")
-        else core.resolve_from_format(md_path, from_format, metadata_files, parts=parts_inputs)
-    )
+    if routed_office:
+        effective_from, reader_reason = from_format, None
+    else:
+        effective_from, reader_reason = (
+            (from_format, None) if core.auto_disabled(no_auto, "reader")
+            else core.resolve_from_format(md_path, from_format, metadata_files, parts=parts_inputs)
+        )
     core.load_package("pdfmd_history.record").set_reader(md_path, effective_from, from_format,
                                                         metadata_files, no_auto, reader_reason)
     if reader_reason:
         note("READER", reader_reason)
     lua_filters = [] if core.discovery_disabled(no_auto, "lua") else core.find_lua_filters(md_path, metadata_files, no_auto)
-    if not core.auto_disabled(no_auto, "lua"):
+    if not core.auto_disabled(no_auto, "lua") and not routed_office:
         for extra_filter in core.frontmatter_extra_lua_filters(md_path, metadata_files, no_auto=no_auto):
             if extra_filter not in lua_filters:
                 lua_filters.append(extra_filter)
@@ -412,7 +407,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     for lua_filter in lua_filters:
         note("LUA", str(lua_filter))
     from pdfmd_filters.lua import pre_citeproc_args
-    before_citeproc = pre_citeproc_args(md_path, metadata_files, no_auto)
+    before_citeproc = [] if routed_office else pre_citeproc_args(md_path, metadata_files, no_auto)
 
     # Resolved once, up front, since PDF metadata (unlike the .md BUILD
     # NOTES stamp, written after a successful compile) has to already be
@@ -467,7 +462,8 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     from pdfmd_rst import image_resources
     from pdfmd_tables.prepass import pandoc_column_limit, table_colons, table_repair, table_source
 
-    references = numbered.prepare([md_path, *parts_inputs], metadata_files, pandoc_options, from_format, no_auto=no_auto)
+    references = None if routed_office else numbered.prepare(
+        [md_path, *parts_inputs], metadata_files, pandoc_options, from_format, no_auto=no_auto)
     numbered_citations = references is not None and not references.separate
     numbered_source = numbered_citations and target_format == "markdown"
     if numbered_citations:
@@ -477,18 +473,26 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
         effective_from = reader_of_marked_parts(effective_from)
     table_columns = pandoc_column_limit(pandoc_options, core.pandoc_working_directory(
         core.metadata_cwd(metadata_files, md_path.parent)))
-    transform_part = core.ascii_table_transform(md_path, metadata_files, parts_inputs, from_format,
-                                                reader=effective_from, columns=table_columns)
+    transform_part = None if routed_office else core.ascii_table_transform(
+        md_path, metadata_files, parts_inputs, from_format, reader=effective_from, columns=table_columns)
     colons = table_colons(md_path, metadata_files) if parts_inputs else "ignore"
     repair = table_repair(md_path, metadata_files) if parts_inputs else "pandoc"
+    title_source_ctx = (
+        contextlib.nullcontext((office_tree(md_path), False)) if routed_office
+        else core.prepared_title_source(
+            md_path, metadata_files,
+            disabled=core.auto_disabled(no_auto, "title") or flat_target or target_format == "ansi",
+            override=source_override, reader=effective_from, keep_wikilinks=True,
+            transform=references.rewrite if references else None, table_columns=table_columns)
+    )
+    embedded_ctx = (
+        contextlib.nullcontext([]) if routed_office
+        else core.embedded_lua_filters(md_path, not core.auto_disabled(cli_no_auto, "lua"), trust_embedded, metadata_files)
+    )
     with contextlib.ExitStack() as reference_files, document_filter_scope(), \
             image_resources(md_path, metadata_files, pandoc_options, no_auto), \
-            core.prepared_title_source(md_path, metadata_files, disabled=core.auto_disabled(no_auto, "title") or flat_target or target_format == "ansi",
-                               override=source_override, reader=effective_from, keep_wikilinks=True,
-                               transform=references.rewrite if references else None, table_columns=table_columns) \
-            as (title_source, title_shifted), \
-            core.embedded_lua_filters(md_path, not core.auto_disabled(cli_no_auto, "lua"), trust_embedded, metadata_files) \
-            as embedded_filters, \
+            title_source_ctx as (title_source, title_shifted), \
+            embedded_ctx as embedded_filters, \
             core.table_width_filter() as width_filter, \
             core.csv_table_filter() as csv_filter, \
             core.scaffold_inputs([md_path, *parts_inputs], bool(parts_inputs),
@@ -500,23 +504,30 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                             prepare_part=lambda text, part, insertions: core.csv_source(table_source(
                                 text, core.display_path(part), colons=colons, reader=effective_from,
                                 repair=repair, source=part, columns=table_columns, insertions=insertions), part, metadata_files)) as scaffold_files, \
-            linked_inputs([title_source, *scaffold_files[1:]], [md_path, *parts_inputs], effective_from, metadata_files,
-                          "pdf" if link_output else target_format, link_output or output,
-                          not core.auto_disabled(no_auto, "title")) as (linked, effective_from):
+            (contextlib.nullcontext(([title_source, *scaffold_files[1:]], "json")) if routed_office
+             else linked_inputs([title_source, *scaffold_files[1:]], [md_path, *parts_inputs], effective_from, metadata_files,
+                                "pdf" if link_output else target_format, link_output or output,
+                                not core.auto_disabled(no_auto, "title"))) as (linked, effective_from):
         from pdfmd_filters.properties import arguments as properties_arguments
         from pdfmd_filters.properties import prepare_headers as properties_headers
 
-        title_source, *part_files = reference_files.enter_context(core.load_package("pdfmd_calc.each").inputs(
-            linked, [md_path, *parts_inputs], md_path, metadata_files, reader=effective_from))
-        properties_args = properties_arguments(md_path, metadata_files, no_auto)
+        if routed_office:
+            title_source, *part_files = linked
+        else:
+            title_source, *part_files = reference_files.enter_context(core.load_package("pdfmd_calc.each").inputs(
+                linked, [md_path, *parts_inputs], md_path, metadata_files, reader=effective_from))
+        properties_args = [] if routed_office else properties_arguments(md_path, metadata_files, no_auto)
         reference_args = references.metadata_args(reference_files, include_uncited=not partial) if references else []
         lua_filters = [*lua_filters, *embedded_filters]
         all_inputs = [md_path, *parts_inputs] if parts_inputs else None
-        any_citations = core.deferred("pdfmd_excerpts.resolution", "citation_use")(
-            all_inputs or [md_path], metadata_files, pandoc_options, no_auto, from_format)
-        if any_citations is None:
-            any_citations = any(core.contains_citations(item, metadata_files, md_path) for item in [md_path, *parts_inputs])
-        any_citations = any_citations or bool(before_citeproc) or numbered_citations
+        if routed_office:
+            any_citations = False
+        else:
+            any_citations = core.deferred("pdfmd_excerpts.resolution", "citation_use")(
+                all_inputs or [md_path], metadata_files, pandoc_options, no_auto, from_format)
+            if any_citations is None:
+                any_citations = any(core.contains_citations(item, metadata_files, md_path) for item in [md_path, *parts_inputs])
+            any_citations = any_citations or bool(before_citeproc) or numbered_citations
         any_code_spans = any(core.has_code_spans(item.read_text(encoding="utf-8-sig"))
                              for item in [md_path, *parts_inputs])
         if parts_inputs:
@@ -637,7 +648,12 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                 from pdfmd_office.route import pinned_reference_options
 
                 pandoc_options = pinned_reference_options(target_format, pandoc_options, pandoc_cwd)
-                cmd += core.resource_path_option(md_path.parent, pandoc_cwd, metadata_files, document=md_path, no_auto=no_auto)
+                resource_args = core.resource_path_option(md_path.parent, pandoc_cwd, metadata_files, document=md_path, no_auto=no_auto)
+                if routed_office and target_format == "typst" and (md_path.parent / "media").is_dir():
+                    copy_media_beside(md_path.parent, output.parent)
+                    entries = resource_args[1].split(os.pathsep) if len(resource_args) == 2 else ["."]
+                    resource_args = ["--resource-path", os.pathsep.join(dict.fromkeys([str(output.parent), *entries]))]
+                cmd += resource_args
                 template = template_args(md_path, metadata_files, writer, output, pandoc_options, pandoc_cwd, no_auto, verbose)
                 if is_tex_target:
                     # Only the PDF path's FIRST attempt (PREFERRED_FONT, or an
@@ -733,11 +749,13 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                 apply_citation_aliases(cmd, md_path, metadata_files)
                 cmd += core.bibliography_spacing_args(md_path, metadata_files, cmd)
                 if is_tex_target:
-                    cmd += core.tex_package_args([md_path, *parts_inputs], no_auto, note)
+                    if not routed_office:
+                        cmd += core.tex_package_args([md_path, *parts_inputs], no_auto, note)
                     cmd += core.paragraph_spacing_latex_args([md_path, *parts_inputs], metadata_files)
                     cmd += core.css_heading_args([md_path, *parts_inputs], metadata_files, variables, no_auto, note, pandoc_options)
-                    cmd += core.cover_header_args([md_path, *parts_inputs], metadata_files)
-                    cmd += core.markup_header_args([md_path, *parts_inputs], metadata_files, cmd)
+                    if not routed_office:
+                        cmd += core.cover_header_args([md_path, *parts_inputs], metadata_files)
+                        cmd += core.markup_header_args([md_path, *parts_inputs], metadata_files, cmd)
                     cmd += core.slide_notes_args([md_path, *parts_inputs], metadata_files, target_format == "beamer")
                 if fonts_filter is not None:
                     cmd += ["--lua-filter", str(fonts_filter)]  # before table-width: it renders cells to LaTeX
@@ -749,24 +767,29 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                     else:
                         cmd += writer_width_filter_args(width_filter, target_format, md_path, effective_from,
                                                         metadata_files=metadata_files)
-                cmd += core.cellalign_args([md_path, *parts_inputs], metadata_files, reader=effective_from,
-                                           prepared_sources=(source, *part_files))
-                if target_format in core.OFFICE_REFERENCE_EXTENSIONS:
+                if not routed_office:
+                    cmd += core.cellalign_args([md_path, *parts_inputs], metadata_files, reader=effective_from,
+                                               prepared_sources=(source, *part_files))
+                if target_format in core.OFFICE_REFERENCE_EXTENSIONS and not routed_office:
                     cmd += core.image_filter_args(no_auto, [md_path, *parts_inputs], metadata_files, format="png")
                 if is_tex_target:
-                    cmd += core.tblr_header_args([md_path, *parts_inputs], metadata_files, reader=effective_from,
-                                                 prepared_sources=(source, *part_files))
-                    cmd += core.code_filter_args(no_auto, [md_path, *parts_inputs], metadata_files) + core.image_filter_args(no_auto, [md_path, *parts_inputs], metadata_files)
+                    if not routed_office:
+                        cmd += core.tblr_header_args([md_path, *parts_inputs], metadata_files, reader=effective_from,
+                                                     prepared_sources=(source, *part_files))
+                    cmd += core.code_filter_args(no_auto, [md_path, *parts_inputs], metadata_files)
+                    if not routed_office:
+                        cmd += core.image_filter_args(no_auto, [md_path, *parts_inputs], metadata_files)
                     cmd += page_numbers.arguments(target_format, md_path, metadata_files)
                     core.hoist_code_header(cmd)
                     core.keep_header_includes(cmd, [md_path], metadata_files, pandoc_options, header_file, no_auto=no_auto)
                 for lua_filter in lua_filters:
                     cmd += ["--lua-filter", str(lua_filter)]
                 cmd += office_arguments.filter_arguments
-                cmd += core.chem_filter_args(list(all_inputs or [md_path]), metadata_files,
-                                        list(preamble_files or ([] if core.discovery_disabled(no_auto, "preamble")
-                                                                else core.find_preambles(md_path.parent, md_path.stem, []))),
-                                        target_format, bool(office_arguments.filter_arguments), no_auto)
+                if not routed_office:
+                    cmd += core.chem_filter_args(list(all_inputs or [md_path]), metadata_files,
+                                            list(preamble_files or ([] if core.discovery_disabled(no_auto, "preamble")
+                                                                    else core.find_preambles(md_path.parent, md_path.stem, []))),
+                                            target_format, bool(office_arguments.filter_arguments), no_auto)
                 cmd += core.deferred("pdfmd_filters.hidden", "finish_args")()
                 cmd += core.paragraph_spacing_typst_args(md_path, metadata_files, target_format)
                 if target_format == "typst":
@@ -826,11 +849,15 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                 if project and result.returncode == 0 and not ascii_problem:
                     project.publish_export()
             if result.returncode == 0 and not ascii_problem:
+                if (routed_office and target_format.casefold() not in NO_PICTURE_TARGETS
+                        and not embeds_pictures(target_format, md_path, metadata_files, pandoc_options, self_contained)):
+                    copy_media_beside(md_path.parent, output.parent)
                 if body_classes and target_format in core.HTML_TARGETS:
                     from pdfmd_html import finish_body_classes
 
                     finish_body_classes(output, body_classes)
-                core.stamp_build(partial, skip_stamp, md_path, metadata_files, preamble_files or [], stamp_overrides, output, verbose)
+                if not routed_office:
+                    core.stamp_build(partial, skip_stamp, md_path, metadata_files, preamble_files or [], stamp_overrides, output, verbose)
             flush_summary()
             return md_path, result.returncode == 0 and not ascii_problem, ascii_problem or WriterDiagnostics(result.stderr)
 
@@ -1636,11 +1663,14 @@ def _convert_one_recorded(md_path: Path, out_dir: Path | None, presentation: boo
             taken.append(f"{calc_below_names} " + ("from" if taken else "names taken from") + f" {calc_below_from} (defined below)")
         emit("note", "calc-names", f"NOTE  calc: {', '.join(taken)} (evaluated, not typeset)")
     if result[1] and target_format != core.ASSEMBLED_FORMAT:
+        from pdfmd_routing.office import is_office_routed
+
         metadata_files = (metadata_file if isinstance(metadata_file, list)
                           else ([metadata_file] if metadata_file else []))
         saved: list[Path] = []
-        for backed_up in [md_path, *(extra_inputs or [])]:
-            core.backup_after_success(backed_up, metadata_files, backup, verbose, backup_format, collect=saved)
+        if not is_office_routed(md_path):
+            for backed_up in [md_path, *(extra_inputs or [])]:
+                core.backup_after_success(backed_up, metadata_files, backup, verbose, backup_format, collect=saved)
         if saved:
             emit("normal", None, core.backup_summary(md_path, saved))
             if len(saved) > 1:
