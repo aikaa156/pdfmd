@@ -9,8 +9,27 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
 
     public static bool IsArchive(string? name) => name?.EndsWith(".mdz", StringComparison.OrdinalIgnoreCase) == true;
 
+    internal string[] Conversion { get; init; } = Array.Empty<string>();
+
+    private static readonly HashSet<string> Convertible = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".doc", ".docx", ".docm", ".odt", ".ott", ".rtf"
+    };
+
     public static CommandLineTarget Parse(string[] args)
     {
+        if (args.FirstOrDefault() == "--convert")
+        {
+            try
+            {
+                var paths = args.Skip(1).Select(path => Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (paths.Length == 0 || paths.Any(path => !Convertible.Contains(Path.GetExtension(path)) || !System.IO.File.Exists(path)))
+                    return new(null, null, "Choose Markdown, Word, OpenDocument or Rich Text files to convert.");
+                return new(null, null, null) { Conversion = paths };
+            }
+            catch (Exception ex) { return new(null, null, "That selection cannot be read: " + ex.Message); }
+        }
+
         var words = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
         if (words.Length == 0) return new(null, null, null);
         if (words.Length > 1) return new(null, null, "Give one file or folder.");
