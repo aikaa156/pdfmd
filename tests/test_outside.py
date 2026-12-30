@@ -705,7 +705,8 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
                 self.assertEqual(self.take("x.mdz", data)[1]["code"], "closing")
                 self.core.closed = False
                 self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".png")], [])
-                self.assertEqual(self.core.share_home[0].exists(), not gone)
+                if not (gone and os.name == "nt"):          # Windows keeps the folder while its lock and the picture are open; the next server clears it
+                    self.assertEqual(self.core.share_home[0].exists(), not gone)
 
     @PANDOC
     def test_archive_picture_counts_towards_upload_limit(self):

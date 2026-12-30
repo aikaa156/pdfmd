@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.132b — 2026-12-31
+
+Pre-edit state: commit `73597dda`.
+
+A test expects what Windows can do: the folder of the server stays while a file in it is open,
+so a server that ends in the middle of an upload leaves an empty folder, which the next one
+clears. That nothing of the document stays is still checked there. The test had never got that
+far on GitHub's Windows machine with Pandoc, because one in its module hung (3.36.131).
+
+Run 225 there: the other seven repaired modules passed, the ones of 3.36.131 and 132 with them,
+and nothing failed for being built beside another.
+
+Test: tests/test_outside.py.
+
 ## v3.36.132a — 2026-12-31
 
 Pre-edit state: commit `21c138a4`.
