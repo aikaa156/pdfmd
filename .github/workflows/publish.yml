@@ -72,6 +72,41 @@ jobs:
           git tag "v${{ needs.version.outputs.version }}"
           git push origin "v${{ needs.version.outputs.version }}"
 
+  # Colophon's installer for Windows: built from this commit, installed, tried and removed on a Windows runner. It does not hold up PyPI; when it
+  # fails, only the page below is missing, and "Re-run failed jobs" makes both again.
+  colophon-win:
+    needs: [test, version]
+    if: needs.version.outputs.new == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gui-win.yml
+
+  # The page under GitHub's Releases with the installer. scripts/release_page.py writes its text and says whether it is the latest one, a
+  # candidate or a draft (4.0.0, which the author publishes by hand because Zenodo gives it a DOI).
+  release:
+    needs: [version, tag, colophon-win]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ColophonSetup
+          path: setup/
+      - run: |
+          python3 scripts/release_page.py "$VERSION" setup/*.exe > page.md
+          how=$(python3 scripts/release_page.py --how "$VERSION")
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" setup/*.exe --clobber
+            gh release edit "v$VERSION" --notes-file page.md
+          else
+            gh release create "v$VERSION" setup/*.exe --verify-tag --title "pdfmd $VERSION" --notes-file page.md "$how"
+          fi
+
   # The container image, built from the release that is now on PyPI (docker.yml: four variants, two architectures, smoke-tested
   # before anything is pushed). It does not hold up the release: PyPI and the tag are already done when it starts.
   docker:

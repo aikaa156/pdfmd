@@ -211,7 +211,8 @@ publish.yml --ref main`); pushing to `main` does not publish. `publish.yml` runs
 only if they pass and `PDFMD_VERSION` is not on PyPI yet, builds, uploads `pdfmd-cli` and tags `vX.Y.Z`; without a
 version bump it publishes nothing, so a release whose only news is Colophon's page (`gui/web/`, which the wheel carries)
 needs one bump of pdfmd. The same run builds the container images (docker.yml: four variants, two architectures,
-smoke-tested; a change to docker/ is tried with the push off or with `docker/smoke.sh IMAGE`). Do not rename
+smoke-tested) and, with Colophon's Windows installer, the page under GitHub's Releases (gui-win.yml, scripts/release_page.py; 4.0.0 stays
+a draft for the author). A change to docker/ is tried with the push off or with `docker/smoke.sh IMAGE`. Do not rename
 publish.yml or the `pypi` environment: PyPI's trusted publisher is registered to them. The release jobs commit
 Formula/pdfmd.rb and bucket/pdfmd.json back to `main` as a bot, so GitHub's `main` is then ahead: pull
 (`--ff-only`, or `--rebase` with local commits) before the next push. A release (`publish.yml`) runs only on the

@@ -133,7 +133,8 @@ files is refused. It stops with an error when `dotnet` is missing, when `dotnet 
     powershell -ExecutionPolicy Bypass -File gui\win\installer\build.ps1 -Work FOLDER
 
 makes `FOLDER\out\ColophonSetup-VERSION.exe` with Inno Setup 6.6 or newer (`-Iscc` names its `ISCC.exe`, `-Python` a Python 3.10 or newer with pip; `dotnet` and `git` must be on
-`PATH`). `-Quick` compresses less, for a trial. The run "gui-win" on GitHub builds it too, tries it and keeps it for some days.
+`PATH`). `-Quick` compresses less, for a trial. The run "gui-win" on GitHub builds it too, tries it and keeps it for some days; a release
+puts it on its page under GitHub's Releases.
 
 - **It only copies** the window with its support libraries, and pdfmd and pypdf with a Python of their own. Pandoc, Typst and the others are offered by Colophon's first window.
 - **What goes in** is written in `installer/parts.json`: version, address and SHA-256. An archive that is not in `FOLDER\archives` yet is fetched; one whose SHA-256 differs stops the

@@ -229,10 +229,11 @@ design study, not a decision (open questions in section 6).
   rollback, Windows file locking.
 
 ### Shipping Colophon with a release
-Not built (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
-What `publish.yml` sends out today is pdfmd: PyPI, Homebrew, Scoop, the container images. Colophon reaches people only as the page inside the pdfmd package.
-- Windows: the installer exists (colophon-setup.md, "The Windows installer") and carries pdfmd with a Python of its own. `gui-win.yml` builds and tries it; its file is kept 14 days. Missing: a job of the release that
-  builds it, tries it and puts it at a lasting address with its SHA-256. It is not signed, so SmartScreen warns on the first start.
+Partly built: the Windows installer (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
+Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the container images; Colophon reached people as the page inside the pdfmd package.
+- Windows: built, not run yet. In `publish.yml` the job `colophon-win` has `gui-win.yml` build the installer from the release's commit and try it; the job `release` makes the page under GitHub's Releases with it. The text, with
+  the way past SmartScreen and the SHA-256, comes from `scripts/release_page.py`, which also says what the page becomes: the latest one, a candidate (`rc`, `dev`), or a draft for 4.0.0. A fault there does not hold up PyPI. The
+  installer is not signed, so SmartScreen warns on the first start.
 - Mac: the app is built by hand and holds no pdfmd: it calls the one the person installed, so on a Mac without Python it builds nothing. Missing: pdfmd with a Python of its own inside the app, as on Windows; a build for
   Apple's and Intel's processors, or the words that it is for Apple's only; a disk image; a job that builds it. It is signed "ad hoc" and not notarised: macOS refuses the first start until the person allows it under
   System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
@@ -254,7 +255,7 @@ Not built; wished 2026-12-30, if feasible. `winget install` and `choco install` 
   silently, so Colophon's installer fits as it is. pdfmd alone has no Windows program to name there, only a Python package.
 - Chocolatey: a package that downloads the installer with a checksum written into it; every version is looked at by moderators. pdfmd alone could come as a package that needs Python and
   installs from PyPI, as Scoop's manifest does.
-- What both need first: a lasting public address for the installer of each version. Today it is only a trial file of the GitHub run, kept for some days, and releases have no entry under GitHub's Releases.
+- What both need first: the first release with the installer on its page (`releases/download/vVERSION/ColophonSetup-COLOPHON.exe`).
 - To find out: whether `winget-pkgs` takes an installer that is not signed and one for this user only, Chocolatey's rules for a package that uses pip, and what a silent install does when Colophon is open.
 - After the first release with the installer: `publish.yml` raises the version in both, as for Homebrew and Scoop, and `--upgrade` names the command of the manager that owns the copy.
 
@@ -329,8 +330,7 @@ Windows runs execute these tests instead of skipping them.
 Not built (release steps at 4.0, no code; docs-and-4.0.md has the release list). Zenodo's GitHub integration is off (since 2026-12-30, for the Releases that carry
 Colophon's installers); switched on, it mints a DOI only when a GitHub Release is published; a tag alone does nothing, and `publish.yml` pushes bare tags only.
 At 4.0 the author publishes that Release by hand, with Zenodo's switch on again, with the Obsidian plugin's files attached if it is built, then adds the
-concept-DOI badge (always the latest version) to README.md and the DOI to `CITATION.cff`. Never add a workflow step that
-makes that one; earlier Releases carry Colophon's installers and get no DOI. A draft is safe; do not rely on a pre-release (reports differ on whether
+concept-DOI badge (always the latest version) to README.md and the DOI to `CITATION.cff`. `publish.yml` leaves 4.0.0 as a draft and never publishes it; earlier Releases carry Colophon's installers and get no DOI. A draft is safe; do not rely on a pre-release (reports differ on whether
 Zenodo archives it). One DOI per patch was rejected: records cannot be deleted. The Release is made on the day a release
 candidate becomes `4.0.0` (docs-and-4.0.md, "Release candidates before 4.0.0"). Suggested: switch Zenodo's connection off
 after it, so that a later Release makes no second DOI by accident.

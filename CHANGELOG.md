@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.116a — 2026-12-30
+
+Pre-edit state: commit `3bd5c822`.
+
+**A release puts Colophon's Windows installer under GitHub's Releases.** `publish.yml` has
+`gui-win.yml` build the installer from the release's commit, install it, try it and remove
+it on a Windows runner; then the job `release` makes the page `vX.Y.Z` with the file, how to
+start it past SmartScreen, and its SHA-256 (`scripts/release_page.py`). A candidate is marked
+as one, and 4.0.0 stays a draft for the author, because that Release gets the DOI. The two
+jobs run beside PyPI and do not hold it up.
+
+Tests: tests/test_release_page.py. Not run on GitHub yet: the first release tries it. The
+Mac app is not part of it yet.
+
 ## v3.36.116 — 2026-12-30
 
 Pre-edit state: commit `a5ebf2b0`.

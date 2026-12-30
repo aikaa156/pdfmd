@@ -3,7 +3,7 @@ True as of pdfmd 3.36.89 and Colophon 0.6.58 (2026-12-29: checked Pandoc downloa
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
-- There is no published installer for Colophon yet: the one for Windows is built and waits for its trial. An earlier one carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
+- There is no published installer for Colophon yet: the one for Windows is built and goes out with the next release (install.md, "Shipping Colophon with a release"). An earlier one carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
@@ -72,7 +72,7 @@ who runs it, without an administrator.
 - An open Colophon has to be closed first: Setup looks when it starts and again before it copies, and closes nothing itself. So the question about unsaved text is Colophon's own.
 - Signing out of Windows waits for the same question (Colophon 0.6.58).
 - An update asks nothing again; it shows one sentence.
-- Open: the choice what goes with Colophon when it is removed (the fetched programs, the settings; both stay for now), Russian words, and the guide past SmartScreen beside the download.
+- Open: the choice what goes with Colophon when it is removed (the fetched programs, the settings; both stay for now), and Russian words. The guide past SmartScreen stands on the release's page.
 
 ### The programs under More
 Not built, after the release: TinyTeX (somebody has to run `tlmgr install` for a missing package; pdfmd names the command), LibreOffice and Calibre by their own installers, the Python packages (pip run from its
