@@ -1238,6 +1238,13 @@ on the Convert tab with the chosen files in the list, all of them in one window.
   a choice of many files, taking the tick away with an update, the uninstaller.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
+### New Colophon Document in the Explorer
+Not built; agreed 2026-12-30, offered to the contributor. Right click in a folder, New, Colophon Document makes a new `.mdz` there, ready to be named, as Windows does for a text file.
+- `ShellNew` for this user under `.mdz`, by the installer. The menu shows it only where Colophon has the type, so it goes with the tick for `.mdz`, and the uninstaller takes it away. Another
+  program's entry is left alone.
+- An empty file is no `.mdz`: the entry copies a small one that is made while the installer is built, by pdfmd itself, with one empty text.
+- To look at: a file made this way opens in Colophon without the question about a stranger's archive, or the question is right there too; what Colophon does with the date and the name inside the template.
+
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
 - A paste writes `images/notes-1.png` beside the text and puts in `![](images/notes-1.png)`, which every program reads. Both are settings: the folder (`images`) and the
