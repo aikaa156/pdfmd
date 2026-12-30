@@ -35,6 +35,7 @@ class Result:
     format: str
     original: bytes
     files: tuple[str, ...] = ()
+    outside: bool = False               # the source is no file of the project
 
     def member(self, name=None):
         path = self.output
@@ -53,17 +54,21 @@ def safe_file(path):
 
 
 class Preview(Job):
-    def __init__(self, studio, source, output, row):
-        self.studio, self.output = studio, output
-        self.result = Result(output, source, row["id"], digest(source))
+    def __init__(self, studio, source, output, row, outside=False):
+        self.studio, self.source, self.output = studio, source, output
+        self.result = Result(output, source, row["id"], digest(source), outside=outside)
         # Names of pictures in the result are written for the source's folder, where it is saved. Those of a Word file come out of it, beside the result.
         beside = {} if source.suffix.lower() in OFFICE else {"PDFMD_EXPORT_HOME": str(source.parent)}
-        super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output), studio.root, studio._name_of, env=beside)
+        if outside:
+            from .outside import environment
+            beside = environment(source, output.parent)
+        super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output),
+                         source.parent if outside else studio.root, studio._name_of, env=beside)
 
     def _said(self, error):
         """The reason that pdfmd gives, without the names of the private folder."""
         says = str(error.get("summary") or error.get("message") or "")
-        for folder in (self.output.parent, self.output.parent.parent):
+        for folder in (self.output.parent, self.source.parent, self.output.parent.parent) if self.result.outside else (self.output.parent, self.output.parent.parent):
             says = says.replace(str(folder) + os.sep, "").replace(str(folder), "")
         return says or "The preview could not be made."
 
@@ -78,8 +83,11 @@ class Preview(Job):
         output = self.output
         extension = output.suffix[1:]
         folder = output.with_suffix("")
+        if self.result.outside:
+            from .outside import left_out
+            answer["left_out"] = left_out(output.parent)
         if not answer["ok"]:
-            return self._failed("build-failed", self._said(answer["error"] or {}))
+            return {**self._failed("build-failed", self._said(answer["error"] or {})), **{key: answer[key] for key in ("left_out",) if key in answer}}
         ident = secrets.token_hex(16)
         info = {"id": ident, "name": output.name, "extension": extension}
         used = (answer["result"].get("engine") or {}).get("used")
@@ -95,6 +103,8 @@ class Preview(Job):
             info.update(files=self.result.files, size=sum(p.stat().st_size for p in files))
         else:
             return self._failed("build-failed", "The preview could not be made.")
+        if self.result.files or (output.parent / "media").is_dir():
+            info["zip"] = True                  # more than one file: `GET /api/result?id=ID&zip=1` gives them together
         with self.studio.lock:
             if self.stopped or self.studio.closed:
                 return self._stopped()
@@ -109,13 +119,13 @@ class Preview(Job):
         super()._end(answer, **kwargs)
 
 
-def begin(studio, source: Path, row: dict):
+def begin(studio, source: Path, row: dict, outside: bool = False):
     if studio.shares is None or studio.shares.resolve().is_relative_to(studio.root):
         raise ApiError(503, "no_preview", "No private folder is available outside the project.")
     folder = share._home(studio).resolve() / secrets.token_hex(16)      # a data folder may lie behind a link
     folder.mkdir(mode=0o700)
     try:
-        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row)
+        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row, outside)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -168,9 +178,28 @@ def paragraphs(path):
     return lines
 
 
+def packed(result) -> Path:
+    """The result and the pictures beside it in one ZIP, for a browser, which saves one file."""
+    import zipfile
+
+    home = result.output.parent
+    target = home / ".result.zip"
+    names = [result.output] if not result.files else [result.member(name) for name in result.files]
+    media = home / "media"
+    names += [path for path in sorted(media.rglob("*")) if path.is_file() and not path.is_symlink()] if media.is_dir() and not media.is_symlink() else []
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in names:
+            archive.write(path, path.relative_to(home).as_posix())
+    return target
+
+
 def fetch(studio, query):
     with studio.lock:
         result = find(studio, query)
+        if query.get("zip") == "1":
+            file = packed(result).open("rb")
+            size = os.fstat(file.fileno()).st_size
+            return 200, Download(file, 0, size, size, False, name=result.output.stem + ".zip")
         if result.files and "file" not in query:
             return 200, {"files": result.files}
         output = result.member(query.get("file"))
@@ -272,9 +301,14 @@ def save(studio, body):
         if body.keys() != {"id", "output"}:
             raise ApiError(400, "body", "Save takes an id and an output name.")
         source = result.source
-        request = {"file": source.relative_to(studio.root).as_posix(), "format": result.format, "output": body["output"]}
 
         def check():
+            if result.outside:                  # the copy may be off the list by now; the result is what it is
+                target = studio.export_output(body, studio.export_row({"format": result.format}, source))
+                if (studio.root / body["output"]).is_symlink():
+                    raise ApiError(409, "exists", "The file is there already.", exists=body["output"])
+                return target
+            request = {"file": source.relative_to(studio.root).as_posix(), "format": result.format, "output": body["output"]}
             if not source.is_file() or source.resolve() != source or digest(source) != result.original:
                 raise ApiError(409, "source_changed", "The source has changed. Make the preview again.")
             target = studio.build_request(request)[2]["output"]

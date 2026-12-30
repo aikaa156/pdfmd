@@ -6850,6 +6850,22 @@ The answer of a job names in `linked` what an office file only links to and what
 A changed source needs another preview. This checks the main file only, not its includes. `DELETE /api/result?id=ID` releases a preview.
 The setup setting `serve-results` keeps the last eight results by default, oldest out first, at least one. Closing the server clears them.
 
+Files from outside the project (v3.36.108): `POST /api/outside?name=NAME` with the file's bytes as the body gives back `{id, name, size, pictures}` (201).
+It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), Word, OpenDocument and Rich Text. The same request with
+`&id=ID` adds a picture to a Markdown file, by the name that the text calls it (`img/a.png`); a picture of the right last name is found too when it is
+the only one. `GET /api/outside` lists the files held, `DELETE /api/outside?id=ID` lets one go. Closing the server clears them.
+`{"outside":"ID","format":"docx","keep":false}` to `POST /api/build` converts one, with `program` and `linked` as for a file of the project. Its result is
+downloaded with `GET /api/result`, or saved into the project with `POST /api/result`. A result with pictures beside it or several pages carries
+`"zip":true`: `GET /api/result?id=ID&zip=1` gives all of it in one ZIP. A web page (`html`, `html4`, `html5`) holds its pictures itself.
+Such a file counts as a stranger's. A Markdown file is read by Pandoc without access to the disk (`--sandbox`), and what is built is made anew from the text,
+tables, code, formulas and pictures that were found: no filter, setting, bibliography or other file that it names is used, and nothing is fetched. Raw HTML and
+LaTeX tables, equations and emphasis are read as such; other raw code is left out. A formula goes on when Pandoc reads it as mathematics (`\ce{...}` too), otherwise it stands as
+code. The front matter keeps `title`, `subtitle`, `author`, `date`, `abstract`, `keywords`, `subject`, `description`, `lang`, `papersize`, `fontsize`, `toc`,
+`toc-depth` and `numbersections`. pdfmd's own syntax (`calc`, `csv` blocks, diagrams, embeds) stands as written. The answer of the job says in `left_out` what is not in the result, by kind:
+`missing` and `web` (pictures), `latex`, `html`, `formulas`, `citations`, `settings`, each a list; the log says it as `outside-left-out`.
+`serve-outside-files` (500, pictures counted) and `serve-outside-mb` (500, together) bound what is held; for both, 0 = none is taken in and a negative
+number = no limit.
+
 A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
 Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin or the Mac's Trash. Without a bin no
 `undo` id is given. An edited file, a replacement or

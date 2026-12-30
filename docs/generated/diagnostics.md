@@ -431,6 +431,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `output-stale` | [lib/pdfmd_output/stale.py](../../lib/pdfmd_output/stale.py) |
 | `outside-bibliography-raw-tex` | [lib/pdfmd_bibliography/sources.py](../../lib/pdfmd_bibliography/sources.py) |
 | `outside-bibliography-refused` | [lib/pdfmd_bibliography/sources.py](../../lib/pdfmd_bibliography/sources.py) |
+| `outside-left-out` | [lib/pdfmd_routing/outside.py](../../lib/pdfmd_routing/outside.py) |
 | `pagebreak-slides` | [lib/pdfmd_lua/pagebreak.lua](../../lib/pdfmd_lua/pagebreak.lua) |
 | `pagebreak-unknown` | [lib/pdfmd_filters/__init__.py](../../lib/pdfmd_filters/__init__.py) |
 | `pagecite-ambiguous` | [lib/pdfmd_lua/pagecite.lua](../../lib/pdfmd_lua/pagecite.lua) |

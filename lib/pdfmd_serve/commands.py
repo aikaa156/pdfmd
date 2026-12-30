@@ -201,7 +201,7 @@ def serve_core(folder: Path, *, archive=None):
     from pdfmd_serve import Core
     from pdfmd_filters.hidden import preview_heading_ids
     from pdfmd_result.api import build_command
-    from .core import MAX_FILE_MB, MAX_FILES, PICTURE_MB, PICTURE_SECONDS, SETTINGS_SECONDS
+    from .core import MAX_FILE_MB, MAX_FILES, OUTSIDE_FILES, OUTSIDE_MB, PICTURE_MB, PICTURE_SECONDS, SETTINGS_SECONDS
     from .history import HISTORY_PAGE
     from .unsaved import is_unsaved
     options = core.config_options()         # read before the folder becomes the working one: the setup's own settings, not a project's
@@ -252,7 +252,8 @@ def serve_core(folder: Path, *, archive=None):
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
                 shares=core.data_root() / "studio" / "shared", read_settings=read_settings,
-                history_page=limit("serve-history-page", HISTORY_PAGE), result_limit=limit("serve-results", 8) or 1)
+                history_page=limit("serve-history-page", HISTORY_PAGE), result_limit=limit("serve-results", 8) or 1,
+                outside_files=limit("serve-outside-files", OUTSIDE_FILES), outside_bytes=limit("serve-outside-mb", OUTSIDE_MB, 1024 * 1024))
 
 
 def page_folder() -> Path:
@@ -356,6 +357,11 @@ def api_command(words: list[str], *, profile=None) -> int:
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/share":
         from .core import API_VERSION
         print(json.dumps({"error": "a copy for sharing is made here by `pdfmd FILE.md --share OUT.mdz`: this request waits for a server that keeps the copy",
+                          "code": "needs_server", "api": API_VERSION}))
+        return 1
+    if words[1].split("?")[0].rstrip("/") == "/api/outside":
+        from .core import API_VERSION
+        print(json.dumps({"error": "pdfmd converts a file from anywhere by its path here: this request is for a page, which has only a file's bytes",
                           "code": "needs_server", "api": API_VERSION}))
         return 1
     if words[0].upper() == "POST" and words[1].rstrip("/") == "/api/programs":

@@ -151,7 +151,9 @@ def office_origin(path: Path | None) -> Path | None:
             alias = core.DISPLAY_ALIAS.get(path.resolve())
         except OSError:
             alias = None
-    if alias is not None and alias.suffix.lower() in PANDOC_OFFICE_EXTENSIONS:
+    from .outside import wanted
+
+    if alias is not None and (alias.suffix.lower() in PANDOC_OFFICE_EXTENSIONS or wanted()):       # a Markdown file from outside goes the same way
         return alias
     return None
 

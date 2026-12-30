@@ -551,6 +551,9 @@ def catalogue():
     add("office-links-left-out",
         "The office file only links to a picture or another file on a disk or in the web, and does not hold it.",
         "--include-linked takes it in, for a file that you trust; or put the picture into the file in the word processor.")
+    add("outside-left-out",
+        "Convert took the file from outside the project, so it counts as a stranger's: it reads no other file and nothing from the web, and runs no code.",
+        "Drop the missing pictures onto Convert too. For everything else put the file into a project of yours and convert it there.")
     add("office-linked-missing",
         "--include-linked was asked for, but a picture that the office file links to is not there or is no picture.",
         "Put the picture where the file looks for it, or into the file in the word processor.")

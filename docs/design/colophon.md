@@ -1160,8 +1160,8 @@ survive).
 Until then the studio says that a Word file is no text (3.35.211; before, "Convert to UTF-8" destroyed it). Such a file has a card of its own with Open in Its Own App (Colophon 0.5.103; the Mac opens documents, pictures, sound and fonts, and only shows in the Finder what could be a program; the Windows shell needs `openFiles`). Next: Show as PDF (LibreOffice makes it).
 
 ### Convert: files from outside the project
-Not built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. Today it takes files of the open project only. It comes after
-"a result before it is saved", whose private folder it uses.
+Partly built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. The server's part is built (3.36.108: `lib/pdfmd_serve/outside.py`,
+`lib/pdfmd_routing/outside.py`, `/api/outside` in the reference); the page still offers files of the open project only.
 - **Ways in:** a button that opens the system's panel, files dropped on the tab from the Finder or the Explorer, several at once, mixed with files of the
   project. The page gets a file's bytes and its name, never its place.
 - **On the server:** each file goes alone into a folder of its own in the private folder of the results, under its own name, and is known by a random id. It is
@@ -1173,6 +1173,22 @@ Not built; agreed 2026-12-30: Convert takes files from anywhere, as any converte
 - **Where the result goes:** never into the project unasked. The browser downloads it; the apps show the system's save panel. "Save into the project" is a
   second button. Undo is for what was saved into the project.
 - PDF files, pictures and ebooks as a source are a later step.
+
+How the server keeps the rule that nothing else is read (3.36.108):
+- What a text can name is a different list for each program (TeX, Typst, a browser, a bibliography), so nothing is searched for and blocked. Pandoc reads the file
+  once with `--sandbox`, the document is made anew from the kinds of nodes that are known, and the build reads that tree, as for a Word file (`office_tree()`).
+- Raw HTML and LaTeX are read into the same nodes, again with `--sandbox`. A formula passes when Pandoc's own reader takes it as mathematics; it knows no command that
+  reads a file. Signs that would hide a command from it (`^^`, a comment, `\char`) do not pass.
+- Measured 2026-12-30 with 65 ways to name another file and 15 formats and programs, by the files' access times: before, 26 of 130 builds for HTML and Typst read one;
+  after, none of 975.
+- Not kept: pdfmd's own syntax in such a file (`calc`, `csv`, diagrams, embeds, citations). It stands as written.
+
+What the page needs (not built):
+- Choose Files and dropping, on the whole tab; a folder that is dropped gives its Markdown and Word files, and of its pictures those beside or below the text. The names of
+  pictures are relative to the text's folder. A picture that is dropped alone goes to the text that misses it.
+- An outside file in the list says so, and has a way to take it off (`DELETE /api/outside`).
+- Under a result, what `left_out` names, in one line for each kind that is there; for `missing` a place to drop the pictures, then the file is converted again.
+- Download is the first button (`zip` when the answer says so), Save into the Project the second. Several results are downloaded one by one, or as one ZIP later.
 
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).

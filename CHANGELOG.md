@@ -1,5 +1,42 @@
 # Changelog — pdfmd.py
 
+## v3.36.108 — 2026-12-30 — Colophon 0.7.9
+
+Pre-edit state: commit `b2bbcf27`.
+
+Convert, the server's part of files from anywhere: `POST /api/outside?name=NAME` takes a
+file's bytes from the page, `POST /api/build` with `outside` converts it, and the result
+is downloaded or saved into the project. The page does not use it yet.
+
+Such a file counts as a stranger's. A Word, OpenDocument or Rich Text file already went a
+closed way; a Markdown file did not: with its code held back, 21 of 65 ways to name
+another file still got it read when a page or a Typst PDF was made (a bibliography, a
+style, a template, Typst's `#read`, `\input`, a picture by its full name), found by the
+files' access times. Every program has its own list of such ways, so none is searched for.
+Pandoc reads the text once with `--sandbox`, `lib/pdfmd_routing/outside.py` makes the
+document anew from the kinds of nodes it knows, and the build reads that tree, as it does
+for a Word file. Raw HTML and LaTeX are read into the same nodes, a formula passes only
+when Pandoc takes it as mathematics, a picture only when it came with the file. After that
+none of 975 builds (15 formats and programs) read a file outside the folder.
+
+The page's `api.js` has the calls (`takeOutside`, `outside`, `dropOutside`, `resultZip`,
+`build` with `outside`); no button uses them yet.
+
+What is not in the result stands in the job's `left_out` and in the warning
+`outside-left-out`. New settings: `serve-outside-files` and `serve-outside-mb` (500 each).
+`GET /api/result?id=ID&zip=1` gives a result with its pictures or pages in one ZIP, for
+files of the project too.
+
+Constants, for a reason: the front matter's keys, the tags and the classes that are kept
+(they are the rule itself, not a taste), 200 bytes for a file name (file systems take
+255), a table cell over at most 1,000 rows or columns.
+
+Tests: tests/test_outside.py (16; ordinary text in every form that should stay, 20 ways
+out of the folder in three formats, links, names, limits, the ZIP, HTTP with and without
+the token). Not verified: Windows and Linux; Prince, Paged.js, wkhtmltopdf and Calibre
+were not among the 15. pdfmd's own syntax (`calc`, `csv` blocks, diagrams, embeds,
+citations) stands as written in such a file.
+
 ## v3.36.107 — 2026-12-30
 
 Pre-edit state: commit `ae3df60b`.

@@ -53,6 +53,9 @@ MAX_FILE_MB = 50
 # The defaults of `serve-picture-mb` and `serve-picture-seconds`: the largest picture from the web that the live view gets, and how long it may take. A negative
 # number: no limit. 0: none is fetched.
 PICTURE_MB, PICTURE_SECONDS = 20, 15
+# The defaults of `serve-outside-files` and `serve-outside-mb`: how many files from outside the project Convert holds at once, pictures counted, and
+# how much they may take together. A negative number: no limit; 0: none is taken in.
+OUTSIDE_FILES, OUTSIDE_MB = 500, 500
 
 KINDS = {
     ".md": "markdown", ".markdown": "markdown", ".bib": "bib", ".yaml": "metadata", ".yml": "metadata", ".csl": "csl", ".csv": "csv",
@@ -365,7 +368,8 @@ class Core:
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
                  history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
-                 history_keep_failed: object = ..., result_limit: int = 8):
+                 history_keep_failed: object = ..., result_limit: int = 8,
+                 outside_files: int | None = None, outside_bytes: int | None = None):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -403,6 +407,8 @@ class Core:
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
         self.result_limit = result_limit
         self.results = {}
+        self.outside = {}                       # the files from outside the project that Convert holds (outside.py)
+        self.outside_files, self.outside_bytes = outside_files, outside_bytes       # the most of them, pictures counted, and of their bytes (None: any)
         self.receipts = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):
             from . import share
@@ -450,9 +456,10 @@ class Core:
                 if known:
                     raise ApiError(405, "method", f"{route[1]} answers {', '.join(sorted(known))}, not {route[0]}")
                 raise ApiError(404, "no_route", f"no such endpoint: {route[0]} {route[1]}")
-            if isinstance(body, (bytes, bytearray)):
+            as_it_is = route in TAKES_BYTES
+            if isinstance(body, (bytes, bytearray)) and not as_it_is:
                 body = parse_body(bytes(body))
-            if body is not None and not isinstance(body, dict):
+            if body is not None and not as_it_is and not isinstance(body, dict):
                 raise ApiError(400, "body", "the body must be a JSON object")
             if excerpt is not None:
                 from pdfmd_excerpts.api import dispatch
@@ -841,11 +848,18 @@ class Core:
             if body.keys() & {"output", "replace", "linked", "program"}:
                 raise ApiError(400, "body", "`output`, `replace`, `linked` and `program` belong to an export: name its `format`")
             return source, engine, {}
-        row = next((row for row in export_formats() if row["id"] == body["format"]), None)
-        if row is None:
-            raise ApiError(400, "format", "`format` must be an `id` of GET /api/formats")
         if engine:
             raise ApiError(400, "body", "a `format` names its engine itself (`pdf:typst`)")
+        row = self.export_row(body, source)
+        if "keep" in body:
+            return source, "", {"preview": row}
+        return source, "", {"words": tuple(row["pdfmd"]), "output": self.export_output(body, row, source)}
+
+    def export_row(self, body: dict, source: Path) -> dict:
+        """The format of an export, with the program and the choice for linked pictures that the request names."""
+        row = next((row for row in export_formats() if row["id"] == body.get("format")), None)
+        if row is None:
+            raise ApiError(400, "format", "`format` must be an `id` of GET /api/formats")
         if not isinstance(body.get("linked", False), bool):
             raise ApiError(400, "body", "`linked` is true or false")
         if body.get("linked"):                  # the person pressed Include: pictures that an office file only links to
@@ -855,10 +869,12 @@ class Core:
         if "program" in body:
             from .writers import choose
             row = choose(self, row, body["program"], source)
-        if "keep" in body:
-            return source, "", {"preview": row}
+        return row
+
+    def export_output(self, body: dict, row: dict, source: Path | None = None) -> Path:
+        """Where an export goes, checked. `source`: the document, when it lies in the project."""
         output, shown = self.resolve(body.get("output"))
-        if output == source or output.exists() and output.samefile(source):
+        if source is not None and (output == source or output.exists() and output.samefile(source)):
             raise ApiError(400, "output_is_source", f"{shown} is the document itself: choose another name")
         if output == self.root or output.is_dir():
             raise ApiError(400, "output", f"{shown} is a folder: name a file")
@@ -866,13 +882,17 @@ class Core:
         there = shown if output.exists() else pages.relative_to(self.root).as_posix() + "/" if row["extension"] in PAGE_PICTURES and pages.is_dir() else None
         if there and not body.get("replace"):
             raise ApiError(409, "exists", f"{there} is there already", exists=there)
-        return source, "", {"words": tuple(row["pdfmd"]), "output": output}
+        return output
 
     def start_build(self, query: dict, body: dict) -> tuple[int, dict]:
         """`POST /api/build {file, engine?}` or `{file, format, output, replace?}`: starts pdfmd on a file of the project and answers at once with
         the job's id (202). One build at a time: a second one is refused (409) with the id of the one that runs."""
         if self.build_command is None:
             raise ApiError(501, "no_build", "this server cannot build")
+        if "outside" in body:
+            from . import outside, results
+            source, row = outside.request(self, body)
+            return self.start_job(lambda: results.begin(self, source, row, outside=True))
         source, engine, export = self.build_request(body)
         from . import history as serve_history
         from .jobs import Job
@@ -918,6 +938,18 @@ class Core:
     def undo(self, query, body):
         from . import undo
         return undo.take_back(self, body)
+
+    def outside_take(self, query, body):
+        from . import outside
+        return outside.take(self, query, body)
+
+    def outside_list(self, query, body):
+        from . import outside
+        return outside.listed(self, query, body)
+
+    def outside_drop(self, query, body):
+        from . import outside
+        return outside.drop(self, query, body)
 
     def result_save(self, query, body):
         from . import results
@@ -1017,6 +1049,7 @@ class Core:
                 self.job.stop()
             program_jobs = self.program_jobs
             self.results.clear()
+            self.outside.clear()
             self.receipts.clear()
             if self.share_home is not None:
                 from .share import end
@@ -1306,6 +1339,9 @@ ROUTES: dict = {
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,
+    ("GET", "/api/outside"): Core.outside_list,
+    ("POST", "/api/outside"): Core.outside_take,
+    ("DELETE", "/api/outside"): Core.outside_drop,
     ("GET", "/api/result"): Core.result_fetch,
     ("POST", "/api/result"): Core.result_save,
     ("POST", "/api/undo"): Core.undo,
@@ -1328,6 +1364,7 @@ PROGRAM_ROUTES = frozenset({
     ("PUT", "/api/programs/folder"),
 })
 HINT_NAME = re.compile(r"[a-z0-9-]{1,64}")
+TAKES_BYTES = frozenset({("POST", "/api/outside")})      # the body is a file, not JSON
 JOB_ROUTE = re.compile(r"/api/job/([0-9a-f]+)")      # `/events` below it is a stream, which only the HTTP shell can answer
 JOB_METHODS = {"GET": Core.job_state, "DELETE": Core.stop_job}
 

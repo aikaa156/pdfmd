@@ -258,7 +258,7 @@
       const t0 = performance.now();
       return (async () => {
         try {
-          const request = opts.keep === false ? { file: opts.file, format: opts.format, keep: false }
+          const request = opts.keep === false ? { ...(opts.outside ? { outside: opts.outside } : { file: opts.file }), format: opts.format, keep: false }
             : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace }
             : { file: opts.file, engine: opts.engine || "" };
           if (opts.linked && opts.format) request.linked = true;
@@ -270,7 +270,7 @@
           });
           const id = await job; if (opts.started) opts.started();
           const r = await follow(id, onLine), output = r.pdf || ((r.result && r.result.outputs || [])[0] || {}).path || "";
-          return { undo: r.undo, linked: r.linked || [], ...(opts.keep === false ? { result: r.result } : {}), ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
+          return { undo: r.undo, linked: r.linked || [], leftOut: r.left_out || {}, ...(opts.keep === false ? { result: r.result } : {}), ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
                    seconds: (r.result && r.result.timings && r.result.timings.total_s) || (performance.now() - t0) / 1000 };
         } catch (e) { return { ok: false, failed: true, message: e.message, summary: e.message, place: null, output: "", seconds: 0, code: e.code, exists: e.answer && e.answer.exists }; }
         finally { job = null; }
@@ -372,6 +372,17 @@
       if (!response.ok) throw new Error(response.statusText);
       return response.arrayBuffer();
     },
+    resultZip: id => "/api/result?zip=1&id=" + encodeURIComponent(id),      // the result with its pictures or pages, for a link that downloads
+    // Files from outside the project: a File of the browser goes to the server as its bytes. With `id` it is a picture for that Markdown file.
+    takeOutside: async (file, name = file.name, id = "") => {
+      const query = new URLSearchParams(id ? { name, id } : { name });
+      const response = await fetch("/api/outside?" + query, { method: "POST", credentials: "same-origin", body: file });
+      const answer = await response.json();
+      if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, code: answer.code, answer });
+      return answer;
+    },
+    outside: () => call("GET", "/api/outside"),
+    dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
     undoExports: ids => call("POST", "/api/undo", { ids }),
     saveResult: (id, output) => call("POST", "/api/result", { id, output }),
     discardResult: id => call("DELETE", "/api/result?id=" + encodeURIComponent(id)),
