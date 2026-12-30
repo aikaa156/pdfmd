@@ -172,7 +172,7 @@ class Saving(Served):
         self.core.close()
         self.serve(self.archive)
         self.core.shares = self.root.parent / "shares"
-        with mock.patch.object(removal, "recycle", side_effect=lambda path: path.unlink() or True):       # never the person's own bin
+        with mock.patch.object(removal, "has_bin", return_value=True), mock.patch.object(removal, "recycle", side_effect=lambda path: path.unlink() or True):       # never the person's own bin
             sure = self.ask("DELETE", "/api/file", {"path": "data.csv"}, 409)["hash"]
             back = self.ask("DELETE", "/api/file", {"path": "data.csv", "sure": sure})["back"]
         self.ask("DELETE", "/api/file", {"path": "empty.md"})

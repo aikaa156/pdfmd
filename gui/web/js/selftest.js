@@ -747,6 +747,15 @@
         check("an empty file goes without a question", !F.files["empty.md"] && !d.open);
         S.editor.setSelection(0); S.editor.replaceSelection("x", false); await sleep(20); window.appCommand("edit.undo"); await sleep(40);
         check("after typing, Undo is the text's again", !F.files["empty.md"] && S.editor.getText() === "# Away\n", S.editor.getText());
+        // what only a tab has stays; no other tab is written; typing meanwhile keeps Undo for itself
+        const away = S.files["away.md"]; await window.appCommand("file.save"); await sleep(40); away.lost = "noText"; const look = api.peekFile; api.peekFile = async () => { throw Object.assign(new Error("not text"), { status: 415, code: "not_utf8" }); };
+        await menu("away.md"); await sleep(120); check("a text that only its tab has is not deleted with its file", !!F.files["away.md"] && S.files["away.md"] === away && !d.open && $("#toast").textContent.includes("not UTF-8"), $("#toast").textContent); if (d.open) d.close();
+        api.peekFile = look; delete away.lost; const waitsFor = S.settings.autosaveDelayMs, real = api.deleteFile; S.settings.autosaveDelayMs = "0";
+        S.editor.setSelection(0); S.editor.replaceSelection("draft ", false); await api.createFile("two.md", ""); S.project = await api.project(); files(); await sleep(40);
+        let letGo; api.deleteFile = async (...given) => { const r = await real(...given); await new Promise(go => { letGo = go; }); return r; };
+        await menu("two.md"); await soon(() => letGo); const unsavedDraft = F.files["away.md"].text; S.editor.replaceSelection("typed ", false); letGo(); await soon(() => /two\.md/.test($("#toast").textContent)); await sleep(40);
+        check("deleting one file writes no other tab, and what was typed meanwhile keeps Undo", !unsavedDraft.includes("draft") && !S.deleted.length && !/brings/.test($("#toast").textContent), [unsavedDraft, S.deleted.length, $("#toast").textContent].join(" / "));
+        api.deleteFile = real; await window.appCommand("file.save"); await sleep(40); S.settings.autosaveDelayMs = waitsFor;
         S.deleted = []; await api.deleteFile("away.md", F.files["away.md"].text); S.project = await api.project(); window.appCommand("file.closeTab"); await sleep(60); await window.appOpen(front); if (sideWas[1] !== "files") $(`#rail [data-panel=${sideWas[1]}]`).click(); if (S.sideOpen !== sideWas[0]) window.appCommand("view.sidePanel"); await sleep(40); }
       // a newer version
       { const real = api.update, realHints = api.hints, realSee = api.seeHint, seen = [], box = $("#stUpdate"); let asked = 0;

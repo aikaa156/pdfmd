@@ -1278,8 +1278,10 @@ Windows: right click in a folder, New, Colophon Document. Explorer copies a blan
 Built (pdfmd 3.36.128, Colophon 0.7.26): Delete… in the file list's right-click menu (`lib/pdfmd_serve/removal.py`).
 - An empty file goes at once. One with something in it is asked about, with Cancel under Return, and goes to the bin; the
   question is about the bytes that the server saw (`sure` is their hash), so a file that changed meanwhile is asked about again.
-- The text of an open tab is saved first, so that the bin has the newest one. Where that fails, nothing is deleted.
-- Undo brings the last one back, with its date and its tab, until something is typed: from then on Undo is the text's own. The
+- The text of an open tab is saved first, so that the bin has the newest one; no other tab is saved for it. Where that fails,
+  or where lines of another program wait for a choice, or the tab has the only copy of a text, nothing is deleted.
+- Undo brings the last one back, with its date and its tab, until something is typed or marked in a PDF: from then on Undo is the text's own.
+  A main document is the main one again. The
   server keeps each file in its private folder until it ends (a hard link, else a copy), because no program may read the Mac's
   Trash. What comes back never replaces a file that is there now, and the one in the bin stays there.
 - Refused in words: a link or a file behind one, a folder, while a build runs, a place without a bin (a file with something in

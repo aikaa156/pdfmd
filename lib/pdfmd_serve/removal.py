@@ -12,7 +12,7 @@ import shutil
 
 from .core import ApiError
 from .results import digest as _digest
-from .undo import recycle
+from .undo import has_bin, recycle
 
 
 def digest(path) -> str:
@@ -44,9 +44,14 @@ def _same(path, sure):
 def _keep(path, kept):
     kept.parent.mkdir(mode=0o700)
     try:
+        if not path.stat().st_mode & 0o200:
+            raise OSError("a link to a read-only file could not be taken away again on Windows")
         os.link(path, kept)
     except (OSError, NotImplementedError):          # another disk, or one without hard links
-        shutil.copy2(path, kept)
+        shutil.copyfile(path, kept)                 # not its flags: a locked copy would stay here for good
+        had = path.stat()
+        kept.chmod(had.st_mode & 0o777 | 0o600)
+        os.utime(kept, ns=(had.st_atime_ns, had.st_mtime_ns))
 
 
 def remove(studio, body):
@@ -55,11 +60,16 @@ def remove(studio, body):
     sure = body.get("sure")
     if not body.keys() <= {"path", "sure"} or not (sure is None or isinstance(sure, str)):
         raise ApiError(400, "body", "Name the file as `path`, and as `sure` the hash that was asked about.")
-    if studio.shares is None or studio.shares.resolve().is_relative_to(studio.root):
+    if studio.shares is None:
         raise ApiError(409, "no_studio", "Only the studio deletes files: it can bring them back while it runs.")
+    if studio.shares.resolve().is_relative_to(studio.root):
+        raise ApiError(409, "own_folder", "This folder holds pdfmd's own data, so files are not deleted from here.")
     with studio.lock:
         path, name = _look(studio, body.get("path"))
+        if path.stat().st_size and not has_bin():
+            raise ApiError(409, "no_bin", f"There is no bin here, so {name} stays where it is.")
         found, empty = _same(path, sure)
+        main = (studio.opened_main, studio.opened_why) if studio.opened_main == name else None
         ident = secrets.token_hex(16)
         kept = _home(studio).resolve() / ident / "file"
     try:
@@ -75,10 +85,10 @@ def remove(studio, body):
                 recycle(path)
                 if os.path.lexists(path):
                     raise ApiError(409, "no_bin", f"{name} could not be moved to a bin, so it stays where it is")
-            studio.removed[ident] = (name, kept)
+            studio.removed[ident] = (name, kept, main)
     except BaseException:
         if not os.path.lexists(path) and kept.is_file():        # it has gone all the same: then it can come back
-            studio.removed[ident] = (name, kept)
+            studio.removed[ident] = (name, kept, main)
         else:
             shutil.rmtree(kept.parent, ignore_errors=True)
         raise
@@ -93,7 +103,7 @@ def put_back(studio, body):
     with studio.lock:
         if ident not in studio.removed:
             raise ApiError(404, "no_removed", "It was not deleted in this session, or is back already.")
-        name, kept = studio.removed[ident]
+        name, kept, main = studio.removed[ident]
         path, _ = studio.resolve(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -107,6 +117,8 @@ def put_back(studio, body):
         except BaseException:
             path.unlink(missing_ok=True)            # half a file; the kept one is still here
             raise
+        if main is not None:                        # it was the main document, and is again
+            studio.opened_main, studio.opened_why = main
         del studio.removed[ident]
         shutil.rmtree(kept.parent, ignore_errors=True)
     return 200, {"path": name}

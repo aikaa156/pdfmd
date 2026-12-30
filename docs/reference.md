@@ -6901,7 +6901,7 @@ into the person's own setup (-1: all).
 number = no limit.
 
 `DELETE /api/file` with `{"path":"notes.md"}` deletes an empty file; one with something in it answers 409 `sure` with its `hash` and `size`, and goes to
-the bin when the same request comes with `"sure":HASH`. Without a bin it stays (`no_bin`). The answer holds `bin` and `back`, an id for
+the bin when the same request comes with `"sure":HASH`. Without a bin it stays (`no_bin`, before anything is asked). The answer holds `bin` and `back`, an id for
 `POST /api/file/back` with `{"id":ID}`: until the server ends, that puts the file back where it was, never over another one (409 `exists`).
 Only `--serve` does this, not a single `--api` call.
 

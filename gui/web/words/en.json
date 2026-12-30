@@ -325,6 +325,10 @@
     "move": "Move to Bin",
     "moved": "“{{name}}” is in the Bin. {{undo}} brings it back.",
     "gone": "“{{name}}” was empty and is deleted. {{undo}} brings it back.",
+    "movedOnly": "“{{name}}” is in the Bin.",
+    "goneOnly": "“{{name}}” was empty and is deleted.",
+    "changed": "“{{name}}” was changed meanwhile, so it stays.",
+    "choose": "You and another program changed “{{name}}”. Choose between the lines first.",
     "back": "“{{name}}” is back.",
     "marks": "The marks in “{{name}}” could not be saved, so it stays."
   },

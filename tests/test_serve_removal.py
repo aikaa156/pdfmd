@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,9 @@ class Removal(unittest.TestCase):
         stand_in = mock.patch.object(removal, "recycle", side_effect=recycle)
         self.recycle = stand_in.start()
         self.addCleanup(stand_in.stop)
+        there = mock.patch.object(removal, "has_bin", return_value=True)
+        self.has_bin = there.start()
+        self.addCleanup(there.stop)
 
     def ask(self, method, body, route="/api/file"):
         return self.core.handle(method, route, body)
@@ -121,9 +125,42 @@ class Removal(unittest.TestCase):
         self.assertEqual(self.text.read_bytes(), b"# Mine\r\n")
         self.assertEqual(self.core.removed, {})
 
+    def test_where_there_is_no_bin_nobody_is_asked(self):
+        self.has_bin.return_value = False
+        self.assertEqual(self.ask("DELETE", {"path": "notes.md"})[1]["code"], "no_bin")
+        (self.root / "untitled.md").write_bytes(b"")
+        self.assertEqual(self.ask("DELETE", {"path": "untitled.md"})[0], 200)
+
+    def test_the_main_document_is_the_main_one_again(self):
+        self.core.opened_main, self.core.opened_why = "notes.md", "it was opened"
+        (self.root / "newer.md").write_bytes(b"# Newer\n")
+        self.core.pick_main = lambda root: (root / "newer.md", "the newest")
+        answer = self.delete()
+        self.assertEqual(self.ask("GET", None, "/api/project")[1]["main"], "newer.md")
+        self.ask("POST", {"id": answer["back"]}, "/api/file/back")
+        self.assertEqual(self.ask("GET", None, "/api/project")[1]["main"], "notes.md")
+
+    def test_no_copy_stays_behind_for_a_read_only_or_a_locked_file(self):
+        self.recycle.side_effect = lambda path: False
+        sure = self.ask("DELETE", {"path": "notes.md"})[1]["hash"]
+        self.addCleanup(self.text.chmod, 0o644)
+        self.text.chmod(0o444)
+        locks = hasattr(os, "chflags")
+        for lock in [False] + [True] * locks:
+            if lock:
+                self.addCleanup(os.chflags, self.text, 0)
+                os.chflags(self.text, stat.UF_IMMUTABLE)
+            self.assertEqual(self.ask("DELETE", {"path": "notes.md", "sure": sure})[1]["code"], "no_bin")
+            self.assertEqual([path for path in self.core.share_home[0].rglob("*") if path.name == "file"], [])
+            self.assertFalse(self.text.stat().st_mode & 0o200)
+
+    def test_a_folder_with_pdfmds_own_data_says_so(self):
+        self.core.shares = self.root / "shares"
+        self.assertEqual(self.ask("DELETE", {"path": "notes.md"})[1]["code"], "own_folder")
+
     def test_a_copy_that_cannot_be_kept_keeps_the_file(self):
         sure = self.ask("DELETE", {"path": "notes.md"})[1]["hash"]
-        with mock.patch.object(removal.os, "link", side_effect=OSError), mock.patch.object(removal.shutil, "copy2", side_effect=OSError(28, "full")):
+        with mock.patch.object(removal.os, "link", side_effect=OSError), mock.patch.object(removal.shutil, "copyfile", side_effect=OSError(28, "full")):
             self.assertGreaterEqual(self.ask("DELETE", {"path": "notes.md", "sure": sure})[0], 400)
         self.recycle.assert_not_called()
         self.assertTrue(self.text.exists())

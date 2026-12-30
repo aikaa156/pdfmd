@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.130 — 2026-12-30 — Colophon 0.7.28
+
+Pre-edit state: commit `1513f56e`.
+
+Deleting a file in the studio (3.36.128, not released) after a fresh reading: ten faults, nine of
+them repaired here.
+
+- A tab with the only copy of a text (another program made its file unreadable), or with lines
+  that wait for a choice between two versions, is no longer closed with its file: nothing is
+  deleted, and the reason is said. The same for marks made in a PDF while it goes.
+- Undo belongs to what was done last: typing while the deletion runs, or a mark in a PDF after
+  it, is what Undo takes back then. A key held down brings back one file, and an Undo without
+  an answer from the server can be tried again.
+- Only the tab of the deleted file is saved first, not every open one.
+- The main document is the main one again after Undo.
+- Where there is no bin the studio says so before it asks. A locked or read-only file leaves no
+  copy in the server's private folder. A folder that holds pdfmd's own data is named as the
+  reason.
+- Left: a name in other capitals than the file's own, sent to the API by hand, comes back in
+  those capitals. The page always sends the listed name.
+
+Tests: four more in tests/test_serve_removal.py, two checks in the page's self-test, and the
+reviewer's own script in a real browser. The first two faults and the main document failed there
+before.
+
 ## v3.36.129a — 2026-12-30
 
 Pre-edit state: commit `490e88f4`.

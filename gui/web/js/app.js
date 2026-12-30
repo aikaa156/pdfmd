@@ -21,7 +21,7 @@
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
               engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, sideTab: "General", searchQ: "",
-              left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {}, deleted: [] };      // where the caret was in the files that were closed
+              left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {}, deleted: [], changes: 0 };      // where the caret was in the files that were closed
 
   // ---------- small helpers ----------------------------------------------------------------------------------------------------
   function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
@@ -169,7 +169,7 @@
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
     Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
-      changed: () => { if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
+      changed: () => { if (f.pdf?.dirty()) changedHere(); if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;
   }
   const pdfHere = () => file()?.pdf || null, unsavedMarks = p => !!S.files[p]?.pdf?.dirty();
@@ -294,35 +294,51 @@
     else renderTabs();
   }
   // ---------- a file goes to the bin and comes back ----------
-  // Its newest text is saved first, so that the bin has it. The server says whether there is anything in the file; an empty one goes without a question.
-  // Undo brings the last one back, as long as nothing was typed since: from then on it is the text's own again.
+  // Its newest text is saved first, so that the bin has it, and no other tab is. The server says whether there is anything in the file; an empty one goes
+  // without a question. Undo brings the last one back, as long as nothing was typed or marked since: from then on it is the text's own again.
   const fill = (text, values) => text.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+  let undoing = false, undoHeld = false;
+  const changedHere = () => { S.deleted = []; S.changes++; };
   async function deleteFile(path) {
     if (S.mdz?.refuse()) return;
-    const f = S.files[path], w = S.words.files, says = { name: path, undo: keyLabel("edit.undo") };
-    if (f && !f.view) { const left = await unsaved(); if (left) { toast(left, 5000); return; } }
+    const f = S.files[path], text = !!f && !f.view, w = S.words.files, says = { name: path, undo: keyLabel("edit.undo") };
+    // what is nowhere but in this tab: a text whose file is no text any more, or the other program's lines
+    const only = () => !text ? "" : f.lost ? path + LOST[f.lost] + "." : f.conflict || outsideOf(path).both ? fill(w.choose, says) : "";
+    if (text) {
+      await checkFileDisk(path, f, true); if (only()) { toast(only(), 5000); return; }
+      if (path === S.cur) f.text = S.editor.getText();
+      if (isDirty(f) && !await writeTab(path, f, f.text)) { if (only()) toast(only(), 5000); return; }
+    }
     if (f?.pdf && !await f.pdf.save()) { toast(fill(w.marks, says), 5000); return; }
-    let gone;
+    let gone, changes;
     for (let sure; !gone;) {
+      if (only()) { toast(only(), 5000); return; }
+      changes = S.changes;
       try { gone = await api.deleteFile(path, sure); } catch (e) {
         if (e.code !== "sure") { toast(e.message, 5000); return; }
+        if (sure) { toast(fill(w.changed, says), 5000); return; }
         if (!await ask(fill(w.ask, says), fill(w.askMore, says), [["yes", w.move]], true)) return;
         sure = e.answer.hash;
       }
     }
-    if (path === S.cur && f && !f.view) f.text = S.editor.getText();
-    const open = S.files[path] === f && f && !(!f.view && isDirty(f));          // typed into meanwhile: the tab stays and says that its file is gone
+    if (path === S.cur && text) f.text = S.editor.getText();
+    const stays = text ? isDirty(f) || f.conflict || f.lost === "noText" || outsideOf(path).both : unsavedMarks(path);        // changed meanwhile: the tab stays and says that its file is gone
+    const open = S.files[path] === f && f && !stays, back = changes === S.changes;
     if (open) { f.pdf?.close(); dropTab(path); }
-    S.deleted.push({ path, id: gone.back, open });
+    if (back) S.deleted.push({ path, id: gone.back, open });
     S.project = await api.project().catch(() => S.project); showMain();
-    toast(fill(gone.bin ? w.moved : w.gone, says), 5000);
+    toast(fill(back ? gone.bin ? w.moved : w.gone : gone.bin ? w.movedOnly : w.goneOnly, says), 5000);
   }
   async function undoDelete() {
-    const last = S.deleted.pop();
-    try { await api.putFileBack(last.id); } catch (e) { toast(e.message, 5000); return; }
-    S.project = await api.project().catch(() => S.project); showMain();
-    if (last.open) await openFile(last.path);
-    toast(fill(S.words.files.back, { name: last.path }));
+    if (undoing) return;
+    undoing = true;
+    const last = S.deleted[S.deleted.length - 1], done = () => { S.deleted = S.deleted.filter(d => d !== last); };
+    try {
+      try { await api.putFileBack(last.id); } catch (e) { if (e.status) done(); toast(e.message, 5000); return; }        // without an answer it can be tried again
+      done(); S.project = await api.project().catch(() => S.project); showMain();
+      if (last.open) await openFile(last.path);
+      toast(fill(S.words.files.back, { name: last.path }));
+    } finally { undoing = false; }
   }
   // What the pause in the typing would save is saved, and what is left is asked about. Nothing is dropped before the last answer: until then the tab may stay.
   async function mayClose(path, f, told) {
@@ -566,7 +582,7 @@
     return S.editor.lineCount() <= num("renderAutoMaxLines") ? "instant" : "watch";
   }
   function onEdit() {
-    const f = file(); if (!f) return; f.ahead = true; S.deleted = [];
+    const f = file(); if (!f) return; f.ahead = true; changedHere();
     S.edits++; showAge();
     f.anew = null;                                // the offer to put back a file that was written anew: it would take this edit out too
     renderTabs(); saveSoon(); S.find?.edited();
@@ -1393,7 +1409,7 @@
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
     "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.history": () => S.history.open(), "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
-    "edit.undo": () => S.deleted.length ? undoDelete() : (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
+    "edit.undo": () => S.deleted.length || undoing ? undoDelete() : (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),
     "edit.nextChange": () => withOutside(o => o.next()), "edit.keepChanges": () => withOutside(o => o.keepAll()), "edit.putBackChanges": () => withOutside(o => o.putAllBack()),
@@ -1450,7 +1466,12 @@
       setLayout("split");
     }
     const key = AppKeys.pressed(e), id = S.keys.get(key) || tabOf(key) || (/[=+]$/.test(key) && S.keys.get(key.replace("shift+", "").replace(/\+$/, "=")));      // the + of Zoom In is the = key with Shift, or a key of its own
-    if (!id && S.deleted.length && key === keyOf("edit.undo") && (e.target.closest?.("#editor") || !e.target.closest?.("input, textarea, dialog"))) { e.preventDefault(); e.stopPropagation(); undoDelete(); return; }
+    if (key === keyOf("edit.undo")) {
+      if (!e.repeat) undoHeld = false;
+      if (!id && (S.deleted.length || undoing || undoHeld) && (e.target.closest?.("#editor") || !e.target.closest?.("input, textarea, dialog"))) {
+        e.preventDefault(); e.stopPropagation(); if (!undoHeld) undoDelete(); undoHeld = true; return;        // a key that is held down brings back one file
+      }
+    }
     if (!id && pdfHere() && key === keyOf("edit.undo") && !e.target.closest?.("input, textarea")) { e.preventDefault(); e.stopPropagation(); COMMANDS["edit.undo"](); return; }      // no editor has it here
     if (!id || ((puts(id) || zooms(id)) && !(e.target.closest && (e.target.closest("#editor") || ((zooms(id) || S.commands.commands[id].shift) && pdfHere() && !e.target.closest("input, textarea")))))) return;      // a template goes into the text, not into a search field; outside of the text the zoom is the browser's
     e.preventDefault(); e.stopPropagation();                                                 // before the editor's own binding (Mod-i selects the parent syntax)
@@ -1543,6 +1564,7 @@
   };
   window.appResume = () => { document.body.inert = false; };
   window.appRestoreTabs = async checkpoint => {
+    S.deleted = [];                               // another server, which kept nothing
     if (checkpoint) {
       S.tabs.forEach(p => S.editor.forgetDocument(p));
       S.tabs = [];
