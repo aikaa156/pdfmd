@@ -237,7 +237,7 @@ Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the con
 - Mac: the app is built by hand and holds no pdfmd: it calls the one the person installed, so on a Mac without Python it builds nothing. Missing: pdfmd with a Python of its own inside the app, as on Windows; a build for
   Apple's and Intel's processors, or the words that it is for Apple's only; a disk image; a job that builds it. It is signed "ad hoc" and not notarised: macOS refuses the first start until the person allows it under
   System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
-  Until then the job `gui` keeps the built app of a run started by hand for 14 days (Apple's processor, no pdfmd in it), for people who want to try it; `gui/mac/README.md`, "Before a release".
+  Until then people who want it build it themselves (`gui/mac/README.md`, "Before a release"); the author, 2026-12-30: "build it yourself for mac is enough".
 - Homebrew: `brew install pdfmd` stays, and a cask in the same tap gives `brew install --cask colophon`. Homebrew's own collection turns away casks that Gatekeeper refuses, so without notarising it stays in this tap.
 - Containers: they carry Colophon's page already, inside the Python package, but nobody can open it: `--serve` listens on 127.0.0.1 inside the container, on a port that changes. Wanted (the author, 2026-12-30): `docker run`
   with a folder and a port gives Colophon in the browser, with all the programs in it. Needed: a port that is named, listening for the container's own network only when it is asked for, the secret in the address as now, the

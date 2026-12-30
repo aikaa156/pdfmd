@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.120e — 2026-12-30
+
+Pre-edit state: commit `d8eba556`.
+
+**The Mac app is built by the person who wants it before a release:** the download of
+v3.36.120c, which never ran, is taken out of the GitHub job again. gui/mac/README.md, "Before a
+release", says how to build and install it.
+
 ## v3.36.120d — 2026-12-30
 
 Pre-edit state: commit `9a1498fa`.
