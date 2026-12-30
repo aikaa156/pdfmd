@@ -25,3 +25,26 @@ assert.deepEqual(row(all, [], counts, 0), [[], []]);
   assert.equal(failed.code, "busy");
   console.log("Convert choices, stars and safe names passed");
 })();
+
+(async () => {
+  const { batch, targets } = require("../gui/web/js/convert.js");
+  const files = ["a.md", "b.md", "c.md", "d.md"];
+  assert.deepEqual(targets(files, new Set()), files);
+  assert.deepEqual(targets(files, new Set(["d.md", "b.md"])), ["b.md", "d.md"]);
+  const calls = [], events = [];
+  let active = false, stop = false;
+  const summary = await batch(files, {id:"txt", extension:"txt"}, async request => {
+    assert.ok(!active);
+    active = true;
+    calls.push(request.file);
+    await Promise.resolve();
+    active = false;
+    if (request.file === "b.md") throw Error("missing");
+    if (request.file === "c.md") stop = true;
+    return {ok:true};
+  }, () => stop, (file, result) => events.push([file, result?.path || result?.message]));
+  assert.deepEqual(calls, files.slice(0, 3));
+  assert.deepEqual(events, [["a.md", undefined], ["a.md", "a.txt"], ["b.md", undefined], ["b.md", "missing"], ["c.md", undefined], ["c.md", "c.txt"]]);
+  assert.deepEqual(summary, {made:2, failed:1, remaining:1});
+  console.log("Convert sequence, failure recovery and Stop passed");
+})();

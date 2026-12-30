@@ -24,6 +24,23 @@
       return { ...result, original, path: result.outputs?.[0] || output, renamed: n > 1 };
     }
   }
+  const targets = (files, chosen) => chosen.size ? files.filter(file => chosen.has(file)) : files;
+
+  // Stop takes effect between files. A job already accepted by the server finishes.
+  async function batch(files, format, build, stopped, update) {
+    let made = 0, failed = 0;
+    for (const file of files) {
+      if (stopped()) break;
+      update(file);
+      let result;
+      try { result = await make(file, format, build); }
+      catch (e) { result = { ok: false, message: e.message }; }
+      if (result.ok) made++; else failed++;
+      update(file, result);
+    }
+    return { made, failed, remaining: files.length - made - failed };
+  }
+
   const binary = path => /\.(docx?|odt|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
   const name = path => path.split("/").pop();
   function el(tag, cls, ...kids) {
@@ -287,7 +304,7 @@
     };
     return tab;
   }
-  const api = { panel, binary, choices, row, make, draggable };
+  const api = { panel, binary, choices, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);
