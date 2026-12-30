@@ -109,6 +109,8 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvNames button[aria-pressed=true],.convertTab .cvSave { background:var(--accent); color:var(--accent-fg); }
 .cvBrowse .cvSearch { background:var(--hover); border-radius:7px; border:1px solid var(--line); }
 .cvInspect { grid-template-rows:38px minmax(0,1fr); background:var(--raised); border-radius:10px; padding:0; gap:0; border:1px solid var(--line); }
+.cvInspect:has(.cvTools a) { grid-template-rows:auto minmax(0,1fr); }
+.cvTools:has(a) { flex-wrap:wrap; }
 .cvTools { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 12px; border-bottom:1px solid var(--line); }
 .convertTab .cvSave { padding:5px 15px; border-radius:7px; font-weight:600; white-space:nowrap; }
 .cvSave:disabled { opacity:.5; cursor:default; }

@@ -540,12 +540,14 @@
         }
         if (!documents.length) {
           let used = 0;
-          for (const [key, answer] of [...results]) {
+          const answers = active && catalogue ? [[active.file, active]] : [...results];
+          for (const [key, answer] of answers) {
             if (target && target !== key) continue;
             const missing = answer.leftOut?.missing;
             if (!missing?.length || !outside.has(key)) continue;
             const count = await attach(key, "", missing);
-            if (count) await run(answer.format, false, [key]);
+            if (count && answer === active) answer.retry();
+            else if (count) await run(answer.format, false, [key]);
             used += count;
           }
           if (!used && !errors.length) errors.push(w.unsupported);
@@ -581,9 +583,9 @@
     const release = result => { if (result) api.discardResult(result.id).catch(() => {}); };
 
     // A choice replaces any waiting choice. A running build finishes, even if the tab has gone.
-    async function requestPreview(file, format, box, ready, linked = false) {
+    async function requestPreview(file, format, box, ready, linked = false, retry) {
       release(active?.result);
-      active = waiting = { file, format, box, ready, linked };
+      active = waiting = { file, format, box, ready, linked, retry };
       box.textContent = w.running;
       if (building) return;
       building = true; bar.inert = !cancelHold;
@@ -594,6 +596,7 @@
           try {
             const answer = await convert({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
             if (choice !== active) { release(answer.result); continue; }
+            choice.leftOut = answer.leftOut;
             if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
             const r = choice.result = answer.result;
             choice.names = answer.linked || [];
@@ -610,7 +613,10 @@
             }
             if (choice === active) choice.ready(r);
           } catch (e) {
-            if (choice === active) choice.box.textContent = e.message;
+            if (choice === active) {
+              choice.box.textContent = e.message;
+              if (choice.retry) choice.box.append(omissions(choice.file, choice.leftOut));
+            }
           }
         }
       } finally { building = false; if (!running) bar.inert = false; }
@@ -736,7 +742,8 @@
       const cards = ctx.cards(), thumbnails = new Map();
       const list = el("div", cards ? "cvCards" : "cvNames"), search = el("input", "cvSearch");
       const page = el("div", "cvResult", w.selectFormat), caption = el("strong", "", name(file));
-      const save = button("cvSave", paths.length > 1 ? w.saveAll.replace("{n}", paths.length) : w.save, saveChosen);
+      const mixed = paths.some(path => outside.has(path));
+      const save = button(outside.has(file) ? "cvAction" : "cvSave", outside.has(file) ? w.saveProject : !mixed && paths.length > 1 ? w.saveAll.replace("{n}", paths.length) : w.save, saveChosen);
       save.disabled = true;
       search.type = "search";
       search.placeholder = w.search.replace("{count}", formats.length);
@@ -758,12 +765,17 @@
         caption.textContent = title(f);
         save.disabled = true;
         const tools = catalogue.querySelector(".cvTools");
+        tools.querySelector("a")?.remove();
         tools.querySelector(".cvWriter")?.remove();
         if (selectable(f)) tools.insertBefore(writer(f, null, () => choose(f)), save);
         catalogue.classList.add("cvInspecting");
         requestPreview(file, f, page, result => {
           caption.textContent = result.name;
           if (selectable(f)) tools.querySelector(".cvWriter").replaceWith(writer(f, result.engine?.used, () => choose(f)));
+          if (outside.has(file)) {
+            tools.insertBefore(download(result), save);
+            page.append(omissions(file, active.leftOut));
+          }
           save.disabled = false;
           offerLinked(active.names, () => choose(f, true));
           if (!cards) return;
@@ -774,7 +786,7 @@
           thumbnails.set(f.id, copy);
           if (thumbnails.size > 8) thumbnails.delete(thumbnails.keys().next().value);
           populate();
-        }, linked);
+        }, linked, () => choose(f, linked));
       }
       function populate() {
         const q = search.value.trim().toLowerCase();
@@ -810,7 +822,7 @@
           const left = await ctx.unsaved();
           if (left) throw Error(left);
           const saved = await savePrivate(file, f, result, active?.names || []);
-          if (files.length > 1) {
+          if (!mixed && files.length > 1) {
             closeCatalogue();
             chooseFiles.hidden = bar.inert = true;
             try { await runMany(f, saved); }      // the other files are asked about on their own
