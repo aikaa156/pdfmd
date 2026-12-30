@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.114 — 2026-12-30
+
+Pre-edit state: commit `5dba3785`.
+
+**Files from outside the project: drawings that came out broken.** A fourth review found no
+way left to a file or an address, but ordinary drawings that lost something.
+
+- A drawing that gives its links twice, as `href` and `xlink:href`, was written with the
+  same name twice in a tag: WeasyPrint left the picture out without a word, and XeLaTeX made
+  no PDF. One link is written now, and the finished drawing is read once more before it goes
+  on.
+- The words of a web page inside a drawing (`foreignObject`: the labels of Mermaid's
+  flowcharts) were lost. They stand as text in the middle of their box now. A picture in such
+  a page, or a box measured in per cent, is named under `drawings`.
+- Styles: `drop-shadow()`, `light-dark()`, one function inside another, `@media` and
+  `@keyframes` stay. Whatever is left out is named; harmless styles went without a word.
+- A style sheet is read once from beginning to end; 50 KB of one letter took 15 seconds.
+- A picture is named after what it is, not after its ending: a PNG called `.svg` ended a
+  XeLaTeX build. One of an unknown kind called `.svg` is left out.
+
+Tests: tests/test_outside.py (40, four of them new; it imports `isolation_support` where
+tests/test_isolation.py looks for it, which failed on GitHub). Compared again with librsvg:
+119 drawings found on a Mac, the same to the pixel; Mermaid's shows its labels. Not
+verified: Windows and Linux.
+
 ## v3.36.113 — 2026-12-30
 
 Pre-edit state: commit `b2d3092b`.

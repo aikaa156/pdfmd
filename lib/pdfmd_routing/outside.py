@@ -45,6 +45,7 @@ TEXTS = frozenset({"title", "subtitle", "author", "date", "abstract", "keywords"
 SETTINGS = {"lang": r"[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*", "papersize": r"[A-Za-z0-9]{1,12}", "fontsize": r"\d{1,2}(\.\d+)?pt",
             "toc": r"true|false", "toc-depth": r"[1-6]", "numbersections": r"true|false"}
 CLASSES = frozenset({"unnumbered", "unlisted", "underline", "mark", "smallcaps", "note", "tip", "important", "warning", "caution", "title", "task-list"})
+ENDINGS = ((b"\x89PNG", (".png",)), (b"\xff\xd8\xff", (".jpg", ".jpeg", ".jpe", ".jfif")), (b"GIF8", (".gif",)), (b"RIFF", (".webp",)), (b"BM", (".bmp", ".dib")), (b"<", (".svg",)))
 LEFT = ("missing", "web", "latex", "html", "formulas", "citations", "settings", "drawings")
 
 # A formula: signs that write a letter of a command in another way, or hide what follows; \" is an accent, and no sign for Typst.
@@ -435,8 +436,15 @@ class _Maker:
         if lost:
             self.note("drawings", said)
         path = Path(name)
+        ending = path.suffix.lower()                 # the programs that come next go by the name, so it says what the picture is
+        real = next((endings for begin, endings in ENDINGS if data.startswith(begin)), ())
+        if ending not in real and (real or ending == ".svg"):
+            if not real:
+                self.note("missing", said)
+                return None
+            ending = real[0]
         stem = re.sub(r"[^A-Za-z0-9_-]", "", path.stem)[:40] or "picture"
-        kept = f"{stem}-{hashlib.sha256(data).hexdigest()[:10]}{path.suffix.lower()}"
+        kept = f"{stem}-{hashlib.sha256(data).hexdigest()[:10]}{ending}"
         self.media.mkdir(exist_ok=True)
         (self.media / kept).write_bytes(data)
         self.names[target] = "media/" + kept

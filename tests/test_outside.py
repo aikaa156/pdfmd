@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import http.client
 import io
 import json
@@ -19,9 +20,11 @@ import zipfile
 from html import escape
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "lib"), str(ROOT / "tests")]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 
 from pdfmd_routing.outside import _equation, _Html, _joined, _Maker, _typst_is_text
 from pdfmd_serve import Core
@@ -315,7 +318,76 @@ end
                      'xml:space="preserve">x &amp; y</text>', 'xlink:href="#g"', png, '<rect id="image(1)" width="3">'.replace(' id="image(1)"', "")):
             with self.subTest(said):
                 self.assertIn(said, made.decode())
-        self.assertNotIn(b"red", made)
+        self.assertIn(b"@media print{.a{fill:red}}", made)
+
+    def test_a_drawing_that_says_its_links_twice(self):
+        """Both names of a link became one name, twice in a tag: broken XML, and the picture was gone."""
+        from xml.etree import ElementTree
+
+        from pdfmd_routing.linked import only_picture
+
+        for said, kept in (('href="#a" xlink:href="#b"', "#a"), ('xlink:href="#b" href="#a"', "#a"), ('xlink:href="#b"', "#b"), ('href="file:///s" xlink:href="#b"', "#b")):
+            with self.subTest(said):
+                made, left = only_picture(f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use {said}/></svg>'.encode())
+                self.assertEqual(ElementTree.fromstring(made)[0].attrib, {"{http://www.w3.org/1999/xlink}href": kept})
+                self.assertEqual(bool(left), "file" in said)
+
+    def test_the_words_of_a_web_page_in_a_drawing(self):
+        """Mermaid writes its labels so."""
+        from pdfmd_routing.linked import only_picture
+
+        def drawn(inner):
+            made, left = only_picture(f'<svg xmlns="http://www.w3.org/2000/svg">{inner}</svg>'.encode())
+            return made.decode().partition(">")[2].rpartition("</svg>")[0], left
+
+        def page(inner, box='x="10" y="2" width="72" height="24"'):
+            return f'<foreignObject {box}><div xmlns="http://www.w3.org/1999/xhtml">{inner}</div></foreignObject>'
+
+        self.assertEqual(drawn(page('<style>p{}</style><span style="color: rgb(1,2,3)"><p>A <b>&lt;b</b></p></span>')),
+                         ('<text x="46" y="14" text-anchor="middle" stroke="none" style="fill:rgb(1,2,3)"><tspan x="46" dy="0.35em">A &lt;b</tspan></text>', []))
+        two = drawn(page("One<br/>two"))[0]
+        self.assertIn('dy="-0.25em">One</tspan>', two)
+        self.assertIn('dy="1.2em">two</tspan>', two)
+        self.assertEqual(drawn(page("some words that go on and on", 'width="90" height="72"'))[0].count("<tspan"), 3)
+        self.assertEqual(drawn(page(" ")), ("", []))
+        self.assertEqual(drawn(page('<img src="file:///s"/>'))[0], "")
+        self.assertTrue(drawn(page('<img src="file:///s"/>'))[1])
+        whole = 'width="100%" height="100%"'
+        self.assertEqual(drawn(page("lost", whole)), ("", ["words in a web page"]))
+        self.assertEqual(drawn(f'<switch>{page("twice", whole)}<text>once</text></switch>'), ("<switch><text>once</text></switch>", []))
+        self.assertEqual(drawn(f'<switch>{page("lost", whole)}</switch>'), ("<switch></switch>", ["words in a web page"]))
+
+    def test_styles_of_a_drawing(self):
+        from pdfmd_routing.drawing import declarations, sheet
+
+        for said in ("filter:drop-shadow(1px 1px 2px rgba(0,0,0,.5))", "fill:light-dark(#fff,#000)", "transform:translate(calc(1px + 2px))", 'content:"→"', "fill:url(#a) red"):
+            with self.subTest(said):
+                self.assertEqual(declarations(said), (said, False))
+        for said in ("fill:xurl(a)", "fill:min(url(a))", "fill:min(1,max(2,url(a)))", "fill:calc(1px", "fill:u/**/rl(a)", 'src:"a:b"', "fill"):
+            with self.subTest(said):
+                self.assertEqual(declarations(said), ("", True))
+        for said, made in (("a{x:1}@media (max-width:9px){b{x:2}@media print{c{x:3}}}d{x:4}", None), ("@media(max-width:9px){a{x:1}}", None), ("@keyframes k{0%{x:1}to{x:2}}", "@keyframes k{0%{x:1}to{x:2}}"), ("a{x:1", "a{x:1}"), ("}a{x:1}", "a{x:1}")):
+            with self.subTest(said):
+                got, lost = sheet(said)
+                self.assertEqual((got.replace("\n", ""), lost), (made or said, False))
+        for said, made in (("a{x:1;b{x:2}}c{x:3}", "c{x:3}"), ("@supports (x:1){a{x:1}}b{x:2}", "b{x:2}"), ("@media url(a){a{x:1}}b{x:2}", "b{x:2}"), ("@media print and url(a){a{x:1}}b{x:2}", "b{x:2}"), ("@import 'a';b{x:2}", "b{x:2}"), ("a{{x:1}", "")):
+            with self.subTest(said):
+                self.assertEqual(sheet(said), (made, True))
+        for said in ("a" * 200_000, "/*" * 100_000, "a{" * 100_000, "@media x{" * 50_000, "}" * 100_000, "@font-face{src:url(data:a/font;base64," + " " * 100_000, "a{x:" + "rgb(" * 50_000, "a{x:" + "min(min(" * 50_000):
+            with self.subTest(said[:20]):
+                begun = time.monotonic()
+                sheet(said)
+                self.assertLess(time.monotonic() - begun, 5)
+
+    def test_a_picture_is_named_after_what_it_is(self):
+        from pdfmd_routing.linked import only_picture
+
+        for name, data, ending in (("a.svg", PNG, ".png"), ("b.png", PNG, ".png"), ("c.png", b"<svg/>", ".svg"), ("d.svg", gzip.compress(b"<svg/>"), ".svg"), ("e.svg", b"\0\0\0\x18ftypavif", None)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                self.assertTrue(only_picture(data)[0])
+                (Path(folder) / name).write_bytes(data)
+                kept = _Maker(Path(folder), Path(folder) / "media").picture(name)
+                self.assertEqual(Path(kept).suffix if kept else None, ending)
 
     def test_a_style_sheet_loses_only_what_loads(self):
         from pdfmd_routing.linked import _content
