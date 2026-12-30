@@ -134,6 +134,31 @@
     node.ondragend = () => { dragged = null; };
   }
 
+  const picture = path => /\.(png|jpe?g|gif|svg|webp|bmp|tiff?|ico|avif|heic)$/i.test(path);
+
+  // Take handles during the drop event. A directory reader can return only part of a folder at a time.
+  async function dropped(data) {
+    const entries = Array.from(data.items || [], item => item.webkitGetAsEntry?.() || item.getAsFile()).filter(Boolean);
+    if (!entries.length) return Array.from(data.files, file => ({ file, path: file.name }));
+    const files = [];
+    async function visit(entry, prefix) {
+      const path = prefix + entry.name;
+      if (!entry.isDirectory) {
+        const file = entry.isFile ? await new Promise((ok, fail) => entry.file(ok, fail)) : entry;
+        files.push({ file, path });
+        return;
+      }
+      const reader = entry.createReader();
+      for (;;) {
+        const children = await new Promise((ok, fail) => reader.readEntries(ok, fail));
+        if (!children.length) break;
+        for (const child of children) await visit(child, path + "/");
+      }
+    }
+    for (const entry of entries) await visit(entry, "");
+    return files;
+  }
+
   function panel(ctx) {
     const { api, words: w } = ctx;
     const status = el("div", "cvStatus"), pages = el("div", "cvPages"), bar = el("div", "cvBar");
@@ -487,20 +512,50 @@
     picker.type = "file"; picker.multiple = picker.hidden = true;
     picker.accept = ".md,.markdown,.mdown,.mkd,.mkdn,.mdwn,.doc,.docx,.docm,.odt,.ott,.rtf";
     const browse = button("cvAction", w.chooseFiles, () => picker.click());
-    async function take(entries) {
-      if (running || !entries.length) return;
+    async function take(input, target) {
+      if (running || building) return;
       const added = [], errors = [];
       tab.inert = true;
       try {
-        for (const file of entries) {
-          try { added.push(register(await api.takeOutside(file))); }
-          catch (e) { errors.push(e.message); }
+        const entries = await input;
+        const documents = entries.filter(({ path }) => choices(ctx.formats, path).length);
+        const pictures = entries.filter(({ path }) => picture(path));
+        async function attach(key, prefix, missing) {
+          let count = 0;
+          for (const { file, path } of pictures) {
+            if (!path.startsWith(prefix) || (missing && !missing.some(p => name(p) === file.name))) continue;
+            try {
+              await api.takeOutside(file, missing ? file.name : path.slice(prefix.length), outside.get(key).id);
+              count++;
+            } catch (e) { errors.push(e.message); }
+          }
+          return count;
+        }
+        for (const { file, path } of documents) {
+          try {
+            const key = register(await api.takeOutside(file));
+            added.push(key);
+            if (!word(path)) await attach(key, path.slice(0, path.lastIndexOf("/") + 1));
+          } catch (e) { errors.push(e.message); }
+        }
+        if (!documents.length) {
+          let used = 0;
+          for (const [key, answer] of [...results]) {
+            if (target && target !== key) continue;
+            const missing = answer.leftOut?.missing;
+            if (!missing?.length || !outside.has(key)) continue;
+            const count = await attach(key, "", missing);
+            if (count) await run(answer.format, false, [key]);
+            used += count;
+          }
+          if (!used && !errors.length) errors.push(w.unsupported);
         }
         if (added.length) showFiles([...new Set([...files, ...added])]);
         if (errors.length) status.textContent = status.title = errors.join(" · ");
-      } finally { tab.inert = false; }
+      } catch (e) { status.textContent = e.message; }
+      finally { tab.inert = false; }
     }
-    picker.onchange = () => { take([...picker.files]); picker.value = ""; };
+    picker.onchange = () => { take(Array.from(picker.files, file => ({ file, path: file.name }))); picker.value = ""; };
     const chooseFiles = button("cvAction", w.projectFiles, pickFiles);
     const all = button("cvAction", w.all, () => { chosen.clear(); anchor = null; selection(); });
     const stop = button("cvAction", w.stop, () => {
@@ -860,6 +915,24 @@
       finally { running = false; }
     }
 
+    function omissions(file, left) {
+      const lines = el("div", "cvOmitted");
+      for (const [kind, label] of Object.entries(w.omitted)) {
+        if (!left?.[kind]?.length) continue;
+        const line = el("small", "", label + ": " + left[kind].join(", "));
+        line.title = line.textContent;
+        lines.append(line);
+      }
+      if (left?.missing?.length) {
+        const zone = el("small", "cvDrop", w.dropPictures);
+        zone.ondrop = e => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault(); e.stopPropagation(); take(dropped(e.dataTransfer), file);
+        };
+        lines.append(zone);
+      }
+      return lines;
+    }
     function paint(file, index) {
       const result = results.get(file), path = result?.ok ? result.path : file;
       const paper = button("cvPaper", "", e => toggle(index, e.shiftKey));
@@ -873,6 +946,7 @@
           const save = button("cvAction", w.saveProject, () => saveOutside(file, result, save));
           item.append(el("div", "cvActions", download(result.result), save));
         }
+        if (result?.leftOut) item.append(omissions(file, result.leftOut));
       } else {
         item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
         preview(paper, path, ctx, result?.ok && file);
@@ -983,9 +1057,12 @@
       }
     }
     tab.ondragover = e => {
-      if (dragged && !running) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+      if (e.dataTransfer.types.includes("Files") || (dragged && !running)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
     };
     tab.ondrop = e => {
+      if (e.dataTransfer.types.includes("Files")) {
+        e.preventDefault(); take(dropped(e.dataTransfer)); return;
+      }
       if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
       e.preventDefault();
       if (!files.includes(dragged)) showFiles([...files, dragged]);

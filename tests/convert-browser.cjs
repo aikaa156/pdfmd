@@ -85,6 +85,32 @@ if(process.argv.includes('--outside')){
   await tab.getByRole('button',{name:/Remove report.md/}).click();
   await tab.getByText('Outside the project',{exact:true}).waitFor({state:'detached'});
   assert.deepEqual((await page.evaluate(()=>window.api.outside())).files,[]);
+  const session=await page.context().newCDPSession(page);
+  async function drop(files){
+    const box=await tab.boundingBox();
+    const data={items:[],files,dragOperationsMask:1};
+    for(const type of ['dragEnter','dragOver','drop'])
+      await session.send('Input.dispatchDragEvent',{type,x:box.x+60,y:box.y+70,data});
+  }
+  const folder=path.join(scratch,'Папка'),images=path.join(folder,'img');
+  fs.mkdirSync(images,{recursive:true});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXkAAAAASUVORK5CYII=','base64');
+  fs.writeFileSync(path.join(images,'a.png'),png);
+  fs.writeFileSync(path.join(folder,'notes.md'),'# Notes\n\n![A](img/a.png) ![B](img/b.png) ![C](https://example.org/web.png)');
+  await drop([folder]);
+  await tab.getByText('notes.md',{exact:true}).first().waitFor({timeout:4000});
+  const held=await page.evaluate(()=>window.api.outside());
+  assert.equal(held.files[0].pictures[0].name,'img/a.png');
+  if(await tab.locator('.cvItem').count()>1)await outside.locator('.cvPaper').click();
+  await tab.locator('.cvStrip .cvFormat').filter({hasText:'Web page'}).first().click();
+  await outside.getByText(/Missing pictures.*b.png/).waitFor();
+  await outside.getByText(/Web.*web.png/).waitFor();
+  const picture=path.join(scratch,'b.png');
+  fs.writeFileSync(picture,png);
+  await drop([picture]);
+  await outside.getByText(/Missing pictures/).waitFor({state:'detached'});
+  const [html]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal((fs.readFileSync(await html.path(),'utf8').match(/data:image\/png/g)||[]).length,2);
   assert.match(fs.readFileSync(path.join(project,file),'utf8'),/Hydrolysis/);
   assert.deepEqual(errors,[]);
   return;

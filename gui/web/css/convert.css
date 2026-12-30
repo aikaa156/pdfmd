@@ -76,6 +76,8 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvItem:has(.cvOutside) { height:auto; min-height:306px; }
 .cvActions { display:flex; align-items:center; flex-direction:column; gap:5px; margin-top:6px; }
 .convertTab a.cvSave { display:inline-block; border-radius:6px; padding:5px 12px; text-decoration:none; }
+.cvOmitted small { display:block; padding:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvDrop { border:1px dashed var(--dim); border-radius:6px; margin-top:5px; }
 .cvItem small { display:block; color:var(--dim); }
 .cvItem .cvError { color:var(--bad); }
 .cvWorking .cvCaption::before { content:""; display:inline-block; width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:cvSpin 1s linear infinite; }
