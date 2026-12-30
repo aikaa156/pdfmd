@@ -39,9 +39,9 @@ internal static class UnsavedSmoke
     {
         var asked = new List<string>();
         var says = MessageBoxResult.Cancel;
-        MainWindow Window()
+        MainWindow Window(params string[] args)
         {
-            var window = new MainWindow(CommandLineTarget.Parse(Array.Empty<string>())) { IsSmoke = true, ShowInTaskbar = false, ShowActivated = false,
+            var window = new MainWindow(CommandLineTarget.Parse(args)) { IsSmoke = true, ShowInTaskbar = false, ShowActivated = false,
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
             window.AnswerForSmoke = text => { asked.Add(text); return says; };
             open.Add(window);
@@ -66,6 +66,19 @@ internal static class UnsavedSmoke
         var waiting = Path.Combine(root, "LOCALAPPDATA", "pdfmd", "studio", "unsaved");
         string[] Folders() => Directory.Exists(waiting) ? Directory.GetDirectories(waiting) : [];
         var home = Directory.CreateDirectory(Path.Combine(root, "My files & more")).FullName;
+
+        var report = Path.Combine(home, "Доклад.md");
+        var letter = Path.Combine(home, "letter.rtf");
+        File.WriteAllText(report, "# Example");
+        File.WriteAllText(letter, @"{\rtf1 Test}");
+        var converter = Window("--convert", report, letter);
+        converter.Show();
+        await converter.StartAsync();
+        checks.Check("Explorer: two outside files in one Convert tab without opening their folder",
+            await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 2", true, Short) &&
+            converter.IsUnsaved && converter.Folder != home, await Smoke.EvalString(converter, "document.body.innerText.slice(0,180)") ?? "");
+        converter.CloseForSmoke();
+        await Gone(converter);
 
         // an empty one
         var a = await New();
