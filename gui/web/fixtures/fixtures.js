@@ -4146,7 +4146,7 @@ window.FIXTURES = {
      "text",
      "studio"
     ],
-    "text": "::: calc\n¦V = 20.60 - 0.00 = {ans:2dp} mL.\n:::",
+    "text": "::: calc\n¦ = {ans:2dp}\n:::",
     "block": true
    },
    "insert.image": {

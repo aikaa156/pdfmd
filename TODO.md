@@ -193,6 +193,7 @@ is low priority.
 - [ ] Colophon: opt-in in-app Claude panel using the user's credentials; consider an MCP route [agents.md: In-app Claude panel]
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
 - [ ] Colophon: settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
+- [ ] Colophon: the texts that Insert puts in can be set by the person [colophon.md: The texts that Insert puts in, set by the person]
 - [ ] Colophon, Convert: take everything pdfmd can read (PDF, ebooks, web pages, LaTeX, sheets, slides), one kind at a time [colophon.md: Convert: everything pdfmd can read]
 - [ ] Colophon, Convert: Undo on Linux [colophon.md: Convert: a result before it is saved, and Undo]
 - [ ] **later** Fix: a Word file built with an old Pandoc (3.1.3) loses tables with wide signs and a paragraph beside an equation; `--stop-at markdown` with `-o` in another folder leaves the pictures behind [routes.md: Word, OpenDocument and Rich Text files into every format]

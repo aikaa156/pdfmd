@@ -20,7 +20,7 @@
   {"why": "a table goes after the selected text and does not replace it", "command": "insert.table", "text": "«text»", "after": ["text\n\n| «»A | B |\n|---|---|\n| 1 | 2 |", "text«»"]},
   {"why": "a div takes the selected lines in", "command": "insert.div", "text": "one\n\n«two\nthree»\n\nfour", "after": ["one\n\n::: «»\ntwo\nthree\n:::\n\nfour", "one\n\n«two\nthree»\n\nfour"]},
   {"why": "an empty div", "command": "insert.div", "text": "«»", "after": ["::: «»\n\n:::", "«»"]},
-  {"why": "a calculation", "command": "insert.calculation", "text": "«»", "after": ["::: calc\n«»V = 20.60 - 0.00 = {ans:2dp} mL.\n:::"]},
+  {"why": "a calculation", "command": "insert.calculation", "text": "«»", "after": ["::: calc\n«» = {ans:2dp}\n:::"]},
   {"why": "a picture stays in its line", "command": "insert.image", "text": "see «»", "after": ["see ![«»](figure.png)"]},
   {"why": "a page break in the middle of a paragraph", "command": "insert.pageBreak", "text": "one «»two", "after": ["one \n\n<!-- pagebreak -->\n«»\n\ntwo"]},
   {"why": "a line becomes a heading", "command": "format.heading1", "text": "one\nt«»wo\nthree", "after": ["one\n# two«»\nthree"]},

@@ -215,7 +215,7 @@ editor's preview pane already does. Nothing native is laid over the page.
   Insert and Format (Colophon 0.5.3): what each command puts into the text stands in `commands.json`, what it does to the text
   in `gui/web/js/insert.js` and `Insert.swift`, with one file of cases for both (`tests/fixtures/insert-cases.json`). Chosen
   again at once, a command takes out what it put in; a selection is never lost (it is wrapped, taken into a div, or stays
-  before a table); a block gets blank lines where the text around needs them.
+  before a table); a block gets blank lines where the text around needs them. A calculation is put in without an example, only ` = {ans:2dp}` with the cursor before it.
   Tabs (Colophon 0.5.16, `TabPanes.swift`): every tab is a window of its own to macOS, with its own sidebar and result, so
   the tab that comes to the front takes over what the one before it showed: both panes, their widths, the place in the list
   of files. A tab nobody looks at makes no live view.
@@ -783,6 +783,10 @@ Partly built: Bold, Italic, Comment, Insert and Format work in the page and on t
   pdfmd's own markup) is later.
 - Shortcuts for the most used of pdfmd's own syntax (comment, code, fence, `:::` div, image, link, calc block) in the
   plain editor too.
+
+### The texts that Insert puts in, set by the person
+Not built; wanted for later (2026-12-30). What a command of Insert puts into the text (a calculation, a div, a table, a picture) can be set, each by itself, with a way back to pdfmd's own. Today the texts stand in `commands.json`, with `¦` for
+the cursor, the same for everyone. The settings are the ones both apps and the page share.
 
 ### Quick Look extension
 Partly built (Colophon 0.5.120, the Mac; the author, 26 December 2026: this is what "preview" means). The window that Finder opens at the space bar shows a Markdown file as it will

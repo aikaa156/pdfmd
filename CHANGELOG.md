@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.127c — 2026-12-30 — Colophon 0.7.25
+
+Pre-edit state: commit `c2070879`.
+
+**Colophon: a word in the title is found once, and a calculation starts empty.**
+
+- The search across text and live view counted a word in the document's title twice, and said
+  "only in the live view" where it stands in the text too. Pandoc makes the title out of the
+  first heading or the front matter and leaves out where it stood. The page finds that line
+  again now and gives the title its place, as every other block has one. A title that is not
+  there word for word stays as it was.
+- Insert, Calculation put in a titration, `V = 20.60 - 0.00`. It puts in only ` = {ans:2dp}`,
+  with the cursor before it.
+
+Tests: a check of the page's self-test with a heading, an underlined one, one after a code
+block, a title in the front matter and one that is not in the text; the shared cases of Insert.
+
 ## v3.36.127b — 2026-12-30 — Colophon 0.7.24
 
 Pre-edit state: commit `a4a41f1a`.

@@ -662,7 +662,7 @@
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
     const another = S.renderedFor !== path;
-    const made = harmless(html); webPictures(made.content); if (S.channel) html = made.innerHTML;
+    const made = harmless(html); placeTitle(made.content, text, path); webPictures(made.content); if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); webStrip(); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
     S.liveStatus = st.stopped || st.limit ? "stopped" : "ready";
@@ -673,6 +673,22 @@
     if (S.liveStatus === "stopped") S.find?.liveFailed?.(); else S.find?.liveRendered?.();
     mirror(S.editor.selection());
     if (another) S.together?.followText();              // while one types the view stays where it is
+  }
+  // Pandoc makes the title over the document out of its first heading or its front matter and leaves out where it stood. A title that is found there word for
+  // word gets its place, as every other block has one: for the search, a click, and going along with the text. Another one stays without.
+  function placeTitle(content, text, path) {
+    const node = content.querySelector("#title-block-header h1.title:not([data-pos])"), letters = s => s.replace(/[^\p{L}\p{N}]/gu, ""), wanted = node && letters(node.textContent);
+    if (!wanted) return;
+    const lines = linesOf(text), put = (from, to) => node.setAttribute("data-pos", `${path}@${from}:1-${to}:1`);
+    let i = 0, fence = "";
+    if (/^---\s*$/.test(lines[0])) for (i = 1; i < lines.length && !/^(---|\.\.\.)\s*$/.test(lines[i]); i++) if (/^title:/.test(lines[i]) && letters(lines[i].slice(6)) === wanted) return put(i + 1, i + 2);
+    for (; i < lines.length; i++) {
+      const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i]);
+      if (mark) { if (!fence) fence = mark[1]; else if (mark[1].startsWith(fence)) fence = ""; continue; }
+      if (fence) continue;
+      const under = /^=+\s*$/.test(lines[i + 1] || "") && lines[i].trim(), head = under ? lines[i] : /^#\s+(.*)$/.exec(lines[i])?.[1];
+      if (head) { if (letters(head.replace(/\s*\{[^{}]*\}\s*$/, "")) === wanted) put(i + 1, i + (under ? 3 : 2)); return; }
+    }
   }
   let liveBlocks = null;                          // the blocks of the live view with their lines, worked out when they are first asked for
   const blocksNow = () => (liveBlocks = liveBlocks || $$("#live [data-pos]").map(node => ({ node, lines: blockLines(node) })).filter(b => b.lines));

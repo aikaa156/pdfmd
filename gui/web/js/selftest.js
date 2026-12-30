@@ -724,6 +724,13 @@
         await type(what, "ОТЧЁТ"); const ru = says();
         check("Kazakh and Russian letters are found across text and live view", kz.endsWith(" of 2") && decomposedBoth.startsWith("1 of 2") && decomposedText === "1 of 1" && ru.endsWith(" of 2"), [kz, decomposedBoth, decomposedText, ru].join(" / "));
         await put(saved); await soon(() => $("#live").textContent.includes("One two")); await type(what, "on"); }
+      { const realRender = api.renderLive, savedText = text(); let title = "";      // the document's title comes without its place in the text: Pandoc made it out of a heading or of the front matter
+        api.renderLive = async () => { api.lastRender = { live: true, kept: 0, rendered: 1 }; return '<header id="title-block-header"><h1 class="title">' + title + '</h1></header><p data-pos="notes.md@90:1-91:1">Old boats, seen.</p>'; };
+        const at = async (shown, written) => { title = shown; await put(written); window.appCommand("view.reload"); await soon(() => $("#live h1.title")?.innerHTML === shown); await calm(); return ($("#live h1.title")?.dataset.pos || "").replace(/^.*@/, ""); };
+        const got = [await at("The <em>old</em> harbour", "\n# The *old* harbour {#h}\n\nOld boats, seen.\n")]; await type(what, "harbour"); got.push(says());
+        got.push(await at("Harbour", "Harbour\n=======\n\nOld boats, seen.\n"), await at("Harbour", "```\n# Harbour\n```\n\n# Harbour\n"), await at("Harbour: old", '---\nauthor: X\ntitle: "Harbour: old"\n---\n\nOld boats, seen.\n'), await at("Another", "# Harbour\n\nOld boats, seen.\n"));
+        check("the title over the live view belongs to its line in the text, and a word in it is found once", got.join("|") === "2:1-3:1|1 of 1|1:1-3:1|5:1-6:1|3:1-4:1|", got.join("|"));
+        api.renderLive = realRender; await put(savedText); await calm(); }
       // Part B: one search across text and live view (chooser, pairing, mirror marks, comments, Replace, Not here, single sheet, narrow 640px)
       { const realRender = api.renderLive, savedText = text();
         const lakeText = "# The harbour\n\nAralsk was a *fishing port*. The water drew\nback so far that the **ships stayed behind**\nin the sand.\n\n<!-- find the water level for 1960 -->\n\nTwo rivers fed the lake:\n\n## The north comes back\n\nIn 2005 a dam closed off the northern part,\nthe [Small Aral](north.md). The water has\nrisen since, and it is less salty [@atlas].\n";
