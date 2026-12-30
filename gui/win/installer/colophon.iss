@@ -81,6 +81,7 @@ Name: "web\html"; Description: ".html   web page"; Flags: unchecked
 Name: "web\css"; Description: ".css   web style"; Flags: unchecked
 Name: "web\json"; Description: ".json   data"; Flags: unchecked
 Name: "web\svg"; Description: ".svg   drawing"; Flags: unchecked
+Name: "convert"; Description: "Convert with Colophon"; GroupDescription: "In File Explorer"; Flags: unchecked
 Name: "desktop"; Description: "Put a shortcut on the desktop"; Flags: unchecked
 
 ; An update takes away what the last version put here, so that no old module stays.
@@ -167,6 +168,8 @@ Root: HKCU; Subkey: "Software\Classes\Colophon.File.{#Ext}"; ValueType: none; Ta
 #expr OpenWith
 #expr Task = "web\svg", Ext = "svg", What = "Drawing", Icon = "svg"
 #expr OpenWith
+
+#include "convert.ish"
 
 [Icons]
 Name: "{autoprograms}\Colophon"; Filename: "{app}\colophon-win.exe"

@@ -1,0 +1,19 @@
+#sub ConvertFile
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colophon.Convert"; ValueType: string; ValueData: "Convert with Colophon"; Tasks: convert; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colophon.Convert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\colophon-win.exe"; Tasks: convert
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colophon.Convert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Document"; Tasks: convert
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colophon.Convert\command"; ValueType: string; ValueData: """{app}\colophon-win.exe"" --convert ""%1"""; Tasks: convert
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colophon.Convert"; ValueType: none; Tasks: not convert; Flags: deletekey
+#endsub
+#expr Ext = "md", ConvertFile
+#expr Ext = "markdown", ConvertFile
+#expr Ext = "mdown", ConvertFile
+#expr Ext = "mkd", ConvertFile
+#expr Ext = "mkdn", ConvertFile
+#expr Ext = "mdwn", ConvertFile
+#expr Ext = "doc", ConvertFile
+#expr Ext = "docx", ConvertFile
+#expr Ext = "docm", ConvertFile
+#expr Ext = "odt", ConvertFile
+#expr Ext = "ott", ConvertFile
+#expr Ext = "rtf", ConvertFile
