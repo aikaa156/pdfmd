@@ -467,11 +467,6 @@ class WithoutAName(Runs):
             with self.subTest(command=command):
                 self.assertNotIn("ARCHIVE", self.run_pdfmd(command))
 
-    def test_the_question_about_foreign_code_stays(self):
-        self.pack({"index.md": self.TEXT.format("One"), "filters/f.lua": "return {}\n",
-                   ".pdfmd/config.yaml": "options:\n  lua-filters: [filters/f.lua]\n"}, "report.mdz")
-        self.assertEqual(self.run_pdfmd("report.mdz").count("mdz-code"), self.run_pdfmd().count("mdz-code"))
-
 
 class Code(Runs):
     """What came in an archive does not run. Each piece leaves a file behind when it does."""
@@ -493,6 +488,14 @@ class Code(Runs):
             said = self.run_pdfmd("x.mdz", "--to", target)
             self.assertIn("came in the .mdz and was not run", said)
             self.assertIn(".latexmkrc, tools/lualatex.exe", said)
+        self.assertEqual(self.ran(), [])
+
+    @needs_pandoc(3, 1, 3)
+    def test_nor_does_it_when_pdfmd_found_the_archive_by_itself(self):
+        self.archive()
+        for words in ((), ("x",)):
+            with self.subTest(words=words):
+                self.assertIn("came in the .mdz and was not run", self.run_pdfmd(*words, "--to", "html"))
         self.assertEqual(self.ran(), [])
 
     @needs_pandoc(3, 1, 3)

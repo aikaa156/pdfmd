@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.121a — 2026-12-30
+
+Pre-edit state: commit `f323e7ff`.
+
+**Tests: foreign code in an archive that pdfmd found by itself.** The check of v3.36.121 used an
+archive without anything to run, so it proved nothing. Its place is taken by one with filters
+that leave a file behind when they run, built by a bare `pdfmd` and by name.
+
 ## v3.36.121 — 2026-12-30
 
 Pre-edit state: commit `a3c3a43d`.
