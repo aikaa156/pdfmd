@@ -1104,6 +1104,7 @@
       api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
+      unsaved,
       async refresh() { S.project = await api.project().catch(() => S.project); renderSide(); },
       async build(request) {
         if (S.building) throw Error(words.busy);
@@ -1111,7 +1112,7 @@
         try {
           const left = await unsaved(); if (left) throw Error(left);
           const result = await api.build(request, logLine);
-          if (result.ok) { S.project = await api.project().catch(() => S.project); renderSide(); }
+          if (result.ok && request.keep !== false) { S.project = await api.project().catch(() => S.project); renderSide(); }
           return result;
         } finally { busy(false); buildHint(); }
       }

@@ -28,7 +28,8 @@ const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
-if(!many){
+const inspecting=process.argv.includes('--preview');
+if(!many && !inspecting){
   const preview=await page.evaluate(()=>window.api.build({file:'report.md',format:'txt',keep:false},()=>{}));
   assert.ok(preview.ok && preview.result?.id,JSON.stringify(preview));
   assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
@@ -49,6 +50,38 @@ await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
+if(inspecting){
+  const jobs=[];
+  page.on('request',r=>{if(r.url().endsWith('/api/build'))jobs.push(r.postDataJSON())});
+  const view=tab.getByRole('button',{name:'All Formats',exact:true});
+  assert.equal(await view.count(),1);
+  await view.click();
+  const search=tab.getByRole('searchbox'),paper=tab.locator('.cvResult');
+  await search.fill('txt');
+  assert.equal(jobs.length,0);
+  await tab.locator('[data-format=txt]').click();
+  await paper.getByText(/Rates of reaction/).first().waitFor();
+  assert.deepEqual(jobs,[{file:'report.md',format:'txt',keep:false}]);
+  assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
+  await search.fill('');
+  if(out)await page.screenshot({path:path.join(out,'all.png')});
+  await tab.getByRole('button',{name:'Save',exact:true}).click();
+  await tab.locator('.cvStatus').getByText('report-3.txt',{exact:true}).waitFor();
+  assert.match(fs.readFileSync(path.join(project,'report-3.txt'),'utf8'),/Rates of reaction/);
+  assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
+  await tab.locator('[data-format=pdf]').click();
+  await paper.locator('canvas').waitFor({timeout:30000});
+  assert.ok(!fs.existsSync(path.join(project,'report.pdf')));
+  await tab.getByRole('button',{name:'Files',exact:true}).click();
+  assert.equal(await paper.count(),0);
+  await view.click();
+  assert.match(await tab.locator('[data-format=pdf-cropped]').innerText(),/cut to the text/);
+  await tab.getByRole('button',{name:'Files',exact:true}).click();
+
+  assert.deepEqual(errors,[]);
+  console.log('Convert preview passed');
+  return;
+}
 if(many){
   await tab.getByText('Project files…').click({timeout:2000});
   const dialog=tab.getByRole('dialog');
@@ -64,7 +97,7 @@ if(many){
   await papers.nth(1).click();
   await papers.nth(3).click({modifiers:['Shift']});
   await papers.nth(2).press('Space');
-  assert.equal(await tab.locator('[aria-pressed=true]').count(),2);
+  assert.equal(await tab.locator('.cvPaper[aria-pressed=true]').count(),2);
   if(out)await page.screenshot({path:path.join(out,'convert-38.png')});
   await tab.getByText('Plain text',{exact:true}).click();
   await cards.nth(3).getByText('notes.txt').waitFor({timeout:30000});
@@ -106,6 +139,15 @@ if(many){
   await tab.locator('.cvStatus').getByText(/Valleys.*changed/).waitFor();
   assert.equal(new Set(receipts).size,3);
   assert.equal(await undo.isVisible(),false);
+  await papers.nth(1).click();
+  await papers.nth(3).click();
+  await tab.getByRole('button',{name:'All Formats',exact:true}).click();
+  await tab.locator('[data-format=txt]').click();
+  await tab.getByRole('button',{name:'Save All 2'}).click();
+  await cards.nth(3).getByText('notes-2.txt').waitFor({timeout:12000});
+  assert.ok(fs.existsSync(path.join(project,'Coast','notes-2.txt')));
+  assert.ok(!fs.existsSync(path.join(project,'Rivers','notes.txt')));
+  assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
   assert.deepEqual(errors,[]);
   console.log('Batch conversion passed');
   return;

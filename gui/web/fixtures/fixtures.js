@@ -4791,6 +4791,12 @@ window.FIXTURES = {
    "app": "Colophon",
    "convert": {
     "one": "1 file",
+    "files": "Files",
+    "formats": "All Formats",
+    "save": "Save",
+    "saveAll": "Save All {n}",
+    "selectFormat": "Choose a format to preview",
+    "changed": "Preview refreshed. Check it before saving again.",
     "undo": "Undo",
     "undone": "{n} moved to the bin",
     "left": "left in place",
@@ -4828,6 +4834,9 @@ window.FIXTURES = {
      "md": "Markdown",
      "docx": "Word",
      "pdf": "PDF",
+     "pdf-cropped": "PDF cut to the text",
+     "png-cropped": "PNG cut to the text",
+     "svg-cropped": "SVG cut to the text",
      "txt": "Plain text",
      "html": "Web page"
     },

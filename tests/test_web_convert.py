@@ -29,6 +29,9 @@ class Convert(unittest.TestCase):
     def test_formats_stars_and_names_that_are_taken(self):
         self.script("convert.cjs")
 
+    def test_preview_in_a_browser(self):
+        self.open_tab("", "--preview")
+
     def test_the_tab_in_a_browser(self):
         self.open_tab()
 
