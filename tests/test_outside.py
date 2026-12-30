@@ -540,6 +540,27 @@ class Api(Folder):
         self.assertEqual(item.get("wanted"), ["a.png", "pictures/Фото 1.png", "missing.jpg"])
         self.assertEqual(item["pictures"], [])
         self.assertNotIn("wanted", self.take("doc.md", data)[1])
+        html = b"""<p align="center"><img src="a.png" width="20"></p>
+
+Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/x.png"><img src="../up.png"><img>
+
+<!-- <img src="no.png"> -->
+
+<script>"<img src='no.png'>"</script>
+"""
+        self.assertEqual(self.ask("POST", "/api/outside?name=doc.md&pictures=1", html)[1]["wanted"], ["a.png", "b/c d.jpg"])
+
+    @PANDOC
+    def test_the_search_for_picture_names_has_its_time(self):
+        slow = b"[" * 20000 + b"\n\n![](a.png)\n"                  # Pandoc reads this for a very long time
+        for seconds, data in ((0.5, slow), (0, b"![](a.png)")):
+            with self.subTest(seconds=seconds):
+                self.core.outside_seconds, self.core.outside_bytes = seconds, None
+                status, item = self.ask("POST", "/api/outside?name=doc.md&pictures=1", data)
+                self.assertEqual((status, item["wanted"]), (201, []))
+
+    @PANDOC
+    def test_only_markdown_is_asked_for_picture_names(self):
         self.assertNotIn("wanted", self.ask("POST", "/api/outside?name=file.rtf&pictures=1", b"x")[1])
 
     def test_take_list_drop(self):
@@ -595,12 +616,13 @@ class Api(Folder):
         self.addCleanup(os.chdir, Path.cwd())
         project = self.top / "another"
         project.mkdir()
-        for said, files, size in (({}, 500, 500 * 1024 * 1024), ({"serve-outside-files": 3, "serve-outside-mb": 2}, 3, 2 * 1024 * 1024),
-                                  ({"serve-outside-files": -1, "serve-outside-mb": 0}, None, 0)):
+        for said, files, size, seconds in (({}, 500, 500 * 1024 * 1024, 10),
+                                           ({"serve-outside-files": 3, "serve-outside-mb": 2, "serve-outside-seconds": 0.5}, 3, 2 * 1024 * 1024, 0.5),
+                                           ({"serve-outside-files": -1, "serve-outside-mb": 0, "serve-outside-seconds": -1}, None, 0, None)):
             with self.subTest(said), patch.object(pdfmd, "config_options", return_value=said):
                 studio = commands.serve_core(project)
                 self.addCleanup(studio.close)
-                self.assertEqual((studio.outside_files, studio.outside_bytes), (files, size))
+                self.assertEqual((studio.outside_files, studio.outside_bytes, studio.outside_seconds), (files, size, seconds))
 
     def test_build_request(self):
         ident = self.take("a.md")[1]["id"]

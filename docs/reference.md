@@ -6857,7 +6857,8 @@ A changed source needs another preview. This checks the main file only, not its 
 The setup setting `serve-results` keeps the last eight previews by default, oldest out first, at least one; a negative number keeps all. Closing the server clears them.
 
 Files from outside the project (v3.36.108): `POST /api/outside?name=NAME` with the file's bytes as the body gives back `{id, name, size, pictures}` (201).
-With `&pictures=1` a Markdown upload also returns `wanted`, the relative picture names found by Pandoc, or an empty list when it cannot read the text.
+With `&pictures=1` a Markdown upload also returns `wanted`, the relative picture names found by Pandoc (`<img src>` too), or an empty list when it cannot read the
+text within `serve-outside-seconds` (10; 0 = the names are not looked for, a negative number = no limit).
 The server does not open these names. The desktop app checks each one against the folder of the selected file.
 It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), Word, OpenDocument and Rich Text. The same request with
 `&id=ID` adds a picture to a Markdown file, by the name that the text calls it (`img/a.png`); a picture of the right last name is found too when it is

@@ -95,12 +95,15 @@ internal static class UnsavedSmoke
         checks.Check("Explorer: the initial selection and arrivals during startup are selected together",
             await converter.EvalBoolAsync("document.querySelectorAll('.convertTab .cvPaper[aria-pressed=true]').length === 3") == true,
             "some files were left out of the batch");
-        await converter.EvalAsync("window.api.outside().then(r => window.attached = r.files.map(f => [f.name, f.pictures.map(p => p.name)]));0");
+        await converter.EvalAsync("Promise.all([window.api.outside(), window.api.programsFound()]).then(([r, p]) => { " +
+            "window.pandocIsHere = ['yours', 'own', 'found'].includes(p.found.pandoc?.state); " +
+            "window.attached = r.files.map(f => [f.name, f.pictures.map(p => p.name)]); });0");
         checks.Check("Explorer: only the named pictures beside and below the right document arrive",
-            await Smoke.WaitUntilBool(converter, "window.attached?.length === 3", true, Short) &&
+            await Smoke.WaitUntilBool(converter, "window.attached?.length === 3", true, Long) &&
             await converter.EvalBoolAsync("window.attached.some(([n]) => n === 'Доклад.md') && window.attached.every(([name, pics]) => name === 'Доклад.md' ? " +
-                "pics.join('|') === 'local.png|pictures/Фото 1.png' : pics.length === 0)") == true,
-            await converter.EvalAsync("window.attached") ?? "no answer");
+                "pics.join('|') === (window.pandocIsHere ? 'local.png|pictures/Фото 1.png' : '') : pics.length === 0)") == true,
+            (await converter.EvalAsync("window.attached") ?? "no answer") + ", Pandoc: " + await converter.EvalAsync("window.pandocIsHere"));
+        if (await converter.EvalBoolAsync("window.pandocIsHere") != true) checks.Note("no Pandoc here: that the named pictures arrive was not checked");
         var fourth = Path.Combine(home, "fourth.md");
         File.WriteAllText(fourth, "# Fourth");
         checks.Check("Explorer: a new selection joins the same tab after startup",

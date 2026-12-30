@@ -56,6 +56,8 @@ PICTURE_MB, PICTURE_SECONDS = 20, 15
 # The defaults of `serve-outside-files` and `serve-outside-mb`: how many files from outside the project Convert holds at once, pictures counted, and
 # how much they may take together. A negative number: no limit; 0: none is taken in.
 OUTSIDE_FILES, OUTSIDE_MB = 500, 500
+# The default of `serve-outside-seconds`: how long Pandoc may look for the pictures that a Markdown file from outside names. Negative: no limit; 0: not looked for.
+OUTSIDE_SECONDS = 10
 
 KINDS = {
     ".md": "markdown", ".markdown": "markdown", ".bib": "bib", ".yaml": "metadata", ".yml": "metadata", ".csl": "csl", ".csv": "csv",
@@ -369,7 +371,7 @@ class Core:
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
                  history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
                  history_keep_failed: object = ..., result_limit: int | None = 8, result_warn: float = 20,
-                 outside_files: int | None = None, outside_bytes: int | None = None):
+                 outside_files: int | None = None, outside_bytes: int | None = None, outside_seconds: float | None = None):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -408,6 +410,7 @@ class Core:
         self.result_limit, self.result_warn = result_limit, result_warn     # how many stay (None: all); say so when this share of them is left, in per cent
         self.results = {}
         self.outside = {}                       # the files from outside the project that Convert holds (outside.py)
+        self.outside_seconds = outside_seconds
         self.outside_files, self.outside_bytes = outside_files, outside_bytes       # the most of them, pictures counted, and of their bytes (None: any)
         self.receipts = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):

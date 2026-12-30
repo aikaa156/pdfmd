@@ -1235,7 +1235,8 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Windows: a tick in the installer, entries for this user under `SystemFileAssociations`, taken away by the uninstaller. It stands under "Show more options" on Windows 11;
   the short menu needs a signed package and waits. The Explorer starts the program once for each file: the first Colophon of this login listens (`ConvertHub`, a pipe that only this login may use) and
   collects them, the others hand their file over and end. Files that come while a conversion runs wait until it has ended.
-  If the first window closes, another open Studio in the same process takes the next files, including those waiting to be sent. Not tried by hand: the real menu,
+  If the first window closes, another open Studio in the same process takes the next files, including those waiting to be sent. Open: a window with a protected archive (somebody else's `.mdz`, open to read only)
+  takes them too, and its server refuses them until Enable Editing. Not tried by hand: the real menu,
   a choice of many files, taking the tick away with an update, the uninstaller.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
