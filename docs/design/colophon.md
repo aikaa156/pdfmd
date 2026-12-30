@@ -1241,11 +1241,11 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
 ### Convert and an `.mdz`
-Not built. Tried by the contributor on Windows, 2026-12-30, with the real server and Edge:
+Not built; agreed 2026-12-30. Tried by the contributor on Windows, 2026-12-30, with the real server and Edge:
 - In a project opened from an `.mdz` Convert works once editing is allowed, code stays held, and results go into the archive only when the person saves them there. Before that Convert opens no tab, and files from the Explorer are refused.
 - An `.mdz` from outside is not taken: alone it gives the message with the kinds that are; in a choice of several files it is passed over without a word.
-- Proposed, small: a protected archive stays read only, and files from the Explorer go to another Studio that can be edited or to a new window without a project; a choice of files names the archives that were left out.
-- Open, the author's to say: what Convert does with an `.mdz` from outside. Recommended: it converts the archive's main document by the rules for a Markdown file from outside (made anew, only the pictures that came
+- First, small: a protected archive stays read only, and files from the Explorer go to another Studio that can be edited or to a new window without a project; a choice of files names the archives that were left out.
+- Then, an `.mdz` from outside: Convert converts the archive's main document by the rules for a Markdown file from outside (made anew, only the pictures that came
   in the archive, no code, no settings, what was left out is named), with a Download; whoever wants the project's own look opens it in Colophon.
 
 ### New Colophon Document in the Explorer
