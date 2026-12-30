@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.120f — 2026-12-30 — Colophon 0.7.15
+
+Pre-edit state: commit `487a6eec`.
+
+**Colophon for Windows lost the last words of a pdfmd that ended at once.** When pdfmd ended
+within the few milliseconds between its start and the first reading of its output, the end was
+handled first: the address it had printed counted as never printed, and the reason of a failed
+start could be missing from the message. The end is now handled only once the output is being
+read, and then waits for the last lines. Seen as one failed check of `--selftest` in the
+installer's job at GitHub.
+
+Tests: `--selftest` has a check that lets pdfmd end before its output is read, once with an
+address and once with an error. Compiled on a Mac; not run yet, as it needs Windows.
+
 ## v3.36.120e — 2026-12-30
 
 Pre-edit state: commit `d8eba556`.
