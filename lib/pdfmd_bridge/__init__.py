@@ -40,15 +40,23 @@ from pdfmd_log import emit
 from pdfmd_cite.aliases import apply as apply_citation_aliases
 
 
+# LibreOffice's own setting, for the throwaway profile of one run
+NO_THUMBNAIL = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<item oor:path="/org.openoffice.Office.Common/Save/Document"><prop oor:name="GenerateThumbnail" oor:op="fuse"><value>false</value></prop></item>
+</oor:items>
+"""
+
+
 @timed("soffice")
-def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: str = "pdf") -> tuple[bool, str]:
+def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: str = "pdf", *, thumbnail: bool = True) -> tuple[bool, str]:
     """Convert one file to PDF (or ``target``: doc, rtf, odt, txt, epub: v3.29.1) via headless LibreOffice, into ``output``.
 
     Runs entirely in a scratch directory (both the conversion's own
     output and its throwaway --env:UserInstallation profile), deleted
     afterward regardless of outcome -- soffice leaves no equivalent of a
     LaTeX engine's .aux/.log, but the scratch profile itself would
-    otherwise accumulate under /tmp across every call.
+    otherwise accumulate under /tmp across every call. Without `thumbnail` an OpenDocument result carries no picture of its first page.
     """
     binary = core.resolve_soffice()
     if binary is None:
@@ -56,6 +64,9 @@ def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: s
     scratch = Path(mkdtemp(prefix="pdfmd-soffice-"))
     try:
         profile_dir = scratch / "profile"
+        if not thumbnail:
+            (profile_dir / "user").mkdir(parents=True)
+            (profile_dir / "user" / "registrymodifications.xcu").write_text(NO_THUMBNAIL, encoding="utf-8")
         cmd = [binary, "--headless", "--norestore",
               f"-env:UserInstallation={profile_dir.as_uri()}",       # a real file URL: on Windows LibreOffice hangs on file://C:\...
               "--convert-to", "txt:Text" if target == "txt" else target, "--outdir", str(scratch), str(input_path)]
@@ -76,8 +87,26 @@ def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: s
 
 
 def convert_office_direct(input_path: Path, output: Path, verbose: bool, debug: bool, target: str = "pdf") -> tuple[bool, str]:
-    """Convert an office document straight to PDF, or an old one to its newer kind (`target`) -- no Pandoc involved."""
-    ok, reason = run_soffice_convert(input_path, output, verbose, target)
+    """Convert an office document straight to PDF or to another office format (`target`) -- no Pandoc involved.
+
+    A picture that the document only links to stays a link. LibreOffice would draw it into an OpenDocument thumbnail (none is made)
+    and store it in .rtf, which is therefore made from a .docx whose links are switched off."""
+    if target == "rtf":
+        from pdfmd_routing.office import links_off
+
+        scratch = Path(mkdtemp(prefix="pdfmd-office-rtf-"))
+        try:
+            between = scratch / f"{input_path.stem}.docx"
+            ok, reason = run_soffice_convert(input_path, between, verbose, "docx", thumbnail=False)
+            if ok:
+                if count := links_off(between):
+                    emit("warning", "office-links-left-out", f"WARN  {core.display_path(input_path)}: left out of the rtf, because it is only linked: "
+                         f"{count} {'file' if count == 1 else 'files'}", file=sys.stderr)
+                ok, reason = run_soffice_convert(between, output, verbose, target)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    else:
+        ok, reason = run_soffice_convert(input_path, output, verbose, target, thumbnail=target == "pdf")
     if ok:
         emit("verbose", "OFFICEDIRECT", f"AUTO OFFICEDIRECT  {input_path}: converted with soffice directly (no Pandoc)", shown=verbose)
     else:

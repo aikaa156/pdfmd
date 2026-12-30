@@ -1000,6 +1000,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     plan_source = None
     single_input = not args.batch and not args.report and len(paths) == 1
     presentation_request = cli_presentation
+    args.to_pandoc = pandoc_options
     if single_input:
         from pdfmd_routing.office import converts_directly, refusal_message, same_format_error, wants_pandoc_route
 
@@ -1008,11 +1009,11 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             if plan_source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and not args.to_many:
                 if error := same_format_error(plan_source, target_format):
                     raise UsageError(error)
-                if (not converts_directly(plan_source, target_format) and cli_export is None
-                        and not wants_pandoc_route(plan_source, target_format, export=cli_export)):
+                if (not converts_directly(plan_source, target_format, args) and cli_export is None
+                        and not wants_pandoc_route(plan_source, target_format, export=cli_export, args=args)):
                     raise UsageError(refusal_message(plan_source, target_format=target_format))
             if (plan_source.suffix.lower() not in {".qmd", *core.OFFICE_INPUT_EXTENSIONS}
-                    or wants_pandoc_route(plan_source, target_format, export=cli_export)):
+                    or wants_pandoc_route(plan_source, target_format, export=cli_export, args=args)):
                 given = metadata_for(plan_source, announce=False)
             else:
                 given = None
@@ -1041,6 +1042,9 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     def plan_bridge(target_format, document=None, files=()):
         if stop_at is not None:
             return target_format, None, False
+        if (document is not None and document.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and target_format != "pdf"
+                and converts_directly(document, target_format, args)):
+            return target_format, None, agent
         if target_format != "pdf":
             converters = core.load_package("pdfmd_bridge.converters")
             selected = converters.configured(document, files, converters.output_name(target_format))
@@ -1090,6 +1094,8 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         target_format, convert_job, profile_bridge = plan_bridge(target_format, plan_source, source_options)
     if (args.engine is not None and target_format != "pdf" and stop_at != "markdown"
             and not profile_bridge
+            and not (plan_source is not None and plan_source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS
+                     and core.soffice_asked_first(args.engine) and converts_directly(plan_source, target_format, args))
             and not (target_format == "odt" and args.engine.strip().casefold() == "pandoc")):
         emit("warning", "writer-engine-ignored", f"WARN  --engine is ignored for "
               f"{'--stop-at tex' if stop_at == 'tex' else f'--to {target_format}'}: "
@@ -1216,6 +1222,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             PANDOC_OFFICE_EXTENSIONS,
             converts_directly,
             refusal_message,
+            look_lost,
             same_format_error,
             unpack_to_scratch,
             wants_pandoc_route,
@@ -1327,15 +1334,15 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
                 goal = convert_job["goal"] if convert_job else target_format
                 if error := same_format_error(source, goal):
                     raise UsageError(error)
-                if export is None and not converts_directly(source, target_format):
-                    if not wants_pandoc_route(source, target_format, export=export):
+                if export is None and not converts_directly(source, target_format, args):
+                    if not wants_pandoc_route(source, target_format, export=export, args=args):
                         raise UsageError(refusal_message(source, target_format=target_format))
                     if not core.which("pandoc"):
                         raise SystemExit(core.PANDOC_MISSING)
                     metadata_for(source)
                     return core.load_package("pdfmd_result.plan").preview(
                         [source], logged_output, target_format, export, [], job=convert_job)
-            choices = engines if target_format == "pdf" else []
+            choices = engines if target_format == "pdf" else ["soffice"] if source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS else []
             if source.suffix.lower() == ".qmd":
                 choices = ["quarto"]
             elif direct_kind == "html":
@@ -1351,13 +1358,14 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
             if converters.configured(source, source_metadata, converters.output_name(target_format)):
                 raise UsageError("Quarto uses its own writers. Choose a Quarto output with --to.")
         routed_office_source = None
-        if source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and wants_pandoc_route(source, target_format, export=export):
+        if source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and wants_pandoc_route(source, target_format, export=export, args=args):
             goal = convert_job["goal"] if convert_job else target_format
             if error := same_format_error(source, goal):
                 raise UsageError(error)
             if args.from_format is not None and args.from_format.casefold() != OFFICE_FORMAT_BY_SUFFIX[source.suffix.lower()]:
                 raise UsageError(f"{core.display_path(source)}: --from {args.from_format} does not match a {source.suffix.lower()} file.")
             routed_office_source = source
+            look_lost(source, goal, args)
             source = unpack_to_scratch(source, verbose=args.verbose)
         if source.suffix.lower() == ".qmd" or direct_kind is not None:
             from pdfmd_direct.route import build_standalone

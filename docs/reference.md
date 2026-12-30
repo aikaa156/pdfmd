@@ -174,8 +174,16 @@ files only, as before.
 An old `.doc` becomes a `.docx` in the scratch folder first, so it needs
 LibreOffice and takes a second or two longer (v3.36.100). A `.doc` that is
 really Rich Text is read as that; one that is no Word file is refused.
-`.doc` and `.docm` to `.docx`, and `.ott` to `.odt`, are written by
-LibreOffice alone, which keeps the look of the document.
+
+A Word, OpenDocument or Rich Text file into `.docx`, `.odt`, `.rtf`,
+`.doc` or `.fodt` is written by LibreOffice alone, which keeps fonts,
+colours and page layout (v3.36.101). Pandoc does it, with a warning
+(`office-look-lost`), when LibreOffice is missing, when an option of the
+command line shapes the document (`--toc`, `-V`, `--css` ...), or when a
+Rich Text file links to other files. `--converter odt=pandoc`,
+`converters:` in the settings, `-e pandoc` and `--no-auto officedirect`
+ask for Pandoc. A picture that a document only links to is not loaded: it
+stays a link, and is left out of `.rtf` (`office-links-left-out`).
 Other office formats (`.pptx`, `.ppt`, `.odp`, `.xlsx`, `.xls`, `.ods`)
 remain direct-PDF-only via LibreOffice.
 

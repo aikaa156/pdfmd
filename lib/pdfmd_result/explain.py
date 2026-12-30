@@ -545,6 +545,12 @@ def catalogue():
     add("office-defaults-timeout",
         "Preparing Office defaults exceeded the time limit.",
         "Check the Office converter and its timeout setting.")
+    add("office-look-lost",
+        "Pandoc wrote an office file out of another one, so fonts, colours and page layout are gone.",
+        "Install LibreOffice, or leave out the option that the message names; --converter odt=pandoc asks for Pandoc without this warning.")
+    add("office-links-left-out",
+        "The document only links to files that are not in it, and LibreOffice would store their contents in .rtf.",
+        "Put the pictures into the document in the word processor, or choose .docx or .odt, where the links stay.")
     add("office-input-pictures",
         "The pictures of a Word, OpenDocument or Rich Text file could not be saved beside the output, where a file has the name media.",
         "Choose another output folder with -o, or --self-contained for a web page.")

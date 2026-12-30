@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.101 — 2026-12-30
+
+Pre-edit state: commit `f532a7e3`.
+
+**One office format into another keeps the look: LibreOffice does it, Pandoc only stands in.**
+
+- `.docx`, `.docm`, `.doc`, `.odt`, `.ott` and `.rtf` into `.docx`, `.odt`, `.rtf`, `.doc`
+  and `.fodt` went through Pandoc (except `.doc`, `.docm` and `.ott` into their newer
+  kind), which keeps the text but drops fonts, colours and page layout.
+- Pandoc still does it, and a warning (`office-look-lost`) says why: LibreOffice is
+  missing, an option shapes the document (`--toc`, `-V`, `--css` ...), or a Rich Text file
+  links to other files. `--converter odt=pandoc`, `converters:`, `-e pandoc`, `--from` and
+  `--no-auto officedirect` ask for Pandoc, without a warning.
+- A file that a document only links to is not taken in. LibreOffice drew a linked picture
+  into the thumbnail of an `.odt` (none is made now) and stored it in `.rtf`, which is
+  made from a `.docx` with its links off (`office-links-left-out` counts them). `.rtf`
+  therefore takes two runs, about 6 s here. From a Rich Text file it stores such a picture
+  in every format, so one with a field that is not known to be harmless is Pandoc's.
+- The contents of a file decide whether it goes to LibreOffice, not its name.
+- A batch with several office formats no longer reads the file through Pandoc first.
+- Tests: four new ones in `tests/test_office_input.py`, one with a real LibreOffice (a
+  coloured word, a picture that is only linked, `--toc`). Tried by hand: each source above,
+  `-b`, `--json`, `--dry-run`, a project's `converters:`. Not tried: other versions of
+  LibreOffice than 26.2, Windows, files made by Word itself. PDF output is unchanged.
+
 ## v3.36.100 — 2026-12-30 — Colophon 0.7.4
 
 Pre-edit state: commit `762af873`.

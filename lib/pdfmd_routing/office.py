@@ -1,5 +1,7 @@
 """Word (.docx, .docm, .doc), OpenDocument (.odt, .ott) and Rich Text (.rtf) inputs routed through Pandoc into Markdown.
 
+An office file into another office format is LibreOffice's, which keeps the look (`converts_directly()`); Pandoc does it when
+LibreOffice is missing, was not wanted, or would load what the file links to (`look_lost()` says so).
 An old .doc becomes a .docx by LibreOffice first, only when it really is one (`_word_binary()`).
 
 `office_to_markdown(source, directory)` is the shared first half for both conversion routes and a later
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -49,7 +52,14 @@ EMBEDDED_PICTURE_TARGETS = frozenset({
 NO_PICTURE_TARGETS = frozenset({"txt", "plain", "ansi"})
 
 # LibreOffice writes these itself: the look of the file stays, which Pandoc would not take over.
-SAME_KIND_TARGETS = {".doc": "docx", ".docm": "docx", ".ott": "odt"}
+LIBREOFFICE_TARGETS = frozenset({"docx", "odt", "rtf", "doc", "fodt"})
+
+# Fields of a Rich Text file that load nothing. LibreOffice puts the picture that an INCLUDEPICTURE names into the result.
+RTF_FIELDS = frozenset("""
+    HYPERLINK PAGE NUMPAGES SECTION SECTIONPAGES PAGEREF REF NOTEREF STYLEREF TOC TC XE INDEX SEQ LISTNUM DATE TIME CREATEDATE
+    SAVEDATE PRINTDATE EDITTIME AUTHOR LASTSAVEDBY TITLE SUBJECT KEYWORDS COMMENTS NUMWORDS NUMCHARS REVNUM SYMBOL EQ FORMTEXT
+    FORMCHECKBOX FORMDROPDOWN MERGEFIELD CITATION BIBLIOGRAPHY
+""".split())
 
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
@@ -64,12 +74,125 @@ def _word_binary(source: Path) -> bool:
     return data.startswith(OLE2_MAGIC) and "WordDocument".encode("utf-16-le") in data
 
 
-def converts_directly(source: Path, target_format: str) -> bool:
-    """Whether LibreOffice makes `target_format` out of `source` by itself, with no Pandoc between."""
+def _rtf_plain(data: bytes) -> str:
+    """The characters of a piece of Rich Text, in capitals: groups, control words and escapes hide no field name."""
+    text = data.decode("latin-1")
+    text = re.sub(r"\\'([0-9a-fA-F]{2})", lambda found: chr(int(found[1], 16)), text)
+    text = re.sub(r"\\u(-?\d+) ?", lambda found: chr(int(found[1]) % 65536), text)
+    return re.sub(r"\\[a-zA-Z]+-?\d* ?|\\[^a-zA-Z]|[{}\r\n]", "", text).upper()
+
+
+def _rtf_links(data: bytes) -> bool:
+    """Whether a Rich Text file may name another file that LibreOffice would load."""
+    if re.search(rb"\\(?:objlink|objautlink|nextgraphic)", data, re.IGNORECASE) or "PIBNAME" in _rtf_plain(data):
+        return True
+    for field in data.split(b"\\fldinst")[1:]:
+        said = _rtf_plain(field.split(b"\\fldrslt")[0])
+        words = said.split(None, 1)
+        if not words or words[0] not in RTF_FIELDS or "INCLUDE" in said:
+            return True
+    return False
+
+
+def _readable_directly(source: Path) -> str:
+    """"" when LibreOffice may read `source`, "links" when it would load other files, "no" when the file is not what it is called.
+    LibreOffice goes by the contents, not by the name, so the contents are looked at."""
     suffix = source.suffix.lower()
+    if suffix == ".doc":
+        return "" if _word_binary(source) else "no"
+    if suffix == ".rtf":
+        try:
+            data = source.read_bytes()
+        except OSError:
+            return "no"
+        return "no" if not data.startswith(b"{\\rtf") else "links" if _rtf_links(data) else ""
+    try:
+        _validate_container(source)
+    except SystemExit:
+        return "no"
+    return ""
+
+
+def libreoffice_pair(source: Path, target_format: str) -> bool:
+    """Whether LibreOffice can make `target_format` out of such a file with its look."""
+    suffix, target = source.suffix.lower(), target_format.casefold()
+    return target == "pdf" or (suffix in PANDOC_OFFICE_EXTENSIONS and target in LIBREOFFICE_TARGETS
+                               and target not in SAME_FORMAT_TARGETS.get(suffix, ()))
+
+
+# Options of the command line that shape the document, which LibreOffice would not know: Pandoc builds with them.
+SHAPING = ("variable", "metadata_file", "css", "paper", "font", "header", "footer", "paragraph_spacing", "preset", "global_metadata", "kit",
+           "pandoc_template", "pandoc_csl", "pandoc_bibliography", "width", "color", "table_numbers", "table_names", "calc", "calc_digits",
+           "calc_round", "calc_subs", "numbered_references", "flavour", "translit", "body_class", "document_title")
+
+
+def shaping_options(args) -> list[str]:
+    """What the command line asks of the document itself, as it was written."""
+    given = [f"--{name.replace('_', '-')}" for name in SHAPING if getattr(args, name, None)]
+    return given + [str(word).split("=")[0] for word in getattr(args, "to_pandoc", None) or [] if str(word).startswith("-")]
+
+
+def _pandoc_asked(source: Path, target: str, args) -> bool:
+    """Whether the run names Pandoc for this: as the engine or the converter, by a reader, or by switching this route off."""
+    if args is None:
+        return False
+    if getattr(args, "from_format", None) or core.auto_disabled(getattr(args, "no_auto", None), "officedirect"):
+        return True
+    first = (getattr(args, "engine", None) or "").split(",")[0].strip().casefold()
+    if first:
+        return not core.soffice_asked_first(first)
+    metadata = core.scaffold_metadata_files(source, None, no_auto=getattr(args, "no_auto", None))
+    named = core.load_package("pdfmd_bridge.converters").configured(source, metadata, target)
+    return bool(named) and named[0] != "soffice"
+
+
+def converts_directly(source: Path, target_format: str, args=None) -> bool:
+    """Whether LibreOffice makes `target_format` out of `source` by itself, with no Pandoc between."""
     if target_format == "pdf":
         return True
-    return SAME_KIND_TARGETS.get(suffix) == target_format.casefold() and (suffix != ".doc" or _word_binary(source))
+    return (libreoffice_pair(source, target_format) and not shaping_options(args)
+            and not _pandoc_asked(source, target_format.casefold(), args)
+            and core.resolve_soffice() is not None and not _readable_directly(source))
+
+
+def look_lost(source: Path, target_format: str, args=None) -> None:
+    """Say why Pandoc writes an office file out of an office file, unless the run asked for Pandoc."""
+    if not libreoffice_pair(source, target_format) or _pandoc_asked(source, target_format.casefold(), args):
+        return
+    if core.resolve_soffice() is None:
+        why = "LibreOffice, which keeps the look, was not found"
+    elif _readable_directly(source) == "links":
+        why = "it links to other files, which LibreOffice would load"
+    elif given := shaping_options(args):
+        why = f"LibreOffice, which keeps the look, does not know {', '.join(dict.fromkeys(given))}"
+    else:
+        return
+    emit("warning", "office-look-lost", f"WARN  {core.display_path(source)}: {why}. Pandoc makes the {target_format.casefold()}: text, tables and "
+         "pictures stay; fonts, colours and page layout do not.", file=sys.stderr)
+
+
+def links_off(document: Path) -> int:
+    """Take the links to other files out of a .docx (hyperlinks stay); how many there were. In .rtf LibreOffice would store the
+    contents of the linked pictures."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    space, count = "http://schemas.openxmlformats.org/package/2006/relationships", 0
+    ET.register_namespace("", space)
+    clean = document.with_name("links-off-" + document.name)
+    with zipfile.ZipFile(document) as package, zipfile.ZipFile(clean, "w", zipfile.ZIP_DEFLATED) as made:
+        for entry in package.infolist():
+            data = package.read(entry)
+            if entry.filename.lower().endswith(".rels"):
+                tree = ET.fromstring(data)
+                for relation in tree:
+                    if relation.get("TargetMode", "").casefold() == "external" and not relation.get("Type", "").endswith("/hyperlink"):
+                        relation.set("Target", "about:blank")
+                        count += 1
+                data = ET.tostring(tree, encoding="utf-8", xml_declaration=True)
+            made.writestr(entry.filename, data)
+    os.replace(clean, document)
+    return count
 
 
 def office_origin(path: Path | None) -> Path | None:
@@ -97,11 +220,11 @@ def folder_anchor(path: Path) -> Path:
     return office_origin(path) or path
 
 
-def wants_pandoc_route(source: Path, target_format: str, *, export=None) -> bool:
+def wants_pandoc_route(source: Path, target_format: str, *, export=None, args=None) -> bool:
     """Whether `source` should route through Pandoc Markdown rather than direct LibreOffice PDF."""
     return (
         source.suffix.lower() in PANDOC_OFFICE_EXTENSIONS
-        and not converts_directly(source, target_format)
+        and not converts_directly(source, target_format, args)
         and export is None
     )
 

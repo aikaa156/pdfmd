@@ -111,6 +111,7 @@ def prepare_epubs(core, args, files: list[Path], output: Path | None, *,
     from copy import copy
     from pdfmd_routing.office import (
         PANDOC_OFFICE_EXTENSIONS,
+        look_lost,
         same_format_error,
         unpack_to_scratch,
         wants_pandoc_route,
@@ -130,7 +131,8 @@ def prepare_epubs(core, args, files: list[Path], output: Path | None, *,
             file = document.path[0]
         elif file.suffix.lower() in PANDOC_OFFICE_EXTENSIONS and file_plan is not None:
             target, export = file_plan(file)
-            if wants_pandoc_route(file, target, export=export):
+            targets = target.split(",")             # several writers run as processes of their own, which say what they lose
+            if any(wants_pandoc_route(file, each, export=export, args=args) for each in targets):
                 if error := same_format_error(file, target):
                     if failed is not None:
                         built = core.Built((file, False, error))
@@ -138,6 +140,8 @@ def prepare_epubs(core, args, files: list[Path], output: Path | None, *,
                         failed[file] = built
                         continue
                     raise SystemExit(error)
+                if len(targets) == 1:
+                    look_lost(file, target, args)
                 from pdfmd_engines.tools import tool_paths
                 try:
                     with tool_paths(directory=file.parent):
