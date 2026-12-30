@@ -6,7 +6,7 @@ namespace ColophonWin;
 
 public partial class MainWindow
 {
-    // Send the chosen files and the pictures their Markdown names to our server. Even a file in the open project is an outside file here.
+    // Send only the chosen bytes to our server. Even a file in the open project is an outside file here.
     internal async Task ConvertFilesAsync(string[] paths)
     {
         var session = _serve;
@@ -30,6 +30,7 @@ public partial class MainWindow
                     continue;
                 }
                 ids.Add(id);
+                // The desktop app alone knows the original folder. Send each picture under the document id.
                 if (!answer!.Value.TryGetProperty("wanted", out var names) || names.ValueKind != JsonValueKind.Array) continue;
                 foreach (var item in names.EnumerateArray())
                 {
