@@ -49,6 +49,20 @@ if(process.argv.includes('--explorer')){
   assert.equal(await tab.count(),1);
   assert.equal(await tab.locator('.cvItem').count(),3);
   assert.equal(await tab.locator('.cvPaper[aria-pressed=true]').count(),1);
+  // Two more commands while three files are being converted: the list stays until the run has ended, then both files are in it.
+  await tab.getByRole('button',{name:'Choose All'}).click();
+  await page.evaluate(()=>{
+    window.seen=[];
+    const tab=document.querySelector('.convertTab');
+    new MutationObserver(()=>window.seen.push([tab.querySelector('.cvPages').inert,tab.querySelectorAll('.cvItem').length])).observe(tab,{childList:true,subtree:true});
+  });
+  await tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).click();
+  await Promise.all([send(['fourth.md']),send(['fifth.md'])]);
+  await tab.getByText('fifth.md',{exact:true}).waitFor();
+  assert.equal(await tab.locator('.cvItem').count(),5);
+  assert.equal(await tab.getByRole('link',{name:'Download'}).count(),3,'The run that was under way keeps its results');
+  const seen=await page.evaluate(()=>window.seen);
+  assert.ok(seen.some(([busy,n])=>busy&&n===3)&&!seen.some(([busy,n])=>busy&&n>3),'The list must not change under a run: '+JSON.stringify(seen));
   assert.deepEqual(errors,[]);
   return;
 }

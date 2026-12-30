@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.120b — 2026-12-30 — Colophon 0.7.14
+
+Pre-edit state: commit `daab28d0`.
+
+**Windows: "Convert with Colophon" in the Explorer** (pull request #48, by its
+contributor). A tick in the installer, off at first, puts it into the right-click menu for
+Markdown, Word, OpenDocument and Rich Text files, for this user only, under Show more
+options. Taking the tick away, or removing Colophon, takes the entry away. The chosen files
+open in one Convert tab, as files from outside; an open Colophon is used.
+
+With it: files that came while a conversion was running drew the list anew under it, and
+downloads that were made already were lost. They wait now until the run has ended.
+
+Tests: 43 self-tests and 25 checks of the Windows window (by the contributor, and the
+installer on GitHub), `--explorer` in tests/convert-browser.cjs with two arrivals during a
+run (red without the repair), and tests/test_colophon_installer.py compares the endings of
+the menu, the program and the server. Not tried by hand: the real menu, a choice of many
+files, an update without the tick, the uninstaller. Open: the pictures beside a Markdown
+file.
+
 ## v3.36.120a — 2026-12-30
 
 Pre-edit state: commit `7e4e5dfb`.

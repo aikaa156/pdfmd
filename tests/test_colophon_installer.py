@@ -3,12 +3,14 @@ on Windows by .github/workflows/gui-win.yml."""
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 import isolation_support  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lib"))
 HERE = ROOT / "gui/win/installer"
 SCRIPT = (HERE / "colophon.iss").read_text(encoding="utf-8")
 BUILD = (HERE / "build.ps1").read_text(encoding="utf-8")
@@ -66,7 +68,13 @@ class Installer(unittest.TestCase):
         registry = (HERE / "convert.ish").read_text(encoding="utf-8")
         for ext in ("md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "doc", "docx", "docm", "odt", "ott", "rtf"):
             self.assertIn(f'#expr Ext = "{ext}", ConvertFile', registry)
-        self.assertEqual(registry.count(", ConvertFile"), 12)
+        from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
+        from pdfmd_routing.outside import MARKDOWN
+        takes = {ending.lstrip(".") for ending in MARKDOWN | PANDOC_OFFICE_EXTENSIONS}        # what the server takes; the program has the list once more
+        self.assertEqual(set(re.findall(r'Ext = "(\w+)", ConvertFile', registry)), takes)
+        program = (HERE.parent / "Sources" / "App" / "CommandLineTarget.cs").read_text(encoding="utf-8")
+        listed = program[program.index("Convertible = new("):program.index("};", program.index("Convertible = new("))]
+        self.assertEqual(set(re.findall(r'"\.(\w+)"', listed)), takes)
         verb = registry.split("#sub ConvertFile")[1].split("#endsub")[0]
         self.assertIn(r"Software\Classes\SystemFileAssociations\.", verb)
         self.assertIn(r"\shell\Colophon.Convert", verb)

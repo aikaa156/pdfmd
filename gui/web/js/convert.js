@@ -1145,12 +1145,16 @@
         showFiles([...new Set([...files, ...held])], held);
       }
     }).catch(e => { status.textContent = e.message; });
-    tab.acceptOutside = async ids => {
+    // Files of the right-click menu may come at any moment. A list that is being converted, saved or looked at is not drawn anew under it.
+    let arriving = Promise.resolve();
+    tab.acceptOutside = ids => arriving = arriving.then(() => takeIn(ids)).catch(e => { status.textContent = e.message; });
+    async function takeIn(ids) {
       await restored;
+      while ((running || building) && tab.isConnected) await new Promise(done => setTimeout(done, 100));
       const answer = await api.outside();
       const added = answer.files.filter(item => ids.includes(item.id)).map(register);
       if (added.length) showFiles([...new Set([...files, ...added])], added);
-    };
+    }
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);
