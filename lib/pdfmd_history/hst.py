@@ -645,6 +645,9 @@ def read_raw_strict(
     check_hst_target(path, project_root=project_root, document=document, write=False)
     source = path
     existed = os.path.lexists(path) and os.path.exists(path)
+    if not existed and path.is_symlink() and path.resolve().is_file():
+        # Windows does not open a link that is written with "/", but the writer goes to its target: what stands there is read first.
+        source, existed = path.resolve(), True
     if not existed:
         if seed is not None and os.path.lexists(seed):
             check_hst_target(seed, project_root=project_root, document=document, write=False)

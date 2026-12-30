@@ -92,7 +92,7 @@ class KeepFixture(unittest.TestCase):
         if isinstance(content, bytes):
             path.write_bytes(content)
         else:
-            path.write_text(content, encoding="utf-8")
+            path.write_bytes(content.encode("utf-8"))           # no \r\n on Windows
         return path
 
     def serve(self, folder: Path | None = None, *, fake_build: bool = False) -> Core:

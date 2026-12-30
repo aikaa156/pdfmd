@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.104 — 2026-12-30
+
+Pre-edit state: commit `35380921`.
+
+**A name or a failed build no longer replaces what stood in a history file behind a link that
+Windows cannot open.**
+
+- `.backups/NAME.hst` may be a link into the project. Windows does not open one that is
+  written with `/`, so the file counted as new, while the writer went to its target and
+  replaced the text there. What stands in the target is now read first.
+- Tests: the case above with a stand-in for Windows' answer. Seven tests of History failed on
+  Windows only for reasons of their own (line ends of the files they made, a folder renamed
+  while the test stood in it). Not run on Windows yet.
+
 ## v3.36.103 — 2026-12-30 — Colophon 0.7.6
 
 Pre-edit state: commit `35535e3a`.

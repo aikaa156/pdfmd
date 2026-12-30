@@ -38,7 +38,7 @@ def make(directory: Path, name: str, text: str | bytes) -> Path:
     if isinstance(text, bytes):
         path.write_bytes(text)
     else:
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))           # no \r\n on Windows
     return path
 
 

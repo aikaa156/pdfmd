@@ -135,7 +135,7 @@ class HistoryNamesFixture(unittest.TestCase):
         if isinstance(content, bytes):
             path.write_bytes(content)
         else:
-            path.write_text(content, encoding="utf-8")
+            path.write_bytes(content.encode("utf-8"))           # no \r\n on Windows
         return path
 
     def serve(self, folder: Path | None = None, *, fake_build: bool = False) -> Core:
@@ -862,6 +862,7 @@ class ReviewerRepairsTests(HistoryNamesFixture):
         core.close()
 
         moved = self.base / "moved-project"
+        os.chdir(self.base)                                   # Windows renames no folder that is a program's working one
         self.root.rename(moved)
         self.root = moved
 
@@ -1227,6 +1228,15 @@ class ReviewerRepairsTests(HistoryNamesFixture):
         real_text = real_hst.read_text(encoding="utf-8")
         self.assertIn("# r\n", real_text)
         self.assertIn("nm", real_text)
+
+        # A link that the system cannot open though its target is there (Windows, one written with "/"): nothing of the target is lost.
+        from pdfmd_history import hst
+        exists = os.path.exists
+        with mock.patch.object(hst.os.path, "exists", lambda path: Path(path) != link and exists(path)):
+            hst.set_version_name(link, "copy:.backups/x.md.bak", "other", "n.md", project_root=self.root)
+        real_text = real_hst.read_text(encoding="utf-8")
+        for part in ("# r\n", "nm", "other"):
+            self.assertIn(part, real_text)
 
         with mock.patch.dict(os.environ, {"FAKE_MODE": "fail", "FAKE_SUMMARY": "Sym error."}):
             _, started = core.handle("POST", "/api/build", {"file": "n.md"})
