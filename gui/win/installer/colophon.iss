@@ -180,6 +180,7 @@ Filename: "{app}\colophon-win.exe"; Flags: nowait skipifsilent
 
 [Code]
 const
+  NewMdzKey = 'Software\Classes\.mdz\ShellNew';
   WebView2 = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   Installed = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}_is1';
 
@@ -241,10 +242,41 @@ begin
 end;
 
 { .mdz: a double-click opens Colophon where no other program has the type. It is taken back only when it is still ours. }
+function AssocQueryString(Flags, Kind: Cardinal; Association: String; Extra: Integer;
+  Buffer: String; var Size: Cardinal): Integer;
+  external 'AssocQueryStringW@shlwapi.dll stdcall';
+
+function ColophonHasMdz: Boolean;
+var
+  Holder: String;
+  Size: Cardinal;
+begin
+  Result := RegQueryStringValue(HKCR, '.mdz', '', Holder) and (Holder = 'Colophon.File.mdz');
+  if not Result then Exit;
+  { Windows 10 and later can have a separate choice in Default Apps. ASSOCSTR_PROGID = 20. }
+  Size := 1024;
+  SetLength(Holder, Size);
+  if AssocQueryString(0, 20, '.mdz', 0, Holder, Size) = 0 then
+    Result := CompareText(Copy(Holder, 1, Size - 1), 'Colophon.File.mdz') = 0;
+end;
+
+procedure RemoveNewMdz;
+var
+  Template: String;
+begin
+  if RegQueryStringValue(HKCU, NewMdzKey, 'FileName', Template) and
+    (CompareText(Template, ExpandConstant('{app}\Colophon.mdz')) = 0) then
+  begin
+    RegDeleteValue(HKCU, NewMdzKey, 'FileName');
+    RegDeleteKeyIfEmpty(HKCU, NewMdzKey);
+  end;
+end;
+
 procedure LetMdzGo;
 var
   Holder: String;
 begin
+  RemoveNewMdz;
   if RegQueryStringValue(HKCU, 'Software\Classes\.mdz', '', Holder) and (Holder = 'Colophon.File.mdz') then
     RegDeleteValue(HKCU, 'Software\Classes\.mdz', '');
 end;
@@ -255,9 +287,16 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   if not WizardIsTaskSelected('text\mdz') then
-    LetMdzGo
-  else if not RegQueryStringValue(HKCR, '.mdz', '', Holder) or (Holder = '') then
+  begin
+    LetMdzGo;
+    Exit;
+  end;
+  if not RegQueryStringValue(HKCR, '.mdz', '', Holder) or (Holder = '') then
     RegWriteStringValue(HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz');
+  if not ColophonHasMdz then
+    RemoveNewMdz
+  else if not RegKeyExists(HKCR, '.mdz\ShellNew') then
+    RegWriteStringValue(HKCU, NewMdzKey, 'FileName', ExpandConstant('{app}\Colophon.mdz'));
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

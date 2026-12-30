@@ -117,12 +117,23 @@ class Installer(unittest.TestCase):
             finally:
                 opened.unlock()
 
+    def test_new_uses_a_template_only_for_our_association(self):
+        self.assertIn(r"Software\Classes\.mdz\ShellNew", SCRIPT)
+        self.assertIn(r"{app}\Colophon.mdz", SCRIPT)
+        self.assertNotIn("NullFile", SCRIPT)
+        self.assertNotIn("RegDeleteKeyIncludingSubkeys", SCRIPT)
+        self.assertIn("RegDeleteKeyIfEmpty", SCRIPT)
+        self.assertIn(r"RegKeyExists(HKCR, '.mdz\ShellNew')", SCRIPT)
+
     def test_it_takes_no_type_over(self):
         self.assertNotIn("UserChoice", SCRIPT)
         for line in section("Registry").splitlines():
             if r"Software\Classes\.{#Ext}" in line:
                 self.assertIn(r".{#Ext}\OpenWithProgids", line)
-        self.assertEqual(re.findall(r"RegWriteStringValue\((.*)\);", SCRIPT), [r"HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz'"])
+        self.assertEqual(re.findall(r"RegWriteStringValue\((.*)\);", SCRIPT), [
+            r"HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz'",
+            r"HKCU, NewMdzKey, 'FileName', ExpandConstant('{app}\Colophon.mdz')",
+        ])
 
     def test_it_is_for_one_person_and_asks_for_no_folder(self):
         setup = section("Setup")
