@@ -231,7 +231,7 @@ class WhatReviewFound(Repository):
         self.addCleanup(self.git, "worktree", "remove", "--force", str(other))
         self.make("report.md", "mine, here\n")
         self.save(self.serve(), "report.md", "two\n")
-        (other / "report.md").write_text("mine, there\n", encoding="utf-8")
+        (other / "report.md").write_bytes(b"mine, there\n")
         with mock.patch("pdfmd_history.keep._now", return_value=T0 + timedelta(minutes=2)):
             result = keep.keep_version(other / "report.md", [], mode="save", minutes=15, project_root=other)
         self.assertTrue(result.kept)
@@ -381,7 +381,7 @@ class WhatGoesIn(Repository):
     def test_the_size_of_pictures_is_a_setting(self):
         for number, there in (("0", False), ("-1", True)):
             with self.subTest(number):
-                shutil.rmtree(self.root)
+                self.root = self.base / f"size{number}"                       # a new folder: Windows does not delete git's write-protected files
                 self.root.mkdir()
                 self.init()
                 self.make("report.md", "![a](a.png)\n")
@@ -566,6 +566,17 @@ class ThroughTheWindow(Repository):
         commit = branch.log(document)[0].full
         self.pdfmd("--history-restore", commit[:10], str(document))
         self.assertEqual(document.read_bytes(), b"one\n")
+
+    def test_the_terminal_keeps_the_line_ends(self):
+        """It wrote those of the system: git showed every line as changed."""
+        self.init()
+        for end in ("\n", "\r\n"):
+            with self.subTest(end):
+                document = self.make("report.md", f"one{end}more{end}")
+                self.commit()
+                document.write_bytes(f"two{end}more{end}".encode())
+                self.pdfmd("--history-restore", self.git("rev-parse", "--short=10", "HEAD").strip(), str(document))
+                self.assertEqual(document.read_bytes(), f"one{end}more{end}".encode())
 
     def test_the_copies_from_before_stay_in_the_list(self):
         self.make("report.md", "one\n")

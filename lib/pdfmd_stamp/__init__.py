@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Iterator
 
-from pdfmd_base import UsageError, core
+from pdfmd_base import UsageError, core, rewrite_text
 from pdfmd_base import timed
 from pdfmd_log import emit
 
@@ -345,7 +345,7 @@ def update_build_notes(text: str, new_line: str, mode: str) -> tuple[str, str | 
 def apply_stamp(md_path: Path, new_line: str, mode: str, verbose: bool) -> None:
     text = md_path.read_text(encoding="utf-8-sig")
     updated, warning = update_build_notes(text, new_line, mode)
-    core.atomic_write_text(md_path, updated)
+    rewrite_text(md_path, updated)
     if warning:
         emit("warning", "stamp-warning", f"WARN  {md_path}: {warning}", file=sys.stderr)
     emit("verbose", "STAMP", f"AUTO STAMP  {md_path}: {new_line}", shown=verbose)

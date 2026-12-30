@@ -246,6 +246,13 @@ def atomic_write_text(path: Path, text: str, encoding: str = "utf-8", newline: s
             os.fsync(handle.fileno())
 
 
+def rewrite_text(path: Path, text: str) -> None:
+    """A person's document again, all or nothing, with the line ends it has: those of most of its lines, not those of the system."""
+    data = path.read_bytes() if path.exists() else b""
+    windows = 2 * data.count(b"\r\n") > data.count(b"\n") if data.count(b"\n") else os.linesep == "\r\n"
+    atomic_write_text(path, text.replace("\r\n", "\n"), newline="\r\n" if windows else "\n")
+
+
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     """``Path.write_bytes(data)``, all or nothing."""
     with atomic_file(path) as temporary:

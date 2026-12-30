@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.115 — 2026-12-30
+
+Pre-edit state: commit `6a31bab7`.
+
+**A document keeps its line ends when pdfmd writes it back.** Found by the first full tests
+of versions in git on Windows. `--history-restore`, `--init-backups` (moving the notes to and
+from the history file, and its settings), a build that writes its stamp into BUILD NOTES, and
+the table command without `--fix-tables` wrote the line ends of the system they run on: a
+file with Unix ends became one with Windows ends there, and the other way round on a Mac.
+No word was lost, but git showed every line as changed. A file with Windows ends, taken back
+from a commit on Windows, got a second carriage return on every line.
+
+`pdfmd_base.rewrite_text()` writes a document with the line ends that most of its lines have;
+a file without any gets those of the system. A file that mixes both still gets one kind.
+
+Tests: tests/test_history_branch.py (both kinds of line end, through the terminal). Two of
+its tests failed on Windows for reasons of their own (a file written with the system's line
+ends, git's write-protected files). Not verified on Windows itself until the next run on
+GitHub.
+
 ## v3.36.114 — 2026-12-30
 
 Pre-edit state: commit `5dba3785`.

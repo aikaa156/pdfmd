@@ -37,7 +37,7 @@ try:
 except ImportError:                                # pragma: no cover -- incomplete installation
     yaml = None
 
-from pdfmd_base import UsageError, core
+from pdfmd_base import UsageError, core, rewrite_text
 from pdfmd_base.markdown import FRONT_MATTER_RE
 from pdfmd_base import timed
 from pdfmd_log import emit
@@ -287,7 +287,7 @@ def restore_version(document: Path, version, metadata_files: list[Path], note: b
         emit("error", "restore-backup-failed", f"ERROR  {core.display_path(document)}: not restored, since the file as it is could not be backed up.",
               file=sys.stderr)
         return 1
-    core.atomic_write_text(document, result)
+    rewrite_text(document, result)
     if to_file:
         hst_mod = history.hst
         try:
@@ -504,8 +504,7 @@ def init_backups_command(args) -> int:
                 status = 1
                 continue
             new_body = "\n".join(lines)
-            core.atomic_write_text(target, text[:front.start("yaml")] + new_body + text[front.end("yaml"):] if target == document
-                              else new_body)
+            rewrite_text(target, text[:front.start("yaml")] + new_body + text[front.end("yaml"):] if target == document else new_body)
         options_now = core.resolve_backup_options(document, linked_metadata(document, args.metadata_file), None)
         backup_dir = backup_directory(document, {**options_now, **({"dir": folder} if folder != core.DEFAULT_BACKUP_DIR else {})})
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -629,7 +628,7 @@ def history_command(args) -> int:
                 emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot write {core.display_path(path)} ({reason}); nothing moved", file=sys.stderr)
                 status = 1
                 continue
-            core.atomic_write_text(document, stripped)
+            rewrite_text(document, stripped)
             core.backup_notice(path.parent, core.resolve_backup_options(document, linked, None))
         else:
             try:
@@ -670,7 +669,7 @@ def history_command(args) -> int:
                         emit("error", "history-file-backup", f"ERROR  {core.display_path(document)}: not changed, since its backup could not be made.", file=sys.stderr)
                         status = 1
                         continue
-                    core.atomic_write_text(document, entries_to_notes(text, cur_compiled))
+                    rewrite_text(document, entries_to_notes(text, cur_compiled))
                     has_content = any(
                         content.strip() and not hst_mod._is_hst_header(content)
                         for content, _ in remaining

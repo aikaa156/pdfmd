@@ -28,7 +28,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pdfmd_base import EMBEDDED_RESOURCE_ROOT, LIVE_PROJECT, UsageError, core
+from pdfmd_base import EMBEDDED_RESOURCE_ROOT, LIVE_PROJECT, UsageError, core, rewrite_text
 from pdfmd_log import emit
 
 
@@ -422,7 +422,10 @@ def tables_command(args, pandoc_options=()) -> int:
             target = base / name
             target.parent.mkdir(parents=True, exist_ok=True)
             core.atomic_write_text(target, data)
-        core.atomic_write_text(document, result.text, newline="" if args.fix_tables is not None else None)
+        if args.fix_tables is not None:
+            core.atomic_write_text(document, result.text, newline="")
+        else:
+            rewrite_text(document, result.text)
         print(f"  BACKUP  {core.display_path(backup)}")
         print(f"  WROTE   {core.display_path(document)}" + (f" and {len(result.files)} CSV file"
               f"{'' if len(result.files) == 1 else 's'}" if result.files else ""))
