@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.118a — 2026-12-30
+
+Pre-edit state: commit `394c801e`.
+
+**The test of plain text through LibreOffice** knew one call of it. Since 3.36.106 there are
+two, the first into OpenDocument, and the test's stand-in did not make the folder that the
+real program makes. The Calibre job on GitHub was red for it since then; pdfmd was right.
+
 ## v3.36.118 — 2026-12-30 — Colophon 0.7.13
 
 Pre-edit state: commit `3ac45fd1`.

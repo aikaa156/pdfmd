@@ -282,6 +282,7 @@ if {fail!r}:
 args = sys.argv[1:]
 target = args[args.index("--convert-to") + 1].split(":")[0]
 outdir = Path(args[args.index("--outdir") + 1])
+outdir.mkdir(parents=True, exist_ok=True)       # as LibreOffice does
 source = Path(args[-1])
 shutil.copyfile(source, outdir / (source.stem + "." + target))
 """
@@ -512,8 +513,7 @@ class SofficeBuild(unittest.TestCase):
     def test_txt_goes_with_its_filter_name(self):
         done = self.run_pdfmd("-e", "soffice", "--to", "txt")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        (call,) = self.calls()
-        self.assertEqual(call[call.index("--convert-to") + 1], "txt:Text")
+        self.assertEqual([call[call.index("--convert-to") + 1] for call in self.calls()], ["odt", "txt:Text"])        # through OpenDocument since 3.36.106
         self.assertTrue((self.directory / "d.txt").is_file())
 
     def test_a_pdf_engine_in_the_front_matter_does_not_move_an_rtf(self):
