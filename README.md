@@ -148,6 +148,10 @@ The offline documentation ships with every wheel and zipapp (`pdfmd --doc`):
 Short CLI help is built in too: `pdfmd --help` (one screen), `pdfmd --help TOPIC` (for example `tables`, `output`,
 `source`, `agent`, `setup`), and `pdfmd --help all`.
 
+## Contributing
+
+Fixes, features and kits are welcome: [`CONTRIBUTING.md`](https://github.com/aliperdehan/pdfmd/blob/main/CONTRIBUTING.md) says how.
+
 ## License
 
 pdfmd is available under your choice of the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE).

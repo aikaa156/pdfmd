@@ -111,7 +111,10 @@ The subject of a commit with a version starts with `v` and the number, as the ch
 changed`, `v3.35.93a: ...`; a commit without a version of its own names the file or area.
 Commits use the repository's identity, never `--author` or a `git config` change. Every commit made by an agent carries
 a `Co-authored-by:` trailer naming the agent and model that did the work (for Antigravity:
-`Co-authored-by: Antigravity (<Model>) <noreply@google.com>`). From 3.34.0, a commit written by one agent and
+`Co-authored-by: Antigravity (<Model>) <noreply@google.com>`). The trailer that a harness asks for by itself is right when it
+names the model (`Co-Authored-By: Claude <Model> <noreply@anthropic.com>`); where it asks for none, the general form is
+`<Tool> (<Model>) <address of the provider>`. A local model is named with its size and quantisation:
+`Qwen4-35B-A3B (local, UD-IQ2_XXS) <noreply@localhost>`. From 3.34.0, a commit written by one agent and
 reviewed and landed by another carries the writer's trailer and then `Reviewed-by: <Agent> <Model> <address>` for the
 reviewer, but only when that agent really read the work (a report on it and the hunks the report cites, or the diff); a
 batch landed on a green mechanical check alone carries none. Commits before 3.34.0 stay as they are.

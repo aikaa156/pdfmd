@@ -162,9 +162,7 @@ settings and file aliases. Project collection skips links leaving its root.
   size, not authorship. The aim is a small core plus a library ecosystem, as Python has: built-ins are the standard
   library, community kits are the package index, and rebuilding built-ins as bundled kits keeps the seam honest.
 - D162: themes as DATA (colour/spacing tokens: one schema serves an AI prompt and a manual editor); a kit that changes
-  layout is code and falls under D151's flag. CONTRIBUTING: free forking, AI use allowed, tests + gates + some human
-  review; pull requests sparingly, for the core; contributors pointed to kits; DCO and an AI-disclosure line undecided;
-  a quotation meant for that file is not verified (search when the file is written).
+  layout is code and falls under D151's flag. What is asked of contributors: container.md, "Contribution guide".
 
 ## 6. Open work
 
@@ -320,7 +318,7 @@ The container design (decision C) is closed: D176 and D178-D184, in container.md
 kit, presets and the first-run offer, and moves the native renderer to an opt-in kit at the 4.0 checkpoint.
 1. Which other built-ins become bundled kits, and when. An unconfirmed recommendation: nothing moves until a kit can
    carry Python, then heavy or optional ones first (chemistry engines, Quarto); calc, tables, excerpts and the Obsidian flavour stay in the core. D161 allows calc to move out as opt-out.
-2. Where themes live (data in a kit, or a core setting) and the CONTRIBUTING details (DCO, disclosure).
+2. Where themes live (data in a kit, or a core setting).
 3. What the marketplace route for newer Eisvogel versions looks like.
 4. A physics house style: no single one exists to follow.
 5. A document reached through a symlinked folder: should the `.pdfmd/` walk also look above the path as typed? Today

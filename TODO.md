@@ -61,7 +61,7 @@ a green run of the full tests on that state. Everything else on this page comes 
 
 - [ ] Kits, later: the parts of the format that are missing, and what checks and prompts for them [kits.md: Named settings; Kit options; A kit that carries a Pandoc template; First-use prompt for fetched kits; Checking `requires:`; Typst, HTML and Word parts; `--kit new`, `check` and `pack`]
 - [ ] Finish the kit extension model with code-running kinds, their trust and discovery rules, and the remaining core-to-kit decisions before 4.0 [container.md: Code-running kit kinds] [kits.md: 7. Decisions pending]
-- [ ] Implement kit tier policies and data-only themes, and settle the CONTRIBUTING policy [container.md: Kit tiers; Data-only themes; Contribution guide]
+- [ ] Implement kit tier policies and data-only themes [container.md: Kit tiers; Data-only themes]
 - [ ] Fetch kit dependencies [kits.md: Fetching a kit's dependencies]
 - [ ] Kit container: move chemistry and the engine bridges into kits, add the Quarto and GUI kits, then the kit index, presets, the first-run offer and the installer design [container.md: Chemistry kit; HTML printers and legacy engines as engine cards; LibreOffice and Calibre bridges as engine cards; Quarto kit; GUI kits; Install presets and the first-run offer; Installer for people without a terminal; Kit index and first-use prompt for engine cards] [install.md: Install presets]
 - [ ] Move the native renderer to an opt-in kit at the 4.0 checkpoint [container.md: Native renderer as an opt-in kit]

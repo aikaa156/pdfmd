@@ -149,8 +149,8 @@ Not built. A wish for Colophon 0.6, if it is taken up: after the important work 
   since text on a picture is hard to read. Each picture says which model made it and from which words.
 
 ### Contribution guide
-Not built: there is no `CONTRIBUTING.md`. What it should say is in kits.md section 5; its open points are in kits.md
-section 7.
+Built (2026-12-30): `CONTRIBUTING.md`. Changes to the core are welcome, most of all those that let kits do more, since kits cannot do nearly everything yet; tests come first; a larger piece is
+agreed in an issue before it is built, as a design may exist already; the AI that helped is named in the commit, a local model with its quantisation; no sign-off (DCO).
 
 ### Chemistry kit
 Not built.
