@@ -16,7 +16,7 @@ and PDFs that carry their own restorable source. It comes with [Colophon](#colop
 live view or the finished PDF beside your text.
 
 <!-- contents -->
-**Contents:** [Quick start](#quick-start) · [What sets pdfmd apart](#what-sets-pdfmd-apart) · [Common commands](#common-commands) · [Colophon](#colophon) · [Documentation](#documentation) · [License](#license)
+**Contents:** [Quick start](#quick-start) · [What sets pdfmd apart](#what-sets-pdfmd-apart) · [Common commands](#common-commands) · [Colophon](#colophon) · [Documentation](#documentation) · [Contributing](#contributing) · [License](#license)
 
 <details>
 <summary>All the sections</summary>
@@ -26,6 +26,7 @@ live view or the finished PDF beside your text.
 - [Common commands](#common-commands)
 - [Colophon](#colophon)
 - [Documentation](#documentation)
+- [Contributing](#contributing)
 - [License](#license)
 
 </details>
