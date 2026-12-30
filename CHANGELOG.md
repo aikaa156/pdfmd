@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.130e — 2026-12-30
+
+Pre-edit state: commit `603cfe8c`.
+
+The two slow jobs of the full tests, `linux-pandoc` and `windows-latex`, run a module per core at
+a time with `scripts/test_parallel.py`, as a full run on a Mac does. One test after another they
+took about 50 minutes and about two hours, and a release waits for both.
+
+Not verified: how much faster they are, and whether a test minds its neighbours there, until the
+next run on GitHub.
+
 ## v3.36.130d — 2026-12-30
 
 Pre-edit state: commit `50509567`.

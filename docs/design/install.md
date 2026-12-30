@@ -315,8 +315,8 @@ filters; the short 8.3 name of the folder is the candidate, to be tried on Windo
 
 ### Gating the Windows LaTeX job
 Not built: `windows-latex` runs the whole suite (MiKTeX, Pandoc from Chocolatey) and does not gate.
-- Cost: the Windows suite measured 6,619 s (5,170 tests, 523 skipped, 3.35.56e), and CI time per push is already a
-  concern. Ideas: a marked subset, or split the Linux suite into two or three parallel jobs to pay for it.
+- Cost: one test after another the Windows suite took 5,900 to 8,500 s in December 2026, and a release waits for it although it does not gate.
+  Since 3.36.130e this job and `linux-pandoc` run a module per core at a time (`scripts/test_parallel.py`). Ideas: a marked subset, or split the Linux suite into two or three parallel jobs to pay for it.
 - Traps: Chocolatey can
   report success after installing nothing, so check for the executable; failures in an install step before any test
   (MiKTeX, Poppler) have been runner or package-feed outages: re-run them.

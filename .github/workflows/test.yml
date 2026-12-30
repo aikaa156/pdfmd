@@ -224,8 +224,8 @@ jobs:
         run: |
           ok=; for try in 1 2 3; do if pdfmd --install fonts:stix-two; then ok=1; break; fi; echo "WARN try $try failed (mirrors.ctan.org picks another mirror each time)"; sleep 15; done; [ -n "$ok" ]
       - run: pdfmd --check-dependencies
-      - name: The whole test suite
-        run: python -m unittest discover -s tests -v
+      - name: The whole test suite, a module per core at a time
+        run: python scripts/test_parallel.py
 
   # Gating: lib/pdfmd_inkmd/ is the published inkmd, byte for byte, and the PDF the vendored inkmd makes is the one the golden
   # digest holds (CLAUDE.md: after re-vendoring, `PDFMD_GOLDEN=1 python3 -m unittest discover -s tests` and read what changed).
@@ -363,4 +363,4 @@ jobs:
         run: |
           export PATH="/c/ProgramData/chocolatey/bin:$PATH"
           pdftotext -v 2>&1 | head -1 || true
-          python -m unittest discover -s tests -v
+          python scripts/test_parallel.py
