@@ -2,7 +2,12 @@
 on Windows by .github/workflows/gui-win.yml."""
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +15,7 @@ from pathlib import Path
 import isolation_support  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "lib"))
+sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 HERE = ROOT / "gui/win/installer"
 SCRIPT = (HERE / "colophon.iss").read_text(encoding="utf-8")
 BUILD = (HERE / "build.ps1").read_text(encoding="utf-8")
@@ -82,6 +87,35 @@ class Installer(unittest.TestCase):
         self.assertIn('Tasks: not convert; Flags: deletekey', verb)
         self.assertIn('""{app}\\colophon-win.exe"" --convert ""%1""', verb)
         self.assertIn('ValueName: "MultiSelectModel"; ValueData: "Document"', verb)
+
+    def test_new_document_opens_after_explorer_names_the_copy(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_mdz import workspace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            template = folder / "Colophon.mdz"
+            env = dict(os.environ, PYTHONPATH=str(ROOT), PATH="")
+            self.assertIn("new_document.py", BUILD, "the build must generate the Explorer template")
+            subprocess.run([sys.executable, str(HERE / "new_document.py"), str(template)], env=env, check=True)
+            document = folder / "Заметки.mdz"
+            shutil.copyfile(template, document)
+            with zipfile.ZipFile(document) as archive:
+                self.assertEqual(set(archive.namelist()), {"manifest.json", "untitled.md"})
+                self.assertEqual(archive.read("untitled.md"), b"")
+                manifest = json.loads(archive.read("manifest.json"))
+                self.assertEqual(manifest["entryPoint"], "untitled.md")
+                self.assertNotIn("author", manifest)
+                self.assertNotIn("title", manifest)
+                self.assertEqual(archive.getinfo("untitled.md").date_time, (1980, 1, 1, 0, 0, 0))
+            opened = workspace.open_archive(document, folder / "work")
+            try:
+                self.assertTrue(opened.protected)
+                self.assertEqual(opened.why, "not-saved-here")
+                self.assertEqual(opened.archive.name, "Заметки.mdz")
+                self.assertEqual((opened.folder / "untitled.md").read_bytes(), b"")
+            finally:
+                opened.unlock()
 
     def test_it_takes_no_type_over(self):
         self.assertNotIn("UserChoice", SCRIPT)
