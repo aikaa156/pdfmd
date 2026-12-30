@@ -303,6 +303,9 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
   uses it and not by its kind, contents of no known kind are not opened, and `--hybrid`'s copy goes the same way. A `.doc` or `.rtf` is a web page for LibreOffice only
   when `<` is its first sign (measured with 26.2). A file without such links is given as it is. Tried with LibreOffice 26.2 on 45 small files made for it (`.docx`, `.odt`, `.rtf`, `.doc`, `.pptx`, `.ods`, SVG and web pages inside and
   under an office name). Not tried: files by Word and PowerPoint themselves, Windows, linked sound and film. Not built: LibreOffice's route does not say which picture it did not find.
+- Open faults, seen 2026-12-30: with Pandoc 3.1.3 (CI's older job) seven checks of `tests/test_office_input.py` fail: tables with wide signs come out without cells, an equation
+  in a sentence and one OpenDocument title differ from what the tests expect, and a Rich Text sample keeps only its last line; not looked into, so which are faults and which are only
+  other expectations is open. `x.docx --stop-at markdown -o ../m/x.md` writes a link to `media/` and does not save the pictures beside it.
 - Not built, agreed and not urgent (2026-12-30): slides and sheets into every format. Tried with small files made for it (LibreOffice, Pandoc 3.13):
   - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph. A line of the run says what is lost.
   - `.xls`, `.ods` and `.xlsx`: not through Pandoc, which gives a date as `46143.0` and 1,000 as `1000.0`. pdfmd's own reader for `.csv` blocks (`lib/pdfmd_tables/sheets.py`) reads these files and keeps dates; each sheet becomes a heading and a table.
