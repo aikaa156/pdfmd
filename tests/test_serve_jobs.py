@@ -228,6 +228,48 @@ class Jobs(unittest.TestCase):
         self.assertEqual((status, answer["code"]), (409, "source_changed"))
         self.assertFalse((self.root / "later.txt").exists())
 
+    def test_preview_needs_a_server(self):
+        from pdfmd_serve.commands import _build_answer
+        request = {"file": "report.md", "format": "txt", "keep": False}
+        answer = _build_answer(self.core, json.dumps(request).encode(), None)
+        self.assertEqual(answer["error"]["id"], "needs_server")
+
+    def test_preview_setting(self):
+        from unittest.mock import patch
+        from pdfmd_serve import commands
+        self.addCleanup(os.chdir, Path.cwd())
+        import pdfmd
+        with patch.object(pdfmd, "config_options", return_value={"serve-results": 3}):
+            studio = commands.serve_core(self.root)
+            self.addCleanup(studio.close)
+            self.assertEqual(studio.result_limit, 3)
+
+    def test_oldest_result_expires(self):
+        self.core.result_limit = 2
+        first, second, third = [self.sample_result()["id"] for _ in range(3)]
+        for ident, status in [(first, 404), (second, 200), (third, 200)]:
+            self.assertEqual(self.ask("GET", "/api/result?id=" + ident)[0], status)
+        self.assertEqual(len(list(self.core.shares.rglob("report.txt"))), 2)
+
+    def test_picture_result(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]).with_suffix(''); p.mkdir(); "
+                  "(p/'001.png').write_bytes(b'one'); (p/'002.png').write_bytes(b'two'); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        end = self.events(self.start("report.md", format="png", keep=False))[-1][2]
+        self.assertTrue(end["ok"], end)
+        result = end["result"]
+        url = "/api/result?id=" + result["id"]
+        self.assertEqual(self.ask("GET", url)[1]["files"], ["001.png", "002.png"])
+        self.assertEqual(self.ask("GET", url + "&file=../report.md")[0], 404)
+        self.assertEqual(self.ask("GET", url + "&file=002.png")[1], "two")
+        self.assertEqual(result["size"], 6)
+        body = {"id": result["id"], "output": "report.png"}
+        self.assertEqual(self.ask("POST", "/api/result", body)[0], 200)
+        self.assertEqual((self.root / "report/001.png").read_bytes(), b"one")
+        self.assertEqual(self.ask("POST", "/api/result", body)[0], 409)
+
     def test_result_belongs_only_to_its_server(self):
         result = self.sample_result()
         shared = self.core.shares

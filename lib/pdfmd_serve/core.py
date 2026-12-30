@@ -365,7 +365,7 @@ class Core:
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
                  history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
-                 history_keep_failed: object = ...):
+                 history_keep_failed: object = ..., result_limit: int = 8):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -401,6 +401,7 @@ class Core:
         self.archive_closed = False
         self.archive_links: str | None = None   # what the person wants done with its symbolic links
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
+        self.result_limit = result_limit
         self.results = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):
             from . import share

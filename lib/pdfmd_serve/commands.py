@@ -252,7 +252,7 @@ def serve_core(folder: Path, *, archive=None):
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
                 shares=core.data_root() / "studio" / "shared", read_settings=read_settings,
-                history_page=limit("serve-history-page", HISTORY_PAGE))
+                history_page=limit("serve-history-page", HISTORY_PAGE), result_limit=limit("serve-results", 8) or 1)
 
 
 def page_folder() -> Path:
@@ -303,6 +303,8 @@ def _build_answer(project, raw, profile):
 
     try:
         source, engine, export = project.build_request(parse_body(raw or b""))
+        if "preview" in export:
+            return failure("needs_server", "A preview needs a running studio server.")
         keeps, built_version = serve_history.prepare_build(project, source)
         started = time.monotonic()
         answer = build(source, engine, profile, **export)

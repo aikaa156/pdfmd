@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import share
-from .core import ApiError
+from .core import PAGE_PICTURES, ApiError
 from .jobs import Job
 from .stream import Download
 
@@ -30,6 +30,22 @@ class Result:
     source: Path
     format: str
     original: bytes
+    files: tuple[str, ...] = ()
+
+    def member(self, name=None):
+        path = self.output
+        if self.files:
+            if name not in self.files:
+                raise ApiError(404, "no_page", "No such page.")
+            path = path.with_suffix("") / name
+        if not safe_file(path):
+            raise ApiError(404, "no_result", "This result is no longer available.")
+        return path
+
+
+def safe_file(path):
+    return path.resolve() == path and path.is_file() and path.stat().st_nlink == 1
+
 
 
 class Preview(Job):
@@ -47,14 +63,28 @@ class Preview(Job):
     def _answer(self, printed):
         answer = super()._answer(printed)
         output = self.output
-        if not answer["ok"] or not output.is_file() or output.is_symlink():
+        extension = output.suffix[1:]
+        folder = output.with_suffix("")
+        if not answer["ok"]:
             return self._failed("build-failed", "The preview could not be made.")
         ident = secrets.token_hex(16)
-        info = {"id": ident, "name": output.name, "extension": output.suffix[1:], "size": output.stat().st_size}
+        info = {"id": ident, "name": output.name, "extension": extension}
+        if safe_file(output):
+            info["size"] = output.stat().st_size
+        elif extension in PAGE_PICTURES and folder.resolve() == folder and folder.is_dir():
+            files = sorted(folder.iterdir())
+            if not files or any(p.suffix != output.suffix or not safe_file(p) for p in files):
+                return self._failed("build-failed", "The page pictures could not be read.")
+            self.result.files = tuple(p.name for p in files)
+            info.update(files=self.result.files, size=sum(p.stat().st_size for p in files))
+        else:
+            return self._failed("build-failed", "The preview could not be made.")
         with self.studio.lock:
             if self.stopped or self.studio.closed:
                 return self._stopped()
             self.studio.results[ident] = self.result
+            while len(self.studio.results) > max(1, self.studio.result_limit):
+                remove(self.studio, next(iter(self.studio.results)))
         return {**answer, "result": info}
 
     def _end(self, answer, **kwargs):
@@ -84,7 +114,10 @@ def find(studio, query):
 
 def fetch(studio, query):
     with studio.lock:
-        output = find(studio, query).output
+        result = find(studio, query)
+        if result.files and "file" not in query:
+            return 200, {"files": result.files}
+        output = result.member(query.get("file"))
         file = output.open("rb")
         size = os.fstat(file.fileno()).st_size
         download = Download(file, 0, size, size, False, name=output.name)
@@ -92,11 +125,15 @@ def fetch(studio, query):
         return 200, download
 
 
+def remove(studio, ident):
+    result = studio.results.pop(ident)
+    shutil.rmtree(result.output.parent, ignore_errors=True)
+
+
 def discard(studio, query):
     with studio.lock:
-        output = find(studio, query).output
-        del studio.results[query["id"]]
-        shutil.rmtree(output.parent, ignore_errors=True)
+        find(studio, query)
+        remove(studio, query["id"])
         return 200, {"ok": True}
 
 
@@ -106,6 +143,25 @@ def publish(temp: Path, output: Path):
         temp.rename(output)
     else:
         os.link(temp, output)
+
+
+def publish_folder(temp, output):
+    """A plain POSIX rename could replace an empty folder that just appeared."""
+    if os.name == "nt":
+        temp.rename(output)
+        return
+    import ctypes
+    import sys
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "linux" and hasattr(libc, "renameat2"):
+        status = libc.renameat2(-100, os.fsencode(temp), -100, os.fsencode(output), 1)  # RENAME_NOREPLACE
+    elif sys.platform == "darwin":
+        status = libc.renamex_np(os.fsencode(temp), os.fsencode(output), 4)  # RENAME_EXCL
+    else:
+        raise ApiError(501, "folder", "This system cannot safely publish a folder.")
+    if status:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
 
 
 def save(studio, body):
@@ -125,20 +181,34 @@ def save(studio, body):
             return target
 
         output = check()
-        written = tempfile.NamedTemporaryFile(dir=output.parent, delete=False)
-        temp = Path(written.name)
+        temp = None
         try:
-            with written, result.output.open("rb") as data:
-                shutil.copyfileobj(data, written)
+            if result.files:
+                temp = Path(tempfile.mkdtemp(dir=output.parent))
+                for name in result.files:
+                    shutil.copyfile(result.member(name), temp / name)
+            else:
+                with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as written:
+                    temp = Path(written.name)
+                    with result.member().open("rb") as data:
+                        shutil.copyfileobj(data, written)
             if check() != output:
                 raise ApiError(409, "path", "The destination has changed.")
             try:
-                publish(temp, output)
-                if os.name == "nt":
-                    temp = None  # rename consumed the temporary name
+                if result.files:
+                    output = output.with_suffix("")
+                    publish_folder(temp, output)
+                    temp = None
+                else:
+                    publish(temp, output)
+                    if os.name == "nt":
+                        temp = None  # rename consumed the temporary name
             except FileExistsError:
                 raise ApiError(409, "exists", "The file is there already.", exists=body["output"]) from None
         finally:
             if temp is not None:
-                temp.unlink(missing_ok=True)
-        return 200, {"file": body["output"]}
+                if result.files:
+                    shutil.rmtree(temp, ignore_errors=True)
+                else:
+                    temp.unlink(missing_ok=True)
+        return 200, {"file": output.relative_to(studio.root).as_posix()}
