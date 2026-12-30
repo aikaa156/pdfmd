@@ -86,10 +86,7 @@ public partial class MainWindow : Window
 
         if (_closed) return;
         if (_target.Conversion.Length > 0)
-        {
             await OpenTextAsync(null);
-            await ConvertFilesAsync(_target.Conversion);
-        }
         else if ((archive ?? _target.Archive) is { } open) await OpenArchiveAsync(open);
         else if (_target.Folder is not null) await OpenFolderAsync(_target.Folder, _target.File);
         else

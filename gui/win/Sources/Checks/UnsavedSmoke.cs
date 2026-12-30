@@ -74,19 +74,26 @@ internal static class UnsavedSmoke
         var converter = Window("--convert", report, letter);
         converter.Show();
         await converter.StartAsync();
-        checks.Check("Explorer: two outside files in one Convert tab without opening their folder",
-            await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 2", true, Short) &&
-            converter.IsUnsaved && converter.Folder != home, await Smoke.EvalString(converter, "document.body.innerText.slice(0,180)") ?? "");
         var channel = "Smoke" + Guid.NewGuid().ToString("N");
         var hub = new ConvertHub();
         hub.ForwardOrListen([], channel);
-        hub.Ready(converter);
         var third = Path.Combine(home, "third.md");
         File.WriteAllText(third, "# Another");
         var accepted = await Task.Run(() => new ConvertHub().ForwardOrListen([third], channel));
+        hub.Ready(converter, [report, letter]);
+        checks.Check("Explorer: the source folder stays out of the project", converter.IsUnsaved && converter.Folder != home, converter.Title);
         checks.Check("Explorer: a later command reaches the open window", accepted &&
             await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 3", true, Short),
             "the same tab should have all three files");
+        checks.Check("Explorer: the initial selection and arrivals during startup are selected together",
+            await converter.EvalBoolAsync("document.querySelectorAll('.convertTab .cvPaper[aria-pressed=true]').length === 3") == true,
+            "some files were left out of the batch");
+        var fourth = Path.Combine(home, "fourth.md");
+        File.WriteAllText(fourth, "# Fourth");
+        checks.Check("Explorer: a new selection joins the same tab after startup",
+            await Task.Run(() => new ConvertHub().ForwardOrListen([fourth], channel)) &&
+            await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 4", true, Short),
+            "the fourth file did not reach the tab");
         converter.CloseForSmoke();
         await Gone(converter);
 

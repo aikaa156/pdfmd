@@ -13,8 +13,9 @@ internal sealed class ConvertHub
     internal bool ForwardOrListen(string[] files, string channel = "Convert") =>
         ReaderHub.ForwardOrListen(channel, files.Length == 0 ? null : JsonSerializer.Serialize(files), Receive);
 
-    internal void Ready(MainWindow window)
+    internal void Ready(MainWindow window, string[] initial)
     {
+        _pending.InsertRange(0, initial);
         _window = window;
         _ = SendAsync();
     }
