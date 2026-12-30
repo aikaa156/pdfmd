@@ -1,5 +1,34 @@
 # Changelog — pdfmd.py
 
+## v3.36.112 — 2026-12-30
+
+Pre-edit state: commit `0f1a4826`.
+
+**Files from outside the project: what a second review found.** The repairs of 3.36.109
+kept out what was known to be bad; three ways round them were found. Now only what is
+known to be good goes on.
+
+- **A formula could still run code of Typst with Pandoc 3.1.3**, which writes a backslash
+  into Typst's text as it is, so that it takes the closing quote with it. The commands that
+  make a backslash, a number sign or a quote are off the list, and a formula goes on only
+  after Pandoc has written it for Typst and that text was checked: strings that end where
+  they seem to, no code but Pandoc's own. The installed Pandoc 3.13 let one through too
+  (`\operatorname{\setminus}`).
+- **Drawings that hid what they load:** attributes declared in the drawing's head, a mark
+  that made it look like an EMF picture, and a name with a letter beyond ASCII. The first
+  and the last are closed for drawings in office files too. A picture of a stranger's text
+  is now one of a known kind or a drawing that can be read; anything else is left out, and
+  a broken ZIP that calls itself a picture no longer ends the run with a traceback.
+- A style sheet in a drawing loses the rules that load something and keeps the others; a
+  font that the drawing holds itself stays. What was taken out is named, as `drawings`.
+- Two HTML tables one after the other became one, and the text between them stood behind
+  it. They stay two, in order.
+- The units of siunitx (`\kilo\gram`) are known, and its commands for ranges.
+- `title: null` in the front matter is empty again, and `toc: yes` is a switch.
+- A text of many open tables took minutes; the ends are now looked up in one pass.
+
+Tests: tests/test_outside.py (34, seven of them new).
+
 ## v3.36.111 — 2026-12-30
 
 Pre-edit state: commit `0870dcd5`.

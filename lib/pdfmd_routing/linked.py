@@ -63,8 +63,13 @@ ZIP, OLE2 = b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 OLD = (b"\x09\x00", b"\x09\x02", b"\x09\x04", b"\x09\x08", b"\xdb\xa5", b"\x9b\xa5", b"\x31\xbe")      # Excel and Word before 1997
 LOADS = frozenset({"href", "src", "image-data", "data", "background"})      # attributes whose value LibreOffice may load
 RASTER = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\0", b"MM\0*")
-SVG = re.compile(rb"(?i)<(?:[\w.-]+:)?svg[\s>/]|<!doctype\s+svg")
-OWN_PART = re.compile(r"""(?i)url\(\s*(?:"#[^"()\\]*"|'#[^'()\\]*'|#[^"'()\\\s]*)\s*\)""")
+SVG = re.compile(rb"(?i)<(?:[^\s<>/:\"'=]+:)?svg[\s>/]|<!doctype\s+svg")
+# How the pictures that hold only points begin; what is neither one of these nor a drawing that can be read is no picture from a stranger
+POINTS = (*RASTER, b"BM", b"\0\0\1\0")
+OWN_PART = re.compile(r"""(?i)url\(\s*(?:"#[^"()\\]*"|'#[^'()\\]*'|#[^"'()\\\s]*|(["']?)data:(?:font/|application/(?:x-)?font)[\w.+;=-]*,[A-Za-z0-9+/=%\s]*\1)\s*\)""")
+# What stands in a style sheet as words, and the rules that may go without the rest: a font or a sheet that is loaded
+CSS_WORDS = re.compile(r"""/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'""", re.S)
+CSS_RULE = re.compile(r"""(?i)@import(?:[^;{}"'/]|"[^"\\\n]*"|'[^'\\\n]*')*;|@font-face\s*\{(?:[^{}"'/]|"[^"\\\n]*"|'[^'\\\n]*'|/(?!\*))*\}""")
 LOADING_STYLE = re.compile(r"(?i)\b(?:url|src|image|image-set)\s*\(|@import|\\[0-9a-f]")       # a backslash writes a letter of these in another way
 MARK = re.compile(rb"(?i)<(?:[a-z!?/])")
 LOADING = re.compile(rb"(?i)src|background|url|import|data|file:|link|code|://|object|embed|frame|\\\\")      # a page without any of these loads nothing
@@ -180,8 +185,8 @@ def _utf8(data: bytes) -> bytes:
 
 def _tags(data: bytes, change, held=None, sheet=None) -> bytes:
     """The XML with the start tags that `change(name, attributes)` gives anew, and with what `held(bytes)` makes of a file that stands in
-    the text as base64. With `sheet` it is a picture: a style element whose text `sheet` refuses is emptied, and what names a style sheet
-    or a part of the picture outside the elements is gone or refused. Every other byte stays."""
+    the text as base64. With `sheet` it is a picture: a style element holds what `sheet(text)` gives for its text (None: it stays), and what names a
+    style sheet or a part of the picture outside the elements is gone or refused. Every other byte stays."""
     data, cuts, inside = _utf8(data), [], []
     parser = expat.ParserCreate()
     parser.buffer_text = True
@@ -196,7 +201,7 @@ def _tags(data: bytes, change, held=None, sheet=None) -> bytes:
         if held is not None and name.split(":")[-1] in BINARY:
             inside[:] = [end or TAG.match(data, at).end(), []]
             parser.CharacterDataHandler = inside[1].append
-        if sheet is not None and name.split(":")[-1].lower() == "style":
+        if sheet is not None and not inside and name.split(":")[-1].lower() == "style":
             if not styles:
                 parser.CharacterDataHandler = words.append
             styles.append(end or TAG.match(data, at).end())
@@ -213,9 +218,9 @@ def _tags(data: bytes, change, held=None, sheet=None) -> bytes:
             begin = styles.pop()
             if not styles:
                 parser.CharacterDataHandler = None
-                if not sheet("".join(words)) and begin <= parser.CurrentByteIndex:
+                if (text := sheet("".join(words))) is not None and begin <= parser.CurrentByteIndex:
                     cuts[:] = [cut for cut in cuts if cut[0] < begin]
-                    cuts.append((begin, parser.CurrentByteIndex, b""))
+                    cuts.append((begin, parser.CurrentByteIndex, html.escape(text, quote=False).encode("utf-8")))
                 words.clear()
 
     def instruction(name, _):
@@ -227,7 +232,11 @@ def _tags(data: bytes, change, held=None, sheet=None) -> bytes:
         if value is None:
             raise ValueError(f"the picture takes {name} from another file")
 
+    def attributes_declared(*_):
+        raise ValueError("the text gives its tags attributes that do not stand in them")      # the next program would add them again
+
     styles, words = [], []
+    parser.AttlistDeclHandler = attributes_declared
     if sheet is not None:
         parser.ProcessingInstructionHandler, parser.EntityDeclHandler = instruction, entity
     parser.StartElementHandler, parser.EndElementHandler = start, stop
@@ -324,10 +333,10 @@ def _inside(name: str, members: frozenset = frozenset(), folder: str = "") -> bo
     return full in members or any(member.startswith(full + "/") for member in members)
 
 
-def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0) -> tuple[bytes, list[str]]:
+def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0, *, drawing: bool = False) -> tuple[bytes, list[str]]:
     """OpenDocument's XML or an SVG picture without the names of files outside, in its style sheets too. The target of a link that a reader
     follows stays."""
-    left, picture = [], SVG.search(data.replace(b"\0", b"")) is not None
+    left, picture = [], drawing or SVG.search(data.replace(b"\0", b"")) is not None
 
     def drawn(name, attributes):
         new = dict(attributes)
@@ -352,21 +361,27 @@ def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "
         return after
 
     def quiet(text):
-        """Whether a style names nothing but parts of the same picture."""
+        """Whether a style names nothing but parts of the same picture and fonts that it holds."""
         return not LOADING_STYLE.search(OWN_PART.sub("", text))
 
+    def harmless(text):
+        """The same for a whole sheet, where words and comments may say what they like; an escape anywhere else spells a word in another way."""
+        bare = CSS_WORDS.sub("", OWN_PART.sub("", text))
+        return quiet(bare) and not re.search(r"""["'\\]|/\*""", bare) and not re.search(r"""(?i)@import|url\(\s*["']|\b(?:src|image|image-set)\s*\(""", OWN_PART.sub("", text))
+
     def sheet(text):
-        if quiet(text) and "\\" not in text:
-            return True
+        if harmless(text):
+            return None
         left.append("a style")
-        return False
+        rest = CSS_RULE.sub(lambda rule: rule[0] if harmless(rule[0]) else "", text)
+        return rest if harmless(rest) else ""
 
     return _tags(data, drawn, held, sheet if picture else None), left
 
 
 def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
     """A picture or a document inside another file, by what it is and not by what it is called: closed, or empty when it cannot be read."""
-    if data.startswith(RASTER) or data[40:44] == b" EMF":
+    if data.startswith(RASTER) or (data[:4] == b"\1\0\0\0" and data[40:44] == b" EMF"):
         return data, []
     if depth > DEPTH:
         return b"", []
@@ -382,7 +397,10 @@ def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
         return (data if after == inner else gzip.compress(after)), left
     if data[:4] == ZIP:
         made = io.BytesIO()
-        changed, left = _package(io.BytesIO(data), made, depth + 1)
+        try:
+            changed, left = _package(io.BytesIO(data), made, depth + 1)
+        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError, zlib.error):       # broken, or closed with a password
+            return b"", []
         return (made.getvalue() if changed else data), left
     if rich_text(data):
         return fields_off(data)
@@ -392,6 +410,27 @@ def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
         except (expat.ExpatError, AttributeError, ValueError, LookupError):
             return b"", ["a drawing"]
     return data, []
+
+
+def only_picture(data: bytes) -> tuple[bytes, list[str]]:
+    """A picture from a stranger's file: one made of points as it is, a drawing closed, and empty when it is neither. `_content` lets through what
+    it does not know, because an office file holds many kinds; here nothing passes that this does not know."""
+    if data.startswith(POINTS) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP") or data[4:8] == b"ftyp":
+        return data, []
+    if data[:2] == b"\x1f\x8b":
+        unpacker = zlib.decompressobj(31)
+        try:
+            data = unpacker.decompress(data, UNPACKED)
+        except zlib.error:
+            return b"", []
+        if unpacker.unconsumed_tail:
+            return b"", []
+    if _root(data) != "svg":
+        return b"", []
+    try:
+        return markup_closed(data, drawing=True)
+    except (expat.ExpatError, AttributeError, ValueError, LookupError):
+        return b"", []
 
 
 def _used(part: bytes) -> set[str]:

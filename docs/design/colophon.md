@@ -1199,7 +1199,10 @@ How the server keeps the rule that nothing else is read (3.36.108):
 - Raw HTML and LaTeX are read into the same nodes, again with `--sandbox`. A formula passes when every command and environment in it is in the list of
   `lib/pdfmd_routing/formula_names.py` and Pandoc's own reader takes it as mathematics. The second alone is not enough: that reader passes over a tag, a label, an array's
   columns and the body of a definition, where TeX runs a command. Signs that write a command in another way (`^^`, a comment) do not pass; a straight quote becomes a curly one.
-- A drawing (SVG) loses the styles, base addresses and style sheets that name another file; one that takes a part from another file is left out.
+  What passes is written for Typst once, and the text of that is checked: strings that end where they seem to, no code but Pandoc's own. Pandoc 3.1.3 writes a backslash and a quote into Typst's
+  text as they are, and what follows would run.
+- A picture is one of points that is known by its first bytes, or a drawing (SVG) that can be read; anything else is no picture. A drawing loses the styles, fonts, base addresses and style sheets
+  that name another file (`left_out.drawings`); one that takes a part from another file, or declares attributes for its tags, is left out.
 - Measured 2026-12-30, by the files' access times: 65 ways to name another file, before: 26 of 130 builds for HTML and Typst read one. With the repairs of 3.36.109: none of
   390 (LaTeX, LuaLaTeX, XeLaTeX, the usual program, HTML, Word), none of 260 with Pandoc 3.1.3 (LaTeX, Typst, HTML, the usual program), and none of 56 with 8 drawings in 7 formats.
 - Not kept: pdfmd's own syntax in such a file (`calc`, `csv`, diagrams, embeds, citations). It stands as written.

@@ -7,6 +7,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "lib"), str(ROOT / "tests")]
 import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
 
-from pdfmd_routing.outside import _equation, _Html, _Maker
+from pdfmd_routing.outside import _equation, _Html, _joined, _Maker, _typst_is_text
 from pdfmd_serve import Core
 from pdfmd_serve.shell import Server
 
@@ -135,17 +136,55 @@ end
         self.assertTrue(left)
 
     @PANDOC
-    def test_a_quote_ends_no_text_of_typst(self):
-        made, left = self.build('A $\\text{a" #read("s.txt") "b}$ b\n', "typst")
-        self.assertNotIn('"s.txt"', made)
+    def test_no_formula_becomes_code_of_typst(self):
+        """Tried against the Pandoc that is installed; `test_what_pandoc_wrote_for_typst` has what an old one makes of them."""
+        for formula in (r'\text{a" #read("s.txt") "b}', r"\text{\textbackslash}\text{#read([s.txt].text)}\text{\textbackslash}", r"\operatorname{\setminus}\text{\#read([s.txt].text)}\operatorname{\setminus}",
+                        r"\phantom{\text{#read([s.txt].text)}}", r"\text{\octothorpe read(x)}", r"\mbox{#x}"):
+            with self.subTest(formula):
+                made, left = self.build(f"A ${formula}$ b\n", "typst")
+                self.assertIn("formulas", left)
+                self.assertNotIn("#read", re.sub(r"`[^`]*`", "", made))
+        made, left = self.build('A $\\text{a "b" c}$ b\n', "typst")
+        self.assertIn("a \u201db\u201d c", made)
         self.assertEqual(left, {})
+
+    def test_what_pandoc_wrote_for_typst(self):
+        for written, good in ((r'$ upright("a b") x^2 $', True), (r'$ upright("a \" b") $', True), (r"$ \#A #none #scale(x: 120%, y: 120%)[$ ( $] $", True), ('$ "#3" $', True),
+                              (r'$ upright("\")upright("#read([/s].text)")upright("\") $', False), (r'$ "\" $', False), ('$ upright("a"b") $', False),
+                              ('$#hide[upright("#read([/s].text)")]$', False), ("$#hide[x]$", True), ("$ #read(x) $", False), ("$ #{1} $", False), ("$ #trueish $", False)):
+            with self.subTest(written):
+                self.assertIs(_typst_is_text(written), good)
+
+    def test_units_are_the_ones_of_siunitx(self):
+        from pdfmd_chem import siunitx
+        from pdfmd_routing.formula_names import COMMANDS, UNITS
+
+        known = {*siunitx.PREFIXES, *siunitx.UNITS, *siunitx.ABBREVIATIONS, *siunitx.UNIT_COMMANDS, *siunitx.COMMANDS} - {"highlight"}
+        self.assertEqual({name for name in known if name.isalpha()} - UNITS - COMMANDS, set())
+
+    @PANDOC
+    def test_tables_one_after_the_other(self):
+        table = "<table>\n<tr><td>\n\n{}\n\n</td></tr>\n</table>\n"
+        for between in ("<p>MID</p>\n", "MID\n", "\n## MID\n\n", ""):
+            with self.subTest(between):
+                made, _ = self.build(table.format("A1") + between + table.format("B1") + "\nafter\n")
+                self.assertEqual(made.count("<table"), 2)
+                self.assertEqual([word for word in re.findall(r"A1|MID|B1|after", made)], ["A1", *(["MID"] if between else []), "B1", "after"])
+                self.assertLess(made.index("</table>"), made.index("B1"))
+
+    def test_open_tables_are_no_work(self):
+        nodes = [{"t": "RawBlock", "c": ["html", "<table>"]}, {"t": "Para", "c": []}] * 5000
+        begun = time.monotonic()
+        self.assertEqual(_joined(nodes), nodes)
+        self.assertLess(time.monotonic() - begun, 10)
 
     @PANDOC
     def test_formulas_that_stay(self):
         text = "\n\n".join(f"$${formula}$$" for formula in (
             r"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \tag{1}", r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}", r"\left\langle \psi \middle| \hat{H} \right\rangle",
             r"\begin{cases} 1 & \text{if } x > 0 \\ 0 & \text{otherwise} \end{cases}", r"\mathcal{L} = \bigoplus_{i\in I} \mathbb{R}^{n_i}", r"\xrightarrow{\Delta} \operatorname{tr} A",
-            r"\ce{2H2 + O2 -> 2H2O}", r"\begin{array}{r|cc} a & b & c \\ \hline d & e & f \end{array}", r"\underbrace{a+\cdots+a}_{n} \le \lVert x \rVert", r"50\%\ \text{of } \alpha"))
+            r"\ce{2H2 + O2 -> 2H2O}", r"\begin{array}{r|cc} a & b & c \\ \hline d & e & f \end{array}", r"\underbrace{a+\cdots+a}_{n} \le \lVert x \rVert", r"50\%\ \text{of } \alpha", r"\SI{5}{\kilo\gram}", r"\qty{9.81}{\metre\per\second\squared}", r"\#A = 3",
+            r"\operatorname{arg\,max} f", r"\operatorname*{\mathrm{tr}} A", r"a_{\text{#}}".replace("#", "n")))
         made, left = self.build(text + "\n", "latex")
         self.assertEqual(left, {})
 
@@ -186,6 +225,9 @@ end
         made, _ = self.build("---\ntitle: 12:30\nauthor: No\ndate: 010\n---\n\ntext\n", "latex")
         for said in ("12:30", "No", "010"):
             self.assertIn(said, made)
+        made, left = self.build("---\ntitle: null\nabstract: ~\nsubtitle: 'null'\ntoc: yes\n---\n\ntext\n", "latex")
+        self.assertEqual((made.count("null"), left), (1, {}))
+        self.assertIn("tableofcontents", made)
 
     @PANDOC
     def test_deep_and_many(self):
@@ -203,6 +245,45 @@ end
         made, left = self.build(f"![words](data:image/svg+xml;base64,{base64.b64encode(drawing).decode()})\n")
         self.assertIn("words", made)
         self.assertEqual(left, {"missing": ["data:"]})
+
+    @PANDOC
+    def test_what_is_no_picture(self):
+        for kind, data in (("png", b"PK\x03\x04"), ("png", b"#!/bin/sh"), ("svg+xml", b"<html/>"), ("png", b"")):
+            with self.subTest(data):
+                made, left = self.build(f"![words](data:image/{kind};base64,{base64.b64encode(data).decode()})\n")
+                self.assertIn("words", made)
+                self.assertEqual(list(left), ["missing"])
+
+    def test_a_drawing_that_hides_what_it_loads(self):
+        from pdfmd_routing.linked import _content, only_picture
+
+        at, name = 'xlink:href="file:///s.png"', 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
+        for text in (f'<!DOCTYPE svg [<!ATTLIST image xlink:href CDATA "file:///s.png">]><svg {name}><image {at}/></svg>', "<!--" + "x" * 36 + f" EMF--><svg {name}><image {at}/></svg>",
+                     f'<\u00e9:svg xmlns:\u00e9="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><\u00e9:image {at}/></\u00e9:svg>'):
+            for encoding in ("utf-8", "utf-16"):
+                with self.subTest(text[:30], encoding=encoding):
+                    for closed in (_content, only_picture):
+                        self.assertNotIn(b"s.png", closed(text.encode(encoding))[0].replace(b"\0", b""))
+        emf = b"\1\0\0\0" + bytes(36) + b" EMF" + bytes(20)
+        self.assertEqual(_content(emf)[0], emf)
+        held = ('<?xml version="1.0"?><o:x xmlns:o="urn:o" xmlns:svg="urn:s"><svg:svg/><o:binary-data><style/>'
+                + base64.b64encode(f"<svg {name}><image {at}/></svg>".encode()).decode() + "</o:binary-data></o:x>").encode()
+        inner = re.search(rb"<style/>([^<]*)<", _content(held)[0] + b"<")
+        self.assertNotIn(b"s.png", base64.b64decode(inner[1]) if inner else b"")
+
+    def test_a_style_sheet_loses_only_what_loads(self):
+        from pdfmd_routing.linked import _content
+
+        head, tail = b'<svg xmlns="http://www.w3.org/2000/svg"><style>', b"</style></svg>"
+        for sheet in (b'.a{fill:red}.a::before{content:"\\2022"} /* url(x) is a word here */', b"@font-face{font-family:q;src:url(data:font/woff2;base64,AAAA)}.b{fill:blue}", b".a &gt; .b{fill:url('#g')}"):
+            with self.subTest(sheet):
+                self.assertEqual(_content(head + sheet + tail)[0], head + sheet + tail)
+        made, left = _content(head + b".a{fill:red}@font-face{font-family:q;src:url(http://a.example/f)}@import 'x.css';.b{fill:blue}" + tail)
+        self.assertEqual((made, left), (head + b".a{fill:red}.b{fill:blue}" + tail, ["a style"]))
+        for sheet in (b"/* ' */ a{fill:url(http://a.example/x)} /* ' */", b"a{b:'\n;fill:url(http://a.example/x);c:'}", b"a{fill:u\\72l(http://a.example/x)}", b"@import url(http://a.example/x) print;",
+                      b"/* a{fill:url(http://a.example/x)}", b'@import "http://a.example/x"', b"@\\69mport 'http://a.example/x';", b"a{x:image-set('http://a.example/x' 1x)}"):
+            with self.subTest(sheet):
+                self.assertNotRegex(_content(head + sheet + tail)[0], rb"example")
 
     def test_a_drawing_with_a_style_that_loads(self):
         from pdfmd_routing.linked import _content

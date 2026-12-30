@@ -6862,7 +6862,7 @@ tables, code, formulas and pictures that were found: no filter, setting, bibliog
 LaTeX tables, equations and emphasis are read as such; other raw code is left out. A formula goes on when it uses only commands of mathematics that are known here and Pandoc reads it (`\ce{...}` too), otherwise it stands as
 code; one that defines a command does not go on. A drawing loses the styles that name another file. The front matter keeps `title`, `subtitle`, `author`, `date`, `abstract`, `keywords`, `subject`, `description`, `lang`, `papersize`, `fontsize`, `toc`,
 `toc-depth` and `numbersections`. pdfmd's own syntax (`calc`, `csv` blocks, diagrams, embeds) stands as written. The answer of the job says in `left_out` what is not in the result, by kind:
-`missing` and `web` (pictures), `latex`, `html`, `formulas`, `citations`, `settings`, each a list; the log says it as `outside-left-out`.
+`missing` and `web` (pictures), `drawings` (those that lost a part that loads a file), `latex`, `html`, `formulas`, `citations`, `settings`, each a list; the log says it as `outside-left-out`.
 `serve-outside-files` (500, pictures counted) and `serve-outside-mb` (500, together) bound what is held; for both, 0 = none is taken in and a negative
 number = no limit.
 

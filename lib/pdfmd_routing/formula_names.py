@@ -1,29 +1,30 @@
 """The commands and environments that a formula of a file from outside may use (`outside.py`): the symbols that unicode-math and the AMS
 packages define and Pandoc reads, and what builds a formula of them. None of them reads a file, defines a command or runs one.
 
+A name that puts a backslash, a number sign or a straight quote into text is not here: an old Pandoc writes those into Typst's text unescaped.
 A name is added here only when that is true of it, also of what it does with its arguments, in LaTeX, ConTeXt and Typst's Pandoc writer."""
 
 COMMANDS = frozenset("""
-AA APLboxquestion APLboxupcaret APLcomment APLdownarrowbox APLinput APLinv APLleftarrowbox APLlog APLnotbackslash APLnotslash APLrightarrowbox
+AA AE APLboxquestion APLboxupcaret APLcomment APLdownarrowbox APLinput APLinv APLleftarrowbox APLlog APLnotbackslash APLnotslash APLrightarrowbox
 APLuparrowbox Alpha Angstroem Angstrom Aries Barv BbbA BbbB BbbC BbbD BbbE BbbF BbbG BbbGamma BbbH BbbI BbbJ BbbK BbbL BbbM BbbN BbbO BbbP BbbPi BbbQ
 BbbR BbbS BbbT BbbU BbbV BbbW BbbX BbbY BbbZ Bbba Bbbb Bbbc Bbbd Bbbe Bbbeight Bbbf Bbbfive Bbbfour Bbbg Bbbgamma Bbbh Bbbi Bbbj Bbbk Bbbl Bbbm Bbbn
 Bbbnine Bbbo Bbbone Bbbp Bbbpi Bbbq Bbbr Bbbs Bbbseven Bbbsix Bbbsum Bbbt Bbbthree Bbbtwo Bbbu Bbbv Bbbw Bbbx Bbby Bbbz Bbbzero Beta Big Bigg Biggl
 Biggm Biggr Bigl Bigm Bigr Bot Box Bumpeq CIRCLE Cap CapitalDifferentialD CheckedBox Chi Circle Colon Coloneq Coloneqq ComplexI ComplexJ Cup DDDot
 DDot DDownarrow DashV DashVDash Dashv Ddownarrow Delta Diamond Diamondblack Diamonddot DifferentialD Digamma Dot Doteq DownArrowBar DownLeftTeeVector
 DownLeftVectorBar DownRightTeeVector DownRightVectorBar Downarrow Epsilon Equal Equiv Eta Euler Eulerconst Exclam ExponetialE Finv Game Gamma Gemini
-GreaterLess Gt HBar Hermaphrodite Im Iota Join Jupiter Kappa Koppa L LEFTCIRCLE LEFTcircle LHD LLeftarrow LVec Lambda Lbag Lbrack Lbrbrak Ldsh
+GreaterLess Gt HBar Hermaphrodite Im Iota Join Jupiter Kappa Koppa LEFTCIRCLE LEFTcircle LHD LLeftarrow LVec Lambda Lbag Lbrack Lbrbrak Ldsh
 LeftArrowBar LeftDownTeeVector LeftDownVectorBar LeftTeeVector LeftTriangleBar LeftUpTeeVector LeftUpVectorBar LeftVectorBar Leftarrow Leftrightarrow
 Leo Libra Lleftarrow Longleftarrow Longleftrightarrow Longmappedfrom Longmapsfrom Longmapsto Longrightarrow Lparen Lparengtr Lsh Lt Lvzigzag
 Mappedfrom MapsDown MapsUp Mapsfrom Mapsto Mars Mercury Mho Micro Nearrow Neptune NestedGreaterGreater NestedLessLess Not NotGreaterLess
-NotGreaterTilde NotLeftTriangle NotLessTilde NotRightTriangle Nwarrow O Omega Omicron Otimes P Perp Phi Pi Planckconst Pluto Pr Prec
+NotGreaterTilde NotLeftTriangle NotLessTilde NotRightTriangle Nwarrow O OE Omega Omicron Otimes P Perp Phi Pi Planckconst Pluto Pr Prec
 PrecedesSlantEqual PrecedesTilde PropertyLine Proportion Psi QED Qoppa Question RHD RIGHTCIRCLE RIGHTcircle RRightarrow Rbag Rbrack Rbrbrak Rdsh Re
 Rho RightArrowBar RightDownTeeVector RightDownVectorBar RightTeeVector RightTriangleBar RightUpTeeVector RightUpVectorBar RightVectorBar Rightarrow
-Rparen Rparenless Rrightarrow Rsh Rvzigzag S SI Same Sampi Saturn Scorpio Searrow Sigma Sqcap Sqcup Square Stigma Subset Succ SucceedsSlantEqual
+Rparen Rparenless Rrightarrow Rsh Rvzigzag S Same Sampi Saturn Scorpio Searrow Sigma Sqcap Sqcup Square Stigma Subset Succ SucceedsSlantEqual
 SucceedsTilde Sun Supset Swarrow Tau Taurus Theta Top UUparrow UpArrowBar Uparrow Updownarrow Upsilon Uranus Uuparrow VDash VERT Vbar Vdash Vec Vee
 Venus Vert Vvdash Vvert Wedge XBox Xi Yup Zbar Zeta aa accurrent acidfree acute acwcirclearrow acwgapcirclearrow acwleftarcarrow acwopencirclearrow
-acwoverarcarrow acwunderarcarrow adots aleph alpha amalg ampersand ang angdnr angle angles angleubar annuity apprge apprle approx approxeq approxeqq
-approxident aquarius arccos arceq arcsin arctan arg aries arrowbullet assert ast asteq asteraccent astrosun asymp atop atsign awint bNot backcong
-backdprime backepsilon backprime backsim backsimeq backslash backtrprime bagmember ballotcheck ballotx bangle bar barV barcap barcup
+acwoverarcarrow acwunderarcarrow adots ae aleph allowbreak alpha amalg ampersand angdnr angle angles angleubar annuity apprge apprle approx approxeq
+approxeqq approxident aquarius arccos arceq arcsin arctan arg aries arrowbullet assert ast asteq asteraccent astrosun asymp atop atsign awint b bNot
+backcong backdprime backepsilon backprime backsim backsimeq backslash backtrprime bagmember ballotcheck ballotx bangle barV barcap barcup
 bardownharpoonleft bardownharpoonright barin barleftarrow barleftarrowrightarrowba barleftharpoon barleftharpoondown barleftharpoonup
 barovernorthwestarrow barrightarrowdiamond barrightharpoon barrightharpoondown barrightharpoonup baruparrow barupharpoonleft barupharpoonright barvee
 barwedge bbrktbrk bcancel bdtriplevdash because begin benzenr beta beth between bf big bigblacktriangledown bigblacktriangleup bigbot bigcap bigcirc
@@ -34,7 +35,7 @@ blackinwhitediamond blackinwhitesquare blacklefthalfcircle blacklozenge blackpoi
 blacksquare blacktriangle blacktriangledown blacktriangleleft blacktriangleright blacktriangleup blkhorzoval blkvertoval blockfull blockhalfshaded
 blocklefthalf blocklowhalf blockqtrshaded blockrighthalf blockthreeqtrshaded blockuphalf bm bmod boldsymbol bot botsemicircle bowtie boxast boxbar
 boxbox boxbslash boxcircle boxdiag boxdot boxed boxminus boxonbox boxplus boxslash boxtimes brace brack breve bsimilarleftarrow bsimilarrightarrow
-bsolhsub btimes bullet bullseye bumpeq bumpeqq buni c cal cancel cancer candra cap capbarcup capdot capovercup capricornus capwedge caretinsert
+bsolhsub btimes bullet bullseye bumpeq bumpeqq buni c cal cancer candra cap capbarcup capdot capovercup capricornus capwedge caretinsert
 carriagereturn cat ccwundercurvearrow cdot cdotp cdots ce cent centerdot cfrac check checkmark chi choose cirE cirbot circ circeq circlearrowleft
 circlearrowright circlebottomhalfblack circledR circledast circledbslash circledbullet circledcirc circleddash circledequal circledgtr circledless
 circledownarrow circledparallel circledrightdot circledstar circledtwodots circledvert circledwhitebullet circlehbar circlelefthalfblack circlellquad
@@ -43,7 +44,7 @@ cirfnint cirmid cirscir cline clockoint closedvarcap closedvarcup closedvarcupsm
 commaminus comp complement concavediamond concavediamondtickleft concavediamondtickright cong congdot conictaper conjquant coprod corresponds cos cosh
 cot coth cr csc csub csube csup csupe cuberoot cup cupbarcap cupdot cupleftarrow cupovercap cupvee curlyeqprec curlyeqsucc curlyvee curlywedge
 curvearrowleft curvearrowleftplus curvearrowright curvearrowrightminus cwcirclearrow cwgapcirclearrow cwopencirclearrow cwrightarcarrow
-cwundercurvearrow dag dagger daleth danger dashV dashVdash dasharrow dashcolon dashleftarrow dashleftharpoondown dashrightarrow dashrightharpoondown
+cwundercurvearrow d dag dagger daleth danger dashV dashVdash dasharrow dashcolon dashleftarrow dashleftharpoondown dashrightarrow dashrightharpoondown
 dashv dbinom dbkarow dbloint ddag ddagger ddddot dddot ddot ddots ddotseq deg delta det dfrac diagdown diagup diameter diamond diamondbotblack
 diamondcdot diamondleftarrow diamondleftarrowbar diamondleftblack diamondrightblack diamondsuit diamondtopblack dicei diceii diceiii diceiv dicev
 dicevi digamma dim dingasterisk dint disin disjquant displaylimits displaystyle div divideontimes divslash dlsh dot doteq doteqdot dotequal dotequiv
@@ -63,7 +64,7 @@ hide hknearrow hknwarrow hksearow hkswarow hline hom hookleftarrow hookrightarro
 hslash hspace hyphenbullet hzigzag i iddots iff iiiint iiint iinfin iint imageof imath impliedby implies in increment inf infty injlim int intBar
 intbar intbottom intcap intclockwise intcup intercal interleave intertext intextender intlarhk intprod intprodr inttop intx invamp inversebullet
 inversewhitecircle invlazys invneg invnot invsmileface invwhitelowerhalfcircle invwhiteupperhalfcircle iota isinE isindot isinobar isins isinvb it j
-jmath jupiter kappa ker kern kernelcontraction koppa l lAngle lBrace lBrack lParen lVert label lambda land lang langle langledot laplac lat late lbag
+jmath jupiter k kappa ker kern kernelcontraction koppa lAngle lBrace lBrack lParen lVert label lambda land lang langle langledot laplac lat late lbag
 lblkbrbrak lblot lbrace lbracelend lbracemid lbraceuend lbrack lbrackextender lbracklend lbracklltick lbrackubar lbrackuend lbrackultick lbrbrak lceil
 lcurvyangle ldots le leadsto left leftarrow leftarrowapprox leftarrowbackapprox leftarrowbsimilar leftarrowless leftarrowonoplus leftarrowplus
 leftarrowshortrightarrow leftarrowsimilar leftarrowsubset leftarrowtail leftarrowtriangle leftarrowx leftbarharpoon leftbkarrow leftcurvedarrow
@@ -147,54 +148,54 @@ ndres ne nearrow neg negmedspace negthickspace negthinspace neovnwarrow neovsear
 ngtr ngtrless ngtrsim nhVvert nhpar ni nin niobar nis nisd nleftarrow nleftrightarrow nleq nleqslant nless nlessgtr nlesssim nmid nni nolimits
 nonumber not notag notasymp notbackslash notin notni notslash nparallel npolint nprec npreccurlyeq npreceq nrightarrow nrres nsim nsime nsimeq
 nsqsubseteq nsqsupseteq nsubset nsubseteq nsucc nsucccurlyeq nsucceq nsupset nsupseteq ntriangleleft ntrianglelefteq ntriangleright ntrianglerighteq
-nu num numlist nunlhd nunrhd nvDash nvLeftarrow nvLeftrightarrow nvRightarrow nvdash nvinfty nvleftarrow nvleftarrowtail nvleftrightarrow nvrightarrow
+nu nunlhd nunrhd nvDash nvLeftarrow nvLeftrightarrow nvRightarrow nvdash nvinfty nvleftarrow nvleftarrowtail nvleftrightarrow nvrightarrow
 nvrightarrowtail nvtwoheadleftarrow nvtwoheadleftarrowtail nvtwoheadrightarrow nvtwoheadrightarrowtail nwarrow nwovnearrow nwsearrow o obar obot
-obrbrak obslash ocirc ocommatopright octothorpe odiv odot odotslashdot ogreaterthan oiiint oiint oint ointctrclockwise olcross olessthan omega omicron
-ominus operatorname operp oplus opluslhrim oplusrhrim origof oslash otimes otimeshat otimeslhrim otimesrhrim oturnedcomma over overbar overbrace
-overbracket overleftarrow overleftrightarrow overline overparen overrightarrow overset ovhook owns parallel parallelogram parallelogramblack parsim
-partial partialmeetcontraction partialup pencil pentagon pentagonblack percent period perp perps pfun phantom phi pi pinj pisces pitchfork plus
-plusdot pluseqq plushat plussim plussubtwo plustrif pluto pm pmb pmod pod pointint pointright postalmark pounds prec precapprox preccurlyeq preceq
-preceqq precnapprox precneq precneqq precnsim precsim prime prod profline profsurf projlim propto prurel psi psur psurj pu pullback pushout qoppa
-qprime qquad qty quad quarternote questeq rAngle rBrace rBrack rParen rVert radiation rang rangle rangledot rangledownzigzagarrow rbag rblkbrbrak
-rblot rbrace rbracelend rbracemid rbraceuend rbrack rbrackextender rbracklend rbracklrtick rbrackubar rbrackuend rbrackurtick rbrbrak rceil
-rcurvyangle rdiagovfdiag rdiagovsearrow recycle rel restriction revangle revangleubar revemptyset revequilibrium revnmid rfbowtie rfloor rftimes
-rgroup rhd rho right rightangle rightanglemdot rightanglesqr rightarrow rightarrowapprox rightarrowbackapprox rightarrowbar rightarrowbsimilar
-rightarrowdiamond rightarrowgtr rightarrowonoplus rightarrowplus rightarrowshortleftarrow rightarrowsimilar rightarrowsupset rightarrowtail
-rightarrowtriangle rightarrowx rightbarharpoon rightbkarrow rightcurvedarrow rightdasharrow rightdbltail rightdotarrow rightdowncurvedarrow
-rightfishtail rightharpoonaccent rightharpoondown rightharpoondownbar rightharpoonsupdown rightharpoonup rightharpoonupbar rightharpoonupdash
-rightimply rightleftarrow rightleftarrows rightleftharpoon rightleftharpoons rightleftharpoonsdown rightleftharpoonsup rightmoon rightouterjoin
-rightpentagon rightpentagonblack rightrightarrows rightrightharpoons rightslice rightsquigarrow righttail rightthreearrows rightthreetimes rightturn
+obrbrak obslash ocirc ocommatopright odiv odot odotslashdot oe ogreaterthan oiiint oiint oint ointctrclockwise olcross olessthan omega omicron ominus
+operatorname operp oplus opluslhrim oplusrhrim origof oslash otimes otimeshat otimeslhrim otimesrhrim oturnedcomma over overbar overbrace overbracket
+overleftarrow overleftrightarrow overline overparen overrightarrow overset ovhook owns parallel parallelogram parallelogramblack parsim partial
+partialmeetcontraction partialup pencil pentagon pentagonblack period perp perps pfun phantom phi pi pinj pisces pitchfork plus plusdot pluseqq
+plushat plussim plussubtwo plustrif pluto pmb pmod pod pointint pointright postalmark pounds prec precapprox preccurlyeq preceq preceqq precnapprox
+precneq precneqq precnsim precsim prime prod profline profsurf projlim propto prurel psi psur psurj pu pullback pushout qoppa qprime qquad quad
+quarternote questeq r rAngle rBrace rBrack rParen rVert radiation rang rangle rangledot rangledownzigzagarrow rbag rblkbrbrak rblot rbrace rbracelend
+rbracemid rbraceuend rbrack rbrackextender rbracklend rbracklrtick rbrackubar rbrackuend rbrackurtick rbrbrak rceil rcurvyangle rdiagovfdiag
+rdiagovsearrow recycle rel restriction revangle revangleubar revemptyset revequilibrium revnmid rfbowtie rfloor rftimes rgroup rhd rho right
+rightangle rightanglemdot rightanglesqr rightarrow rightarrowapprox rightarrowbackapprox rightarrowbar rightarrowbsimilar rightarrowdiamond
+rightarrowgtr rightarrowonoplus rightarrowplus rightarrowshortleftarrow rightarrowsimilar rightarrowsupset rightarrowtail rightarrowtriangle
+rightarrowx rightbarharpoon rightbkarrow rightcurvedarrow rightdasharrow rightdbltail rightdotarrow rightdowncurvedarrow rightfishtail
+rightharpoonaccent rightharpoondown rightharpoondownbar rightharpoonsupdown rightharpoonup rightharpoonupbar rightharpoonupdash rightimply
+rightleftarrow rightleftarrows rightleftharpoon rightleftharpoons rightleftharpoonsdown rightleftharpoonsup rightmoon rightouterjoin rightpentagon
+rightpentagonblack rightrightarrows rightrightharpoons rightslice rightsquigarrow righttail rightthreearrows rightthreetimes rightturn
 rightupdownharpoon rightwavearrow rightwhitearrow rimg ring ringplus risingdotseq rm rmoustache root rparen rparenextender rparengtr rparenlend
 rparenuend rppolint rrangle rrbracket rres rrparenthesis rsolbar rsqhook rsub rtimes rtriltri ruledelayed rvboxline rvert rvzigzag sadface sagittarius
-sampi sansLmirrored sansLturned saturn scorpio scpolint scriptscriptstyle scriptstyle scurel sdef searrow sec second semi semicolon seovnearrow
-setminus sf sharp shortdowntack shortintertext shortlefttack shortrightarrowleftarrow shortuptack shoveleft shoveright shuffle si sideset sigma sim
-simeq simgE simgtr similarleftarrow similarrightarrow simlE simless simminussim simneqq simplus simrdots sin sinewave sinh sixteenthnote skull slash
+sampi sansLmirrored sansLturned saturn scorpio scpolint scriptscriptstyle scriptstyle scurel sdef searrow sec semi semicolon seovnearrow setminus sf
+sharp shortdowntack shortintertext shortlefttack shortrightarrowleftarrow shortuptack shoveleft shoveright shuffle sideset sigma sim simeq simgE
+simgtr similarleftarrow similarrightarrow simlE simless simminussim simneqq simplus simrdots sin sinewave sinh sixteenthnote skull slash
 smallblacktriangleleft smallblacktriangleright smallfrown smallin smallni smallsetminus smallsmile smalltriangledown smalltriangleleft
 smalltriangleright smalltriangleup smash smashtimes smblkcircle smblkdiamond smblklozenge smblksquare smeparsl smile smileface smiley smt smte
 smwhitestar smwhtcircle smwhtdiamond smwhtlozenge smwhtsquare spadesuit spddot sphat sphericalangle sphericalangleup spot sptilde sqcap sqcup sqint
-sqlozenge sqrint sqrt sqrtbottom sqsubset sqsubseteq sqsubsetneq sqsupset sqsupseteq sqsupsetneq square squarebotblack squarecrossfill squarehfill
+sqlozenge sqrint sqrt sqrtbottom sqsubset sqsubseteq sqsubsetneq sqsupset sqsupseteq sqsupsetneq squarebotblack squarecrossfill squarehfill
 squarehvfill squareleftblack squarellblack squarellquad squarelrblack squarelrquad squareneswfill squarenwsefill squarerightblack squaretopblack
 squareulblack squareulquad squareurblack squareurquad squarevfill squoval ss sslash stackrel star stareq steaming sterling stigma strictfi strictif
 strns strut subedot submult subrarr subset subsetapprox subsetcirc subsetdot subseteq subseteqq subsetneq subsetneqq subsetplus subsim substack subsub
 subsup succ succapprox succcurlyeq succeq succeqq succnapprox succneq succneqq succnsim succsim sum sumbottom sumint sumtop sun sup supdsub supedot
 suphsol suphsub suplarr supmult supset supsetapprox supsetcirc supsetdot supseteq supseteqq supsetneq supsetneqq supsetplus supsim supsub supsup surd
-swarrow swords symbb symbf symbfit symbfsf symbfup symcal symfrak symit symrm symscr symsf symsfit symsfup symtt symup tag talloblong tan tanh tau
-taurus tbinom tcmu tcohm text textasciicircum textasciitilde textbackslash textbf textcolor textit textmd textnormal textrm textsc textsf textsl
-textstyle texttt textup tfrac therefore thermod theta thickspace thinspace third threedangle threedotcolon threeunderdot tieconcat tieinfty tilde
-times timesbar tinj tminus to toea tona top topbot topcir topfork topsemicircle tosa towa tplus trapezium triangle trianglecdot triangledown
-triangleleft triangleleftblack trianglelefteq triangleminus triangleodot triangleplus triangleq triangleright trianglerightblack trianglerighteq
-triangles triangleserifs triangletimes triangleubar tripleplus trprime trslash tsur tt turnangle turnediota turnednot twocaps twocups twoheaddownarrow
+swarrow swords symbb symbf symbfit symbfsf symbfup symcal symfrak symit symrm symscr symsf symsfit symsfup symtt symup t tag talloblong tan tanh tau
+taurus tbinom tcmu tcohm text textasciicircum textasciitilde textbf textcolor textit textmd textnormal textrm textsc textsf textsl textstyle texttt
+textup tfrac therefore thermod theta thickspace thinspace third threedangle threedotcolon threeunderdot tieconcat tieinfty tilde times timesbar tinj
+tminus to toea tona top topbot topcir topfork topsemicircle tosa towa tplus trapezium triangle trianglecdot triangledown triangleleft
+triangleleftblack trianglelefteq triangleminus triangleodot triangleplus triangleq triangleright trianglerightblack trianglerighteq triangles
+triangleserifs triangletimes triangleubar tripleplus trprime trslash tsur tt turnangle turnediota turnednot twocaps twocups twoheaddownarrow
 twoheadleftarrow twoheadleftarrowtail twoheadleftdbkarrow twoheadmapsfrom twoheadmapsto twoheadrightarrow twoheadrightarrowtail twoheaduparrow
-twoheaduparrowcircle twolowline twonotes typecolon ubrbrak ularc ulblacktriangle ulcorner ultriangle uminus underbar underbrace underbracket
+twoheaduparrowcircle twolowline twonotes typecolon u ubrbrak ularc ulblacktriangle ulcorner ultriangle uminus underbar underbrace underbracket
 underleftarrow underleftharpoondown underleftrightarrow underline underparen underrightarrow underrightharpoondown underset unicodecdots
-unicodeellipsis unit unlhd unrhd upAlpha upBeta upChi upDelta upDigamma upEpsilon upEta upGamma upIota upKappa upKoppa upLambda upMu upNu upOmega
-upOmicron upPhi upPi upPsi upRho upSampi upSigma upStigma upTau upTheta upUpsilon upXi upZeta upalpha upand uparrow uparrowbarred uparrowdownarrow
+unicodeellipsis unlhd unrhd upAlpha upBeta upChi upDelta upDigamma upEpsilon upEta upGamma upIota upKappa upKoppa upLambda upMu upNu upOmega upOmicron
+upPhi upPi upPsi upRho upSampi upSigma upStigma upTau upTheta upUpsilon upXi upZeta upalpha upand uparrow uparrowbarred uparrowdownarrow
 uparrowoncircle upbackepsilon upbeta upchi updasharrow updelta updigamma updownarrow updownarrowbar updownarrows updownharpoonleftleft
 updownharpoonleftright updownharpoonrightleft updownharpoonrightright updownharpoons updownharpoonsleftright upepsilon upequilibrium upeta upfishtail
 upgamma upharpoonleft upharpoonleftbar upharpoonleftdown upharpoonleftup upharpoonright upharpoonrightbar upharpoonrightdown upharpoonsleftright upin
 upint upiota upkappa upkoppa uplambda uplus upmu upnu upoldKoppa upoldkoppa upomega upomicron upphi uppi uppsi uprevequilibrium uprho
 uprightcurvearrow upsampi upsigma upsilon upstigma uptau uptheta upuparrows upupharpoons upupsilon upvarTheta upvarbeta upvarepsilon upvarkappa
-upvarphi upvarpi upvarrho upvarsigma upvartheta upwhitearrow upxi upzeta uranus urarc urblacktriangle urcorner urtriangle utilde vBar vBarv vDash
+upvarphi upvarpi upvarrho upvarsigma upvartheta upwhitearrow upxi upzeta uranus urarc urblacktriangle urcorner urtriangle utilde v vBar vBarv vDash
 vDdash varDelta varEarth varGamma varLambda varOmega varPhi varPi varPsi varSigma varTheta varUpsilon varVdash varXi varbarwedge varbeta
 varcarriagereturn varclub varclubsuit vardiamond vardiamondsuit vardoublebarwedge varepsilon varheart varheartsuit varhexagon varhexagonblack
 varhexagonlrbonds varinjlim varisinobar varisins varkappa varliminf varlimsup varlrtriangle varniobar varnis varnothing varointclockwise varparallel
@@ -206,6 +207,19 @@ whitepointerleft whitepointerright whitesquaretickleft whitesquaretickright whth
 wideparen widetilde wideutilde wp wr xLeftarrow xLeftrightarrow xRightarrow xbsol xcancel xhookleftarrow xhookrightarrow xi xleftarrow
 xleftharpoondown xleftharpoonup xleftrightarrow xleftrightharpoons xmapsto xrightarrow xrightharpoondown xrightharpoonup xrightleftharpoons xsol yen
 yinyang zcmp zeta zhide zpipe zproject
+""".split())
+
+# siunitx: numbers, units with their prefixes and short names (tests/test_outside.py compares them with `pdfmd_chem.siunitx`)
+UNITS = frozenset("""
+A Bq C F GBq GHz GPa GW GeV GiB Gibit Gy H Hz J K L MBq MDa MHz MN MPa MW MeV MiB Mibit Mohm N Pa SI SIlist SIrange Sv T THz TeV V W ampere amu ang
+angstrom arcminute arcsecond as astronomicalunit atomicmassunit atto bar barn becquerel bel bit bohr byte cancel candela celsius centi clight cm
+coulomb cubed cubic dB da dalton day deca deci decibel degree degreeCelsius deka dm eV electronmass electronvolt elementarycharge exa exbi fF fH farad
+femto fg fmol fs g gibi giga gram gray hL hartree hectare hecto henry hertz hl hour joule kA kBq kDa kHz kJ kN kPa kV kW kWh kat katal keV kelvin kg
+kiB kibi kibit kilo kilogram km kmol knot kohm l liter litre lm lumen lux lx m mA mC mF mGy mH mHz mJ mL mN mSv mT mV mW meV mebi mega meter metre mg
+micro milli millimetremercury minute ml mm mmol mohm mol mole ms nA nC nF nH nT nV nano nauticalmile neper newton ng nm nmol ns num numlist numproduct
+numrange of ohm pA pF pH pV pascal pebi per percent peta pg pico planckbar pm pmol ps qty qtylist qtyproduct qtyrange quecto quetta radian raiseto
+ronna ronto s second si siemens sievert square squared steradian tebi tera tesla tonne tothe uA uC uF uGy uH uJ uL uSv uT uV uW ug ul um umol unit us
+volt watt weber yobi yocto yotta zebi zepto zetta
 """.split())
 
 ENVIRONMENTS = frozenset("""

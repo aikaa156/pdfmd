@@ -33,7 +33,7 @@ from urllib.parse import unquote
 from pdfmd_base import UsageError, core, pandoc_run
 from pdfmd_log import emit
 
-from .formula_names import COMMANDS, ENVIRONMENTS
+from .formula_names import COMMANDS, ENVIRONMENTS, UNITS
 
 OUTSIDE = "PDFMD_OUTSIDE"
 MARKDOWN = frozenset({".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn"})
@@ -45,10 +45,15 @@ TEXTS = frozenset({"title", "subtitle", "author", "date", "abstract", "keywords"
 SETTINGS = {"lang": r"[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*", "papersize": r"[A-Za-z0-9]{1,12}", "fontsize": r"\d{1,2}(\.\d+)?pt",
             "toc": r"true|false", "toc-depth": r"[1-6]", "numbersections": r"true|false"}
 CLASSES = frozenset({"unnumbered", "unlisted", "underline", "mark", "smallcaps", "note", "tip", "important", "warning", "caution", "title", "task-list"})
-LEFT = ("missing", "web", "latex", "html", "formulas", "citations", "settings")
+LEFT = ("missing", "web", "latex", "html", "formulas", "citations", "settings", "drawings")
 
 # A formula: signs that write a letter of a command in another way, or hide what follows; \" is an accent, and no sign for Typst.
-HIDDEN = re.compile(r"\^\^|(?<!\\)%|\\\"")
+# A number sign is TeX's place for a definition's argument, and begins code in Typst.
+HIDDEN = re.compile(r"\^\^|(?<!\\)[%#]|\\\"")
+OPERATOR = re.compile(r"\\operatorname(?!\s*\*?\s*\{(?:[A-Za-z0-9 .*'-]|\\[,;:! ]|\\math[a-z]+\{[A-Za-z0-9 ]*\})*\})")       # its name is text for Typst, whatever makes it
+# What Pandoc writes for Typst: its strings, and the only code it puts between them
+TYPST_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
+TYPST_CODE = re.compile(r"(?<!\\)#(?!(?:none|true|false)\b|(?:box|h|scale)\(|hide\[)")
 CHEMISTRY = re.compile(r"\\(?:ce|pu)\s*\{((?:[^\\{}]|\{[^\\{}]*\})*)\}")           # mhchem without a command inside
 EQUATION = re.compile(r"\s*\\begin\{(equation|align|alignat|gather|multline|eqnarray|flalign|math|displaymath)(\*?)\}(.*)\\end\{\1\2\}\s*", re.S)
 BREAKS = frozenset({"\\newpage", "\\pagebreak", "\\clearpage"})
@@ -176,9 +181,17 @@ def _known_names(formula: str) -> bool:
         if name in ("begin", "end"):
             if (said := re.compile(r"\s*\{([A-Za-z]+\*?)\}").match(formula, found.end())) is None or said[1] not in ENVIRONMENTS:
                 return False
-        elif name is not None and name not in COMMANDS:
+        elif name is not None and name not in COMMANDS and name not in UNITS:
             return False
-    return True
+    return OPERATOR.search(formula) is None
+
+
+def _typst_is_text(written: str) -> bool:
+    """Whether a formula in Typst's markup is what Pandoc makes of mathematics: text that ends where it seems to, and no code but Pandoc's own.
+
+    An old Pandoc writes a backslash or a quote into a text as it is, and what follows runs. `#hide[` holds markup, where a text's `#` is code too."""
+    between = TYPST_TEXT.sub("", written)
+    return '"' not in between and TYPST_CODE.search(between) is None and not ("#hide[" in between and any("#" in text for text in TYPST_TEXT.findall(written)))
 
 
 def _mathematics(formulas: list[str], folder: Path) -> set[str]:
@@ -190,14 +203,32 @@ def _mathematics(formulas: list[str], folder: Path) -> set[str]:
         return set()
     source, made = folder / "formulas.json", folder / "formulas.html"
     # the marks stand in paragraphs of their own: what a formula holds cannot make one
-    blocks = [{"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, CHEMISTRY.sub("x", text)]}]} for text in asked]
+    blocks = [{"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, _quoted(CHEMISTRY.sub("x", text))]}]} for text in asked]
     version = pandoc_run(["pandoc", "--sandbox", "-f", "markdown", "-t", "json"], input="", capture_output=True, encoding="utf-8")
     source.write_text(json.dumps({**json.loads(version.stdout), "blocks": blocks}), encoding="utf-8")
     command = ["pandoc", "--sandbox", str(source), "-f", "json", "-t", "html", "--mathml", "--wrap=none", "-o", str(made)]
     if pandoc_run(command, capture_output=True, encoding="utf-8", errors="replace", cwd=folder).returncode != 0:
         return set()
     parts = made.read_text(encoding="utf-8").split("<p>")[1:]
-    return {text for text, part in zip(asked, parts) if "<math" in part} if len(parts) == len(asked) else set()
+    if len(parts) != len(asked):
+        return set()
+    read = [text for text, part in zip(asked, parts) if "<math" in part]
+    # and once more for Typst, in which a formula can become code; the marks between them hold no sign that means anything
+    mark = "pdfmdformula" + hashlib.sha256("\0".join(read).encode("utf-8")).hexdigest()[:12]
+    blocks = [block for i, text in enumerate(read) for block in (
+        {"t": "Para", "c": [{"t": "Str", "c": f"{mark}{i}x"}]}, {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, _quoted(text)]}]})]
+    source.write_text(json.dumps({**json.loads(version.stdout), "blocks": blocks}), encoding="utf-8")
+    made = folder / "formulas.typ"
+    command = ["pandoc", "--sandbox", str(source), "-f", "json", "-t", "typst", "--wrap=none", "-o", str(made)]
+    if not read or pandoc_run(command, capture_output=True, encoding="utf-8", errors="replace", cwd=folder).returncode != 0:
+        return set()
+    parts = re.split(mark + r"\d+x", made.read_text(encoding="utf-8"))[1:]
+    return {text for text, part in zip(read, parts) if _typst_is_text(part)} if len(parts) == len(read) else set()
+
+
+def _quoted(formula: str) -> str:
+    """TeX prints a straight quote as this one; an old Pandoc writes it into Typst's text unescaped, where it ends that."""
+    return formula.replace('"', "\u201d")
 
 
 def _equation(text: str) -> str | None:
@@ -215,15 +246,15 @@ def _equation(text: str) -> str | None:
 
 
 class _Cells(HTMLParser):
-    """An HTML table that Pandoc's Markdown gives in pieces: tags as raw blocks, and between them what the cells hold. Every sign of the pieces goes
-    somewhere: into a cell, into the caption, before the table or after it."""
+    """HTML tables that Pandoc's Markdown gives in pieces: tags as raw blocks, and between them what the cells hold. Every sign of the pieces goes
+    somewhere: into a cell, into a caption, or into `made`, between the tables, which stand there as `Pieces`."""
 
     ROWS = frozenset({"thead", "tbody", "tfoot", "colgroup", "col"})
 
     def __init__(self):
         super().__init__(convert_charrefs=False)
-        self.depth, self.rows, self.caption, self.before, self.after = 0, [], [], [], []
-        self.into, self.words = self.before, []
+        self.depth, self.rows, self.caption, self.made = 0, [], [], []
+        self.into, self.words = self.made, []
 
     def take(self, node) -> None:
         if node["t"] == "RawBlock" and node["c"][0].startswith("html"):
@@ -244,6 +275,7 @@ class _Cells(HTMLParser):
         if tag == "table":
             self.depth += 1
             if self.depth == 1:
+                self.rows, self.caption = [], []
                 self.turn(self.caption)
                 return
         if self.depth != 1:
@@ -269,7 +301,7 @@ class _Cells(HTMLParser):
         if tag == "table" and self.depth:
             self.depth -= 1
             if not self.depth:
-                self.turn(self.after)
+                self.turn(self.made).append({"t": "Pieces", "c": [self.rows, self.caption]})
                 return
         if self.depth == 1 and tag in ("td", "th", "tr", "caption"):
             self.turn(self.caption)
@@ -286,30 +318,43 @@ class _Cells(HTMLParser):
         self.words.append(f"&#{name};")
 
 
+def _closed_at(nodes: list) -> dict[int, int]:
+    """For each raw block that opens a table: where the last table that it opens is closed. One pass, so that a text full of open tables is no work."""
+    ends, open_ = {}, []
+    for at, node in enumerate(nodes):
+        if isinstance(node, dict) and node.get("t") == "RawBlock" and node["c"][0].startswith("html"):
+            for tag in re.findall(r"(?i)<(/?)table\b", node["c"][1]):
+                if not tag:
+                    open_.append(at)
+                elif open_:
+                    ends[open_.pop()] = at
+    return ends
+
+
 def _joined(value):
     """The tree with each table that lies in pieces as one node: `Pieces`, with its rows and its caption."""
     if isinstance(value, dict):
         return {key: _joined(item) for key, item in value.items()}
     if not isinstance(value, list):
         return value
-    made, at = [], 0
+    made, at, ends = [], 0, _closed_at(value)
     while at < len(value):
         node = value[at]
-        at += 1
-        if isinstance(node, dict) and node.get("t") == "RawBlock" and node["c"][0].startswith("html") and "<table" in node["c"][1].lower():
-            cells = _Cells()
+        end = ends.get(at, at)
+        if end > at:
+            cells, last = _Cells(), at
             cells.take(node)
-            end = at
-            while cells.depth and end < len(value):
-                cells.take(value[end])
-                end += 1
-            if end > at and not cells.depth:
-                cells.turn(cells.after)
-                rows = [[[tag, span, _joined(inner)] for tag, span, inner in row] for row in cells.rows]
-                made += [*_joined(cells.before), {"t": "Pieces", "c": [rows, _joined(cells.caption)]}, *_joined(cells.after)]
-                at = end
+            while last < end or cells.depth and ends.get(last, last) > last:        # the block that closes one table may open the next
+                last += 1
+                end = max(end, ends.get(last, last))
+                cells.take(value[last])
+            if not cells.depth:
+                cells.turn(cells.made)
+                made += _joined(cells.made)
+                at = last + 1
                 continue
         made.append(_joined(node))
+        at += 1
     return made
 
 
@@ -353,7 +398,7 @@ class _Maker:
 
     def picture(self, target: str) -> str | None:
         """The name of a picture in the folder that the build reads, when it came with the file."""
-        from .linked import _content
+        from .linked import only_picture
 
         if target in self.names:
             return self.names[target]
@@ -381,10 +426,13 @@ class _Maker:
             else:
                 self.note("missing", unquote(target))
                 return None
-        data = _content(data)[0]                    # a drawing names no other file for the program that draws it next
+        said = "data:" if target.lower().startswith("data:") else unquote(target)
+        data, lost = only_picture(data)             # a drawing names no other file for the program that draws it next
         if not data:
-            self.note("missing", "data:" if target.lower().startswith("data:") else unquote(target))
+            self.note("missing", said)
             return None
+        if lost:
+            self.note("drawings", said)
         path = Path(name)
         stem = re.sub(r"[^A-Za-z0-9_-]", "", path.stem)[:40] or "picture"
         kept = f"{stem}-{hashlib.sha256(data).hexdigest()[:10]}{path.suffix.lower()}"
@@ -574,8 +622,7 @@ class _Maker:
             return self.inlines(c[1])
         if kind == "Math":
             if c[1] in self.good:
-                # TeX prints a straight quote as this one; an old Pandoc writes it into Typst's text unescaped, where it ends that
-                return [{"t": kind, "c": [c[0], c[1].replace('"', "\u201d")]}]
+                return [{"t": kind, "c": [c[0], _quoted(c[1])]}]
             self.note("formulas", _first(c[1]))
             return [{"t": "Code", "c": [["", [], []], c[1]]}]
         if kind == "Link":
@@ -638,6 +685,16 @@ def _first(text: str) -> str:
     return line if len(line) <= 60 else line[:59] + "…"
 
 
+def _as_written():
+    """A reader of YAML that takes every value as it stands, 12:30 and 010 too; only an empty one is empty."""
+    class Loader(core.yaml.BaseLoader):
+        pass
+
+    Loader.add_implicit_resolver("tag:yaml.org,2002:null", re.compile(r"(?:~|null|Null|NULL|)$"), ["~", "n", "N", ""])
+    Loader.add_constructor("tag:yaml.org,2002:null", lambda loader, node: None)
+    return Loader
+
+
 def _own_front_matter(text: str) -> str:
     """The text whose front matter keeps only what `_Maker.meta()` knows, so that no part of pdfmd that looks for a setting finds one there."""
     from pdfmd_base.markdown import front_line_count
@@ -647,13 +704,16 @@ def _own_front_matter(text: str) -> str:
     if not count or core.yaml is None:
         return text
     try:
-        found = core.yaml.load("\n".join(lines[1:count - 1]), Loader=core.yaml.BaseLoader)       # every value as it is written: 12:30 is no number
+        found = core.yaml.load("\n".join(lines[1:count - 1]), Loader=_as_written())
     except Exception:                               # Pandoc says what is wrong with it
         return text
     if not isinstance(found, dict):
         return text
     # an unknown key stays as a word without a value, for the list of what was left out
     kept = {str(key): value if key in TEXTS or key in SETTINGS else None for key, value in found.items()}
+    for key in SETTINGS:                            # YAML 1.1's other words for a switch
+        if isinstance(kept.get(key), str) and kept[key].lower() in ("yes", "on", "no", "off"):
+            kept[key] = kept[key].lower() in ("yes", "on")
     return "---\n" + core.yaml.safe_dump(kept, allow_unicode=True, sort_keys=False) + "---\n" + "\n".join(lines[count:])
 
 
@@ -739,4 +799,4 @@ def take_in(source: Path, *, verbose: bool = False) -> Path:
 
 WORDS = {"missing": "pictures that did not come with it", "web": "pictures from the web", "latex": "LaTeX or Typst code that is no text",
          "html": "active parts of its HTML", "formulas": "formulas that Pandoc cannot read (they stand as code)",
-         "citations": "its references (they stand as written)", "settings": "settings of its front matter"}
+         "drawings": "what its drawings load (styles, fonts, other pictures)", "citations": "its references (they stand as written)", "settings": "settings of its front matter"}
