@@ -610,6 +610,13 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertNotIn(SECRET.encode(), html)
         self.assertEqual(list(self.root.iterdir()), [])
 
+    @PANDOC
+    def test_archive_picture_counts_towards_upload_limit(self):
+        self.core.outside_files = 1
+        status, error = self.take("book.mdz", self.packed({"index.md": "![](a.png)", "a.png": PNG}))
+        self.assertEqual((status, error["code"]), (413, "too_many"))
+        self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
+
     def test_archive_refusals(self):
         for data in (b"broken", self.packed({"a.md": "", "b.md": ""}), self.packed({"index.md": "", "../out.png": PNG})):
             status, answer = self.take("x.mdz", data)

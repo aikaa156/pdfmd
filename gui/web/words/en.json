@@ -34,9 +34,9 @@
     "download": "Download",
     "saveProject": "Save into the Project",
     "dropPictures": "Drop missing pictures here",
-    "archivesSkipped": "Archives left out: {names}",
-    "unsupported": "Choose Markdown, Word, OpenDocument or Rich Text files.",
+    "unsupported": "Choose Markdown, MDZip, Word, OpenDocument or Rich Text files.",
     "omitted": {
+      "archive": "Archive files left out",
       "missing": "Missing pictures",
       "web": "Web links left out",
       "latex": "LaTeX left out",

@@ -4,8 +4,10 @@
   // What pdfmd makes out of a file: everything from Markdown; from Word, OpenDocument and Rich Text files too, but not slides as a PDF and
   // not what the file is already.
   const word = path => /\.(doc[xm]?|odt|ott|rtf)$/i.test(path), ending = path => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const archive = path => /\.mdz$/i.test(path);
   function choices(formats, path) {
-    if (!word(path) && !/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
+    // Only the private keys for outside files begin with a slash.
+    if (!(archive(path) && path.startsWith("/")) && !word(path) && !/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
     return formats.filter(f => !f.id.startsWith("pdf:") && f.id !== "mdz" && !(word(path) && (f.id === "slides-pdf" || f.extension === ending(path))));
   }
   // For several files: what can be made out of every one. A file that is a Word file already does not take Word from the others.
@@ -546,7 +548,7 @@
     }
     const picker = el("input", "");
     picker.type = "file"; picker.multiple = picker.hidden = true;
-    picker.accept = ".md,.markdown,.mdown,.mkd,.mkdn,.mdwn,.doc,.docx,.docm,.odt,.ott,.rtf";
+    picker.accept = ".mdz,.md,.markdown,.mdown,.mkd,.mkdn,.mdwn,.doc,.docx,.docm,.odt,.ott,.rtf";
     const browse = button("cvAction", w.chooseFiles, () => picker.click());
     async function take(input, target) {
       if (running || building) return;
@@ -554,7 +556,7 @@
       tab.inert = true;
       try {
         const entries = await input;
-        const documents = entries.filter(({ path }) => choices(ctx.formats, path).length);
+        const documents = entries.filter(({ path }) => archive(path) || choices(ctx.formats, path).length);
         const pictures = entries.filter(({ path }) => picture(path));
         async function attach(key, prefix, missing) {
           let count = 0;
@@ -571,8 +573,8 @@
           try {
             const key = register(await api.takeOutside(file));
             added.push(key);
-            if (!word(path)) await attach(key, path.slice(0, path.lastIndexOf("/") + 1));
-          } catch (e) { errors.push(e.message); }
+            if (!word(path) && !archive(path)) await attach(key, path.slice(0, path.lastIndexOf("/") + 1));
+          } catch (e) { errors.push(archive(path) ? file.name + ": " + e.message : e.message); }
         }
         if (!documents.length) {
           let used = 0;
@@ -580,7 +582,7 @@
           for (const [key, answer] of answers) {
             if (target && target !== key) continue;
             const missing = answer.leftOut?.missing;
-            if (!missing?.length || !outside.has(key)) continue;
+            if (!missing?.length || !outside.has(key) || archive(key)) continue;
             const count = await attach(key, "", missing);
             if (count && answer === active) answer.retry();
             else if (count) await run(answer.format, false, [key]);
@@ -588,8 +590,6 @@
           }
           if (!used && !errors.length) errors.push(w.unsupported);
         }
-        const archives = entries.filter(({ path }) => /\.mdz$/i.test(path)).map(({ path }) => name(path));
-        if (entries.length > 1 && archives.length) errors.push(w.archivesSkipped.replace("{names}", () => archives.join(", ")));
         if (added.length) showFiles([...new Set([...files, ...added])], added);
         if (errors.length) status.textContent = status.title = errors.join(" · ");
       } catch (e) { status.textContent = e.message; }
@@ -973,7 +973,7 @@
         line.title = line.textContent;
         lines.append(line);
       }
-      if (left?.missing?.length) {
+      if (left?.missing?.length && !archive(file)) {
         const zone = el("small", "cvDrop", w.dropPictures);
         zone.ondrop = e => {
           if (!e.dataTransfer.types.includes("Files")) return;
