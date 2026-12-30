@@ -30,13 +30,19 @@ class Convert(unittest.TestCase):
         self.script("convert.cjs")
 
     def test_the_tab_in_a_browser(self):
+        self.open_tab()
+
+    def test_several_project_files_in_a_browser(self):
+        self.open_tab("", "--many")
+
+    def open_tab(self, *args: str):
         if lacks := test_mdz_browser.missing(pandoc=True):
             self.skipTest(lacks)
         if not (shutil.which("xelatex") or shutil.which("lualatex") or shutil.which("typst")):
             self.skipTest("needs a PDF engine")
         if subprocess.run([NODE, "-e", "require('playwright')"], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode:
             self.skipTest("needs Playwright (NODE_PATH names its folder)")
-        self.script("convert-browser.cjs", sys.executable, env={"EDGE_EXE": test_mdz_browser.browser()})
+        self.script("convert-browser.cjs", sys.executable, *args, env={"EDGE_EXE": test_mdz_browser.browser()})
 
 
 if __name__ == "__main__":
