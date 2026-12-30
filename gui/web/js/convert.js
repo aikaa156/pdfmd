@@ -256,6 +256,7 @@
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
+        showWriter(f, result.engine);
         offerLinked(result.linked || [], () => include(f));
       } catch (e) { status.replaceChildren(e.message); }
       finally { running = false; bar.inert = false; chooseFiles.hidden = false; }

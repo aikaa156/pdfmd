@@ -79,8 +79,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 
 /* All Formats shares the tab and its selection with Files. */
 .convertTab { container-type:inline-size; }
-.cvLinked { display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
-.cvLinked[hidden] { display:block; height:0; padding:0; overflow:hidden; }
+.cvLinked { grid-row:2; display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
+.cvPages,.cvHold { grid-row:3; }
+.cvBar { grid-row:4; }
 .cvLinked span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cvHead { position:relative; }
 .cvHead .cvStatus { max-width:35%; }
@@ -88,7 +89,7 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvViews button { border-radius:7px; padding:4px 13px; color:var(--dim); white-space:nowrap; }
 .cvViews [aria-pressed=true] { color:var(--fg); background:var(--raised); box-shadow:0 1px 3px var(--line); }
 .cvBrowsing > :is(.cvPages,.cvBar) { display:none; }
-.cvCatalogue { grid-row:2/-1; display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,34%); gap:8px; min-height:0; }
+.cvCatalogue { grid-row:3/-1; display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,34%); gap:8px; min-height:0; }
 .cvBrowse,.cvInspect { display:grid; min-height:0; min-width:0; padding:4px 18px 14px; grid-template-rows:minmax(0,1fr) 32px; gap:12px; }
 .cvNames { column-width:164px; column-gap:20px; overflow:auto; padding-left:12px; }
 .cvNames h3 { font-weight:600; line-height:22px; color:var(--dim); margin:12px 0 3px 7px; break-after:avoid; font-size:12px; }
@@ -161,7 +162,7 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
   .cvTools strong { flex:1; }
 }
 
-.cvMap { grid-row:2/-1; overflow:auto; }
+.cvMap { grid-row:3/-1; overflow:auto; }
 .cvDiagram { position:relative; display:grid; grid-template-columns:16% 21% 45%; justify-content:space-between; min-height:100%; padding:20px; min-width:620px; }
 .cvDiagram svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke-width:1.4px; opacity:.68; }
 .cvDiagram h3 { font-size:13px; margin:0 0 3px; }
