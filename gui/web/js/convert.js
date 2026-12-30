@@ -139,18 +139,16 @@
       if (running) return;
       running = true;
       status.replaceChildren(w.running);
-      bar.inert = true;
+      bar.inert = true; chooseFiles.hidden = true;
       try {
+        if (files.length > 1) { await runMany(f); return; }
         const result = await make(source, f, ctx.build);
         if (!result.ok) throw Error(result.message || result.summary || w.failed);
-        counts[f.id] = (counts[f.id] || 0) + 1;
-        api.store.set("convertCounts", counts);
-        selected = f.id;
+        remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
-        draw();
       } catch (e) { status.replaceChildren(e.message); }
-      finally { running = false; bar.inert = false; }
+      finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
     function draw() {
@@ -277,12 +275,151 @@
       d.style.bottom = innerHeight - rect.top + 16 + "px";
       input.focus();
     }
-    function show(path) {
-      source = path; selected = null;
-      formats = choices(ctx.formats, source);
-      status.replaceChildren(w.one);
-      pages.replaceChildren(card(path));
+    const chooseFiles = button("cvAction", w.projectFiles, pickFiles);
+    const all = button("cvAction", w.all, () => { chosen.clear(); anchor = null; selection(); });
+    const stop = button("cvAction", w.stop, () => {
+      stopping = true;
+      stop.disabled = true;
+      stop.textContent = w.stopping;
+    });
+    const head = el("div", "cvHead", status, all, chooseFiles, stop);
+    tab.prepend(head);
+    all.hidden = stop.hidden = true;
+    let files = [], anchor = null, stopping = false;
+    const chosen = new Set(), items = new Map(), results = new Map();
+
+    function pickFiles() {
+      const list = el("div", "cvFiles");
+      const d = el("dialog", "cvDialog", el("h2", "", w.pick), list);
+      const apply = button("cvAction", w.apply, () => {
+        const paths = [...list.querySelectorAll("input:checked")].map(input => input.value);
+        d.close();
+        if (paths.length) showFiles(paths);
+      });
+      const paths = new Set([...files, ...ctx.tree().map(n => n.name)]);
+      for (const path of paths) {
+        if (!choices(ctx.formats, path).length) continue;
+        const input = el("input", "");
+        input.type = "checkbox"; input.value = path; input.checked = files.includes(path);
+        input.onchange = () => { apply.disabled = !list.querySelector("input:checked"); };
+        list.append(el("label", "", input, path));
+      }
+      apply.disabled = !files.length;
+      d.append(button("cvAction", w.cancel, () => d.close()), apply);
+      d.onclose = () => d.remove();
+      tab.append(d); d.showModal();
+    }
+
+    function selection() {
+      all.hidden = !chosen.size;
+      status.textContent = (chosen.size ? w.some : w.many).replace("{n}", chosen.size).replace("{total}", files.length);
+      files.forEach(file => items.get(file).querySelector(".cvPaper").setAttribute("aria-pressed", chosen.has(file)));
+      const paths = targets(files, chosen);
+      formats = choices(ctx.formats, paths.find(word) || paths[0]);
       draw();
+    }
+
+    function toggle(index, shift) {
+      if (running) return;
+      const path = files[index];
+      if (shift && anchor !== null) {
+        for (let i = Math.min(anchor, index); i <= Math.max(anchor, index); i++) chosen.add(files[i]);
+      } else {
+        if (chosen.has(path)) chosen.delete(path); else chosen.add(path);
+        anchor = index;
+      }
+      selection();
+    }
+
+    function paint(file, index) {
+      const result = results.get(file), path = result?.ok ? result.path : file;
+      const paper = button("cvPaper", "", e => toggle(index, e.shiftKey));
+      paper.setAttribute("aria-label", file);
+      paper.setAttribute("aria-pressed", chosen.has(file));
+      const item = items.get(file);
+      item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
+      if (result && !result.ok) item.append(el("small", "cvError", result.message || result.summary || w.failed));
+      if (result?.renamed) item.append(el("small", "dim", w.taken.replace("{name}", name(result.original))));
+      preview(paper, path, ctx, result?.ok && file);
+    }
+
+    function folders() {
+      const seen = new Map();
+      for (const [file, item] of items) {
+        item.querySelector(".cvFolder")?.remove();
+        const path = results.get(file)?.ok ? results.get(file).path : file;
+        const key = name(path).toLowerCase();
+        if (!seen.has(key)) seen.set(key, []);
+        seen.get(key).push([path, item]);
+      }
+      for (const group of seen.values()) if (group.length > 1) {
+        for (const [path, item] of group) {
+          const folder = path.split("/").slice(0, -1).join("/") || w.root;
+          item.append(el("small", "cvFolder", w.from.replace("{folder}", folder)));
+        }
+      }
+    }
+
+    function showFiles(paths) {
+      files = paths;
+      source = paths[0]; selected = null; anchor = null;
+      items.clear(); results.clear(); chosen.clear();
+      pages.classList.toggle("cvMany", files.length > 1);
+      all.hidden = true;
+      if (files.length === 1) {
+        formats = choices(ctx.formats, source);
+        status.replaceChildren(w.one);
+        pages.replaceChildren(card(source));
+        draw();
+        return;
+      }
+      pages.replaceChildren();
+      files.forEach((file, index) => {
+        const item = el("div", "cvItem");
+        items.set(file, item);
+        pages.append(item);
+        paint(file, index);
+      });
+      folders(); selection();
+    }
+
+    function remember(f) {
+      counts[f.id] = (counts[f.id] || 0) + 1;
+      api.store.set("convertCounts", counts);
+      selected = f.id;
+      draw();
+    }
+
+    async function runMany(f) {
+      const paths = targets(files, chosen);
+      stopping = false;
+      stop.hidden = stop.disabled = false;
+      stop.textContent = w.stop;
+      all.hidden = true;
+      pages.inert = true;
+      let done = 0;
+      try {
+        const summary = await batch(paths, f, ctx.build, () => stopping, (file, result) => {
+          const item = items.get(file);
+          item.classList.toggle("cvWorking", !result);
+          if (!result) {
+            status.textContent = w.progress.replace("{n}", done).replace("{total}", paths.length).replace("{format}", title(f));
+            return;
+          }
+          done++;
+          results.set(file, result);
+          paint(file, files.indexOf(file));
+          folders();
+        });
+        const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
+        if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
+        status.textContent = parts.filter(Boolean).join(" · ");
+        if (summary.made) remember(f);
+      } finally {
+        pages.inert = false;
+        all.hidden = !chosen.size;
+        stop.hidden = true;
+      }
     }
     tab.ondragover = e => {
       if (dragged && !running) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
@@ -290,17 +427,17 @@
     tab.ondrop = e => {
       if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
       e.preventDefault();
-      show(dragged);
+      if (!files.includes(dragged)) showFiles([...files, dragged]);
       dragged = null;
     };
-    tab.dispose = () => { observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => { stopping = true; observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
-      if (choices(ctx.formats, path).length) return show(path);
+      if (choices(ctx.formats, path).length) return showFiles([path]);
       if (source) return;
       status.replaceChildren(w.pick);
       pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
-        .map(n => button("cvName", n.name, () => show(n.name)))));
+        .map(n => button("cvName", n.name, () => showFiles([n.name])))));
     };
     return tab;
   }

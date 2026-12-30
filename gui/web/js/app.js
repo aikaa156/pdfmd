@@ -1070,7 +1070,7 @@
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
+      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
       async build(request) {
@@ -1332,7 +1332,7 @@
     return n && AppKeys.parse(S.commands.commands["window.tabs"].winNumbers + "+" + n) === key ? (n === "9" ? "tabLast" : "tab" + n) : undefined;
   };
   function onKey(e) {
-    if (document.body.inert || e.target.closest?.(".cvPicker")) return;
+    if (document.body.inert || e.target.closest?.(".cvPicker, .cvDialog")) return;
     if (S.waiting) { e.preventDefault(); e.stopPropagation(); S.waiting(e); return; }          // a new shortcut is being pressed (settings)
     if (pops.length && menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === "Escape" && S.layout === "focus") setLayout("split");
