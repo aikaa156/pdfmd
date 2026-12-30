@@ -258,7 +258,12 @@
       const t0 = performance.now();
       return (async () => {
         try {
-          job = call("POST", "/api/build", opts.keep === false ? { file: opts.file, format: opts.format, keep: false, ...(opts.linked ? { linked: true } : {}) } : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace, ...(opts.linked ? { linked: true } : {}) } : { file: opts.file, engine: opts.engine || "" }).then(a => a.job, e => {
+          const request = opts.keep === false ? { file: opts.file, format: opts.format, keep: false }
+            : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace }
+            : { file: opts.file, engine: opts.engine || "" };
+          if (opts.linked && opts.format) request.linked = true;
+          if (opts.program && opts.format) request.program = opts.program;
+          job = call("POST", "/api/build", request).then(a => a.job, e => {
             if (opts.format || e.code !== "build_running" || !e.answer.job) throw e;             // the page was loaded again, or another window builds
             onLine("A build was already running: these are its lines. Build again for what changed since.");
             return e.answer.job;

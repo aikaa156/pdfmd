@@ -367,6 +367,20 @@ class Jobs(unittest.TestCase):
             self.assertFalse(undo.recycle(path))                 # it says yes, but the file is still there
         self.assertEqual(run.call_args[0][0], ["/usr/bin/trash", str(path)])
 
+    def test_recycle_status(self):
+        from unittest.mock import patch
+        from pdfmd_serve import windows_bin
+
+        for status, returned, expected in ((0, 1, True), (0x270008, 1, True), (-1, 1, False), (0, None, False)):
+            def recycle(handler, item, folder, flags, out):
+                windows_bin.c.cast(out, windows_bin.c.POINTER(windows_bin.PTR))[0] = returned
+                return status
+
+            with self.subTest(status=status, returned=returned), patch.object(windows_bin, "method", return_value=recycle), \
+                    patch.object(windows_bin, "release") as release:
+                self.assertEqual(windows_bin.recycle(None, None, None), expected)
+                self.assertEqual(release.call_count, int(bool(returned)))
+
     @unittest.skipUnless(os.name == "nt", "Windows Shell")
     def test_windows_bin_binding_without_moving_a_file(self):
         from pdfmd_serve import windows_bin
@@ -567,13 +581,70 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md"}, {**TOKEN, "Origin": "http://evil.example"})[0], 403)
 
     def test_the_export_table(self):
-        status, answer, _ = self.ask("GET", "/api/formats")
+        from unittest.mock import patch
+        import pdfmd  # noqa: F401  (bind the core, as in the running server)
+        with patch("subprocess.Popen", side_effect=AssertionError("listing must not start a program")):
+            status, answer, _ = self.ask("GET", "/api/formats")
         rows = answer["formats"]
         self.assertEqual((status, len({row["id"] for row in rows})), (200, len(rows)))
         self.assertEqual([row["id"] for row in rows][:2], ["md", "pdf"])
         for row in rows:
-            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs"})
+            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs", "programs"})
             self.assertTrue(row["pdfmd"] == ["--merge"] or row["pdfmd"][0] == "-t", row)
+
+        from pdfmd_bridge import converters
+        by_id = {row["id"]: row["programs"] for row in rows}
+        self.assertEqual([p["name"] for p in by_id["epub"]], converters.builtins()["epub"])
+        self.assertIn("typst", [p["name"] for p in by_id["pdf"]])
+        self.assertNotIn("tex", [p["name"] for p in by_id["pdf"]])
+        for choices in by_id.values():
+            for p in choices:
+                self.assertEqual(set(p), {"name", "title", "found"})
+                self.assertIsInstance(p["found"], bool)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_program_that_made_the_preview(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        end = self.events(self.start("report.md", format="txt", program="pandoc", keep=False))[-1][2]
+        self.assertTrue(end["ok"], end)
+        self.assertEqual(end["result"].get("engine"), {"used": "pandoc"})
+        self.assertFalse((self.root / "report.txt").exists())
+
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_auto_writer_uses_the_completed_route(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        end = self.events(self.start("report.md", format="txt", output="report.txt"))[-1][2]
+        self.assertTrue(end["ok"], end)
+        self.assertEqual(end["result"]["engine"]["used"], "pandoc", end["result"]["routes"])
+        preview = self.events(self.start("report.md", format="txt", keep=False))[-1][2]
+        self.assertEqual(preview["result"]["engine"]["used"], "pandoc")
+
+    def test_select_program(self):
+        self.core.which = lambda name: "installed"
+        self.events(self.start("report.md", format="epub", output="out.epub", program="pandoc"))
+        self.events(self.start("report.md", format="pdf", output="out.pdf", program="typst"))
+        self.assertEqual(self.asked[0][2]["words"], ("-t", "epub", "--converter", "epub=pandoc"))
+        self.assertEqual(self.asked[1][2]["words"], ("-t", "pdf", "-e", "typst"))
+
+    def test_program_refused(self):
+        request = {"file": "report.md", "format": "txt", "keep": False}
+        for value in ["--engine", "../typst", "typst", "pandoc,soffice", ["pandoc"], None, "", "kit"]:
+            status, answer, _ = self.ask("POST", "/api/build", {**request, "program": value})
+            self.assertEqual((status, answer["code"]), (400, "program"), value)
+        self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md", "program": "typst"})[0], 400)
+        self.assertFalse(self.asked)
+
+    def test_program_missing(self):
+        self.core.which = lambda name: None
+        for target, program in [("pdf", "typst"), ("epub", "pandoc")]:
+            request = {"file": "report.md", "format": target, "keep": False, "program": program}
+            status, answer, _ = self.ask("POST", "/api/build", request)
+            self.assertEqual((status, answer["code"]), (409, "converter-missing"))
+        self.assertFalse(self.asked)
 
     def test_an_export_names_a_format_and_a_file(self):
         self.events(self.start("report.md", format="docx", output="sub/out.docx"))

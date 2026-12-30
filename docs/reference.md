@@ -6836,6 +6836,12 @@ pdfmd --api GET '/api/source?key=glass'                # the excerpt source PDF,
 # DELETE /api/programs?id=typst                        # stops one, waiting or running; what has arrived stays in the cache
 ```
 
+In the studio, each format from `GET /api/formats` lists its built-in `programs`. Each entry gives a `name`, a display
+`title` and a `found` flag. To request one program, include its name in `POST /api/build`, for example
+`{"file":"report.md","format":"txt","program":"pandoc","keep":false}`. An unlisted name returns HTTP 400.
+An unavailable choice returns HTTP 409 (`converter-missing`). Omit `program` for automatic selection.
+Colophon remembers the choice per format in its own settings. Terminal builds keep their usual defaults.
+
 In the studio, `POST /api/build` with `{"file":"report.md","format":"txt","keep":false}` and no output makes a private preview.
 The job returns a result with an id, suggested name, extension and size in bytes. `GET /api/result?id=ID` gives its bytes, or the list
 of page pictures (add `&file=NAME` for one). `POST /api/result` with `{"id":"ID","output":"report.txt"}` saves without replacing a file.

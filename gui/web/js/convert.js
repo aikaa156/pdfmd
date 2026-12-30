@@ -149,6 +149,55 @@
       preview(paper, path, ctx, result && source);
       return page;
     }
+    const programs = api.store.get("convertPrograms", {});
+    const selectable = f => f.programs?.length > 1;
+    function convert(request) {
+      const program = programs[request.format];
+      return ctx.build(program ? { ...request, program } : request);
+    }
+    function programMenu(f, anchor, again) {
+      if (!selectable(f) || running) return;
+      const d = el("dialog", "cvPrograms"), rect = anchor.getBoundingClientRect();
+      d.setAttribute("aria-label", w.madeBy + " " + title(f));
+      for (const p of [{ name: "", title: w.auto, found: true }, ...f.programs]) {
+        const b = button("", el("span", "", p.title), () => {
+          d.close();
+          if ((programs[f.id] || "") === p.name) return;
+          if (p.name) programs[f.id] = p.name; else delete programs[f.id];
+          api.store.set("convertPrograms", programs);
+          again?.();
+        });
+        b.setAttribute("aria-pressed", (programs[f.id] || "") === p.name);
+        if (!p.found) { b.disabled = true; b.append(el("small", "", w.missing)); }
+        d.append(b);
+      }
+      d.append(el("small", "dim", w.remember.replace("{format}", title(f))));
+      d.onclick = e => {
+        const r = d.getBoundingClientRect();
+        if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+      };
+      d.onkeydown = e => {
+        if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+        e.preventDefault();
+        const buttons = [...d.querySelectorAll("button:enabled")];
+        buttons[(buttons.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
+      };
+      d.onclose = () => d.remove();
+      tab.append(d); d.showModal();
+      d.style.left = Math.max(4, Math.min(innerWidth - d.offsetWidth - 5, rect.left)) + "px";
+      d.style.top = Math.max(4, rect.bottom + d.offsetHeight < innerHeight ? rect.bottom + 4 : rect.top - d.offsetHeight - 4) + "px";
+      d.querySelector('[aria-pressed=true]:enabled')?.focus();
+    }
+    function writer(f, used, again) {
+      const id = used || programs[f.id], label = f.programs.find(p => p.name === id)?.title || id || w.auto;
+      const b = button("cvWriter", w.madeBy + " " + label + " ⌄", () => programMenu(f, b, again));
+      b.setAttribute("aria-haspopup", "dialog");
+      return b;
+    }
+    function showWriter(f, used) {
+      head.querySelector(".cvWriter")?.remove();
+      if (f && selectable(f)) head.insertBefore(writer(f, used, () => run(f)), undo);
+    }
     let receipts = [];
     const undo = button("cvAction", w.undo, async () => {
       if (running || building) return;
@@ -162,7 +211,7 @@
           results.delete(file); paint(file, files.indexOf(file));
         }
         folders();
-        offerUndo([]);
+        offerUndo([]); showWriter();
         await ctx.refresh();
       } catch (e) { status.textContent = e.message; }
       finally { running = false; undo.disabled = bar.inert = chooseFiles.disabled = false; }
@@ -196,17 +245,18 @@
     async function run(f, linked = false, only = null) {
       if (running || building) return;
       running = true;
-      offerUndo([]); offerLinked([]); status.title = "";
+      offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
         if (files.length > 1) { await runMany(f, null, linked, only); return; }
-        const result = await make(source, f, ctx.build, linked);
+        const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
         offerUndo([result.undo]);
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
+        showWriter(f, result.engine);
         offerLinked(result.linked || [], () => include(f));
       } catch (e) { status.replaceChildren(e.message); }
       finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
@@ -256,7 +306,11 @@
         end();
       };
       b.onpointercancel = b.onlostpointercapture = b.onblur = end;
-      b.oncontextmenu = e => { if (comparison) e.preventDefault(); };
+      b.oncontextmenu = e => {
+        if (!selectable(f) && !comparison) return;
+        e.preventDefault();
+        if (!comparison) programMenu(f, b);
+      };
       b.onkeydown = e => {
         if (e.key === " ") { e.preventDefault(); if (!e.repeat) begin(); }
         if (e.key === "Escape") end();
@@ -372,7 +426,14 @@
           star.dataset.id = f.id;
           star.setAttribute("aria-label", (on ? w.unstar : w.star) + " " + title(f));
           star.setAttribute("aria-pressed", on);
-          list.append(el("div", "cvChoice", go, star));
+          const choice = el("div", "cvChoice", go, star);
+          if (selectable(f)) {
+            const by = button("cvBy", "›", () => programMenu(f, by, showList));
+            by.setAttribute("aria-label", w.madeBy + " " + title(f));
+            choice.insertBefore(by, star);
+            go.oncontextmenu = e => { e.preventDefault(); by.click(); };
+          }
+          list.append(choice);
         }
       }
       input.oninput = showList;
@@ -403,7 +464,9 @@
     const head = el("div", "cvHead", status, undo, all, chooseFiles, stop);
     const filesView = button("", w.files, () => leave());
     const formatsView = button("", w.formats, () => enter());
-    const views = el("div", "cvViews", filesView, formatsView);
+    const mapView = button("", w.map, showMap);
+    mapView.setAttribute("aria-pressed", false);
+    const views = el("div", "cvViews", filesView, formatsView, mapView);
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
@@ -427,7 +490,7 @@
           const choice = waiting;
           waiting = null;
           try {
-            const answer = await ctx.build({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
+            const answer = await convert({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
             if (choice !== active) { release(answer.result); continue; }
             if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
             const r = choice.result = answer.result;
@@ -458,7 +521,100 @@
       if (running || !catalogue) return;
       closeCatalogue();
     }
+    let routeObserver;
+    function showMap() {
+      if (running || !files.length || catalogue?.classList.contains("cvMap")) return;
+      leave(); cancelHold?.();
+      const inputs = el("div", "cvInputs", el("h3", "", w.files));
+      for (const path of targets(files, chosen)) inputs.append(el("div", "", path));
+      const writers = el("div", "cvWriters"), outputs = el("div", "cvOutputs");
+      const diagram = el("div", "cvDiagram", inputs, writers, outputs);
+      const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("aria-hidden", "true");
+      diagram.prepend(svg);
+      catalogue = el("div", "cvMap", diagram);
+      tab.append(catalogue);
+      tab.classList.add("cvBrowsing");
+      chooseFiles.hidden = all.hidden = true;
+      filesView.setAttribute("aria-pressed", false);
+      mapView.setAttribute("aria-pressed", true);
+
+      // Each node groups writers with identical routes. The list comes from the running server.
+      const routes = new Map();
+      for (const f of formats) for (const p of f.programs || []) {
+        if (!routes.has(p.name)) routes.set(p.name, { ...p, targets: [] });
+        routes.get(p.name).targets.push(f);
+      }
+      const families = new Map();
+      for (const p of routes.values()) {
+        const key = p.targets.map(f => f.id).join(" ");
+        if (!families.has(key)) families.set(key, { programs: [], targets: p.targets });
+        families.get(key).programs.push(p);
+      }
+      let selected;
+      const groups = new Map();
+      function connect(from, to, node, dashed) {
+        const area = diagram.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+        const x = a.right - area.left, y = a.top + a.height / 2 - area.top;
+        const u = b.left - area.left, v = b.top + b.height / 2 - area.top, mid = (x + u) / 2;
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", "M" + x + " " + y + " C" + mid + " " + y + " " + mid + " " + v + " " + u + " " + v);
+        path.style.stroke = node.style.getPropertyValue("--route");
+        if (dashed) path.setAttribute("stroke-dasharray", "5 5");
+        svg.append(path);
+      }
+      function lines() {
+        svg.replaceChildren();
+        for (const family of families.values()) {
+          if (selected && selected !== family) continue;
+          const dashed = !family.programs.some(p => p.found);
+          connect(inputs, family.node, family.node, dashed);
+          for (const i of new Set(family.targets.map(group))) if (groups.has(i)) connect(family.node, groups.get(i), family.node, dashed);
+        }
+      }
+      function drawOutputs() {
+        groups.clear(); outputs.replaceChildren();
+        const visible = selected ? selected.targets : formats;
+        w.groups.forEach((label, i) => {
+          const members = visible.filter(f => group(f) === i);
+          if (!members.length) return;
+          const section = el("section", "", el("h3", "", label));
+          groups.set(i, section);
+          for (const f of members) {
+            const b = button("", title(f), () => { leave(); enter(f); });
+            b.dataset.format = f.id;
+            if (f.programs?.length && !f.programs.some(p => p.found)) b.className = "dim";
+            b.title = (f.programs || []).map(p => p.title).join(", ") || title(f);
+            section.append(b);
+          }
+          outputs.append(section);
+        });
+        lines();
+      }
+      let index = 0;
+      for (const family of families.values()) {
+        const names = family.programs.map(p => p.title);
+        const label = names.length > 3 ? w.engines.replace("{n}", names.length) : names.join(" · ");
+        const b = family.node = button("", label, () => {
+          selected = selected === family ? null : family;
+          for (const item of families.values()) item.node.setAttribute("aria-pressed", item === selected);
+          drawOutputs();
+        });
+        b.setAttribute("aria-pressed", false);
+        b.style.setProperty("--route", "hsl(" + (212 + 97 * index++) % 360 + " 62% 57%)");
+        b.title = names.join(", ");
+        if (names.length > 3) b.append(el("small", "", family.programs.filter(p => p.found).map(p => p.title).join(", ")));
+        if (!family.programs.some(p => p.found)) b.append(el("small", "", w.missing));
+        writers.append(b);
+      }
+      drawOutputs();
+      routeObserver = new ResizeObserver(lines);
+      for (const node of [diagram, inputs, writers, outputs]) routeObserver.observe(node);
+      catalogue.onkeydown = e => { if (e.key === "Escape") { leave(); mapView.focus(); } };
+    }
     function closeCatalogue() {
+      routeObserver?.disconnect();
+      mapView.setAttribute("aria-pressed", false);
       clearPreview();
       catalogue.remove(); catalogue = null;
       offerLinked([]);
@@ -467,7 +623,8 @@
       formatsView.setAttribute("aria-pressed", false);
       chooseFiles.hidden = false; all.hidden = !chosen.size;
     }
-    function enter() {
+    function enter(initial) {
+      if (catalogue?.classList.contains("cvMap")) leave();
       if (running || catalogue || !files.length) return;
       cancelHold?.();
       const paths = targets(files, chosen), file = paths[0];
@@ -495,9 +652,13 @@
         for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.format === f.id);
         caption.textContent = title(f);
         save.disabled = true;
+        const tools = catalogue.querySelector(".cvTools");
+        tools.querySelector(".cvWriter")?.remove();
+        if (selectable(f)) tools.insertBefore(writer(f, null, () => choose(f)), save);
         catalogue.classList.add("cvInspecting");
         requestPreview(file, f, page, result => {
           caption.textContent = result.name;
+          if (selectable(f)) tools.querySelector(".cvWriter").replaceWith(writer(f, result.engine?.used, () => choose(f)));
           save.disabled = false;
           offerLinked(active.names, () => choose(f, true));
           if (!cards) return;
@@ -577,6 +738,10 @@
         if (e.target === search && e.key === "ArrowDown") list.querySelector("button")?.focus();
       };
       populate(); search.focus();
+      if (initial) {
+        choose(initial);
+        list.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+      }
     }
 
     function pickFiles() {
@@ -656,7 +821,7 @@
 
     function showFiles(paths) {
       cancelHold?.(); leave(); views.hidden = false;
-      offerUndo([]); offerLinked([]); status.title = "";
+      offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
@@ -696,7 +861,7 @@
       const ids = [];
       let done = 0;
       try {
-        const build = request => first && request.file === paths[0] ? first : ctx.build(request);
+        const build = request => first && request.file === paths[0] ? first : convert(request);
         const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
@@ -714,6 +879,7 @@
         const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
+        showWriter(f, results.get(paths[0])?.engine);
         offerUndo(ids);
         offerLinked(names, () => {
           receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
@@ -740,7 +906,7 @@
       cancelHold?.();
       if (waiting || building) leave();
     };
-    tab.dispose = () => { stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => { routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path]);

@@ -25,6 +25,8 @@ def output_name(name):
 
 def builtins():
     """Writers known for each output. The ordinary route is first."""
+    from pdfmd_output import CALIBRE_ONLY_FORMATS
+
     outputs = {name: ["pandoc"] for name in PANDOC_TARGETS}
     outputs["odt"] = ["soffice", "pandoc"]
     for name in goals.SOFFICE_SHARED_FORMATS:
@@ -33,7 +35,7 @@ def builtins():
     for name in goals.CALIBRE_SHARED_FORMATS:
         outputs[name].append("calibre")
     outputs.update((name, ["soffice"]) for name in goals.SOFFICE_ONLY_FORMATS)
-    outputs.update((name, ["calibre"]) for name in core.CALIBRE_ONLY_FORMATS)
+    outputs.update((name, ["calibre"]) for name in CALIBRE_ONLY_FORMATS)
     return outputs
 
 

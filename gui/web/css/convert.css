@@ -79,8 +79,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 
 /* All Formats shares the tab and its selection with Files. */
 .convertTab { container-type:inline-size; }
-.cvLinked { display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
-.cvLinked[hidden] { display:block; height:0; padding:0; overflow:hidden; }
+.cvLinked { grid-row:2; display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
+.cvPages,.cvHold { grid-row:3; }
+.cvBar { grid-row:4; }
 .cvLinked span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cvHead { position:relative; }
 .cvHead .cvStatus { max-width:35%; }
@@ -88,7 +89,7 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvViews button { border-radius:7px; padding:4px 13px; color:var(--dim); white-space:nowrap; }
 .cvViews [aria-pressed=true] { color:var(--fg); background:var(--raised); box-shadow:0 1px 3px var(--line); }
 .cvBrowsing > :is(.cvPages,.cvBar) { display:none; }
-.cvCatalogue { grid-row:2/-1; display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,34%); gap:8px; min-height:0; }
+.cvCatalogue { grid-row:3/-1; display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,34%); gap:8px; min-height:0; }
 .cvBrowse,.cvInspect { display:grid; min-height:0; min-width:0; padding:4px 18px 14px; grid-template-rows:minmax(0,1fr) 32px; gap:12px; }
 .cvNames { column-width:164px; column-gap:20px; overflow:auto; padding-left:12px; }
 .cvNames h3 { font-weight:600; line-height:22px; color:var(--dim); margin:12px 0 3px 7px; break-after:avoid; font-size:12px; }
@@ -141,3 +142,37 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvThumb :is(pre,.cvSample,canvas) { width:100%; align-self:start; margin:0; font-size:4cqw; white-space:pre-wrap; overflow-wrap:anywhere; }
 .cvThumb pre { padding:6%; }
 .cvCards button:is(:hover,[aria-pressed=true]) .cvThumb { outline:2px solid var(--accent); }
+
+.convertTab .cvWriter { color:var(--dim); text-align:left; white-space:nowrap; padding:4px; border-radius:5px; }
+.cvWriter:hover,.cvPrograms button:enabled:is(:hover,:focus-visible),.cvChoice .cvBy:hover { background:var(--hover); color:var(--fg); }
+.cvHead:has(.cvWriter) .cvStatus { max-width:18%; }
+.cvBrowsing .cvHead .cvWriter,.cvHolding .cvHead .cvWriter { display:none; }
+.cvChoice .cvBy { border-radius:5px; width:28px; font-size:17px; }
+.convertTab .cvPrograms { min-width:0; position:fixed; inset:auto; margin:0; padding:5px; border-radius:10px; background:var(--raised); color:var(--fg); border:1px solid var(--line); box-shadow:0 10px 35px var(--chosen); width:min(280px,95vw); max-height:55vh; overflow:auto; }
+.cvPrograms::backdrop { background:transparent; }
+.cvPrograms button { display:flex; align-items:center; width:100%; padding:5px; gap:8px; border-radius:6px; }
+.cvPrograms button::before { content:""; width:12px; }
+.cvPrograms button[aria-pressed=true]::before { content:"✓"; }
+.cvPrograms button:disabled { opacity:.6; cursor:default; }
+.cvPrograms small { margin-left:auto; }
+.cvPrograms > small { display:block; padding:8px; border-top:1px solid var(--line); margin-top:4px; }
+@container (max-width:1050px) {
+  .cvHead:has(.cvWriter) .cvViews { position:static; transform:none; }
+  .cvHead .cvWriter { max-width:25%; text-overflow:ellipsis; overflow:hidden; }
+  .cvTools strong { flex:1; }
+}
+
+.cvMap { grid-row:3/-1; overflow:auto; }
+.cvDiagram { position:relative; display:grid; grid-template-columns:16% 21% 45%; justify-content:space-between; min-height:100%; padding:20px; min-width:620px; }
+.cvDiagram svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke-width:1.4px; opacity:.68; }
+.cvDiagram h3 { font-size:13px; margin:0 0 3px; }
+.cvInputs { align-self:center; text-align:right; overflow-wrap:anywhere; padding-right:14px; line-height:1.8; }
+.cvWriters { display:flex; flex-direction:column; justify-content:space-evenly; align-items:center; gap:14px; }
+.cvWriters button { padding:10px 16px; background:var(--raised); border-radius:12px; border:1px solid var(--line); box-shadow:0 4px 14px var(--hover); }
+.cvWriters small { display:block; font-weight:400; color:var(--dim); margin-top:4px; }
+.cvWriters button:is(:hover,[aria-pressed=true]) { outline:2px solid var(--route); }
+.cvOutputs { align-self:center; display:grid; gap:8px; }
+.cvOutputs section { padding-left:14px; }
+.cvOutputs button { padding:1px 9px 1px 0; text-align:left; }
+.cvOutputs .dim { opacity:.55; }
+.cvOutputs button:hover { color:var(--accent); text-decoration:underline; }

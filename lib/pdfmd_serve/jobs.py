@@ -98,6 +98,10 @@ class Job:
     def _answer(self, printed: str) -> dict:
         record = json.loads(printed)
         error = record["error"]
+        # An ordinary Pandoc writer has no PDF engine. Only credit a sole recorded route.
+        engine = record.get("engine")
+        if error is None and engine and not engine.get("used") and record.get("routes") == ["pandoc"]:
+            engine["used"] = "pandoc"
         made = [(item.get("format"), name) for item in record.get("outputs", ()) if (name := self.locate(item["path"]))]      # those in the project
         pdf = next((name for kind, name in made if kind == "pdf"), None)
         # a failure is where the first located warning is; a build that another engine had to make says it in its notice

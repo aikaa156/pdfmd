@@ -28,7 +28,8 @@ def recycle(handler, item, bin_folder):
     status = method(handler, 8, PTR, PTR, c.c_uint, PTR)(handler, item, bin_folder, 0, c.byref(moved))
     if moved:
         release(moved)
-    return status == 0 and bool(moved)
+    # Windows 11 can return 0x00270008 on success. move() also checks that the source is gone.
+    return status >= 0 and bool(moved)
 
 
 def move(path, operation=recycle):
