@@ -1249,11 +1249,11 @@ Not built; agreed 2026-12-30. Tried by the contributor on Windows, 2026-12-30, w
   in the archive, no code, no settings, what was left out is named), with a Download; whoever wants the project's own look opens it in Colophon.
 
 ### New Colophon Document in the Explorer
-Not built; agreed 2026-12-30, offered to the contributor. Right click in a folder, New, Colophon Document makes a new `.mdz` there, ready to be named, as Windows does for a text file.
-- `ShellNew` for this user under `.mdz`, by the installer. The menu shows it only where Colophon has the type, so it goes with the tick for `.mdz`, and the uninstaller takes it away. Another
-  program's entry is left alone.
-- An empty file is no `.mdz`: the entry copies a small one that is made while the installer is built, by pdfmd itself, with one empty text.
-- To look at: a file made this way opens in Colophon without the question about a stranger's archive, or the question is right there too; what Colophon does with the date and the name inside the template.
+Windows: right click in a folder, New, Colophon Document. Explorer copies a blank `.mdz` there and offers to name it.
+- The installer adds `ShellNew` for this user with the `.mdz` tick when Colophon has the type and no entry exists. Unticking it on update or removing Colophon takes away only its own template value.
+- The staged pdfmd makes `Colophon.mdz` during packaging. It holds a manifest and one empty `untitled.md`, with the neutral ZIP date, no title and no author. Naming the copy changes the archive name alone.
+- The copy has no local save record. Colophon opens it read-only and asks for Enable Editing as for any other such archive. No exception is made for a file by its name or where it lies.
+- Checked with a renamed copy and in a browser. The installed Explorer menu and the rename box still need a check on screen.
 
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
