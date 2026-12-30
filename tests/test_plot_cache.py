@@ -96,7 +96,7 @@ class Folders(CacheCase):
             os.utime(tlpdb, (when, when))
             pdfmd.tex_tree_stamp.cache_clear()
             with mock.patch.object(pdfmd, "which", lambda name: "/usr/bin/kpsewhich"), \
-                    mock.patch.object(pdfmd.subprocess, "run", return_value=answer):
+                    mock.patch.object(pdfmd, "run_probe", return_value=answer):
                 self.assertTrue(pdfmd.tex_tree_stamp())
                 folders.append(pdfmd.plot_cache_directory(PREAMBLE, "sty", "lualatex", self.root))
         pdfmd.tex_tree_stamp.cache_clear()
@@ -177,7 +177,7 @@ class Inputs(CacheCase):
         pdfmd.user_tex_trees.cache_clear()
         self.addCleanup(pdfmd.user_tex_trees.cache_clear)
         with mock.patch.object(pdfmd, "which", lambda name: "/usr/bin/kpsewhich"), \
-                mock.patch.object(pdfmd.subprocess, "run", run):
+                mock.patch.object(pdfmd, "run_probe", run):
             self.assertEqual(pdfmd.user_tex_trees(), (Path(os.path.abspath(self.tree)),))
 
 

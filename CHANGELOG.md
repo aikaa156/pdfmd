@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.132c — 2026-12-31
+
+Pre-edit state: commit `76252c89`.
+
+Two tests give their made-up answer of `kpsewhich` where pdfmd asks for it (`run_probe`). They
+replaced `subprocess.run`, which a question with a time limit no longer calls since 3.36.131.
+
+Test: tests/test_plot_cache.py, on Python 3.14 and on 3.9 without tools; both had failed in
+GitHub's native jobs (run 226).
+
 ## v3.36.132b — 2026-12-31
 
 Pre-edit state: commit `73597dda`.
