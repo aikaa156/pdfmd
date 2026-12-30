@@ -1,0 +1,293 @@
+// Convert works with the same formats and build requests as Export As.
+(function (root) {
+  "use strict";
+  const word = path => /\.docx?$/i.test(path);
+  function choices(formats, path) {
+    if (word(path)) return formats.filter(f => f.id === "pdf");
+    if (!/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
+    return formats.filter(f => !f.id.startsWith("pdf:") && f.id !== "mdz");
+  }
+  function row(formats, stars, counts, limit) {
+    const ids = formats.map(f => f.id);
+    const used = ids.filter(id => !stars.includes(id) && counts[id] > 0);
+    return [stars.filter(id => ids.includes(id)), used.sort((a, b) => counts[b] - counts[a]).slice(0, Math.max(0, limit))];
+  }
+  // Only the server knows whether the name (or a picture folder) is free.
+  async function make(file, format, build) {
+    const stem = file.replace(/\.[^./]+$/, "");
+    const original = stem + "." + format.extension;
+    for (let n = 1; ; n++) {
+      const output = stem + (n === 1 ? "" : "-" + n) + "." + format.extension;
+      if (output.toLowerCase() === file.toLowerCase()) continue;
+      const result = await build({ file, format: format.id, output, replace: false });
+      if (result.code === "exists" || result.code === "output_is_source") continue;
+      return { ...result, original, path: result.outputs?.[0] || output, renamed: n > 1 };
+    }
+  }
+  const binary = path => /\.(docx?|odt|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
+  const name = path => path.split("/").pop();
+  function el(tag, cls, ...kids) {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.append(...kids);
+    return node;
+  }
+  function button(cls, label, action) {
+    const node = el("button", cls, label);
+    node.type = "button";
+    node.onclick = action;
+    return node;
+  }
+  function sourcePage(text, ctx) {
+    const pre = el("pre", "");
+    if (!window.AppSyntax) { pre.textContent = text; return pre; }
+    const colours = AppSyntax.runs(ctx.syntax ||= AppSyntax.compile(ctx.syntaxes), "markdown", text);
+    let end = 0;
+    for (const [from, to, role] of colours) {
+      pre.append(text.slice(end, from), el("span", "syn-" + role, text.slice(from, to)));
+      end = to;
+    }
+    pre.append(text.slice(end));
+    return pre;
+  }
+
+  // The server streams pictures and PDFs only. For binary exports use the live
+  // rendering of the source, explicitly labelled, without inserting its HTML.
+  async function sample(box, source, ctx) {
+    const text = ctx.text(source) ?? (await ctx.api.peekFile(source)).text;
+    const template = document.createElement("template");
+    template.innerHTML = await ctx.api.renderLive(source, text, false);
+    const article = el("div", "cvSample");
+    for (const node of template.content.querySelectorAll("h1,h2,h3,h4,p,pre,li")) {
+      article.append(el(node.localName, "", node.textContent));
+    }
+    if (!article.childElementCount) throw Error(ctx.words.noPreview);
+    box.replaceChildren(article, el("small", "cvApprox", ctx.words.approximate));
+  }
+  async function preview(box, path, ctx, source) {
+    try {
+      if (binary(path)) {
+        if (source && !word(source)) await sample(box, source, ctx);
+        else box.replaceChildren(el("span", "dim", ctx.words.noPreview));
+      } else if (/\.pdf$/i.test(path)) {
+        const pdf = await AppPdf.load();
+        const task = pdf.getDocument(await ctx.api.rawUrl(path));
+        try {
+          const page = await (await task.promise).getPage(1);
+          const canvas = el("canvas", ""), viewport = page.getViewport({ scale: 756 / page.getViewport({ scale: 1 }).width });
+          canvas.width = viewport.width; canvas.height = viewport.height;
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+          box.replaceChildren(canvas);
+        } finally { await task.destroy(); }
+      } else if (/\.(png|jpe?g|svg)$/i.test(path)) {
+        const image = new Image();
+        image.src = await ctx.api.rawUrl(path);
+        await image.decode();
+        box.replaceChildren(image);
+      } else {
+        const text = ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
+        box.replaceChildren(/\.(md|markdown)$/i.test(path) ? sourcePage(text, ctx) : el("pre", "", text));
+      }
+    } catch { box.replaceChildren(el("span", "dim", ctx.words.noPreview)); }
+  }
+
+  // The payload comes only from this window's project tree.
+  let dragged = null;
+  function draggable(node, path) {
+    node.draggable = true;
+    node.ondragstart = e => {
+      dragged = path;
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("application/x-colophon-project", path);
+    };
+    node.ondragend = () => { dragged = null; };
+  }
+
+  function panel(ctx) {
+    const { api, words: w } = ctx;
+    const status = el("div", "cvStatus"), pages = el("div", "cvPages"), bar = el("div", "cvBar");
+    const tab = el("section", "convertTab", status, pages, bar);
+    status.setAttribute("role", "status");
+    const stars = api.store.get("convertStars", ["pdf", "docx", "md", "txt", "html"]);
+    const counts = api.store.get("convertCounts", {});
+    const link = path => button("cvName", name(path), () => ctx.open(path));
+    let observer, source, formats, running = false, selected;
+    function card(path, result) {
+      const paper = el("div", "cvPaper");
+      const page = el("div", "cvPage", paper, link(path), el("small", "", result?.renamed ? w.taken.replace("{name}", name(result.original)) : ""));
+      preview(paper, path, ctx, result && source);
+      return page;
+    }
+    async function run(f) {
+      if (running) return;
+      running = true;
+      status.replaceChildren(w.running);
+      bar.inert = true;
+      try {
+        const result = await make(source, f, ctx.build);
+        if (!result.ok) throw Error(result.message || result.summary || w.failed);
+        counts[f.id] = (counts[f.id] || 0) + 1;
+        api.store.set("convertCounts", counts);
+        selected = f.id;
+        pages.replaceChildren(card(source), card(result.path, result));
+        status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
+        draw();
+      } catch (e) { status.replaceChildren(e.message); }
+      finally { running = false; bar.inert = false; }
+    }
+    const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
+    function draw() {
+      const strip = el("div", "cvStrip");
+      (formats.length === 1 ? [[formats[0].id]] : row(formats, stars, counts, ctx.limit())).forEach((ids, i) => {
+        if (!ids.length) return;
+        const group = el("div", "cvGroup");
+        if (formats.length > 1) group.append(el("small", "", i ? w.used : "★ " + w.starred));
+        for (const id of ids) {
+          const f = formats.find(item => item.id === id);
+          const b = button("cvFormat", title(f), () => run(f));
+          const icon = new Image();
+          icon.alt = "";
+          icon.src = "convert/" + id.replace("+", "-plus-").replace(":", "-") + ".svg";
+          b.prepend(icon);
+          if (selected === id) b.classList.add("chosen");
+          group.append(b);
+        }
+        strip.append(group);
+      });
+      bar.replaceChildren(strip);
+      observer?.disconnect();
+      if (formats.length === 1) return;
+      const more = button("cvMore cvFormat", w.more, () => pick(more));
+      more.prepend(el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))));
+      const next = button("cvNext", "›", () => {
+        if (strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1) strip.scrollLeft = 0;
+        else strip.scrollLeft += strip.clientWidth;
+      });
+      next.setAttribute("aria-label", w.next);
+      bar.append(next, more);
+      strip.onwheel = e => {
+        if (!e.deltaX && e.deltaY && strip.scrollWidth > strip.clientWidth) {
+          e.preventDefault(); strip.scrollLeft += e.deltaY;
+        }
+      };
+      bar.onkeydown = e => {
+        const buttons = [...bar.querySelectorAll(".cvFormat")], i = buttons.indexOf(e.target);
+        if (i < 0 || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+        e.preventDefault();
+        buttons[i + (e.key === "ArrowRight" ? 1 : -1)]?.focus();
+      };
+      const resize = () => {
+        next.hidden = strip.scrollWidth <= strip.clientWidth;
+        next.textContent = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1 ? "‹" : "›";
+      };
+      strip.onscroll = resize;
+      observer = new ResizeObserver(resize);
+      observer.observe(strip);
+    }
+
+    function pick(anchor) {
+      const input = el("input", "cvSearch"), groups = el("div", "cvGroups"), list = el("div", "cvList");
+      const d = el("dialog", "cvPicker", input, groups, list);
+      input.type = "search";
+      input.placeholder = w.search.replace("{count}", formats.length);
+      input.setAttribute("aria-label", input.placeholder);
+      d.setAttribute("aria-label", w.more);
+      let current = stars.length ? -1 : 0;
+      function group(f) {
+        if (["pdf", "pdf-cropped", "ps"].includes(f.id)) return 0;
+        if (f.id === "docx" || f.menu[1] === "Documents") return 1;
+        if (f.menu[1] === "Slides") return 2;
+        if (f.id === "html" || f.menu[1] === "Web") return 3;
+        if (f.menu[1] === "E-books") return 4;
+        if (f.id === "md" || f.menu[1] === "Plain text and Markdown") return 5;
+        if (/wiki|jira|bbcode|muse/.test(f.id)) return 6;
+        if (["latex", "typst", "context", "texinfo", "ms"].includes(f.id)) return 7;
+        if (f.menu[1] === "Markup") return 8;
+        if (f.menu[1] === "Pictures" || f.menu[0] === "Cropped") return 10;
+        return 9;
+      }
+      const members = i => formats.filter(f => i === -1 ? stars.includes(f.id) : group(f) === i);
+      function categories() {
+        groups.replaceChildren();
+        [w.starred, ...w.groups].forEach((label, index) => {
+          const i = index - 1, count = members(i).length;
+          if (!count && i !== -1) return;
+          const b = button("", el("span", "", label), () => {
+            current = i; input.value = ""; showList(); list.scrollTop = 0;
+          });
+          b.dataset.group = i;
+          b.append(el("span", "dim", String(count)));
+          groups.append(b);
+        });
+      }
+      function showList() {
+        const q = input.value.trim().toLowerCase();
+        for (const b of groups.children) b.classList.toggle("chosen", !q && +b.dataset.group === current);
+        const matches = q ? formats.filter(f => [title(f), f.id, "." + f.extension].some(s => s.toLowerCase().includes(q))) : members(current);
+        list.replaceChildren();
+        if (!matches.length) list.append(el("p", "dim", w.empty));
+        for (const f of matches) {
+          const go = button("cvGo", title(f), () => { d.close(); run(f); });
+          go.append(el("span", "dim", " ." + f.extension));
+          const on = stars.includes(f.id);
+          const star = button("cvStar", on ? "★" : "☆", () => {
+            if (on) stars.splice(stars.indexOf(f.id), 1); else stars.push(f.id);
+            api.store.set("convertStars", stars);
+            categories(); showList(); draw();
+            ([...list.querySelectorAll(".cvStar")].find(b => b.dataset.id === f.id) || input).focus();
+          });
+          star.dataset.id = f.id;
+          star.setAttribute("aria-label", (on ? w.unstar : w.star) + " " + title(f));
+          star.setAttribute("aria-pressed", on);
+          list.append(el("div", "cvChoice", go, star));
+        }
+      }
+      input.oninput = showList;
+      input.onkeydown = e => {
+        if (e.key === "Escape") { e.preventDefault(); d.close(); }
+        if (e.key === "Enter") { e.preventDefault(); list.querySelector(".cvGo")?.click(); }
+        if (e.key === "ArrowDown") list.querySelector(".cvGo")?.focus();
+      };
+      d.onclick = e => {
+        const rect = d.getBoundingClientRect();
+        if (!e.detail || e.target !== d) return;
+        if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) d.close();
+      };
+      d.onclose = () => { d.remove(); if (!running) bar.querySelector(".cvMore")?.focus(); };
+      categories(); showList(); tab.append(d); d.showModal();
+      const rect = anchor.getBoundingClientRect();
+      d.style.left = Math.max(4, Math.min(innerWidth - d.offsetWidth - 4, rect.right - d.offsetWidth)) + "px";
+      d.style.bottom = innerHeight - rect.top + 16 + "px";
+      input.focus();
+    }
+    function show(path) {
+      source = path; selected = null;
+      formats = choices(ctx.formats, source);
+      status.replaceChildren(w.one);
+      pages.replaceChildren(card(path));
+      draw();
+    }
+    tab.ondragover = e => {
+      if (dragged && !running) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+    };
+    tab.ondrop = e => {
+      if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
+      e.preventDefault();
+      show(dragged);
+      dragged = null;
+    };
+    tab.dispose = () => { observer?.disconnect(); tab.remove(); };
+    tab.choose = (path, tree) => {
+      if (running) return;
+      if (choices(ctx.formats, path).length) return show(path);
+      if (source) return;
+      status.replaceChildren(w.pick);
+      pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
+        .map(n => button("cvName", n.name, () => show(n.name)))));
+    };
+    return tab;
+  }
+  const api = { panel, binary, choices, row, make, draggable };
+  if (typeof module !== "undefined") module.exports = api;
+  else root.AppConvert = api;
+})(globalThis);

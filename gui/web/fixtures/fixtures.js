@@ -3473,6 +3473,7 @@ window.FIXTURES = {
      "file.revert",
      "file.history",
      "-",
+     "file.convert",
      "file.export",
      "file.pack",
      "file.share",
@@ -3716,6 +3717,12 @@ window.FIXTURES = {
    },
    "file.history": {
     "title": "History…",
+    "in": [
+     "studio"
+    ]
+   },
+   "file.convert": {
+    "title": "Convert",
     "in": [
      "studio"
     ]
@@ -4782,6 +4789,45 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "convert": {
+    "one": "1 file",
+    "pick": "Choose a project file",
+    "saved": "saved beside it.",
+    "taken": "{name} was there already and stays",
+    "busy": "Wait until the build has ended.",
+    "running": "Converting…",
+    "failed": "The file could not be converted.",
+    "starred": "Starred",
+    "used": "Used most",
+    "more": "More",
+    "next": "Scroll through formats",
+    "noPreview": "No preview available",
+    "titles": {
+     "md": "Markdown",
+     "docx": "Word",
+     "pdf": "PDF",
+     "txt": "Plain text",
+     "html": "Web page"
+    },
+    "star": "Star",
+    "unstar": "Unstar",
+    "search": "Find among {count} formats",
+    "empty": "No matching formats",
+    "groups": [
+     "Print",
+     "Office",
+     "Slides",
+     "Web",
+     "Books",
+     "Plain text",
+     "Wikis and forums",
+     "Typesetting",
+     "Notes and manuals",
+     "Publishing and data",
+     "Pictures"
+    ],
+    "approximate": "Approximate preview"
+   },
    "first": {
     "title": "Finish setting up {{app}}",
     "lead": "Inside {{app}}, pdfmd turns your text into PDFs and other files. These free programs let it do more. The ticked ones are enough.",

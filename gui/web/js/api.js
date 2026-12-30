@@ -7,7 +7,7 @@
   const later = (v, ms = 0) => new Promise(r => setTimeout(() => r(structuredClone(v)), ms));
   // What a window keeps for the page (`window.__colophonKept`, the Mac's: its browser store starts empty with every window, as the address does): the settings, the
   // layout, the side panel. The window is told of each change; the rest stays in the browser's store.
-  const kept = window.__colophonKept, isKept = k => !!kept && /^(set\.[A-Za-z.]+|layout|side)$/.test(k);
+  const kept = window.__colophonKept, isKept = k => !!kept && /^(set\.[A-Za-z.]+|layout|side|convertStars|convertCounts)$/.test(k);
   const store = {
     get: (k, d) => { if (isKept(k)) return k in kept ? kept[k] : d; try { const v = localStorage.getItem("app." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set: (k, v) => { if (isKept(k)) { if (v === undefined) delete kept[k]; else kept[k] = v; window.NATIVE?.post({ type: "keep", key: k, value: v === undefined ? null : JSON.stringify(v) }); return; }
@@ -118,6 +118,7 @@
     { key: "tableGridRows", kind: "number", default: "8", tab: "Editor", help: "how many boxes Insert Table shows below each other, with the head; the table can have more" },
     { key: "tableAskCells", kind: "number", default: "10000", tab: "Editor", help: "Insert Table asks before it puts in more cells than this (0 = never)" },
     { key: "fileIcons", kind: "choice", choices: ["colour", "plain", "page", "simple"], default: "colour", tab: "Editor", help: "the icons of the file list: colour = a mark for each type of file, in the colour of its group (color.fileText and so on); plain = the same marks in grey; page = the mark on a small sheet; simple = a sheet for most files" },
+    { key: "convertMost", kind: "number", default: "2", tab: "Editor", help: "how many frequently used formats follow the stars in Convert (0 hides them)" },
     { key: "tabNameMin", kind: "number", default: "10", tab: "Editor", help: "when the tabs do not fit, the long names of those behind are cut, down to about this many characters, before the row is scrolled (0 = names are never cut); the tab in front keeps its whole name" },
     { key: "reopenTabs", kind: "flag", default: "1", tab: "Editor", help: "1 = a folder opens with the tabs it had the last time (0 = with its main document)" },
     { key: "mainDocument", kind: "choice", choices: ["keep", "newest"], default: "keep", tab: "Editor", help: "the main document of a folder (Build with Shift makes it) when none is pinned: keep = the one the folder was opened with stays; newest = pdfmd chooses again each time, and of equals it takes the one that was saved last" },

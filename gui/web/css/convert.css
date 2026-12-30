@@ -1,0 +1,53 @@
+body.converting #workHead, body.converting #work { grid-template-columns: minmax(0,1fr); }
+body.converting #previewPane, body.converting #resultHead, body.converting #splitWork { display:none; }
+body.converting #editorPane { display:flex; }
+body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
+.convertTab { flex:1; min-width:0; display:grid; grid-template-rows:46px minmax(0,1fr) 134px; background:var(--bg); color:var(--fg); }
+.convertTab button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+.cvStatus { padding:0 20px; line-height:46px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); }
+.cvPages { display:flex; justify-content:center; align-items:center; gap:min(46px,4%); container-type:size; overflow:hidden; }
+.cvPage { display:grid; justify-items:center; grid-template-rows:minmax(0,1fr) 34px 21px; width:min(378px,70.7cqh - 40px,90%); min-width:0; }
+.cvPage:has(+ .cvPage) { width:min(310px,58cqh - 33px,39%); color:var(--dim); }
+.cvPage + .cvPage { max-width:49%; }
+.cvPaper { width:100%; aspect-ratio:1 / 1.414; overflow:hidden; border-radius:var(--r); background:var(--raised); border:1px solid var(--line); box-shadow:0 3px 12px var(--hover),0 2px 4px var(--hover); display:grid; place-items:center; container-type:inline-size; }
+.cvPaper pre { margin:0; padding:8% 7%; width:100%; height:100%; white-space:pre-wrap; overflow-wrap:anywhere; font:3.15cqw/1.55 var(--mono); color:var(--ed-fg); }
+.cvPaper canvas,.cvPaper img { width:100%; align-self:start; }
+.cvPage small { color:var(--dim); text-align:center; }
+.convertTab .cvName { color:var(--fg); text-decoration:underline color-mix(in srgb,var(--dim) 45%,transparent); text-underline-offset:3px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:top; }
+.convertTab .cvName:is(:hover,:focus-visible) { color:var(--accent); text-decoration-color:currentColor; }
+.cvPick { display:grid; overflow:auto; max-height:100%; gap:12px; }
+.cvBar,.cvStrip,.cvGroup { display:flex; min-width:0; }
+.cvBar { border-top:1px solid var(--line); justify-content:center; padding:9px 18px 16px; }
+.cvStrip { overflow:auto hidden; scrollbar-width:none; }
+.cvGroup { flex:none; position:relative; padding-top:20px; gap:3px; }
+.cvGroup small { position:absolute; top:0; left:16px; color:var(--dim); }
+.cvGroup + .cvGroup { margin-left:12px; padding-left:12px; border-left:1px solid var(--line); }
+.convertTab .cvFormat { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:88px; font-size:12px; border-radius:10px; }
+#viewer .cvFormat img { height:58px; width:58px; }
+.cvFormat:hover,.cvFormat.chosen { background:var(--chosen); }
+.cvFormat:focus-visible { outline-offset:-3px; }
+.cvBar { position:relative; }
+.cvMore { flex:none; margin:20px 0 0 14px; }
+.cvGrid { display:grid; grid-template-columns:repeat(3,11px); gap:3px; padding:9px; }
+.cvGrid i { height:11px; border:1px solid var(--dim); border-radius:3px; }
+.convertTab .cvNext { position:absolute; right:115px; top:52px; width:32px; height:32px; border-radius:50%; background:var(--raised); box-shadow:0 1px 6px var(--line); font-size:22px; }
+.cvPicker { position:fixed; inset:auto; margin:0; padding:0; min-width:0; width:min(640px,98vw); height:min(402px,100vh - 180px); border-radius:13px; background:var(--raised); box-shadow:0 14px 50px var(--chosen),0 6px 24px var(--hover); }
+.cvPicker[open] { display:grid; grid-template:42px minmax(0,1fr) / 31% 1fr; }
+.cvPicker::backdrop { background:transparent; }
+.cvSearch { grid-column:1/-1; width:100%; border:none; border-bottom:1px solid var(--line); padding:0 16px; background:none; color:inherit; font:inherit; outline-offset:-3px; }
+.cvGroups,.cvList { overflow:auto; padding:6px; }
+.cvGroups { border-right:1px solid var(--line); }
+.cvChoice,.cvGroups button { display:flex; justify-content:space-between; width:100%; min-height:27px; align-items:center; border-radius:6px; padding:0 8px; text-align:left; }
+.cvChoice:is(:hover,:focus-within),.cvGroups button:is(.chosen,:hover) { background:var(--chosen); }
+.cvChoice .cvGo { flex:1; text-align:left; padding:5px 0; }
+.cvGo span { font-size:12px; padding-left:5px; }
+.cvChoice .cvStar { font-size:18px; color:var(--dim); }
+.cvStar[aria-pressed=true],.cvStar:hover { color:var(--warn); }
+@media(max-width:900px) { .cvStatus .cvSaved { display:none; } }
+.cvPaper { position:relative; }
+.cvSample { padding:10%; height:100%; width:100%; font:3.5cqw/1.45 Georgia,serif; overflow-wrap:anywhere; }
+.cvSample h1 { font-size:1.7em; text-align:center; }
+.cvApprox { position:absolute; inset:auto 0 0; background:var(--raised); padding:6px; }
+.cvPaper > pre,.cvSample { align-self:start; min-width:0; min-height:0; overflow:hidden; }
+.cvPage { grid-template-columns:minmax(0,1fr); }
+.cvPage small { max-width:100%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
