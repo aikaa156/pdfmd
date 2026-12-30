@@ -77,8 +77,8 @@ You answer for what you send, whoever wrote it. No other sign-off is needed.
 
 ## Security problems
 
-Please do not describe a weakness that others could use in a public issue. Open an issue that only says you found one, without
-any detail, and we agree on a private way from there.
+Please do not open a public issue for a weakness that others could use. Report it privately: on GitHub under
+[Security, Report a vulnerability](https://github.com/aliperdehan/pdfmd/security/advisories/new).
 
 ## Licence
 
