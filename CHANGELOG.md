@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.97b — 2026-12-30 — Colophon 0.7.2
+
+Pre-edit state: commit `b4dd4b8b`.
+
+**[Colophon] A key pressed while the files are saved no longer stops a build.**
+
+- Build, Export As, Convert and Save for Sharing write every open file first. A letter typed
+  in that moment made them say "notes.md could not be saved" and do nothing, although the
+  file had been written; with several files in Convert one of them failed for typing in
+  another tab. Only a file that was not written stops them now.
+- What is typed in that moment counts as newer than the PDF, which was made without it.
+- Two checks in the page's self-test: the first fails before and passes after, the second
+  holds that a full disk still stops the build.
+
 ## v3.36.97a — 2026-12-30 — Colophon 0.7.1
 
 Pre-edit state: commit `ed1a0d23`.

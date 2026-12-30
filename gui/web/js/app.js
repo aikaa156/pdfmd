@@ -914,9 +914,8 @@
   }
   // Saves every open file: a part that is not saved would be built as it was. The words that say what could not be saved, else "".
   async function unsaved() {
-    if (anyDirty()) await saveAll();
-    if (!anyDirty()) return "";
-    const left = S.tabs.filter(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() : f.text) !== f.saved; });
+    const left = anyDirty() ? await saveAll() : [];
+    if (!left.length) return "";
     return left.join(", ") + " could not be saved" + (left.some(p => S.files[p].conflict || S.files[p].lost || outsideOf(p).both) ? " (changed on disk: choose a version first)" : "");
   }
   const goButton = place => el("button", { className: "btn", textContent: `Go to line ${place.line} of ${place.file}`, onclick: () => openFile(place.file, place.line).catch(e => toast(e.message)) });
@@ -962,9 +961,9 @@
     if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
     const target = buildTarget(whole); if (!target) { busy(false); toast("Nothing to build: open a document (" + DOCUMENTS + ")"); return; }
-    const left = await unsaved(); if (left) { busy(false); toast("Not built: " + left); return; }
+    const edits = S.edits, left = await unsaved(); if (left) { busy(false); toast("Not built: " + left); return; }
     S.stoppable = await api.stoppable();
-    const log = $("#log"), edits = S.edits; log.textContent = ""; showLog(); $("#buildBtn").textContent = S.stoppable ? "Stop" : "Building…"; $("#stBuild").textContent = "building " + target + "…"; buildHint();
+    const log = $("#log"); log.textContent = ""; showLog(); $("#buildBtn").textContent = S.stoppable ? "Stop" : "Building…"; $("#stBuild").textContent = "building " + target + "…"; buildHint();
     const r = await api.build({ file: target, engine: S.engine }, logLine);
     busy(false); $("#buildBtn").textContent = "Build"; buildHint(); showEmpty();
     if (!r.ok) {
@@ -1518,14 +1517,16 @@
     if (cur) toast("Saved " + cur);
     return window.appRestoreTabs({ cur, tabs });
   };
+  // The files that were not written. What was typed while they were being written is newer than the save, and no failure of it.
   async function saveAll() {
+    const failed = [];
     for (const p of [...S.tabs]) {
       const f = S.files[p]; if (!f || f.view) continue;
       const text = p === S.cur ? (f.text = S.editor.getText()) : f.text;
       if (text === f.saved) continue;
-      await writeTab(p, f, text);
+      if (!await writeTab(p, f, text)) failed.push(p);
     }
-    renderTabs();
+    renderTabs(); return failed;
   }
   window.appSaveForBuild = async () => { await saveAll(); return anyDirty(); };       // a build takes the texts as they stand, also where lines wait for a choice
   window.appSaveAll = async () => {

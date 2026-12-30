@@ -548,6 +548,16 @@
       check("Settings has them shown again", could && !S.hintsSeen.length && $("#hintsAgain").disabled);
       Object.assign(window.api, { project: was.project, build: was.build }); S.hintsSeen = was.seen; S.files[other].whole = whole; $("#rail [data-panel=files]").click(); await window.appOpen(cur); }
 
+    // a key pressed while the files are written for a build
+    { const real = { writeFile: api.writeFile, build: api.build }, was = S.editor.getText(), asked = []; let typed = false; S.editor.setSelection(0); S.editor.replaceSelection("a", false);
+      window.api.writeFile = async (...a) => { const r = await real.writeFile(...a); if (!typed) { typed = true; S.editor.replaceSelection("b", false); } return r; };
+      window.api.build = async o => { asked.push(o.file); return { ok: false, failed: true, message: "no", summary: "no", output: "", seconds: 0 }; };
+      $("#buildBtn").click(); for (let i = 0; i < 100 && (!asked.length || S.building); i++) await sleep(20);
+      check("a key pressed while the files are being saved does not stop the build", typed && asked.length === 1, typed + " " + asked);
+      window.api.writeFile = async () => { throw Error("the disk is full"); }; S.editor.replaceSelection("c", false); $("#buildBtn").click(); await sleep(60); for (let i = 0; i < 100 && S.building; i++) await sleep(20);
+      check("... a file that is not written does", asked.length === 1 && /could not be saved/.test($("#toast").textContent), asked.length + $("#toast").textContent);
+      Object.assign(window.api, real); S.editor.setSelection(0, S.editor.getText().length); S.editor.replaceSelection(was, false); await window.appSaveForBuild(); }
+
     // a nested menu never lies over the row it belongs to, and a file's row has its own menu
     { $("#buildMore").click(); const parent = $$(".popover .mi.sub").find(r => r.textContent.startsWith("Export As")); parent.dispatchEvent(new MouseEvent("mouseenter")); const over = (a, b) => a.left < b.right - 3 && b.left < a.right - 3 && a.top < b.bottom - 1 && b.top < a.bottom - 1, box = r => r.getBoundingClientRect(), subs = () => $$(".popover");
       check("Export As beside Build opens beside its row", subs().length === 2 && !over(box(subs()[1]), box(parent)) && box(subs()[1]).left >= 4 && box(subs()[1]).right <= innerWidth - 5, JSON.stringify([box(subs()[1]), box(parent)]));
