@@ -10,7 +10,7 @@
 
 **One command from Markdown to a good-looking PDF.** `pdfmd` wraps [Pandoc](https://pandoc.org) and supplies the
 defaults you would otherwise repeat on every build: Unicode-ready engines with fallback, clean margins and fonts, the
-right Markdown dialect per file, project metadata/preamble/filter discovery, and matching output routes for Word,
+right Markdown dialect per file, project source/metadata/preamble/filter discovery, and matching output routes for Word,
 OpenDocument, HTML, Typst and slides. It also ships an inline calculator, CSV/Excel table embedding, reusable kits,
 and PDFs that carry their own restorable source. It comes with [Colophon](#colophon), an editor that shows the
 live view or the finished PDF beside your text.
@@ -99,7 +99,7 @@ Markdown with no front matter and no configuration.
 | Watch and rebuild on every save | `pdfmd report -w` |
 | Build a Word or HTML file | `pdfmd report --to docx` · `--to html` |
 | Build slides: Beamer PDF, PowerPoint, web page | `pdfmd talk -p` · `--to pptx` · `--to revealjs -o talk.html` |
-| Build one section or part | `pdfmd thesis#methods` |
+| Build one section or part | `pdfmd thesis#methods` · `pdfmd thesis@methods` · `pdfmd @methods`|
 | Build every document in a folder, or join them | `pdfmd notes -b` · `pdfmd chapters -r -o book.pdf` |
 | Check links, citations, figures and syntax | `pdfmd report --check` |
 | Inspect dependencies and effective settings | `pdfmd --doctor` · `pdfmd report --verbose` |
