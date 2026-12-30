@@ -274,6 +274,12 @@ def serve_command(args) -> int:
     """`pdfmd --serve [FOLDER]`: the local server of the web UI. One JSON line on stdout says where it is. `--serve-new`: on a new text that has
     no place yet."""
     from .unsaved import new_folder
+    try:
+        from pdfmd_serve.shell import place
+        at = place()
+    except ValueError as error:
+        print(f"--serve: {error}", file=sys.stderr)
+        return 2
     folder = new_folder(unsaved_place()) if args.serve_new else Path(args.serve or ".").expanduser()
     archive = None
     if folder.suffix.casefold() == ".mdz" and not folder.is_dir():
@@ -287,7 +293,7 @@ def serve_command(args) -> int:
     try:
         page = page_folder()
         from pdfmd_serve import run
-        from pdfmd_serve.shell import MAX_REQUEST_MB
+        from pdfmd_serve.shell import MAX_REQUEST_MB, Unavailable
     except ImportError as error:
         print(f"--serve needs pdfmd's pdfmd_serve and pdfmd_web packages: {error}", file=sys.stderr)
         return 2
@@ -295,9 +301,15 @@ def serve_command(args) -> int:
     # makes the folder the working one
     megabytes = core.option_flag_number(core.config_options().get("serve-max-request-mb"))
     megabytes = MAX_REQUEST_MB if megabytes is None else megabytes
-    return run(serve_core(folder, archive=archive), page,
-               max_body=(0 if megabytes == 0 else max(1, int(megabytes * 1024 * 1024)))
-               if 0 <= megabytes < float("inf") else None)
+    studio = serve_core(folder, archive=archive)
+    try:
+        return run(studio, page, at=at,
+                   max_body=(0 if megabytes == 0 else max(1, int(megabytes * 1024 * 1024)))
+                   if 0 <= megabytes < float("inf") else None)
+    except Unavailable as error:
+        studio.close()
+        print(f"--serve: {error}", file=sys.stderr)
+        return 2
 
 
 def _build_answer(project, raw, profile):

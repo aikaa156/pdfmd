@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.123 — 2026-12-30
+
+Pre-edit state: commit `5fa962d6`.
+
+**Colophon in the browser, out of the container.** The images carry Colophon's page, but nobody
+could open it: `--serve` listened on the container's own 127.0.0.1, on a port that changed. Now
+`docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD":/work ghcr.io/aliperdehan/pdfmd --serve`
+prints an address that a browser outside opens, with Pandoc and the engines behind it.
+
+`--serve` takes its place from two environment variables, `PDFMD_SERVE_ADDRESS` (an IPv4
+address) and `PDFMD_SERVE_PORT`, which the image sets. Without them nothing changes: 127.0.0.1
+and a free port. They are no settings on purpose: a project must not open the server to a
+network, and a port in the setup would keep a second window from starting. The token and the
+check of the names stay: the page answers under 127.0.0.1 and localhost with its own port alone,
+whatever it listens on. A port that is taken and a wrong value are said in one line (exit status
+2). When a place is named, the address stands on a line of its own beside the JSON. The image has
+no `EXPOSE`, because `docker run -P` would open the port to the whole network.
+
+Tests: the values and wrong ones, the names under a wide address, a port that is taken. In a
+container on the Mac (the released image with this version put in): `docker/smoke.sh`, which now
+opens the page, is refused without the secret and under a foreign name, saves, builds and ends
+the container; and a headless Edge that typed, saved and built. Texts, results and History's
+copies were in the person's folder.
+
+Not verified: the whole Dockerfile built anew (it takes pdfmd from PyPI, so with the release),
+the images with TeX Live and with LibreOffice, Docker on Windows and Linux.
+
 ## v3.36.122 — 2026-12-30 — Colophon 0.7.17
 
 Pre-edit state: commit `07c60bb3`.

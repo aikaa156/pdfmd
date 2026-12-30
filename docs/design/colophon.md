@@ -22,7 +22,7 @@ destinations follow the containment and trust rules in [security.md](security.md
   with file tree, outline, tabs, live preview, backed by `pdfmd --serve`). Also the equation popup (menu-bar item and
   global hotkey are settings, off by default) and a `colophon` command line (render, restore, install, pandoc, check,
   open, export, settings with `--json`, and `eq`, which renders a snippet without a window). [exists]
-- The local server: `pdfmd --serve [FOLDER]` (127.0.0.1, port 0, one printed JSON line with url/port/token/root, token
+- The local server: `pdfmd --serve [FOLDER]` (127.0.0.1, port 0, others only for a container [install.md], one printed JSON line with url/port/token/root, token
   cookie named for the port, authentication and Host plus Origin checks before processing bodies, paths contained in the
   project, CSP, a request-size cap; it stops when the process named in `PDFMD_SERVE_PARENT` ends) and
   `pdfmd --api METHOD PATH [JSON]` (the same dispatch for scripts and tests). Endpoints (prefix `/api/`; JSON responses

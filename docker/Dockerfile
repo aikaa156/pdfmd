@@ -3,6 +3,10 @@
 #
 #   docker run --rm -v "$PWD":/work ghcr.io/aliperdehan/pdfmd report.md
 #
+# Colophon in the browser, for the folder (the address with its secret stands in the output):
+#
+#   docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD":/work ghcr.io/aliperdehan/pdfmd --serve
+#
 # One file, four variants chosen by build arguments (CI builds them all; see .github/workflows/publish.yml):
 #   slim   (the default)  Pandoc, Typst, Tectonic, pdfmd's default fonts
 #   TEX=1                 + TeX Live's LuaTeX and XeTeX, for documents that need lualatex (`engine: lualatex`)
@@ -78,6 +82,11 @@ RUN printf '# Warm\n\nText with $x^2$ and a table.\n\n| a | b |\n|---|---|\n| 1 
     && pdfmd /tmp/warm.md -e tectonic --no-stamp --no-backup \
     && rm -f /tmp/warm.* \
     && chmod -R a+rwX /opt/pdfmd
+
+# `--serve` listens where Docker can hand a port to it: the container's own 127.0.0.1 is out of reach from outside. Who gets that far
+# is decided by `-p 127.0.0.1:8765:8765`. There is no EXPOSE on purpose: `docker run -P` would open the port to the whole network.
+ENV PDFMD_SERVE_ADDRESS=0.0.0.0 \
+    PDFMD_SERVE_PORT=8765
 
 WORKDIR /work
 ENTRYPOINT ["pdfmd"]

@@ -110,7 +110,6 @@ is low priority.
 - [ ] Define and enforce `--security basic|default|strict` by renderer, including raw TeX and front-matter `pdfmd-options`, with first-use prompts; then a page, a `--doctor` hint and a `--check` pass for documents somebody else wrote [security.md: Levels and what each one blocks; Run-code levels, first-use prompt and placeholders; Untrusted-input page, `--doctor` hint and `--check` pass]
 - [ ] Check and add front-matter Jinja context for `.md.j2` and Go `mdpdf` theme files and `--dump-theme` [routes.md: Other tools' command lines: what is left]
 - [ ] Colophon's installers go out with a release, after the Windows one: the Mac app with pdfmd and Python inside, a Homebrew cask [install.md: Shipping Colophon with a release]
-- [ ] Colophon in the containers: a browser outside can open its page [install.md: Shipping Colophon with a release]
 - [ ] winget and Chocolatey for Colophon, and for pdfmd alone if it can be done; first a lasting address for the installer [install.md: winget and Chocolatey on Windows]
 - [ ] Colophon beside pdfmd in the README's heading, designed with the author, after the work for the release [docs-and-4.0.md: Colophon in the README's heading]
 

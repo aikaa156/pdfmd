@@ -448,8 +448,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "Markup kind: excerpts. "
                              "`pdfmd --excerpts --help` lists command options")
     parser.add_argument("--serve", nargs="?", const="", metavar="FOLDER",
-                        help="the web UI's local server for the project FOLDER (default: the working folder) or an .mdz: 127.0.0.1, a random port, "
-                             "a token. Prints one JSON line {api, url, port, token, root}; open the url. "
+                        help="the web UI's local server for the project FOLDER (default: the working folder) or an .mdz: 127.0.0.1, a random port "
+                             "(PDFMD_SERVE_ADDRESS and PDFMD_SERVE_PORT name others, for a container), a token. Prints one JSON line {api, url, port, token, root}; open the url. "
                              "/api/excerpts manages local excerpts; /api/source serves their PDFs. Live preview skips excerpt records and bibliography files outside the project. Stops with Ctrl-C")
     parser.add_argument("--serve-new", action="store_true",
                         help="like --serve, on a new text that has no place yet: it waits in a folder of its own in pdfmd's data folder "
