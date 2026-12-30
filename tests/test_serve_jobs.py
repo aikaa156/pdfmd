@@ -156,6 +156,28 @@ class Jobs(unittest.TestCase):
         self.assertEqual((status, kind), (200, "text/event-stream; charset=utf-8"))
         return parse_events(text)
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_private_result(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        (self.root / "report.md").write_text("Rain falls.\n", encoding="utf-8")
+        events = self.events(self.start("report.md", format="txt", keep=False))
+        end = events[-1][2]
+        self.assertTrue(end["ok"], events)
+        self.assertNotIn("shared", str(events))
+        result = end["result"]
+        self.assertEqual((result["name"], result["extension"]), ("report.txt", "txt"))
+        self.assertFalse((self.root / "report.txt").exists())
+        url = "/api/result?id=" + result["id"]
+        status, text, kind = self.ask("GET", url)
+        self.assertEqual((status, text.strip(), kind), (200, "Rain falls.", "application/octet-stream"))
+        self.assertEqual(result["size"], len(text.encode()))
+        self.assertEqual(self.ask("GET", "/api/result?id=../report.md")[0], 404)
+        self.assertEqual(self.ask("DELETE", url)[0], 200)
+        self.assertEqual(self.ask("GET", url)[0], 404)
+        self.assertFalse(list(self.core.shares.rglob("report.txt")))
+
     def test_the_lines_come_first_and_the_record_ends_the_stream(self):
         job = self.start("report.md", engine="typst")
         found = self.events(job)
