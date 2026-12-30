@@ -1179,6 +1179,14 @@ Text boxes and floating shapes come later, perhaps drawn by LibreOffice and crop
 survive).
 Until then the studio says that a Word file is no text (3.35.211; before, "Convert to UTF-8" destroyed it). Such a file has a card of its own with Open in Its Own App (Colophon 0.5.103; the Mac opens documents, pictures, sound and fonts, and only shows in the Finder what could be a program; the Windows shell needs `openFiles`). Next: Show as PDF (LibreOffice makes it).
 
+### Convert: everything pdfmd can read
+Not built; wanted, put off (2026-12-30): first the release and the faults that trying it brings up. Convert takes Markdown, `.mdz` and the Word family (`.docx`, `.docm`, `.doc`, `.odt`, `.ott`, `.rtf`). The command line reads more, each kind by
+a program of its own ([routes.md](routes.md)): web pages, LaTeX, notebooks, wikis and the other formats Pandoc reads; ebooks (Calibre); PDFs (batchocr, or the source that lies in a PDF made by pdfmd); sheets and slides (LibreOffice, into a PDF).
+- The list of what can be taken comes from the server, by what is installed, as the list of outputs does; today it stands in the page and in the server.
+- Each program that reads a stranger's file needs the work that Word files had: what the file can name, run or fetch. That, not the page, is the large part. So one kind at a time, project files before files from outside.
+- What comes out of a PDF is rough (layout, formulas, scans); the page has to say so.
+- Until then a file that cannot be taken is named, with what Convert takes (Colophon 0.7.24).
+
 ### Convert: files from outside the project
 Built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. The server's part is built (3.36.108: `lib/pdfmd_serve/outside.py`,
 `lib/pdfmd_routing/outside.py`, `/api/outside` in the reference); the page lists these files beside those of the project.
@@ -1192,7 +1200,7 @@ Built; agreed 2026-12-30: Convert takes files from anywhere, as any converter do
 - **Pictures of a Markdown file** lie beside it and do not come along: the page names what is missing, and the person drops the files or the whole folder.
 - **Where the result goes:** never into the project unasked. The browser downloads it; the apps show the system's save panel. "Save into the project" is a
   second button. Undo is for what was saved into the project.
-- PDF files, pictures and ebooks as a source are a later step.
+- Other kinds of files are a later step: [Convert: everything pdfmd can read](#convert-everything-pdfmd-can-read).
 
 How the server keeps the rule that nothing else is read (3.36.108):
 - What a text can name is a different list for each program (TeX, Typst, a browser, a bibliography), so nothing is searched for and blocked. Pandoc reads the file
