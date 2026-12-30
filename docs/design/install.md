@@ -270,7 +270,7 @@ git. To publish: a job in `publish.yml` with its own GitHub environment, after P
 still says `"license": "MIT"` and should follow the dual licence.
 
 ### Names beyond ASCII on Windows
-Partly built (3.36.96). Pandoc's filters get UTF-8 names, and Lua's `io.open`, `os.rename`, `os.remove` and `dofile` read them in the PC's code page
+Partly built (3.36.97; a Word file from a folder with a Cyrillic name was made on a real Windows 11 on 2026-12-30). Pandoc's filters get UTF-8 names, and Lua's `io.open`, `os.rename`, `os.remove` and `dofile` read them in the PC's code page
 on Windows. `lib/pdfmd_lua/files.lua`, loaded first by every filter that reaches files and on Windows only, tries the name in the code page, then
 from inside the file's folder. So the temporary folder, the cache and, where the code page has the letters, pdfmd itself may lie under a
 Cyrillic user name. `tests/test_windows_paths.py` imitates the code page on other systems and makes real builds on Windows.

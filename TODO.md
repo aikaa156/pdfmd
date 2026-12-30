@@ -30,6 +30,9 @@ a green run of the full tests on that state. Everything else on this page comes 
 - [ ] **decide** the list: text shorthands such as `+/-` -> ±, beside the `--`/`---` dashes; opt-in, never inside code or maths [flavour.md: Text shorthands]
 - [ ] **later** PlantUML as a diagram language next to mermaid, d2 and dot: not now (author, 2026-11-02: no second Java for it); pick up if asked [routes.md: PlantUML]
 
+- [ ] **decide** The words of the PDF reader and the print window in Russian and Kazakh, before the next release [colophon.md: Languages of the reader and the print window]
+- [ ] **decide** Convert for files from outside the project: what such a file may read and run [colophon.md: Convert: files from outside the project]
+
 ## Features, agreed
 
 - [ ] Images and display math in `--view` through the kitty graphics protocol, after the queue: first a spike of Unicode placeholders in Ghostty (they survive the pager), else no pager when images are drawn [routes.md: Images and display maths in `--view`]
@@ -154,6 +157,7 @@ is low priority.
 - [ ] Web studio polish: where the native result pane goes [colophon.md: Web studio polish]
 - [ ] Window checks: the result pane’s width on a small screen, Save As forcing an extension and the scroll place after a reload [colophon.md: Checks by hand]
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
+- [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
 
 ## Investigate first, no commitment
@@ -187,11 +191,12 @@ is low priority.
 - [ ] Colophon, Convert: all formats, press and hold, the map [colophon.md: Convert view]
 - [ ] Colophon, Convert: a result shown before it is saved, and Undo [colophon.md: Convert: a result before it is saved, and Undo]
 - [ ] Colophon, Convert: the program for each format [colophon.md: Convert: the program for each format]
+- [ ] A line in the run when a Word file has comments, which are left out [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Sheets (`.xlsx`, `.xls`, `.ods`) into every format with pdfmd's own reader, each sheet a heading and a table [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Slides (`.pptx`, `.ppt`, `.odp`) into every format, with a line that says what is lost [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
-- [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]
+- [ ] `.mdz`: "always allow in this folder", and three small faults [mdz.md: Follow-ups agreed on 2026-12-29]
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
 - [ ] History, after it: the `pdfmd/history` branch (a later Colophon 0.7.x), the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
 - [ ] Colophon: search the output PDF in the result pane beside the text and pair places with it; a match in a footnote counts once [colophon.md: Search in the live view]
@@ -247,7 +252,7 @@ is low priority.
 - [ ] Flavours [flavour.md: Vault notes with front matter; rst constructs, stages 2 and later; A check code for source comments in HTML]
 - [ ] Input, engines and routes [routes.md: Standard input and URLs through batchocr; Saved web pages and `--html-kind`; `tex-resources` in `--check`; Glyph fallback leftovers; Firefox as a browser engine]
 - [ ] Kits [kits.md: The same bare name in several folders; Attaching a restored report a second time; New project from a kit]
-- [ ] On Windows, pdfmd installed in a folder with letters the code page lacks: Pandoc opens none of its filters there; and try the repair of 3.36.96 on a real PC [install.md: Names beyond ASCII on Windows]
+- [ ] On Windows, pdfmd installed in a folder with letters the code page lacks: Pandoc opens none of its filters there [install.md: Names beyond ASCII on Windows]
 - [ ] Install and CI [install.md: Updating the tools `--install` put in place; Gating the Windows LaTeX job]
 - [ ] Agents [agents.md: Candidates on a refused name; Fonts and files in the build record; Help sized for a small context; Removing old build records]
 - [ ] Security [security.md: Writer-equivalent lookup for defaults files]
@@ -257,5 +262,6 @@ is low priority.
 
 ## In other repositories
 
+- [ ] Pandoc: report that text in superscript and subscript is read twice, after the author's yes [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] inkmd: a quote right after a list is read as a paragraph; fix upstream, re-vendor [routes.md: A quote after a list in the built-in parser]
 - [ ] kits: follow-ups for apa7, mla, moderncv and the class kits [kits.md: Follow-ups in the kits repository]

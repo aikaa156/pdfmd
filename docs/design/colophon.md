@@ -1070,7 +1070,7 @@ EPUB is an approximation from the source and says so. Several files (Project fil
 other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
 why under its page and the next goes on. Next, in this order: all formats with the result shown before it is saved; the program for
 each format, and the map of the ways between them. The server still needs calls for the first two (the next two sections). Undecided: files from
-outside the project, and what such a file may read and run.
+outside the project, and what such a file may read and run ("Convert: files from outside the project").
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
@@ -1142,6 +1142,10 @@ and tracked changes, and the original kept as the reference document; the previe
 Text boxes and floating shapes come later, perhaps drawn by LibreOffice and cropped to a PDF picture (lossy, but they
 survive).
 Until then the studio says that a Word file is no text (3.35.211; before, "Convert to UTF-8" destroyed it). Such a file has a card of its own with Open in Its Own App (Colophon 0.5.103; the Mac opens documents, pictures, sound and fonts, and only shows in the Finder what could be a program; the Windows shell needs `openFiles`). Next: Show as PDF (LibreOffice makes it).
+
+### Convert: files from outside the project
+Not built: the decision is open. Today only files of the open project are converted. A file from elsewhere may come from a stranger, so what it
+may read beside itself and which programs it may start has to be settled before any code.
 
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
@@ -1232,11 +1236,26 @@ Read from the code; not run unless said.
 - The dark background looks about 10 grey levels lighter than CotEditor's (unexplained).
 - `--smoke-pdf`: after Go to Page 1, Go to Page 4 and Back, Forward ends on page 3 instead of 4 (seen since 0.6.20 at the latest, in a window that is never shown;
   not tried by hand).
-- Saving an `.mdz` writes a new file, so the extended attributes of the old one (Finder's tags) are lost (3.36.42 keeps its rights).
+- Seen once in December 2026 and not tried again: a link in the live view to a heading that is not there does nothing and says nothing; a new
+  file in a folder without write permission shows the system's own words; the bar over the PDF takes two lines at half the window's width.
+- On the Mac, seen once each: the arrow beside Build did not open right after a build (twice); Settings > Shortcuts took over 2 s (a debug
+  build); undoing a change that made a 10 MB file shorter took 8.3 s.
+- A `pdfmd --serve` that had run for 15 hours and whose folder was deleted did not end at SIGTERM or SIGINT (3.35.171; cause unknown).
 
 - A Markdown file of 8 MB (measured, 28 December 2026): opening it, its outline and its place in the project take 0.4 s at most each. Its live render ends
   after 60 s with "pandoc did not answer", since Pandoc needs 17 s for each MB; another small request waits up to 1.8 s meanwhile, while pdfmd prepares and reads
   the text. The server that answered nothing for a long time was not seen again. See "Live view: long texts and pictures from elsewhere".
+
+### Small follow-ups from the redesign
+Not built.
+- A folder without Markdown whose only text is one `.tex` or `.typ` file: that file is the main document.
+- A setting for the name of a pasted picture, with the date and time in it.
+- An opt-in that keeps the computer awake while a build runs.
+
+### Languages of the reader and the print window
+Not built: the decision is open. Both choose their words by the language of the computer and show Russian and Kazakh by themselves (3.36.92),
+while the rule for Colophon is no Kazakh interface for now and no Russian words before the author has read them. Either both stay English
+until then, or the author reads the words first.
 
 ### Pictures in the Mac's windows
 Built (Colophon 0.6.36, `gui/mac/Sources/Picture/`): a window that shows a picture of any kind that macOS reads (PNG, JPEG, GIF, BMP, TIFF, HEIC, WebP, AVIF ...), with zoom and the pages
