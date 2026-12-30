@@ -588,6 +588,16 @@ class Jobs(unittest.TestCase):
                 self.assertEqual(set(p), {"name", "title", "found"})
                 self.assertIsInstance(p["found"], bool)
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_program_that_made_the_preview(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        end = self.events(self.start("report.md", format="txt", program="pandoc", keep=False))[-1][2]
+        self.assertTrue(end["ok"], end)
+        self.assertEqual(end["result"].get("engine"), {"used": "pandoc"})
+        self.assertFalse((self.root / "report.txt").exists())
+
     def test_select_program(self):
         self.core.which = lambda name: "installed"
         self.events(self.start("report.md", format="epub", output="out.epub", program="pandoc"))

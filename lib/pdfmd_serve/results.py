@@ -82,6 +82,9 @@ class Preview(Job):
             return self._failed("build-failed", self._said(answer["error"] or {}))
         ident = secrets.token_hex(16)
         info = {"id": ident, "name": output.name, "extension": extension}
+        used = (answer["result"].get("engine") or {}).get("used")
+        if isinstance(used, str) and used.replace("-", "").isalnum():
+            info["engine"] = {"used": used}
         if safe_file(output):
             info["size"] = output.stat().st_size
         elif extension in PAGE_PICTURES and folder.resolve() == folder and folder.is_dir():
