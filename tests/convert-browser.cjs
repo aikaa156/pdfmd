@@ -42,6 +42,9 @@ if(many){
   assert.equal(await cards.count(),4);
   await tab.getByText('from Coast').waitFor();
   assert.equal(await cards.first().locator('.cvFolder').count(),0);
+  const position=async()=>papers.first().evaluate(e=>e.getBoundingClientRect().top);
+  const top=await position();
+  if(out)await page.screenshot({path:path.join(out,'convert-36.png')});
   await papers.nth(1).click();
   await papers.nth(3).click({modifiers:['Shift']});
   await papers.nth(2).press('Space');
@@ -64,6 +67,7 @@ if(many){
     await route.continue();
   });
   await tab.getByText('Web page',{exact:true}).click();
+  if(out)await page.screenshot({path:path.join(out,'convert-10.png')});
   await tab.getByText('Stop',{exact:true}).click();
   unblock();
   await cards.first().getByText('report.html').waitFor({timeout:30000});
@@ -72,6 +76,8 @@ if(many){
   await tab.getByText('Web page',{exact:true}).click();
   await cards.last().getByText('notes.html').waitFor({timeout:45000});
   await cards.nth(2).getByText(/Test rejection/).waitFor();
+  await cards.first().locator('.cvPaper').getByText('Rates of reaction.',{exact:true}).first().waitFor({timeout:2500});
+  assert.equal(await position(),top);
   if(out)await page.screenshot({path:path.join(out,'convert-11.png')});
   assert.deepEqual(errors,[]);
   console.log('Batch conversion passed');

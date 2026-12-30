@@ -64,7 +64,7 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvFiles label:hover { background:var(--hover); }
 .cvDialog button + button { margin-left:10px; }
 .cvPages.cvMany { display:grid; grid-template-columns:repeat(auto-fit,164px); align-content:safe center; align-items:start; gap:30px; overflow:auto; padding:12px 24px; }
-.cvItem { text-align:center; overflow-wrap:anywhere; }
+.cvItem { height:306px; overflow:auto; padding:6px; margin:-6px; width:176px; box-sizing:border-box; text-align:center; overflow-wrap:anywhere; }
 .cvItem button.cvPaper { display:grid; width:164px; height:232px; padding:0; text-align:left; background:var(--raised); border:1px solid var(--line); }
 .cvItem .cvPaper[aria-pressed=true] { outline:2.5px solid var(--accent); outline-offset:3px; }
 .cvItem .cvPaper[aria-pressed=true]::after { content:"✓"; position:absolute; right:7px; top:7px; background:var(--accent); color:var(--accent-fg); border-radius:50%; width:20px; line-height:20px; text-align:center; }

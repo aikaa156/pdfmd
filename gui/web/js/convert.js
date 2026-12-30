@@ -72,14 +72,19 @@
   // rendering of the source, explicitly labelled, without inserting its HTML.
   async function sample(box, source, ctx) {
     const text = ctx.text(source) ?? (await ctx.api.peekFile(source)).text;
+    const article = articleText(await ctx.api.renderLive(source, text, false));
+    if (!article.childElementCount) throw Error(ctx.words.noPreview);
+    box.replaceChildren(article, el("small", "cvApprox", ctx.words.approximate));
+  }
+  // Only copy text from the inert template. Do not activate scripts or remote images.
+  function articleText(html) {
     const template = document.createElement("template");
-    template.innerHTML = await ctx.api.renderLive(source, text, false);
+    template.innerHTML = html;
     const article = el("div", "cvSample");
     for (const node of template.content.querySelectorAll("h1,h2,h3,h4,p,pre,li")) {
       article.append(el(node.localName, "", node.textContent));
     }
-    if (!article.childElementCount) throw Error(ctx.words.noPreview);
-    box.replaceChildren(article, el("small", "cvApprox", ctx.words.approximate));
+    return article;
   }
   async function preview(box, path, ctx, source) {
     try {
@@ -103,6 +108,10 @@
         box.replaceChildren(image);
       } else {
         const text = ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
+        if (/\.html?$/i.test(path)) {
+          const article = articleText(text);
+          if (article.childElementCount) { box.replaceChildren(article); return; }
+        }
         box.replaceChildren(/\.(md|markdown)$/i.test(path) ? sourcePage(text, ctx) : el("pre", "", text));
       }
     } catch { box.replaceChildren(el("span", "dim", ctx.words.noPreview)); }
