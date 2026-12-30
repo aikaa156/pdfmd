@@ -665,7 +665,7 @@ class _Maker:
         for key, value in given.items():
             if key in TEXTS:
                 made[key] = self.value(value)
-            elif key in SETTINGS:
+            elif key in SETTINGS and not os.environ.get("PDFMD_OUTSIDE_MDZ"):
                 said = str(value["c"]).lower() if value["t"] in ("MetaBool", "MetaString") else "".join(node["c"] for node in _walk(value) if node["t"] == "Str")
                 if re.fullmatch(SETTINGS[key], said):
                     made[key] = {"t": "MetaBool", "c": said == "true"} if said in ("true", "false") else {"t": "MetaInlines", "c": [{"t": "Str", "c": said}]}

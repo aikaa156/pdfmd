@@ -30,9 +30,11 @@ class Outside:
     path: Path
     size: int
     pictures: dict[str, int] = field(default_factory=dict)
+    archive: str = ""
+    omitted: list[str] = field(default_factory=list)
 
     def told(self, ident: str) -> dict:
-        return {"id": ident, "name": self.path.name, "size": self.size, "pictures": [{"name": name, "size": size} for name, size in self.pictures.items()]}
+        return {"id": ident, "name": self.archive or self.path.name, "size": self.size, "pictures": [{"name": name, "size": size} for name, size in self.pictures.items()]}
 
 
 def _kinds():
@@ -116,9 +118,9 @@ def find(studio, query) -> Outside:
     return studio.outside[ident]
 
 
-def _room(studio, more: int) -> None:
+def _room(studio, more: int, count: int = 1) -> None:
     held = [size for item in studio.outside.values() for size in (item.size, *item.pictures.values())]
-    if studio.outside_files is not None and len(held) >= studio.outside_files:
+    if studio.outside_files is not None and len(held) + count > studio.outside_files:
         raise ApiError(413, "too_many", f"Convert holds {len(held)} files from outside the project, the most it takes (the setting serve-outside-files).")
     if studio.outside_bytes is not None and sum(held) + more > studio.outside_bytes:
         raise ApiError(413, "too_large", f"The files from outside the project would take more than {studio.outside_bytes / 1048576:g} MB "
@@ -135,13 +137,16 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
     markdown, office, pictures = _kinds()
     name = _name(query.get("name"))
     suffix = Path(name).suffix.lower()
+    if suffix == ".mdz" and "/" not in name and "id" not in query:
+        from .outside_mdz import take_archive
+        return take_archive(studio, name, data)
     with studio.lock:
         if studio.closed:
             raise ApiError(503, "closing", "the server is ending")
         if "id" in query:
             item = find(studio, query)
-            if item.path.suffix.lower() not in markdown:
-                raise ApiError(400, "picture", f"{item.path.name} holds its pictures itself.")
+            if item.archive or item.path.suffix.lower() not in markdown:
+                raise ApiError(400, "picture", f"{item.archive or item.path.name} holds its pictures itself.")
             if suffix not in pictures:
                 raise ApiError(415, "kind", f"{name} is no picture that Convert knows.")
             if any(other.startswith(name + "/") or name.startswith(other + "/") for other in item.pictures):
@@ -161,7 +166,7 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
         if "/" in name:
             raise ApiError(400, "name", "This file name cannot be used: it names a folder.")
         if suffix not in markdown | office:
-            raise ApiError(415, "kind", f"Convert cannot read {name} yet: it takes Markdown, Word, OpenDocument and Rich Text files.")
+            raise ApiError(415, "kind", f"Convert cannot read {name} yet: it takes Markdown, MDZip, Word, OpenDocument and Rich Text files.")
         _room(studio, len(data))
         ident = secrets.token_hex(16)
         folder = share._home(studio).resolve() / ident

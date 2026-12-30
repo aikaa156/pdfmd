@@ -6873,7 +6873,11 @@ Files from outside the project (v3.36.108): `POST /api/outside?name=NAME` with t
 With `&pictures=1` a Markdown upload also returns `wanted`, the relative picture names found by Pandoc (`<img src>` too), or an empty list when it cannot read the
 text within `serve-outside-seconds` (10; 0 = the names are not looked for, a negative number = no limit).
 The server does not open these names. The desktop app checks each one against the folder of the selected file.
-It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), Word, OpenDocument and Rich Text. The same request with
+It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), MDZip (`.mdz`), Word, OpenDocument and Rich Text.
+For an archive, the server uses the MDZip reader and its limits to select the main Markdown document. It keeps that text and only pictures named beside or below it inside the archive.
+The upload name stays visible. The size counts the retained text, with pictures counted separately. Code and project settings are ignored.
+Other archive members are listed under `left_out.archive` after conversion. Extra picture uploads for an archive are refused.
+The same request with
 `&id=ID` adds a picture to a Markdown file, by the name that the text calls it (`img/a.png`); a picture of the right last name is found too when it is
 the only one. `GET /api/outside` lists the files held, `DELETE /api/outside?id=ID` lets one go. Closing the server clears them.
 `{"outside":"ID","format":"docx","keep":false}` to `POST /api/build` converts one, with `program` and `linked` as for a file of the project. Its result is

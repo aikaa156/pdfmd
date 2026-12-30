@@ -65,6 +65,9 @@ class Preview(Job):
         if outside:
             from .outside import environment
             beside = environment(source, output.parent)
+            self.upload = studio.outside.get(source.parent.name)
+            if self.upload and self.upload.archive:
+                beside["PDFMD_OUTSIDE_MDZ"] = "1"
         super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output),
                          source.parent if outside else studio.root, studio._name_of, env=beside)
 
@@ -89,6 +92,8 @@ class Preview(Job):
         if self.result.outside:
             from .outside import left_out
             answer["left_out"] = left_out(output.parent)
+            if self.upload and self.upload.omitted:
+                answer["left_out"]["archive"] = self.upload.omitted
         if not answer["ok"]:
             return {**self._failed("build-failed", self._said(answer["error"] or {})), **{key: answer[key] for key in ("left_out",) if key in answer}}
         ident = secrets.token_hex(16)
