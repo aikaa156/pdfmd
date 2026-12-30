@@ -228,6 +228,23 @@ design study, not a decision (open questions in section 6).
   side-by-side installs, path collisions, moved and recreated environments, extra replay, interrupted writes, offline
   rollback, Windows file locking.
 
+### Shipping Colophon with a release
+Not built (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
+What `publish.yml` sends out today is pdfmd: PyPI, Homebrew, Scoop, the container images. Colophon reaches people only as the page inside the pdfmd package.
+- Windows: the installer exists (colophon-setup.md, "The Windows installer") and carries pdfmd with a Python of its own. `gui-win.yml` builds and tries it; its file is kept 14 days. Missing: a job of the release that
+  builds it, tries it and puts it at a lasting address with its SHA-256. It is not signed, so SmartScreen warns on the first start.
+- Mac: the app is built by hand and holds no pdfmd: it calls the one the person installed, so on a Mac without Python it builds nothing. Missing: pdfmd with a Python of its own inside the app, as on Windows; a build for
+  Apple's and Intel's processors, or the words that it is for Apple's only; a disk image; a job that builds it. It is signed "ad hoc" and not notarised: macOS refuses the first start until the person allows it under
+  System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
+- Homebrew: `brew install pdfmd` stays, and a cask in the same tap gives `brew install --cask colophon`. Homebrew's own collection turns away casks that Gatekeeper refuses, so without notarising it stays in this tap.
+- Containers: they are built anew with every release and stay pdfmd; the page is in them, as in the Python package. Whether `--serve` in a container is to be offered, with its port, is open.
+- winget and Chocolatey come after the lasting address (next heading).
+- Signing for Windows: the SignPath Foundation signs open-source programs at no cost, under its own name as the publisher, on application; Pandoc uses it. Whether it takes this project, and how soon SmartScreen then keeps
+  silent, is to be found out.
+- To decide: the lasting address. A file under GitHub's Releases is the usual one and needs no further service. It meets the rule that there is one Release, 4.0.0 ("Zenodo DOI at 4.0"), because Zenodo turns each Release into a
+  record that cannot be deleted. Proposed: Zenodo's switch for this repository goes off until 4.0 (to be proved with its page before the first Release), and each release then carries both installers. The other way is a
+  second repository for the downloads alone, which needs a secret key in this one.
+
 ### winget and Chocolatey on Windows
 Not built; wished 2026-12-30, if feasible. `winget install` and `choco install` beside Scoop, for Colophon with the pdfmd inside it and, if it can be done, for pdfmd alone.
 - winget: a manifest in Microsoft's `winget-pkgs` repository, one pull request for each version. It knows Inno Setup installers as a kind of their own and starts them
