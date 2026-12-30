@@ -324,7 +324,8 @@ it goes as there, in two steps that are kept apart:
 - **Protected at first.** The text shows, to read; one line at the top says so, with a button Enable Editing. Nothing is built and nothing runs. **Running its code is a second question**, when a build needs it.
   Both answers are remembered for this file; nothing is trusted by itself.
 - **Which files are foreign**: those with the system's mark (`com.apple.quarantine` on a Mac, the mark of the web on Windows). A file that came through a shared cloud folder has no mark, so a file that this
-  computer has never saved counts as foreign too.
+  computer has never saved counts as foreign too. One exception: an empty document (one Markdown text without a byte, and exactly pdfmd's own manifest) without a mark is the
+  person's own, since the Explorer's New has just made it; the rule looks at the content alone, never at the name or the place (`is_blank()`, 3.36.124).
 - **Filters.** A Lua filter named like the document runs today with a NOTE; `--strict` leaves out a new one, but the build then counts as failed, and after one ordinary run the filter is no longer new. For
   a foreign archive no code runs until the person allows it, for this file and this code (its hash): filters, code-running kits, `.qmd` chunks. The text shows without them, with one line that says so and a
   button. That is the first-use prompt of [security.md](security.md), which this makes urgent.

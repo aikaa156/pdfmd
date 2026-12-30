@@ -1875,6 +1875,35 @@ class Start(Folder):
         self.addCleanup(server.server_close)
         self.assertEqual((server.server_name, server.server_port), ("127.0.0.1", server.server_address[1]))
 
+    def test_the_place_comes_from_two_variables_and_from_nothing_else(self):
+        from pdfmd_serve.shell import place
+        clean = {key: value for key, value in os.environ.items() if key not in ("PDFMD_SERVE_ADDRESS", "PDFMD_SERVE_PORT")}
+        for said, expected in (({}, ("127.0.0.1", 0)), ({"PDFMD_SERVE_PORT": "8765"}, ("127.0.0.1", 8765)), ({"PDFMD_SERVE_PORT": " 0 "}, ("127.0.0.1", 0)),
+                               ({"PDFMD_SERVE_ADDRESS": "0.0.0.0", "PDFMD_SERVE_PORT": "8765"}, ("0.0.0.0", 8765)),
+                               ({"PDFMD_SERVE_ADDRESS": "", "PDFMD_SERVE_PORT": ""}, ("127.0.0.1", 0))):
+            with self.subTest(said), mock.patch.dict(os.environ, {**clean, **said}, clear=True):
+                self.assertEqual(place(), expected)
+        for said in ({"PDFMD_SERVE_PORT": "x"}, {"PDFMD_SERVE_PORT": "-1"}, {"PDFMD_SERVE_PORT": "65536"}, {"PDFMD_SERVE_PORT": "\u0668"}, {"PDFMD_SERVE_PORT": "80.5"},
+                     {"PDFMD_SERVE_ADDRESS": "example.org"}, {"PDFMD_SERVE_ADDRESS": "::"}, {"PDFMD_SERVE_ADDRESS": "0"}):
+            with self.subTest(said), mock.patch.dict(os.environ, {**clean, **said}, clear=True):
+                with self.assertRaisesRegex(ValueError, next(iter(said))):
+                    place()
+
+    def test_a_wide_address_answers_to_the_same_two_names_only(self):
+        server = Server(self.core, WEB, "tok-123", at=("0.0.0.0", 0))
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(5)))
+        port = server.server_address[1]
+        for host, token, expected in ((f"127.0.0.1:{port}", "tok-123", 200), (f"localhost:{port}", "tok-123", 200), (f"0.0.0.0:{port}", "tok-123", 403),
+                                      (f"172.17.0.2:{port}", "tok-123", 403), (f"evil.example:{port}", "tok-123", 403), (f"127.0.0.1:{port + 1}", "tok-123", 403),
+                                      (f"127.0.0.1:{port}", "wrong", 403)):
+            with self.subTest(host=host, token=token):
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                connection.request("GET", "/api/project", headers={"Host": host, "Authorization": "Bearer " + token})
+                self.assertEqual(answer_status(connection), expected)
+                connection.close()
+
 
 class Http(Folder):
     def setUp(self):
@@ -2243,6 +2272,33 @@ class CommandLine(unittest.TestCase):
         finally:
             process.terminate()
             process.communicate(timeout=30)
+
+    def test_a_named_port_is_used_and_one_that_is_taken_or_wrong_is_said(self):
+        import socket
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        env = {**os.environ, "PDFMD_SERVE_PORT": str(port), "PDFMD_SERVE_ADDRESS": "0.0.0.0"}
+        words = [sys.executable, str(ROOT / "pdfmd.py"), "--serve", str(self.folder)]
+        process = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
+        try:
+            info = json.loads(process.stdout.readline())
+            self.assertEqual((info["port"], info["url"]), (port, f"http://127.0.0.1:{port}/?t={info['token']}"))
+            self.assertIn(info["url"], process.stderr.readline(), "a person reads the address, not the JSON")
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            connection.request("GET", "/api/project", headers={"Authorization": "Bearer " + info["token"]})
+            self.assertEqual(answer_status(connection), 200)
+            second = subprocess.run(words, capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
+            self.assertEqual((second.returncode, second.stdout), (2, ""), second.stderr)
+            self.assertIn(str(port), second.stderr)
+            self.assertNotIn("Traceback", second.stderr)
+        finally:
+            process.terminate()
+            process.communicate(timeout=30)
+        wrong = subprocess.run(words, capture_output=True, text=True, encoding="utf-8", env={**env, "PDFMD_SERVE_PORT": "many"}, timeout=120)
+        self.assertEqual((wrong.returncode, wrong.stdout), (2, ""))
+        self.assertIn("PDFMD_SERVE_PORT", wrong.stderr)
+        self.assertNotIn("Traceback", wrong.stderr)
 
     def test_a_new_text_is_served_from_a_folder_of_its_own_until_it_is_saved(self):
         data, home = self.folder / "data", self.folder / "Thesis"

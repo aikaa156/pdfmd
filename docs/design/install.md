@@ -229,7 +229,7 @@ design study, not a decision (open questions in section 6).
   rollback, Windows file locking.
 
 ### Shipping Colophon with a release
-Partly built: the Windows installer (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
+Partly built: the Windows installer and the containers (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
 Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the container images; Colophon reached people as the page inside the pdfmd package.
 - Windows: built, not run yet. In `publish.yml` the job `colophon-win` has `gui-win.yml` build the installer from the release's commit and try it; the job `release` makes the page under GitHub's Releases with it. The text, with
   the way past SmartScreen and the SHA-256, comes from `scripts/release_page.py`, which also says what the page becomes: the latest one, a candidate (`rc`, `dev`), or a draft for 4.0.0. A fault there does not hold up PyPI. The
@@ -239,10 +239,10 @@ Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the con
   System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
   Until then people who want it build it themselves (`gui/mac/README.md`, "Before a release"); the author, 2026-12-30: "build it yourself for mac is enough".
 - Homebrew: `brew install pdfmd` stays, and a cask in the same tap gives `brew install --cask colophon`. Homebrew's own collection turns away casks that Gatekeeper refuses, so without notarising it stays in this tap.
-- Containers: they carry Colophon's page already, inside the Python package, but nobody can open it: `--serve` listens on 127.0.0.1 inside the container, on a port that changes. Wanted (the author, 2026-12-30): `docker run`
-  with a folder and a port gives Colophon in the browser, with all the programs in it. Needed: a port that is named, listening for the container's own network only when it is asked for, the secret in the address as now, the
-  names the page is reached by, and in the guide `-p 127.0.0.1:PORT:PORT`, because Docker opens a port to the whole network otherwise. To try: saving as the person's own user, and what the page offers that a container has not
-  (Open in another program, the Trash).
+- Containers: built (3.36.123; the author, 2026-12-30: "docker would provide comprehensive thing already"); they go out with the next release. `docker run -p 127.0.0.1:8765:8765 … --serve` gives Colophon in the browser. The image
+  sets `PDFMD_SERVE_ADDRESS=0.0.0.0` and `PDFMD_SERVE_PORT=8765`; they are variables and no settings (a project must not open the server, and a port in the setup would stop a second window). The server's check of `Host` is
+  unchanged, so the port is the same inside and outside. No `EXPOSE`: `docker run -P` would open the port to the whole network. `docker/smoke.sh` opens the page, saves, builds and ends it as the person's own user.
+  What a container has not is not offered: Open in another program needs the app, Undo of a conversion a bin. What does not outlive the container: the setup, the pinned main document, tabs, programs added later.
 - winget and Chocolatey come after the lasting address (next heading).
 - Signing for Windows: the SignPath Foundation signs open-source programs at no cost, under its own name as the publisher, on application; Pandoc uses it. Whether it takes this project, and how soon SmartScreen then keeps
   silent, is to be found out.

@@ -1,5 +1,72 @@
 # Changelog — pdfmd.py
 
+## v3.36.124 — 2026-12-30 — Colophon 0.7.19
+
+Pre-edit state: commit `716ca5dd`.
+
+**A new, empty Colophon document opens for editing.** A document made with the Explorer's New
+had never been saved on this computer, so it counted as somebody else's: Colophon opened it to
+read only and asked for Enable Editing before the first word. An `.mdz` that holds one empty
+Markdown text and exactly the manifest that pdfmd writes for it is the person's own now. The
+rule looks at the content alone, never at the name or the place. A download mark still wins,
+and with anything more in the archive (a text, a filter, a folder, a title) it is a stranger's
+as before.
+
+Tests: the document as pdfmd makes it and as another version did, one with a mark, fifteen
+archives with a little more or something wrong in them, a file that is no archive, and the
+installer's document under another name. Over the server: opened, written, saved and opened
+again. Not verified by hand: the Explorer's menu on a screen.
+
+## v3.36.123a — 2026-12-30 — Colophon 0.7.18
+
+Pre-edit state: commit `d4e39223`.
+
+**Windows: New, Colophon Document in the Explorer** (pull request 51, commits `b234ce20`,
+`9d5c2f9f`). There was no way to make a Colophon document in a folder through New. A zero-byte
+file would not open as an archive. Setup now offers New with the existing .mdz tick, where
+Colophon has the file type and there is no other ShellNew entry. Unticking it on update or
+removing Colophon takes away only the value pointing to its own template.
+
+The packaged pdfmd makes a blank document during the build. Explorer copies it for the person
+to name. Inside is one empty untitled.md with the neutral ZIP date. No title or author is
+supplied. The copy has no local save record, so the first opening asks for Enable Editing.
+
+Tests: on Windows the template and registration checks failed before the changes. The template
+also carried the build time until the date check caught it. A renamed copy opened through the
+workspace. In headless Edge, enabling editing and saving the first line through Colophon put it
+in the archive. The installer's job at GitHub passed on Windows with four new checks of the
+entry: after installing, after unticking, after ticking again and after removing.
+
+Not verified by hand: the menu and the rename box on a screen, and a competing default program
+or template.
+
+## v3.36.123 — 2026-12-30
+
+Pre-edit state: commit `5fa962d6`.
+
+**Colophon in the browser, out of the container.** The images carry Colophon's page, but nobody
+could open it: `--serve` listened on the container's own 127.0.0.1, on a port that changed. Now
+`docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD":/work ghcr.io/aliperdehan/pdfmd --serve`
+prints an address that a browser outside opens, with Pandoc and the engines behind it.
+
+`--serve` takes its place from two environment variables, `PDFMD_SERVE_ADDRESS` (an IPv4
+address) and `PDFMD_SERVE_PORT`, which the image sets. Without them nothing changes: 127.0.0.1
+and a free port. They are no settings on purpose: a project must not open the server to a
+network, and a port in the setup would keep a second window from starting. The token and the
+check of the names stay: the page answers under 127.0.0.1 and localhost with its own port alone,
+whatever it listens on. A port that is taken and a wrong value are said in one line (exit status
+2). When a place is named, the address stands on a line of its own beside the JSON. The image has
+no `EXPOSE`, because `docker run -P` would open the port to the whole network.
+
+Tests: the values and wrong ones, the names under a wide address, a port that is taken. In a
+container on the Mac (the released image with this version put in): `docker/smoke.sh`, which now
+opens the page, is refused without the secret and under a foreign name, saves, builds and ends
+the container; and a headless Edge that typed, saved and built. Texts, results and History's
+copies were in the person's folder.
+
+Not verified: the whole Dockerfile built anew (it takes pdfmd from PyPI, so with the release),
+the images with TeX Live and with LibreOffice, Docker on Windows and Linux.
+
 ## v3.36.122 — 2026-12-30 — Colophon 0.7.17
 
 Pre-edit state: commit `07c60bb3`.

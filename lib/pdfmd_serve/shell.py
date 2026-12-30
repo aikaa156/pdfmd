@@ -1,4 +1,4 @@
-"""The HTTP side of `pdfmd --serve`: 127.0.0.1 only, a random port, a random token, the page of `pdfmd_web` and the JSON of `core`.
+"""The HTTP side of `pdfmd --serve`: 127.0.0.1 and a random port unless the environment names others (`place()`), a random token, the page of `pdfmd_web` and the JSON of `core`.
 
 The token travels once, in the URL that pdfmd prints (`?t=...`); the server answers it with an HttpOnly, SameSite=Strict cookie and a
 redirect, so the page never handles it. A script may send `Authorization: Bearer TOKEN` instead. The handler checks Host, Origin
@@ -23,6 +23,7 @@ import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import IPv4Address
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -52,6 +53,25 @@ MAX_REQUEST_MB = 100
 # stalled/trickling upload from holding a handler; the chunk size bounds temporary memory, not the amount a client may upload.
 LINGER_SECONDS = 1.0
 LINGER_CHUNK_BYTES = 64 * 1024
+
+
+def place() -> tuple[str, int]:
+    """Where the server listens: PDFMD_SERVE_ADDRESS (127.0.0.1) and PDFMD_SERVE_PORT (0: a free one). They are for a container, whose own 127.0.0.1
+    nobody outside reaches. No setting names them: a project must not open the server to a network, and with a port in the setup a second
+    window of Colophon could not start. ValueError says what is wrong with one."""
+    address = os.environ.get("PDFMD_SERVE_ADDRESS", "").strip() or "127.0.0.1"
+    port = os.environ.get("PDFMD_SERVE_PORT", "").strip() or "0"
+    try:
+        IPv4Address(address)
+    except ValueError:
+        raise ValueError(f"PDFMD_SERVE_ADDRESS takes an IPv4 address such as 127.0.0.1 or 0.0.0.0, not {address!r}") from None
+    if not (port.isascii() and port.isdigit() and int(port) <= 65535):
+        raise ValueError(f"PDFMD_SERVE_PORT takes a number from 0 to 65535 (0: a free port), not {port!r}")
+    return address, int(port)
+
+
+class Unavailable(Exception):
+    """The address and the port cannot be had."""
 
 
 class ParentGone(Exception):
@@ -90,8 +110,11 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, core: Core, web_root: Path, token: str, max_body: int | None = None):
-        super().__init__(("127.0.0.1", 0), Handler)
+    def __init__(self, core: Core, web_root: Path, token: str, max_body: int | None = None, at: tuple[str, int] = ("127.0.0.1", 0)):
+        # A named port is asked for again right after a server on it has ended, which POSIX refuses for a minute without this. On Windows
+        # the same word would let two servers share the port.
+        self.allow_reuse_address = bool(at[1]) and os.name == "posix"
+        super().__init__(at, Handler)
         self.core, self.web_root, self.token = core, Path(web_root).resolve(), token
         self.max_body = max_body if max_body is None or max_body >= 0 else None      # None: no limit; 0: no body at all
         # the process whose end ends the server: only the one PDFMD_SERVE_PARENT names (the app that started it), never the shell's
@@ -232,7 +255,8 @@ class Handler(BaseHTTPRequestHandler):
                                                      "(the setting serve-max-request-mb)")
         reject = self.refuse_unread if size else self.refuse
         if self.headers.get("Host", "") not in self.server.hosts:
-            return reject(403, "host", "this server answers only to 127.0.0.1 and localhost")
+            port = self.server.server_address[1]
+            return reject(403, "host", f"this server answers only to 127.0.0.1:{port} and localhost:{port}")
         if not self.origin_ok():
             return reject(403, "origin", "a request from another or invalid origin. Open the URL printed by pdfmd --serve.")
         try:
@@ -323,16 +347,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, target.read_bytes(), MIME[target.suffix.lower()])
 
 
-def run(core: Core, web_root: Path, announce=None, max_body: int | None = None) -> int:
+def run(core: Core, web_root: Path, announce=None, max_body: int | None = None, at: tuple[str, int] = ("127.0.0.1", 0)) -> int:
     """Serve until interrupted, or until the process named by PDFMD_SERVE_PARENT is gone (POSIX). `announce(info)` is called once with
-    `{api, url, port, token, root}`, for an unsaved text also `folder` (default: one JSON line on stdout); `max_body` is the largest request body in bytes (None: no limit; 0: no body is taken)."""
+    `{api, url, port, token, root}`, for an unsaved text also `folder` (default: one JSON line on stdout); `max_body` is the largest request body in bytes (None: no limit; 0: no body is taken);
+    `at` is the address and the port (`place()`). Unavailable says that they cannot be had."""
     reader = os.environ.get("PDFMD_READER_FILE")
     if reader is not None:
         if Path(reader).name != reader or Path(reader).suffix.lower() != ".pdf":
             raise ValueError("The reader needs one PDF file name")
         core.reader_file = reader
     token = secrets.token_urlsafe(24)
-    server = Server(core, web_root, token, max_body)
+    try:
+        server = Server(core, web_root, token, max_body, at)
+    except (OSError, OverflowError) as error:
+        raise Unavailable(f"cannot listen on {at[0]}, port {at[1]}: {getattr(error, 'strerror', None) or error}. "
+                          "PDFMD_SERVE_PORT and PDFMD_SERVE_ADDRESS name another place") from error
     port = server.server_address[1]
     info = {"api": API_VERSION, "url": f"http://127.0.0.1:{port}/?t={token}", "port": port, "token": token, "root": core.display(core.root),
             **({"folder": str(core.root)} if core.unsaved else {}),
@@ -357,6 +386,8 @@ def run(core: Core, web_root: Path, announce=None, max_body: int | None = None) 
     try:
         if announce is None:                    # said when the way out is ready: whoever reads it may end the server at once
             print(json.dumps(info), flush=True)
+            if at != ("127.0.0.1", 0):          # started by a person, not by an app that reads the line above
+                print(f"Colophon: open {info['url']}", file=sys.stderr, flush=True)
         else:
             announce(info)
         server.serve_forever(poll_interval=0.2)

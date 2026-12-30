@@ -98,6 +98,8 @@ Invoke-Checked "installing pdfmd" { & $Python -m pip install --quiet --disable-p
 Clear-Made (Join-Path $site "bin")      # programs that start the Python of this build PC
 Invoke-Checked "compiling pdfmd" { & (Join-Path $pythonTo "python.exe") -m compileall -q --invalidation-mode unchecked-hash $site }
 
+Invoke-Checked "making the Explorer template" { & (Join-Path $pythonTo "python.exe") -X utf8 (Join-Path $here "new_document.py") (Join-Path $stage "Colophon.mdz") }
+
 # 4 The licences
 $dotnet = Split-Path (Get-Command dotnet).Source
 $packages = Join-Path ((& dotnet nuget locals global-packages --list) -replace "^.*?global-packages:\s*", "") "microsoft.web.webview2"

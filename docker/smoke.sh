@@ -37,4 +37,35 @@ if [[ "$variant" == *" office "* ]]; then
   test -s "$work/s.mobi"
   test -s "$work/s.pdf"
 fi
+
+# Colophon's page (pdfmd 3.36.123 and later): a browser outside opens it, writes a text and builds it, and the files belong to the
+# person. curl is the browser: the address trades its secret for a cookie. The port is the same inside and outside.
+port="${SMOKE_PORT:-8765}"
+page="$(docker run -d --network bridge --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:$port" -e PDFMD_SERVE_PORT="$port" -v "$work":/work "$image" --serve)"
+trap 'docker rm -f "$page" >/dev/null; rm -rf "$work"' EXIT
+url=""
+for _ in $(seq "${SMOKE_TRIES:-60}"); do
+  url="$(docker logs "$page" 2>&1 | sed -n 's/^Colophon: open //p')"
+  [[ -n "$url" ]] && break
+  sleep 1
+done
+[[ -n "$url" ]] || { docker logs "$page"; echo "the page gave no address"; exit 1; }
+ask() { curl -sS --fail-with-body -b "$work/cookies" -c "$work/cookies" "$@"; }
+ask -L "$url" | grep -q 'name="colophon-version"'
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/project")" == 403 ]]                       # without the secret
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -b "$work/cookies" -H 'Host: example.org' "http://127.0.0.1:$port/")" == 403 ]]
+# shellcheck disable=SC2016  # TeX math again
+ask "http://127.0.0.1:$port/api/file" -d '{"path":"page.md","text":"# From the page\n\nText with $x^2$.\n"}' >/dev/null
+job="$(ask "http://127.0.0.1:$port/api/build" -d '{"file":"page.md"}' | sed -n 's/.*"job": *"\([0-9a-f]*\)".*/\1/p')"
+[[ -n "$job" ]] || { echo "the page started no build"; exit 1; }
+answer=""
+for _ in $(seq "${SMOKE_TRIES:-60}"); do
+  answer="$(ask "http://127.0.0.1:$port/api/job/$job")"
+  [[ "$answer" == *'"state": "ended"'* ]] && break
+  sleep 1
+done
+test -s "$work/page.pdf" || { echo "$answer"; echo "the page built nothing"; exit 1; }
+[[ -O "$work/page.md" && -O "$work/page.pdf" ]] || { ls -ln "$work"; echo "the files belong to somebody else"; exit 1; }
+docker stop -t 20 "$page" >/dev/null
+[[ "$(docker inspect -f '{{.State.ExitCode}}' "$page")" == 0 ]] || { docker logs "$page"; echo "the page did not end by itself"; exit 1; }
 echo "smoke test passed: $image"

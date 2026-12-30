@@ -4822,6 +4822,17 @@ for one release (sizes unpacked, measured on arm64):
 | `office` | Calibre and LibreOffice: Word, ODT and EPUB output, Office files and SVG pictures | 3.4 GB |
 | `full` | both | 4.4 GB |
 
+Colophon, the editor in the browser, is in every one of them (3.36.123):
+
+```sh
+docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD":/work ghcr.io/aliperdehan/pdfmd --serve
+```
+
+Open the address that it prints, on the same computer; Ctrl-C ends it. Keep `127.0.0.1:` in front: without it Docker opens the port to your whole network,
+where only the secret in the address protects the folder. For another port name it three times, `-p 127.0.0.1:9000:9000 -e PDFMD_SERVE_PORT=9000`, because
+the page answers only to the address that it printed. Texts, results and History's copies are in your folder; the setup, the pinned main
+document and programs that you added go with the container.
+
 TeX Live is optional everywhere: without it pdfmd uses Tectonic (XeTeX) or Typst, which cover most documents.
 `docker/Dockerfile` is one file for all four (`--build-arg TEX=1 OFFICE=1`).
 
@@ -6754,7 +6765,9 @@ and nothing is fetched from the network unasked. An empty folder can start with 
 Markdown file. When the ranking leaves a tie, the browser can pick a main file for
 the running server session. Ctrl-C stops it. The Mac app's web window uses the same page.
 
-The server is meant to be safe on a shared machine: it listens on 127.0.0.1 only, on a random port; every request needs the token (the
+The server is meant to be safe on a shared machine: it listens on 127.0.0.1 only, on a random port (the environment variables `PDFMD_SERVE_ADDRESS`, an IPv4
+address, and `PDFMD_SERVE_PORT` name others, for a container; no setting does, so that no project can open the server to a network. The page is still
+answered under 127.0.0.1 and localhost with that port alone); every request needs the token (the
 printed URL trades it for a cookie named for that port, and a script sends `Authorization: Bearer TOKEN`).
 The handler checks the token before processing the body. The HTTP layer can buffer bytes or
 send `100 Continue` while it handles the headers. The server refuses an unexpected `Host` with 403.

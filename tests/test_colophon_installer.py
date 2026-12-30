@@ -2,7 +2,12 @@
 on Windows by .github/workflows/gui-win.yml."""
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +15,7 @@ from pathlib import Path
 import isolation_support  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "lib"))
+sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
 HERE = ROOT / "gui/win/installer"
 SCRIPT = (HERE / "colophon.iss").read_text(encoding="utf-8")
 BUILD = (HERE / "build.ps1").read_text(encoding="utf-8")
@@ -83,12 +88,51 @@ class Installer(unittest.TestCase):
         self.assertIn('""{app}\\colophon-win.exe"" --convert ""%1""', verb)
         self.assertIn('ValueName: "MultiSelectModel"; ValueData: "Document"', verb)
 
+    def test_new_document_opens_after_explorer_names_the_copy(self):
+        import pdfmd  # noqa: F401
+        from pdfmd_mdz import workspace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            template = folder / "Colophon.mdz"
+            env = dict(os.environ, PYTHONPATH=str(ROOT), PATH="")
+            self.assertIn("new_document.py", BUILD, "the build must generate the Explorer template")
+            subprocess.run([sys.executable, str(HERE / "new_document.py"), str(template)], env=env, check=True)
+            document = folder / "Заметки.mdz"
+            shutil.copyfile(template, document)
+            with zipfile.ZipFile(document) as archive:
+                self.assertEqual(set(archive.namelist()), {"manifest.json", "untitled.md"})
+                self.assertEqual(archive.read("untitled.md"), b"")
+                manifest = json.loads(archive.read("manifest.json"))
+                self.assertEqual(manifest["entryPoint"], "untitled.md")
+                self.assertNotIn("author", manifest)
+                self.assertNotIn("title", manifest)
+                self.assertEqual(archive.getinfo("untitled.md").date_time, (1980, 1, 1, 0, 0, 0))
+            opened = workspace.open_archive(document, folder / "work")
+            try:
+                self.assertEqual((opened.protected, opened.why), (False, ""), "the person made it a moment ago")
+                self.assertEqual(opened.archive.name, "Заметки.mdz")
+                self.assertEqual((opened.folder / "untitled.md").read_bytes(), b"")
+            finally:
+                opened.unlock()
+
+    def test_new_uses_a_template_only_for_our_association(self):
+        self.assertIn(r"Software\Classes\.mdz\ShellNew", SCRIPT)
+        self.assertIn(r"{app}\Colophon.mdz", SCRIPT)
+        self.assertNotIn("NullFile", SCRIPT)
+        self.assertNotIn("RegDeleteKeyIncludingSubkeys", SCRIPT)
+        self.assertIn("RegDeleteKeyIfEmpty", SCRIPT)
+        self.assertIn(r"RegKeyExists(HKCR, '.mdz\ShellNew')", SCRIPT)
+
     def test_it_takes_no_type_over(self):
         self.assertNotIn("UserChoice", SCRIPT)
         for line in section("Registry").splitlines():
             if r"Software\Classes\.{#Ext}" in line:
                 self.assertIn(r".{#Ext}\OpenWithProgids", line)
-        self.assertEqual(re.findall(r"RegWriteStringValue\((.*)\);", SCRIPT), [r"HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz'"])
+        self.assertEqual(re.findall(r"RegWriteStringValue\((.*)\);", SCRIPT), [
+            r"HKCU, 'Software\Classes\.mdz', '', 'Colophon.File.mdz'",
+            r"HKCU, NewMdzKey, 'FileName', ExpandConstant('{app}\Colophon.mdz')",
+        ])
 
     def test_it_is_for_one_person_and_asks_for_no_folder(self):
         setup = section("Setup")

@@ -35,7 +35,15 @@ New-Item -ItemType Directory -Force (Join-Path $theirs "python") | Out-Null
 Set-Content -LiteralPath (Join-Path $theirs "python\mine.py") -Value "x"
 Confirm-That "it does not go into another folder" ((Test-Refused "other-folder" @("/DIR=`"$theirs`"")) -and (Test-Path -LiteralPath (Join-Path $theirs "python\mine.py")) -and -not (Test-Path -LiteralPath (Join-Path $theirs "colophon-win.exe")))
 
+$newKey = "HKCU:\Software\Classes\.mdz\ShellNew"
+function Get-ColophonTemplatePath {
+    $key = Get-Item -LiteralPath $newKey -ErrorAction SilentlyContinue
+    if ($key) { $key.GetValue("FileName") }
+}
+
 Invoke-Setup $Setup "install" @()
+$template = Join-Path $app "Colophon.mdz"
+Confirm-That "New copies the installed document" (((Get-ColophonTemplatePath) -eq $template) -and (Test-Path -LiteralPath $template))
 $exe = Join-Path $app "colophon-win.exe"
 Confirm-That "it is in the person's own folder" (Test-Path -LiteralPath $exe)
 Confirm-That "the first ticks: .md and .pdf are offered, .txt is not" ((Test-Offered "md") -and (Test-Offered "markdown") -and (Test-Offered "pdf") -and -not (Test-Offered "txt"))
@@ -63,16 +71,20 @@ $open = New-Object System.Threading.Mutex($false, "ColophonIsOpen")      # as Co
 Confirm-That "no update while Colophon is open" ((Test-Refused "open" @()) -and (Test-Path -LiteralPath (Join-Path $app "python\site-packages\old_module.py")))
 $open.Dispose()
 Invoke-Setup $Setup "update" @("/TASKS=`"text,text\md,plain,plain\txt`"")
+Confirm-That "unticking .mdz removes New" (-not (Get-ColophonTemplatePath))
 $mdz = Get-Item -LiteralPath "HKCU:\Software\Classes\.mdz" -ErrorAction SilentlyContinue
 Confirm-That "without its tick, .mdz points at nothing of Colophon's" (-not (Test-Offered "mdz") -and (($null -eq $mdz) -or -not $mdz.GetValue("")))
 Confirm-That "an update takes old modules away" (-not (Test-Path -LiteralPath (Join-Path $app "python\site-packages\old_module.py")))
 Confirm-That "other ticks: .txt came, .pdf went, .md stayed" ((Test-Offered "txt") -and (Test-Offered "md") -and -not (Test-Offered "pdf") -and -not (Test-Path "HKCU:\Software\Classes\Colophon.File.pdf"))
 
+Invoke-Setup $Setup "restore-mdz" @("/TASKS=text,text\mdz")
+Confirm-That "ticking .mdz again restores New" ((Get-ColophonTemplatePath) -eq $template)
 $remover = Get-ChildItem -LiteralPath $app -Filter "unins*.exe" | Select-Object -First 1
 Invoke-Setup $remover.FullName "remove" @()
 for ($i = 0; $i -lt 60 -and (Test-Path -LiteralPath $app); $i++) { Start-Sleep -Milliseconds 500 }      # it goes on in a copy of itself
 Confirm-That "removed, with its folder" (-not (Test-Path -LiteralPath $app))
 Confirm-That "nothing is offered any more" (-not (Test-Offered "md") -and -not (Test-Offered "txt") -and -not (Test-Path "HKCU:\Software\Classes\Colophon.File.md"))
+Confirm-That "uninstall removes New" (-not (Get-ColophonTemplatePath))
 $left = Get-Item -LiteralPath "HKCU:\Software\Classes\.mdz" -ErrorAction SilentlyContinue
 Confirm-That "nor for a double click" (($null -eq $left) -or -not $left.GetValue(""))
 
