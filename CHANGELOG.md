@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.132f — 2026-12-31
+
+Pre-edit state: commit `689b5898`.
+
+GitHub's Windows machine with LaTeX has the packages that pdfmd and its tests load before the
+tests begin (`.github/miktex.sh`): from one server that answers at that moment, each file looked up
+afterwards, and what is missing fetched from the next server. MiKTeX's fetching during a build
+draws a server by lot, and gave no `geometry.sty` and no `natbib.sty` in run 226, where run 225 had
+no trouble. The last step prints what MiKTeX still fetched by itself and what it complained of.
+
+Run 226 there was the first in which the whole suite came to its end since the time limit of
+3.36.131: 327 of 330 modules passed in 37 minutes; the others are natbib and the two of 132c and
+132d.
+
+Tested: shellcheck; the script with stand-ins for MiKTeX's programs (a server that is down, one
+that lacks a package, a second run with nothing to do). On the real MiKTeX by the next run.
+
 ## v3.36.132e — 2026-12-31
 
 Pre-edit state: commit `6c72958a`.
