@@ -4792,6 +4792,10 @@ window.FIXTURES = {
    "convert": {
     "one": "1 file",
     "files": "Files",
+    "madeBy": "Made by",
+    "auto": "Auto",
+    "missing": "Not installed",
+    "remember": "Remember this choice for {format}",
     "hold": "Click to save, or hold to preview",
     "release": "Let go to come back",
     "formats": "All Formats",

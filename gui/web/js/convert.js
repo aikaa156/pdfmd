@@ -149,6 +149,55 @@
       preview(paper, path, ctx, result && source);
       return page;
     }
+    const programs = api.store.get("convertPrograms", {});
+    const selectable = f => f.programs?.length > 1;
+    function convert(request) {
+      const program = programs[request.format];
+      return ctx.build(program ? { ...request, program } : request);
+    }
+    function programMenu(f, anchor, again) {
+      if (!selectable(f) || running) return;
+      const d = el("dialog", "cvPrograms"), rect = anchor.getBoundingClientRect();
+      d.setAttribute("aria-label", w.madeBy + " " + title(f));
+      for (const p of [{ name: "", title: w.auto, found: true }, ...f.programs]) {
+        const b = button("", el("span", "", p.title), () => {
+          d.close();
+          if ((programs[f.id] || "") === p.name) return;
+          if (p.name) programs[f.id] = p.name; else delete programs[f.id];
+          api.store.set("convertPrograms", programs);
+          again?.();
+        });
+        b.setAttribute("aria-pressed", (programs[f.id] || "") === p.name);
+        if (!p.found) { b.disabled = true; b.append(el("small", "", w.missing)); }
+        d.append(b);
+      }
+      d.append(el("small", "dim", w.remember.replace("{format}", title(f))));
+      d.onclick = e => {
+        const r = d.getBoundingClientRect();
+        if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+      };
+      d.onkeydown = e => {
+        if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+        e.preventDefault();
+        const buttons = [...d.querySelectorAll("button:enabled")];
+        buttons[(buttons.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
+      };
+      d.onclose = () => d.remove();
+      tab.append(d); d.showModal();
+      d.style.left = Math.max(4, Math.min(innerWidth - d.offsetWidth - 5, rect.left)) + "px";
+      d.style.top = Math.max(4, rect.bottom + d.offsetHeight < innerHeight ? rect.bottom + 4 : rect.top - d.offsetHeight - 4) + "px";
+      d.querySelector('[aria-pressed=true]:enabled')?.focus();
+    }
+    function writer(f, used, again) {
+      const id = used || programs[f.id], label = f.programs.find(p => p.name === id)?.title || id || w.auto;
+      const b = button("cvWriter", w.madeBy + " " + label + " ⌄", () => programMenu(f, b, again));
+      b.setAttribute("aria-haspopup", "dialog");
+      return b;
+    }
+    function showWriter(f, used) {
+      head.querySelector(".cvWriter")?.remove();
+      if (f && selectable(f)) head.insertBefore(writer(f, used, () => run(f)), undo);
+    }
     let receipts = [];
     const undo = button("cvAction", w.undo, async () => {
       if (running || building) return;
@@ -162,7 +211,7 @@
           results.delete(file); paint(file, files.indexOf(file));
         }
         folders();
-        offerUndo([]);
+        offerUndo([]); showWriter();
         await ctx.refresh();
       } catch (e) { status.textContent = e.message; }
       finally { running = false; undo.disabled = bar.inert = chooseFiles.disabled = false; }
@@ -196,12 +245,12 @@
     async function run(f, linked = false, only = null) {
       if (running || building) return;
       running = true;
-      offerUndo([]); offerLinked([]); status.title = "";
+      offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
         if (files.length > 1) { await runMany(f, null, linked, only); return; }
-        const result = await make(source, f, ctx.build, linked);
+        const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
         offerUndo([result.undo]);
         remember(f);
@@ -256,7 +305,11 @@
         end();
       };
       b.onpointercancel = b.onlostpointercapture = b.onblur = end;
-      b.oncontextmenu = e => { if (comparison) e.preventDefault(); };
+      b.oncontextmenu = e => {
+        if (!selectable(f) && !comparison) return;
+        e.preventDefault();
+        if (!comparison) programMenu(f, b);
+      };
       b.onkeydown = e => {
         if (e.key === " ") { e.preventDefault(); if (!e.repeat) begin(); }
         if (e.key === "Escape") end();
@@ -372,7 +425,14 @@
           star.dataset.id = f.id;
           star.setAttribute("aria-label", (on ? w.unstar : w.star) + " " + title(f));
           star.setAttribute("aria-pressed", on);
-          list.append(el("div", "cvChoice", go, star));
+          const choice = el("div", "cvChoice", go, star);
+          if (selectable(f)) {
+            const by = button("cvBy", "›", () => programMenu(f, by, showList));
+            by.setAttribute("aria-label", w.madeBy + " " + title(f));
+            choice.insertBefore(by, star);
+            go.oncontextmenu = e => { e.preventDefault(); by.click(); };
+          }
+          list.append(choice);
         }
       }
       input.oninput = showList;
@@ -427,7 +487,7 @@
           const choice = waiting;
           waiting = null;
           try {
-            const answer = await ctx.build({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
+            const answer = await convert({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
             if (choice !== active) { release(answer.result); continue; }
             if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
             const r = choice.result = answer.result;
@@ -495,9 +555,13 @@
         for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.format === f.id);
         caption.textContent = title(f);
         save.disabled = true;
+        const tools = catalogue.querySelector(".cvTools");
+        tools.querySelector(".cvWriter")?.remove();
+        if (selectable(f)) tools.insertBefore(writer(f, null, () => choose(f)), save);
         catalogue.classList.add("cvInspecting");
         requestPreview(file, f, page, result => {
           caption.textContent = result.name;
+          if (selectable(f)) tools.querySelector(".cvWriter").replaceWith(writer(f, result.engine?.used, () => choose(f)));
           save.disabled = false;
           offerLinked(active.names, () => choose(f, true));
           if (!cards) return;
@@ -656,7 +720,7 @@
 
     function showFiles(paths) {
       cancelHold?.(); leave(); views.hidden = false;
-      offerUndo([]); offerLinked([]); status.title = "";
+      offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
@@ -696,7 +760,7 @@
       const ids = [];
       let done = 0;
       try {
-        const build = request => first && request.file === paths[0] ? first : ctx.build(request);
+        const build = request => first && request.file === paths[0] ? first : convert(request);
         const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
@@ -714,6 +778,7 @@
         const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
+        showWriter(f, results.get(paths[0])?.engine);
         offerUndo(ids);
         offerLinked(names, () => {
           receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
