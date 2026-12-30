@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.130a — 2026-12-30
+
+Pre-edit state: commit `93c7033d`.
+
+The tests can be started by hand without GitHub's Macs too: `gh workflow run test.yml --ref
+main -f without-macs=true`. A Mac job that gets no machine turned such a run red.
+
+Test: tests/test_packaging.py looks for the choice in both ways of starting it.
+
 ## v3.36.130 — 2026-12-30 — Colophon 0.7.28
 
 Pre-edit state: commit `1513f56e`.

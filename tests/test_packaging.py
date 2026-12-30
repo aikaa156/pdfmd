@@ -97,6 +97,8 @@ class PyprojectTests(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"))
         release = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8"))
         self.assertIs(release["jobs"]["test"]["with"]["without-macs"], True)
+        for start in ("workflow_call", "workflow_dispatch"):                        # yaml reads the key `on` as true
+            self.assertEqual(workflow[True][start]["inputs"]["without-macs"]["type"], "boolean")
         self.assertEqual([name for name, job in release["jobs"].items() if "macos" in str(job.get("runs-on"))], ["homebrew"])
         self.assertFalse([name for name, job in release["jobs"].items() if "homebrew" in str(job.get("needs"))], "it runs after the upload, and nothing waits for it")
 

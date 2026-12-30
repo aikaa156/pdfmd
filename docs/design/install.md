@@ -137,7 +137,7 @@ forms of install flags. Further installer work is in section 5.
 - CI: `linux-pandoc` (the whole suite with Pandoc 3.1.3 and latest, plus TeX) gates a release. `windows-latex`
   exists and does not gate (`continue-on-error`). GitHub has few Mac machines, a job that gets none is cancelled, and a cancelled job
   stops what waits for it (29 of 75 Mac jobs in three days of December 2026): a release asks for none (`without-macs` in `publish.yml`; the author's
-  choice of 30 December 2026), any other run for three (`native` on Python 3.9 and 3.15, the latter with
+  choice of 30 December 2026), nor does a run by hand with `-f without-macs=true`, any other run for three (`native` on Python 3.9 and 3.15, the latter with
   `--install full` and the examples; `page` for Safari), and `gui.yml` for one. LaTeX and Calibre on a Mac are not covered there: before a release the
   whole suite and `test_calibre*` run on a real Mac.
 

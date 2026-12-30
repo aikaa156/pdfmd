@@ -6,10 +6,15 @@ name: Test
 on:
   workflow_call:            # used by publish.yml
     inputs:
-      without-macs:         # not set in a run by hand or for a pull request, and then false
+      without-macs:         # not set for a pull request, and then false
         type: boolean
         default: false
-  workflow_dispatch:        # adds a "Run workflow" button in the Actions tab
+  workflow_dispatch:        # adds a "Run workflow" button in the Actions tab; gh workflow run test.yml --ref main -f without-macs=true
+    inputs:
+      without-macs:
+        description: "Leave GitHub's Macs out"
+        type: boolean
+        default: false
   pull_request:
 
 jobs:
