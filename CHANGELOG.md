@@ -1,5 +1,12 @@
 # Changelog — pdfmd.py
 
+## v3.36.130c — 2026-12-30
+
+Pre-edit state: commit `14c25372`.
+
+A test of deleting reads only the kept file in the server's private folder. It read the lock file
+beside it too, which Windows refuses while the server runs.
+
 ## v3.36.130b — 2026-12-30
 
 Pre-edit state: commit `e72cda54`.

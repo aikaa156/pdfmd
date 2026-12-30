@@ -203,7 +203,7 @@ class Removal(unittest.TestCase):
     def test_what_was_kept_goes_with_the_server(self):
         self.delete()
         home = self.core.share_home[0]
-        self.assertTrue(any(path.is_file() and path.read_bytes() == b"# Mine\r\n" for path in home.rglob("*")))
+        self.assertEqual([path.read_bytes() for path in home.rglob("file")], [b"# Mine\r\n"])          # not the lock beside it, which Windows lets nobody read
         self.core.close()
         self.assertFalse(home.exists())
         self.assertEqual((self.bin / "notes.md").read_bytes(), b"# Mine\r\n")
