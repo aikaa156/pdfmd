@@ -203,6 +203,7 @@ def serve_core(folder: Path, *, archive=None):
     from pdfmd_result.api import build_command
     from .core import MAX_FILE_MB, MAX_FILES, OUTSIDE_FILES, OUTSIDE_MB, PICTURE_MB, PICTURE_SECONDS, SETTINGS_SECONDS
     from .history import HISTORY_PAGE
+    from .results import RESULTS, RESULTS_WARN_PERCENT
     from .unsaved import is_unsaved
     options = core.config_options()         # read before the folder becomes the working one: the setup's own settings, not a project's
 
@@ -213,6 +214,7 @@ def serve_core(folder: Path, *, archive=None):
 
     folder = folder.expanduser().resolve()
     os.chdir(folder)
+    results = limit("serve-results", RESULTS)
     picture_ms = limit("serve-picture-seconds", PICTURE_SECONDS, 1000)          # half a second is a time too, not 0
     keep, read = limit("serve-settings-seconds", SETTINGS_SECONDS), time.monotonic()
 
@@ -252,7 +254,7 @@ def serve_core(folder: Path, *, archive=None):
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
                 shares=core.data_root() / "studio" / "shared", read_settings=read_settings,
-                history_page=limit("serve-history-page", HISTORY_PAGE), result_limit=limit("serve-results", 8) or 1,
+                history_page=limit("serve-history-page", HISTORY_PAGE), result_limit=None if results is None else max(1, results), result_warn=limit("serve-results-warn-percent", RESULTS_WARN_PERCENT) or 0,
                 outside_files=limit("serve-outside-files", OUTSIDE_FILES), outside_bytes=limit("serve-outside-mb", OUTSIDE_MB, 1024 * 1024))
 
 

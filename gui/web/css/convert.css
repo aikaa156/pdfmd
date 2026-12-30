@@ -86,7 +86,10 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 
 /* All Formats shares the tab and its selection with Files. */
 .convertTab { container-type:inline-size; }
-.cvLinked { grid-row:2; display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
+.cvNotes { grid-row:2; }
+.cvKeep { display:flex; align-items:center; gap:10px; }
+.cvKeep input { width:6em; }
+.cvLinked { display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
 .cvPages,.cvHold { grid-row:3; }
 .cvBar { grid-row:4; }
 .cvLinked span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

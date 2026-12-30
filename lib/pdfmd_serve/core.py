@@ -368,7 +368,7 @@ class Core:
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
                  history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
-                 history_keep_failed: object = ..., result_limit: int = 8,
+                 history_keep_failed: object = ..., result_limit: int | None = 8, result_warn: float = 20,
                  outside_files: int | None = None, outside_bytes: int | None = None):
         self.root = Path(root).resolve()
         self.reader_file = None
@@ -405,7 +405,7 @@ class Core:
         self.archive_closed = False
         self.archive_links: str | None = None   # what the person wants done with its symbolic links
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
-        self.result_limit = result_limit
+        self.result_limit, self.result_warn = result_limit, result_warn     # how many stay (None: all); say so when this share of them is left, in per cent
         self.results = {}
         self.outside = {}                       # the files from outside the project that Convert holds (outside.py)
         self.outside_files, self.outside_bytes = outside_files, outside_bytes       # the most of them, pictures counted, and of their bytes (None: any)
@@ -893,7 +893,7 @@ class Core:
         if "outside" in body:
             from . import outside, results
             source, row = outside.request(self, body)
-            return self.start_job(lambda: results.begin(self, source, row, outside=True))
+            return self.start_job(lambda: results.begin(self, source, row, outside=True, run=body.get("run", "")))
         source, engine, export = self.build_request(body)
         from . import history as serve_history
         from .jobs import Job
@@ -955,6 +955,10 @@ class Core:
     def result_save(self, query, body):
         from . import results
         return results.save(self, body)
+
+    def result_keep(self, query, body):
+        from . import results
+        return results.keep(self, body)
 
     def result_delete(self, query, body):
         from . import results
@@ -1345,6 +1349,7 @@ ROUTES: dict = {
     ("DELETE", "/api/outside"): Core.outside_drop,
     ("GET", "/api/result"): Core.result_fetch,
     ("POST", "/api/result"): Core.result_save,
+    ("PUT", "/api/result"): Core.result_keep,
     ("POST", "/api/undo"): Core.undo,
     ("DELETE", "/api/result"): Core.result_delete,
     ("GET", "/api/programs"): Core.programs_list,

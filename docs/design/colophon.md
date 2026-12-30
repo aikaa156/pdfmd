@@ -1111,7 +1111,7 @@ Rejected: vendoring pandoc.wasm and its app (GPL code in a permissive project, t
 to track, no batchocr or LaTeX routes). pandoc.wasm may come later as a compatibility path, fetched only when asked.
 
 ### Convert: a result before it is saved, and Undo
-The server keeps results in the same locked home as copies for sharing. `serve-results` defaults to eight. Undo uses the Windows
+The server keeps results in the same locked home as copies for sharing. `serve-results` defaults to eight, for runs with files from outside and for previews, each by itself. Undo uses the Windows
 Shell's recycle operation and `/usr/bin/trash` on a Mac that has it (macOS 14 and later). Where neither is there, no Undo is offered; Linux is not built.
 Save gives what a direct export gives, compared for 14 formats from Markdown and Word: the usual rights, the pictures of a Word file in `media/`
 beside it, and names of pictures as from the source's folder (`PDFMD_EXPORT_HOME`; not tried on Windows, where Typst exports copy their pictures). The view of all formats shows a result before Save.
@@ -1214,9 +1214,10 @@ On the page:
 - The newly chosen files are selected so that converting them does not also export an open project file. Choose All includes the project files in the list.
 - Download is a link to the server. A browser and the Windows window save it their own way; the Mac window asks for the place in a save panel (`Sources/Web/Downloads.swift`, Colophon 0.7.12) and
   refuses every other link to the server, as before.
-- Adding another file keeps the earlier downloads within the server's limit for results. Reloading the page restores the sources only.
-- Not built: more files at once than the server keeps results (8). The first Download links are dead then, and nothing says so. Either the page converts such a file again when its link is pressed, or the
-  results of one run count as one.
+- Adding another file keeps the earlier downloads. Reloading the page restores the sources only.
+- The server keeps the downloads of the last eight runs (`serve-results`; the author, 2026-12-30: adjustable, raisable in place, with a warning). All files of one run count as one, and previews are counted by
+  themselves, so neither a long list nor a look at a file costs a download. When few places are left (`serve-results-warn-percent`, 20) and an earlier run is still listed, a line says so, and Keep More takes
+  another number and writes it into the setup. A row whose download had to go says so instead of a dead link. A second window on the same project shares the places and is not told what went.
 - Choose Files and dropping, on the whole tab; a folder that is dropped gives its Markdown and Word files, and of its pictures those beside or below the text. The names of
   pictures are relative to the text's folder. A picture that is dropped alone goes to the text that misses it.
 - An outside file in the list says so, and has a way to take it off (`DELETE /api/outside`).

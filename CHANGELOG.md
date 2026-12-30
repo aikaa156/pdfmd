@@ -1,5 +1,27 @@
 # Changelog — pdfmd.py
 
+## v3.36.118 — 2026-12-30 — Colophon 0.7.13
+
+Pre-edit state: commit `3ac45fd1`.
+
+**Convert keeps all downloads of one run.** The server kept eight results of files from
+outside the project. Whoever converted twelve at once got twelve Download links, and the
+first four led nowhere, without a word (named by the contributor of pull request #47).
+
+All files of one run count as one now (`run` in `POST /api/build`), and previews are counted
+by themselves, so neither a long list nor a look at a file costs a download. `serve-results`
+(8) is the number of runs, and of previews; a negative number, which kept one before, keeps
+all. When few places are left and an earlier run is still listed, Convert says so, by the new
+setting `serve-results-warn-percent` (20: at 7 of 8; 0 or less: never). Keep More takes
+another number there and writes it into the setup (`PUT /api/result`). A row whose download
+had to go says so instead of a dead link. The line after a run says "converted" for files
+from outside, which it called "saved beside the originals".
+
+Tests: tests/test_serve_jobs.py (runs and previews, the share that is left, the setup file
+with its comments kept, wrong numbers), tests/test_outside.py, and `--keep` in
+tests/convert-browser.cjs (headless Edge on a Mac). Not covered: a second window on the same
+project, which shares the places and is not told what went; the Mac's and Windows' own window.
+
 ## v3.36.117a — 2026-12-30 — Colophon 0.7.12
 
 Pre-edit state: commit `377dc530`.

@@ -6848,7 +6848,7 @@ of page pictures (add `&file=NAME` for one). `POST /api/result` with `{"id":"ID"
 The answer of a job names in `linked` what an office file only links to and what was left out; the same request with
 `"linked":true` takes it in, also for an export with `output`.
 A changed source needs another preview. This checks the main file only, not its includes. `DELETE /api/result?id=ID` releases a preview.
-The setup setting `serve-results` keeps the last eight results by default, oldest out first, at least one. Closing the server clears them.
+The setup setting `serve-results` keeps the last eight previews by default, oldest out first, at least one; a negative number keeps all. Closing the server clears them.
 
 Files from outside the project (v3.36.108): `POST /api/outside?name=NAME` with the file's bytes as the body gives back `{id, name, size, pictures}` (201).
 It takes Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`), Word, OpenDocument and Rich Text. The same request with
@@ -6863,6 +6863,10 @@ LaTeX tables, equations and emphasis are read as such; other raw code is left ou
 code; one that defines a command does not go on. A drawing loses the styles that name another file. The front matter keeps `title`, `subtitle`, `author`, `date`, `abstract`, `keywords`, `subject`, `description`, `lang`, `papersize`, `fontsize`, `toc`,
 `toc-depth` and `numbersections`. pdfmd's own syntax (`calc`, `csv` blocks, diagrams, embeds) stands as written. The answer of the job says in `left_out` what is not in the result, by kind:
 `missing` and `web` (pictures), `drawings` (those that lost a part that loads a file), `latex`, `html`, `formulas`, `citations`, `settings`, each a list; the log says it as `outside-left-out`.
+Conversions that carry the same `"run":"NAME"` (1 to 64 letters, digits and hyphens) count as one for `serve-results`, however many files they are, and
+apart from the previews, so nothing of the running conversion goes. The answer of the job says in `kept` how it stands: `count`, `limit` (null: all stay), `gone` (the ids that had to go)
+and `few`, true when no more than `serve-results-warn-percent` (20; 0 or a negative number: never) of the places are left. `PUT /api/result` with `{"keep":N}` takes another number at once and writes it
+into the person's own setup (-1: all).
 `serve-outside-files` (500, pictures counted) and `serve-outside-mb` (500, together) bound what is held; for both, 0 = none is taken in and a negative
 number = no limit.
 

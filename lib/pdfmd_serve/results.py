@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import math
 import os
 import secrets
 import shutil
@@ -17,6 +18,7 @@ from .core import PAGE_PICTURES, ApiError
 from .jobs import Job
 from .stream import Download
 
+RESULTS, RESULTS_WARN_PERCENT = 8, 20       # the defaults of `serve-results` and `serve-results-warn-percent`
 OFFICE = {".docx", ".docm", ".doc", ".odt", ".ott", ".rtf"}
 
 
@@ -36,6 +38,7 @@ class Result:
     original: bytes
     files: tuple[str, ...] = ()
     outside: bool = False               # the source is no file of the project
+    run: str = ""                       # the results of one run of Convert stay and go together; "": one by itself, a preview
 
     def member(self, name=None):
         path = self.output
@@ -54,9 +57,9 @@ def safe_file(path):
 
 
 class Preview(Job):
-    def __init__(self, studio, source, output, row, outside=False):
+    def __init__(self, studio, source, output, row, outside=False, run=""):
         self.studio, self.source, self.output = studio, source, output
-        self.result = Result(output, source, row["id"], digest(source), outside=outside)
+        self.result = Result(output, source, row["id"], digest(source), outside=outside, run=run)
         # Names of pictures in the result are written for the source's folder, where it is saved. Those of a Word file come out of it, beside the result.
         beside = {} if source.suffix.lower() in OFFICE else {"PDFMD_EXPORT_HOME": str(source.parent)}
         if outside:
@@ -109,9 +112,8 @@ class Preview(Job):
             if self.stopped or self.studio.closed:
                 return self._stopped()
             self.studio.results[ident] = self.result
-            while len(self.studio.results) > max(1, self.studio.result_limit):
-                remove(self.studio, next(iter(self.studio.results)))
-        return {**answer, "result": info}
+            kept = make_room(self.studio, self.result)
+        return {**answer, "result": info, "kept": kept}
 
     def _end(self, answer, **kwargs):
         if not answer.get("ok"):
@@ -119,13 +121,53 @@ class Preview(Job):
         super()._end(answer, **kwargs)
 
 
-def begin(studio, source: Path, row: dict, outside: bool = False):
+def make_room(studio, newest: Result) -> dict:
+    """The oldest go when there are more than `serve-results` (under the studio's lock). A run counts as one, however many files it had, and the previews
+    are counted by themselves, so that a look at a file never costs a download. What the page has to say comes back: the ids that went, and whether few places are left."""
+    limit, gone = studio.result_limit, []
+
+    def groups():
+        found: dict = {}
+        for ident, result in studio.results.items():
+            if bool(result.run) == bool(newest.run):
+                found.setdefault(result.run or ident, []).append(ident)
+        return found
+
+    held = groups()
+    if limit is not None:
+        for ids in list(held.values())[:max(0, len(held) - max(1, limit))]:
+            if any(studio.results[ident] is newest for ident in ids):
+                continue
+            for ident in ids:
+                remove(studio, ident)
+                gone.append(ident)
+    count = len(groups())
+    return {"count": count, "limit": limit, "gone": gone, "few": few(count, limit, studio.result_warn)}
+
+
+def few(count: int, limit: int | None, percent: float) -> bool:
+    return limit is not None and percent > 0 and count >= max(1, math.ceil(limit * (100 - min(percent, 100)) / 100))
+
+
+def keep(studio, body):
+    """`PUT /api/result {keep: N}`: how many stay, from now on and in the person's own setup (-1: all of them)."""
+    number = body.get("keep")
+    if body.keys() != {"keep"} or isinstance(number, bool) or not isinstance(number, int) or not (number > 0 or number == -1):
+        raise ApiError(400, "keep", "Say how many results to keep: a whole number from 1, or -1 for all.")
+    from .programs import _update_user_config_option
+    with studio.lock:
+        _update_user_config_option("serve-results", str(number))
+        studio.result_limit = None if number < 0 else number
+    return 200, {"limit": studio.result_limit}
+
+
+def begin(studio, source: Path, row: dict, outside: bool = False, run: str = ""):
     if studio.shares is None or studio.shares.resolve().is_relative_to(studio.root):
         raise ApiError(503, "no_preview", "No private folder is available outside the project.")
     folder = share._home(studio).resolve() / secrets.token_hex(16)      # a data folder may lie behind a link
     folder.mkdir(mode=0o700)
     try:
-        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row, outside)
+        return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row, outside, run)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise

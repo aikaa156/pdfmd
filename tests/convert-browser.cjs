@@ -52,6 +52,41 @@ await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
+if(process.argv.includes('--keep')){
+  // One run of three files counts as one; the next run lets it go, the rows say so, and Keep More takes a larger number.
+  await page.evaluate(()=>window.api.keepResults(1));
+  const add=async(...names)=>{
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),tab.getByRole('button',{name:/Choose Files/}).click()]);
+    await picker.setFiles(names.map(n=>({name:n+'.md',mimeType:'text/markdown',buffer:Buffer.from('# '+n)})));
+    await tab.locator('.cvItem').filter({hasText:names[names.length-1]+'.md'}).waitFor();
+    await tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).click();
+    await tab.locator('.cvItem').filter({hasText:names[names.length-1]}).getByRole('link',{name:'Download'}).waitFor();
+    await tab.locator('.cvStatus').getByText(/^[0-9]+ converted$/).waitFor();
+  };
+  const links=tab.getByRole('link',{name:'Download'}),places=tab.locator('.cvPlaces');
+  await add('one','two','three');
+  assert.equal(await links.count(),3,'All files of one run keep their downloads');
+  assert.ok(await places.isHidden(),'One run has nothing to lose yet');
+  for(const href of await links.evaluateAll(a=>a.map(x=>x.href)))assert.equal(await page.evaluate(u=>fetch(u).then(r=>r.status),href),200);
+  await add('four');
+  assert.equal(await links.count(),1);
+  assert.equal(await tab.locator('.cvGone').count(),3);
+  await places.getByText(/: 1 of 1[.]/).waitFor();
+  if(out)await page.screenshot({path:path.join(out,'keep.png')});
+  await places.getByRole('button',{name:/Keep More/}).click();
+  assert.equal(await tab.locator('.cvKeep input').inputValue(),'2');
+  await tab.locator('.cvKeep input').fill('0');
+  assert.ok(await tab.locator('.cvDialog').getByRole('button',{name:'Apply'}).isDisabled());
+  await tab.locator('.cvKeep input').fill('5');
+  if(out)await page.screenshot({path:path.join(out,'keep-more.png')});
+  await tab.locator('.cvDialog').getByRole('button',{name:'Apply'}).click();
+  await places.waitFor({state:'hidden'});
+  await add('five');
+  assert.equal(await links.count(),2);
+  assert.ok(await places.isHidden());
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(process.argv.includes('--outside')){
   const choose=tab.getByRole('button',{name:/Choose Files/});
   assert.equal(await choose.count(),1,'Convert must offer a system file picker');

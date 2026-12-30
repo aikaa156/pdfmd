@@ -258,10 +258,12 @@ class Jobs(unittest.TestCase):
         from pdfmd_serve import commands
         self.addCleanup(os.chdir, Path.cwd())
         import pdfmd
-        with patch.object(pdfmd, "config_options", return_value={"serve-results": 3}):
-            studio = commands.serve_core(self.root)
-            self.addCleanup(studio.close)
-            self.assertEqual(studio.result_limit, 3)
+        for said, limit, warn in (({}, 8, 20), ({"serve-results": 3, "serve-results-warn-percent": 50}, 3, 50),
+                                  ({"serve-results": 0, "serve-results-warn-percent": -1}, 1, 0), ({"serve-results": -1}, None, 20)):
+            with self.subTest(said), patch.object(pdfmd, "config_options", return_value=said):
+                studio = commands.serve_core(self.root)
+                self.addCleanup(studio.close)
+                self.assertEqual((studio.result_limit, studio.result_warn), (limit, warn))
 
     def test_oldest_result_expires(self):
         self.core.result_limit = 2
@@ -269,6 +271,64 @@ class Jobs(unittest.TestCase):
         for ident, status in [(first, 404), (second, 200), (third, 200)]:
             self.assertEqual(self.ask("GET", "/api/result?id=" + ident)[0], status)
         self.assertEqual(len(list(self.core.shares.rglob("report.txt"))), 2)
+
+    def test_a_run_counts_as_one(self):
+        from pdfmd_serve.results import Result, make_room
+        home = Path(self.tmp.name) / "held"
+
+        def held(ident, run=""):
+            folder = home / ident
+            folder.mkdir(parents=True)
+            (folder / "a.txt").write_text("a", encoding="utf-8")
+            result = Result(folder / "a.txt", folder / "a.md", "txt", b"", run=run)
+            self.core.results[ident] = result
+            return make_room(self.core, result)
+
+        self.core.result_limit, self.core.result_warn = 2, 20
+        for number in range(5):
+            self.assertEqual(held(f"one{number}", "one"), {"count": 1, "limit": 2, "gone": [], "few": False})
+        self.assertEqual(held("two", "two"), {"count": 2, "limit": 2, "gone": [], "few": True})
+        for number in range(3):                                     # previews never cost a download
+            self.assertEqual(held(f"look{number}")["gone"], ["look0"] if number == 2 else [])
+        self.assertEqual(held("three", "three")["gone"], [f"one{number}" for number in range(5)])
+        self.assertEqual(sorted(path.name for path in home.iterdir()), ["look1", "look2", "three", "two"])
+        self.core.result_limit = None
+        self.assertEqual(held("four", "four"), {"count": 3, "limit": None, "gone": [], "few": False})
+
+    def test_when_few_places_are_left(self):
+        from pdfmd_serve.results import few
+        for count, limit, percent, said in ((6, 8, 20, False), (7, 8, 20, True), (8, 8, 20, True), (39, 50, 20, False), (40, 50, 20, True),
+                                            (8, 8, 0, False), (99, None, 20, False), (1, 1, 20, True), (1, 3, 500, True)):
+            with self.subTest((count, limit, percent)):
+                self.assertEqual(few(count, limit, percent), said)
+
+    def test_keep_more_is_written_into_the_setup(self):
+        from unittest.mock import patch
+        import pdfmd
+        home = Path(self.tmp.name) / "config"
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home), "APPDATA": str(home)}):
+            os.environ.pop("PDFMD_CONFIG", None)
+            path = pdfmd.config_path()
+            self.assertTrue(path.is_relative_to(home), path)
+            path.parent.mkdir(parents=True)
+            path.write_text("# mine\noptions:\n  engine: typst\n", encoding="utf-8")
+            pdfmd.load_config.cache_clear()
+            self.addCleanup(pdfmd.load_config.cache_clear)
+            status, answer = self.ask("PUT", "/api/result", {"keep": 30})[:2]
+            self.assertEqual((status, answer["limit"]), (200, 30))
+            self.assertEqual(self.core.result_limit, 30)
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("# mine\n") and "engine: typst" in text, text)
+            self.addCleanup(os.chdir, Path.cwd())
+            from pdfmd_serve import commands
+            for keep, limit in ((30, 30), (-1, None)):
+                self.ask("PUT", "/api/result", {"keep": keep})
+                studio = commands.serve_core(self.root)
+                self.addCleanup(studio.close)
+                self.assertEqual(studio.result_limit, limit)
+        for wrong in ({}, {"keep": 0}, {"keep": -2}, {"keep": True}, {"keep": "9"}, {"keep": 2.5}, {"keep": 3, "more": 1}):
+            with self.subTest(wrong):
+                self.assertEqual(self.ask("PUT", "/api/result", wrong)[0], 400)
 
     def picture_result(self):
         self.core.shares = Path(self.tmp.name) / "shared"

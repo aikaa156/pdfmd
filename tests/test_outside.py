@@ -586,7 +586,9 @@ class Api(Folder):
         ident = self.take("a.md")[1]["id"]
         for more, code in (({}, "body"), ({"format": "html"}, "body"), ({"format": "html", "keep": False, "output": "x.html"}, "body"),
                            ({"format": "html", "keep": False, "file": "a.md"}, "body"), ({"format": "nothing", "keep": False}, "format"),
-                           ({"format": "md", "keep": False}, "format"), ({"format": "html", "keep": False, "program": "sh"}, "program")):
+                           ({"format": "md", "keep": False}, "format"), ({"format": "html", "keep": False, "program": "sh"}, "program"),
+                           ({"format": "html", "keep": False, "run": "../a"}, "run"), ({"format": "html", "keep": False, "run": ""}, "run"),
+                           ({"format": "html", "keep": False, "run": 7}, "run")):
             with self.subTest(more):
                 self.assertEqual(self.ask("POST", "/api/build", {"outside": ident, **more})[1]["code"], code)
         self.assertEqual(self.ask("POST", "/api/build", {"outside": "../a", "format": "html", "keep": False})[1]["code"], "no_outside")

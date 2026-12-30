@@ -206,8 +206,15 @@
       const program = programs[request.format], f = ctx.formats.find(f => f.id === request.format);
       const item = outside.get(request.file);
       const file = request.file;
-      if (item) request = { outside: item.id, format: request.format, keep: false, linked: request.linked };
-      return ctx.build(program && offered(f, file).some(p => p.name === program) ? { ...request, program } : request);
+      if (item) request = { outside: item.id, format: request.format, keep: false, linked: request.linked, run: request.run };
+      return ctx.build(program && offered(f, file).some(p => p.name === program) ? { ...request, program } : request).then(answer => { lost(answer.kept?.gone || []); return answer; });
+    }
+    // The server let the oldest downloads go: their rows say so, and a dead link does not stay.
+    function lost(ids) {
+      for (const [file, answer] of results) if (answer.result && ids.includes(answer.result.id)) {
+        results.set(file, { ...answer, result: null, gone: true });
+        if (items.has(file)) paint(file, files.indexOf(file));
+      }
     }
     function programMenu(f, anchor, again) {
       if (!selectable(f) || running) return;
@@ -289,6 +296,35 @@
       note.replaceChildren(says, go);
     }
     offerLinked([]);
+    // Few places for downloads are left: say so before the first one goes, and take a larger number here.
+    const places = el("div", "cvLinked cvPlaces");
+    places.setAttribute("role", "status");
+    function sayPlaces(kept, run) {
+      const others = [...results.values()].some(r => r.gone || r.result && r.run !== run);
+      places.hidden = !(kept?.few && others);
+      if (places.hidden) { places.replaceChildren(); return; }
+      const says = el("span", "", w.fewKept.replace("{limit}", kept.limit).replace("{n}", kept.count));
+      says.title = says.textContent;
+      places.replaceChildren(says, button("cvAction", w.keepMore, () => askPlaces(kept.limit)));
+    }
+    places.hidden = true;
+    function askPlaces(limit) {
+      const input = el("input", ""), said = el("p", "cvError");
+      input.type = "number"; input.min = input.step = 1; input.value = limit * 2;
+      const d = el("dialog", "cvDialog", el("h2", "", w.keepMore.replace("…", "")), el("label", "cvKeep", w.keepLabel, input), el("p", "dim", w.keepHelp), said);
+      const apply = button("cvAction", w.apply, async () => {
+        apply.disabled = true;
+        try {
+          const { limit: now } = await api.keepResults(input.valueAsNumber);
+          d.close(); sayPlaces(); status.textContent = w.keepNow.replace("{n}", now);
+        } catch (e) { said.textContent = e.message; apply.disabled = false; }
+      });
+      input.oninput = () => { apply.disabled = !input.validity.valid || !input.value; };
+      input.onkeydown = e => { if (e.key === "Enter" && !apply.disabled) { e.preventDefault(); apply.click(); } };
+      d.append(button("cvAction", w.cancel, () => d.close()), apply);
+      d.onclose = () => d.remove();
+      tab.append(d); d.showModal(); input.select();
+    }
     // The result without them goes first, when it is unchanged and a bin is there, so that the new one gets its name.
     async function include(f, only) {
       if (running || building) return;
@@ -574,7 +610,7 @@
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
-    tab.prepend(head, note);
+    tab.prepend(head, el("div", "cvNotes", note, places));
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
     const chosen = new Set(), items = new Map(), results = new Map();
@@ -963,6 +999,7 @@
           const save = button("cvAction", w.saveProject, () => saveOutside(file, result, save));
           item.append(el("div", "cvActions", download(result.result), save));
         }
+        if (result?.gone) item.append(el("small", "cvGone", w.gone));
         if (result?.leftOut) item.append(omissions(file, result.leftOut));
       } else {
         item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
@@ -1043,10 +1080,11 @@
       stop.textContent = w.stop;
       all.hidden = true;
       pages.inert = true;
-      const ids = [];
-      let done = 0;
+      const ids = [], run = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join("-");
+      let done = 0, kept = null;
+      sayPlaces();
       try {
-        const build = request => first && request.file === paths[0] ? first : convert(request);
+        const build = request => first && request.file === paths[0] ? first : convert({ ...request, run });
         const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
@@ -1058,15 +1096,17 @@
           if (result.undo) ids.push(result.undo);
           if (result.linked?.length) { without.push([file, result.undo]); names.push(...result.linked); }
           release(results.get(file)?.result);
-          results.set(file, { ...result, format: f });
+          kept = result.kept || kept;
+          results.set(file, { ...result, format: f, run });
           paint(file, files.indexOf(file));
           folders();
         }, linked);
-        const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
+        const parts = [summary.remaining ? w.stopped : "", (paths.some(file => outside.has(file)) ? w.madeOutside : w.made).replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
         showWriter(f, results.get(paths[0])?.engine);
         offerUndo(ids);
+        sayPlaces(kept, run);
         offerLinked(names, () => {
           receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
           include(f, without.map(([file]) => file));

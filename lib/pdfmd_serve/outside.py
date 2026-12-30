@@ -20,6 +20,7 @@ from .core import ApiError
 
 LEFT_OUT = ".left-out.json"         # beside the result; no file that comes in begins with a dot
 DEVICES = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
+RUN = re.compile(r"[A-Za-z0-9-]{1,64}")
 NAME_BYTES = 200                    # a file system takes 255 for one name, and a temporary one beside it is longer
 
 
@@ -143,9 +144,12 @@ def drop(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def request(studio, body: dict) -> tuple[Path, dict]:
-    """The file and the format of `POST /api/build {outside, format, keep: false, program?, linked?}`."""
-    if body.keys() - {"outside", "format", "keep", "linked", "program"} or body.get("keep") is not False:
-        raise ApiError(400, "body", "A file from outside the project is built with `outside`, `format`, keep: false and an optional `program` or `linked`.")
+    """The file and the format of `POST /api/build {outside, format, keep: false, program?, linked?, run?}`."""
+    run = body.get("run", "")
+    if not isinstance(run, str) or "run" in body and not RUN.fullmatch(run):
+        raise ApiError(400, "run", "A run is named by 1 to 64 letters, digits and hyphens.")
+    if body.keys() - {"outside", "format", "keep", "linked", "program", "run"} or body.get("keep") is not False:
+        raise ApiError(400, "body", "A file from outside the project is built with `outside`, `format`, keep: false and an optional `program`, `linked` or `run`.")
     source = find(studio, body["outside"]).path
     if not source.is_file():
         raise ApiError(404, "no_outside", "This file is no longer here. Choose it again.")
