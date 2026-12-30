@@ -60,6 +60,35 @@ def _name(given: object) -> str:
     return name
 
 
+def _wanted(data: bytes) -> list[str]:
+    """Ask for image names only. The server never looks beside the original file."""
+    from subprocess import TimeoutExpired
+    from urllib.parse import unquote
+
+    from pdfmd_base import pandoc_run
+    from pdfmd_routing.outside import PICTURES, _walk
+
+    try:
+        done = pandoc_run(["pandoc", "--sandbox", "-f", "markdown", "-t", "json"],
+                          input=data.decode("utf-8-sig"), encoding="utf-8", capture_output=True, timeout=10)
+        if done.returncode:
+            return []
+        names = {}
+        for node in _walk(json.loads(done.stdout)["blocks"]):
+            if node["t"] != "Image":
+                continue
+            target = unquote(re.split(r"[?#]", node["c"][2][0], 1)[0])
+            try:
+                name = _name("/".join(part for part in target.split("/") if part != "."))
+            except ApiError:
+                continue
+            if Path(name).suffix.lower() in PICTURES:
+                names[name] = None
+        return list(names)
+    except (OSError, TimeoutExpired, ValueError, RecursionError):
+        return []          # the document is still usable and the page can take missing pictures
+
+
 def find(studio, query) -> Outside:
     ident = query.get("id") if isinstance(query, dict) else query
     if not isinstance(ident, str) or ident not in studio.outside:
@@ -123,7 +152,10 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         studio.outside[ident] = Outside(folder / name, len(data))
-        return 201, studio.outside[ident].told(ident)
+        answer = studio.outside[ident].told(ident)
+    if suffix in markdown and query.get("pictures") == "1":
+        answer["wanted"] = _wanted(data)
+    return 201, answer
 
 
 def listed(studio, query: dict, body: dict) -> tuple[int, dict]:
