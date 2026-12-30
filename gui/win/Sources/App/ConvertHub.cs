@@ -20,20 +20,28 @@ internal sealed class ConvertHub
         _ = SendAsync();
     }
 
-    // The pipe belongs to the process. A recovered text or archive can outlive the first Studio.
-    private bool HasWindow()
+    private readonly Func<string[], MainWindow>? _create;
+
+    internal ConvertHub(Func<string[], MainWindow>? create = null) => _create = create;
+
+    // The listener belongs to the process. Never ask for trust just to convert an unrelated file.
+    private async Task<MainWindow?> DestinationAsync(MainWindow first)
     {
-        if (_window == null) return false;
-        if (!_window.IsGone) return true;
-        var next = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w.CanReceiveConversion);
-        if (next == null) return false;
-        _window = next;
-        return true;
+        if (await first.CanReceiveConversionAsync()) return first;
+        foreach (var next in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            if (next != first && await next.CanReceiveConversionAsync()) return next;
+
+        if (Application.Current.Dispatcher.HasShutdownStarted) return null;
+        var args = new[] { "--convert", _pending[0] };
+        var window = _create?.Invoke(args) ?? new MainWindow(CommandLineTarget.Parse(args));
+        window.Show();
+        await window.StartAsync();
+        return await window.CanReceiveConversionAsync() ? window : null;
     }
 
     private bool Receive(string message)
     {
-        if (_window != null && !HasWindow()) return false;
+        if (Application.Current.Dispatcher.HasShutdownStarted) return false;
         string[]? files;
         try { files = JsonSerializer.Deserialize<string[]>(message); }
         catch (JsonException) { return false; }
@@ -54,7 +62,9 @@ internal sealed class ConvertHub
             while (_pending.Count > 0)
             {
                 await Task.Delay(250);
-                if (!HasWindow()) break;
+                var destination = await DestinationAsync(_window);
+                if (destination == null) break;
+                _window = destination;
                 var paths = _pending.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 _pending.Clear();
                 if (!_window.IsSmoke)
