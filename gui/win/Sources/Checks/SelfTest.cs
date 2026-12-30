@@ -295,6 +295,13 @@ internal static class SelfTest
                     made.WaitForExit(20000);
                     True(File.Exists(Path.Combine(from, from == link ? "other.docx" : "б.docx")), "the junction " + from + " was not made");
                 }
+                File.WriteAllText(Path.Combine(dir, "project-2", "private.png"), "private");
+                File.WriteAllText(Path.Combine(project, "parts, & more", "picture.png"), "image");
+                using (var picture = OwnApp.OpenPicture(project, "parts, & more/picture.png"))
+                    True(picture?.Length == 5, "a picture in a real folder");
+                foreach (var path in new[] { "way out/private.png", "way in/picture.png", "../project-2/private.png",
+                    "/private.png", "a.docx", "a.docx:picture.png" })
+                    using (var picture = OwnApp.OpenPicture(project, path)) True(picture == null, "refuse " + path);
                 Equal(Path.Combine(project, "a.docx"), OwnApp.Inside(project, "a.docx"), "a file at the top");
                 Equal(Path.Combine(project, "a.docx"), OwnApp.Inside(project + "\\", "parts, & more/../a.docx"), "a way round that stays inside");
                 Equal(Path.Combine(project, "parts, & more", "б.docx"), OwnApp.Inside(project, "parts, & more/б.docx"), "a file in a subfolder");
