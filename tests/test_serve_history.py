@@ -286,7 +286,9 @@ class ManyCommits(unittest.TestCase):
         full = git.log(self.root / "a.md")[0].full
         stuck = make(self.base, "git", f'#!/bin/sh\ncase "$*" in *cat-file*) exec sleep 60;; esac\nexec "{GIT}" "$@"\n')
         stuck.chmod(0o755)
-        with mock.patch.object(git, "_find_git", return_value=str(stuck)), mock.patch.object(git, "GIT_TIMEOUT", 1), git.Contents() as contents:
+        names = git._names(self.root / "a.md")               # asked before the short limit: on a busy computer an honest git needs more than a second
+        with mock.patch.object(git, "_find_git", return_value=str(stuck)), mock.patch.object(git, "GIT_TIMEOUT", 1), \
+                mock.patch.object(git, "_names", return_value=names), git.Contents() as contents:
             self.assertIsNone(contents.read(self.root / "a.md", full))
             self.assertIsNone(contents._process)
 

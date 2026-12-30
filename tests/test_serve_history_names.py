@@ -1234,6 +1234,7 @@ class ReviewerRepairsTests(HistoryNamesFixture):
         self.assertTrue(link.is_symlink())
         self.assertIn("Sym error.", real_hst.read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
     def test_a_linked_hst_is_followed_only_to_a_hst_of_the_document(self):
         if not can_symlink():
             self.skipTest("symlinks unavailable")
@@ -1274,6 +1275,7 @@ class ReviewerRepairsTests(HistoryNamesFixture):
         if os.name != "nt":
             self.assertEqual(real.stat().st_mode & 0o777, 0o600, "a followed file keeps its own permissions")
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
     def test_an_unpacked_history_is_not_taken_from_outside(self):
         if not can_symlink():
             self.skipTest("symlinks unavailable")

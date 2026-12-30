@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.95b — 2026-12-30
+
+Pre-edit state: commit `3a316aa9`.
+
+**Three tests of the history no longer depend on the computer: on its speed, on Pandoc.**
+
+- The test of a git that does not answer gave every call one second. On a busy computer
+  the honest call before the stuck one took longer, pdfmd read the version in its other way,
+  as it should, and the test failed. The names are now asked before the short limit. Shown with a git that needs 1.5
+  seconds for its log: the old test fails, the new one passes.
+- Two tests of linked `.hst` files build with Pandoc and are skipped without it; run without
+  Pandoc they failed.
+
 ## v3.36.95a — 2026-12-30 — Colophon 0.7.0
 
 Pre-edit state: commit `9bff0213`.
