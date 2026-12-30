@@ -540,9 +540,15 @@ def render(entries: list[Entry], name: str, other: list[str] = ()) -> str:
     return "\n".join([header, *comments, *body]) + "\n"
 
 
+def _real(path: Path) -> Path:
+    """`path.resolve()`, which on Windows with Python 3.9 takes a link for its own target when the target is not there, or when the link is
+    written with "/". From 3.10 on both are the same."""
+    return Path(os.path.realpath(path))
+
+
 def _is_inside(path: Path, resolved_root: Path) -> bool:
     try:
-        path.resolve().relative_to(resolved_root)
+        _real(path).relative_to(resolved_root)
         return True
     except (OSError, ValueError):
         return False
@@ -551,10 +557,10 @@ def _is_inside(path: Path, resolved_root: Path) -> bool:
 def _link_allowed(path: Path, resolved_root: Path | None, document: Path | None) -> bool:
     """Whether a `.hst` that is a link may be followed. A project can come from a stranger, and its links with it: the target is a `.hst` too (never a script or a
     settings file, whose lines somebody runs), and lies in the project; without one, in the folder of the link or of the document."""
-    target = path.resolve()
+    target = _real(path)
     if target.suffix.lower() != ".hst":
         return False
-    roots = [resolved_root] if resolved_root is not None else [path.parent.resolve(), *([document.parent.resolve()] if document is not None else [])]
+    roots = [resolved_root] if resolved_root is not None else [_real(path.parent), *([_real(document.parent)] if document is not None else [])]
     return any(_is_inside(target, root) for root in roots)
 
 
@@ -572,7 +578,7 @@ def unpacked_history_file(document: Path | None, target: Path, *, project_root: 
     folder = document.with_name(f"{document.stem}{suffix}")
     if not folder.is_dir():
         return None
-    resolved_root = project_root.resolve() if project_root is not None else None
+    resolved_root = _real(project_root) if project_root is not None else None
     candidate: Path | None = None
     direct = folder / target.name
     if direct.is_file():
@@ -583,14 +589,14 @@ def unpacked_history_file(document: Path | None, target: Path, *, project_root: 
             candidate = found[0]
     if candidate is None:
         return None
-    if candidate.resolve().suffix.lower() != ".hst" or not _is_inside(candidate, resolved_root or document.parent.resolve()):
+    if _real(candidate).suffix.lower() != ".hst" or not _is_inside(candidate, resolved_root or _real(document.parent)):
         return None
     return candidate
 
 
 def check_hst_target(path: Path, *, project_root: Path | None = None, document: Path | None = None, write: bool = True) -> None:
     """Verify `path` stays inside `project_root`, is no link that must not be followed, is not a folder, and (for writes) is writable."""
-    resolved_root = project_root.resolve() if project_root is not None else None
+    resolved_root = _real(project_root) if project_root is not None else None
     if resolved_root is not None:
         if os.path.lexists(path.parent) and not _is_inside(path.parent, resolved_root):
             raise HstOutsideProject()
@@ -602,7 +608,7 @@ def check_hst_target(path: Path, *, project_root: Path | None = None, document: 
         if path.is_symlink() and not _link_allowed(path, resolved_root, document):
             raise HstOutsideProject()
         if path.is_symlink() and not os.path.exists(path):
-            dest = path.resolve()
+            dest = _real(path)
             if not dest.parent.is_dir():
                 raise FileNotFoundError(errno.ENOENT, "Broken history link target directory", str(path))
             return
@@ -620,7 +626,7 @@ def resolve_write_target(path: Path, *, project_root: Path | None = None, docume
     """Return the path to write to: the symlink's target when `path` is a link that may be followed, else `path`."""
     check_hst_target(path, project_root=project_root, document=document, write=True)
     if path.is_symlink():
-        return path.resolve()
+        return _real(path)
     return path
 
 
@@ -645,9 +651,9 @@ def read_raw_strict(
     check_hst_target(path, project_root=project_root, document=document, write=False)
     source = path
     existed = os.path.lexists(path) and os.path.exists(path)
-    if not existed and path.is_symlink() and path.resolve().is_file():
+    if not existed and path.is_symlink() and _real(path).is_file():
         # Windows does not open a link that is written with "/", but the writer goes to its target: what stands there is read first.
-        source, existed = path.resolve(), True
+        source, existed = _real(path), True
     if not existed:
         if seed is not None and os.path.lexists(seed):
             check_hst_target(seed, project_root=project_root, document=document, write=False)
@@ -729,7 +735,7 @@ def locked(path: Path, *, timeout: float | None = None):
     wait_forever = eff_timeout < 0 or math.isinf(eff_timeout)
     deadline = None if wait_forever else (time.monotonic() + float(eff_timeout))
     try:
-        canonical = str(path.resolve())
+        canonical = str(_real(path))
     except OSError:
         canonical = str(path)
     tlock = _thread_lock_for(canonical)
@@ -884,7 +890,7 @@ def update_raw_file(
     """
     check_hst_target(path, project_root=project_root, document=document, write=True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if project_root is not None and not _is_inside(path.parent, project_root.resolve()):
+    if project_root is not None and not _is_inside(path.parent, _real(project_root)):
         raise HstOutsideProject()
     with locked(path, timeout=timeout):
         check_hst_target(path, project_root=project_root, document=document, write=True)
@@ -913,7 +919,7 @@ def update_file(
     """Safely lock, read, transform and atomically write `path`, losing no concurrent line."""
     check_hst_target(path, project_root=project_root, document=document, write=True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if project_root is not None and not _is_inside(path.parent, project_root.resolve()):
+    if project_root is not None and not _is_inside(path.parent, _real(project_root)):
         raise HstOutsideProject()
     with locked(path, timeout=timeout):
         check_hst_target(path, project_root=project_root, document=document, write=True)

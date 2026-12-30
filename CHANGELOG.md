@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.117 — 2026-12-30
+
+Pre-edit state: commit `e93711c3`.
+
+**Windows with Python 3.9: a history file that is a link.** `Path.resolve()` takes such a
+link for its own target there when the target does not exist yet, or stops when the link is
+written with "/". So a version's name could not be written through a link inside the project,
+and a link out of the project was replaced by a file instead of being refused; nothing was
+written outside. `lib/pdfmd_history/hst.py` asks `os.path.realpath()` now, which is what
+`resolve()` does from Python 3.10 on.
+
+Tests: the two in tests/test_serve_history_names.py that failed on GitHub's Windows with
+Python 3.9 since 3.36.94. Not verified there until the next run.
+
 ## v3.36.116a — 2026-12-30
 
 Pre-edit state: commit `3bd5c822`.
