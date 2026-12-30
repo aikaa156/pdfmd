@@ -24,7 +24,7 @@ History: notes entries 3dk (install source, `--upgrade`), 3dx (lean install), 3e
 - `pdfmd --install KIND` fetches tools into pdfmd's own folders, no admin rights. Fonts, Graphviz and batchocr come at a pinned version; Pandoc, Git (MinGit on Windows), Typst, Tectonic, D2 and resvg at their latest release (with a pinned-release fallback in `lib/pdfmd_install/programs.json`, emitting `install-pinned-release`, when GitHub's API is rate-limited, offline, unusable, or lists no digest). Every program download is checked against a required SHA-256; without one pdfmd refuses to download (`install-no-checksum`). Search order is `*-path` settings, `PATH`, pdfmd's own copy, then usual install folders. The kinds: Pandoc, Git, Typst, fonts, OCR languages, diagram tools (d2, Graphviz, resvg), Calibre, batchocr, math extras, kits and more. `full`/`core` = Pandoc + Typst + the default fonts; `core:tex`/`cortex` = Pandoc + Tectonic. A bare `--install` prints the table of every kind. [docs]
 - `pdfmd --doctor` and `--check-dependencies` report what is present; the tool-path keys (`pandoc-path`, `typst-path`, `soffice-path`, `dot-path`, `mmdc-path`, `poppler-path`, `tesseract-path`, `chrome-path`, `ghostscript-path`, `mutool-path`) are `pdfmd-options` keys and flags and can pin a copy of a tool (a project file may name only a bare program unless it has the `tool-paths` permission), while `git-path` and `tectonic-path` are machine-only settings (user config, `PDFMD_GIT_PATH`/`PDFMD_TECTONIC_PATH` or CLI flags). [docs]
 - `pdfmd --upgrade` is GUIDANCE-ONLY: it detects how this copy was installed (pipx, pip, Homebrew, Scoop, checkout), names the owning command, and never upgrades itself; a cached opt-in "newer version exists" notice on `--version` uses `version-check` and `version-check-cache-hours` (default 24 h, a setting; the notice itself is opt-in). [exists: lib/pdfmd_install, lib/pdfmd_args; tests/test_upgrade.py]
-- Licence: MIT OR Apache-2.0 (dual; `LICENSE-MIT`, `LICENSE-APACHE`; pyproject license expression covers the vendored pieces); `CITATION.cff` exists. A Zenodo DOI is minted ONLY for 4.0, by publishing one GitHub Release by hand; no workflow may create GitHub Releases. [exists; entry D128]
+- Licence: MIT OR Apache-2.0 (dual; `LICENSE-MIT`, `LICENSE-APACHE`; pyproject license expression covers the vendored pieces); `CITATION.cff` exists. A Zenodo DOI is minted ONLY for 4.0, by publishing one GitHub Release by hand; before 4.0 Releases carry Colophon's installers only while Zenodo's switch is off ("Shipping Colophon with a release"). [exists; entry D128]
 - Heavy imports are lazy (pypdf, urllib, ssl, importlib.metadata). Standing checks: the module count after `import pdfmd`
   and a timed `--version`; the `scripts/pdfmd` launcher caches bytecode. A lone copy of `pdfmd.py` without `lib/`
   stops with a clear message.
@@ -237,13 +237,16 @@ What `publish.yml` sends out today is pdfmd: PyPI, Homebrew, Scoop, the containe
   Apple's and Intel's processors, or the words that it is for Apple's only; a disk image; a job that builds it. It is signed "ad hoc" and not notarised: macOS refuses the first start until the person allows it under
   System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
 - Homebrew: `brew install pdfmd` stays, and a cask in the same tap gives `brew install --cask colophon`. Homebrew's own collection turns away casks that Gatekeeper refuses, so without notarising it stays in this tap.
-- Containers: they are built anew with every release and stay pdfmd; the page is in them, as in the Python package. Whether `--serve` in a container is to be offered, with its port, is open.
+- Containers: they carry Colophon's page already, inside the Python package, but nobody can open it: `--serve` listens on 127.0.0.1 inside the container, on a port that changes. Wanted (the author, 2026-12-30): `docker run`
+  with a folder and a port gives Colophon in the browser, with all the programs in it. Needed: a port that is named, listening for the container's own network only when it is asked for, the secret in the address as now, the
+  names the page is reached by, and in the guide `-p 127.0.0.1:PORT:PORT`, because Docker opens a port to the whole network otherwise. To try: saving as the person's own user, and what the page offers that a container has not
+  (Open in another program, the Trash).
 - winget and Chocolatey come after the lasting address (next heading).
 - Signing for Windows: the SignPath Foundation signs open-source programs at no cost, under its own name as the publisher, on application; Pandoc uses it. Whether it takes this project, and how soon SmartScreen then keeps
   silent, is to be found out.
-- To decide: the lasting address. A file under GitHub's Releases is the usual one and needs no further service. It meets the rule that there is one Release, 4.0.0 ("Zenodo DOI at 4.0"), because Zenodo turns each Release into a
-  record that cannot be deleted. Proposed: Zenodo's switch for this repository goes off until 4.0 (to be proved with its page before the first Release), and each release then carries both installers. The other way is a
-  second repository for the downloads alone, which needs a secret key in this one.
+- The lasting address (the author, 2026-12-30): GitHub's Releases page. Each release carries both installers with their SHA-256. This changes the rule that there is one Release, 4.0.0 ("Zenodo DOI at 4.0"): Zenodo turns each
+  Release into a record that cannot be deleted, so its switch for this repository goes off first and on again for 4.0. Only the owner of the account can do that. Before the first Release: read in Zenodo's page that a
+  repository that is off gets no record, or ask there.
 
 ### winget and Chocolatey on Windows
 Not built; wished 2026-12-30, if feasible. `winget install` and `choco install` beside Scoop, for Colophon with the pdfmd inside it and, if it can be done, for pdfmd alone.
@@ -276,7 +279,7 @@ Not built. A thin launcher inside this repository (no separate repository); pdfm
 - Other plugins: ids and commands are namespaced `pdfmd`. SMILES plugins drawing ```` ```smiles ```` do not conflict with
   pdfmd drawing the same block in the PDF. Dataview, Templater and other code-block or `<% %>` plugins are NOT expanded
   by pdfmd and stay as code.
-- Community listing: not before 4.0, and served by the one pdfmd 4 Release (next items); no workflow creates Releases.
+- Community listing: not before 4.0, and served by the pdfmd 4 Release (next items).
   Checked in Obsidian's developer documentation (2026-12-23): Obsidian reads `manifest.json` at the head of the default
   branch, then downloads `main.js` and `manifest.json` from the GitHub Release whose tag EQUALS the manifest's version
   (`x.y.z`, no `v`). So that Release needs a bare tag (`4.0.0`, beside pdfmd's own `v4.0.0`) and both files attached,
@@ -325,9 +328,9 @@ Windows runs execute these tests instead of skipping them.
 ### Zenodo DOI at 4.0
 Not built (release steps at 4.0, no code; docs-and-4.0.md has the release list). Zenodo's GitHub integration is on and
 mints a DOI only when a GitHub Release is published; a tag alone does nothing, and `publish.yml` pushes bare tags only.
-At 4.0 the author publishes ONE Release by hand, with the Obsidian plugin's files attached if it is built, then adds the
+At 4.0 the author publishes that Release by hand, with Zenodo's switch on again, with the Obsidian plugin's files attached if it is built, then adds the
 concept-DOI badge (always the latest version) to README.md and the DOI to `CITATION.cff`. Never add a workflow step that
-creates Releases; no Release for an earlier tag. A draft is safe; do not rely on a pre-release (reports differ on whether
+makes that one; earlier Releases carry Colophon's installers and get no DOI. A draft is safe; do not rely on a pre-release (reports differ on whether
 Zenodo archives it). One DOI per patch was rejected: records cannot be deleted. The Release is made on the day a release
 candidate becomes `4.0.0` (docs-and-4.0.md, "Release candidates before 4.0.0"). Suggested: switch Zenodo's connection off
 after it, so that a later Release makes no second DOI by accident.
