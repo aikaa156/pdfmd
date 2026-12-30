@@ -543,7 +543,7 @@ def render(entries: list[Entry], name: str, other: list[str] = ()) -> str:
 def _real(path: Path) -> Path:
     """`path.resolve()`, which on Windows with Python 3.9 takes a link for its own target when the target is not there, or when the link is
     written with "/". From 3.10 on both are the same."""
-    return Path(os.path.realpath(path))
+    return type(path)(os.path.realpath(path))
 
 
 def _is_inside(path: Path, resolved_root: Path) -> bool:

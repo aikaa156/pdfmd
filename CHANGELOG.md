@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.119 — 2026-12-30
+
+Pre-edit state: commit `31b8ebe0`.
+
+**History with Python 3.9 to 3.11, a slip of 3.36.117:** the helper that follows links made
+its answer with `Path`, which those Pythons read from the system's name at that moment. A
+test that stands in for Windows on a Linux machine stopped there. The answer has the kind of
+the path that was given now. No document was touched by it.
+
+Tests: tests/test_serve_history_names.py with Python 3.9, 3.10 and the usual one.
+
 ## v3.36.118a — 2026-12-30
 
 Pre-edit state: commit `394c801e`.
