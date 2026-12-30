@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.129 — 2026-12-30 — Colophon 0.7.27
+
+Pre-edit state: commit `23f796cb`.
+
+Colophon's studio says when there is a newer version (the author: a notice with a link to the
+release page, nothing that updates itself).
+
+- A line in the status bar, "Version X is out", opens that version's page under GitHub's
+  Releases; the cross beside it hides it for that version. Nothing is fetched or installed.
+- The server asks GitHub's list of releases when a window opens (`GET /api/update`), and after
+  an answer not again for `version-check-cache-hours` (24). Without an answer, or without any
+  release, nothing is said. The address of the page is made here from the version's number,
+  never taken from the answer.
+- On, with a setting of its own: "Say when there is a newer version" (`tellUpdates`).
+  `version-check` still concerns `pdfmd --version` alone and stays off.
+
+Tests: two in tests/test_upgrade.py (the page's answer; ten replies that say nothing), one
+check of the page's self-test. Not verified: a real notice, since GitHub has no release yet.
+
 ## v3.36.128 — 2026-12-30 — Colophon 0.7.26
 
 Pre-edit state: commit `da031b4d`.

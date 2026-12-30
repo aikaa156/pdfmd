@@ -1657,6 +1657,17 @@
     "part-only": path => { const all = (S.files[path] || {}).whole; return { holds: !!all && all !== path, icon: "file", head: "Build made this part only.",
       text: ` ${wholeWords()} makes ${all}.`, act: "Build " + all, run: () => runBuild(true) }; },
   };
+  // A newer version has a page at GitHub: a line in the status bar that leads there, until the person hides it for that version.
+  async function tellUpdate() {
+    if (!flag("tellUpdates")) return;
+    const found = await api.update(); if (!found.version) return;
+    const seen = "update-" + found.version.replace(/\./g, "-"), w = S.words.update;
+    if ((await api.hints().catch(() => ({ seen: [] }))).includes?.(seen)) return;
+    const box = $("#stUpdate"), hide = el("button", { type: "button", title: w.hide, onclick: () => { box.hidden = true; api.seeHint(seen).catch(() => {}); } }, icon("close"));
+    hide.setAttribute("aria-label", w.hide);
+    box.replaceChildren(el("a", { href: found.page, target: "_blank", rel: "noopener", title: w.tip }, fill(w.newer, { version: found.version })), hide); box.hidden = false;
+  }
+  window.appTellUpdate = tellUpdate;
   function hint(id, path) { if (S.hintsSeen && !S.hintsSeen.includes(id) && !S.hint) { S.hint = { id, path }; renderHint(); } }
   function hintSeen(id) { S.hintsSeen.push(id); S.hint = null; renderHint(); api.seeHint(id).catch(() => {}); }
   function renderHint() {
@@ -1828,6 +1839,7 @@
       on: () => flag("scrollTogether") && S.layout === "split" && S.view === "html" && S.renderedFor === S.cur && !!file() && !file().view });
     $("#editor").addEventListener("pointerdown", () => { S.lastSide = "text"; }, { capture: true, passive: true });
     $("#liveView").addEventListener("pointerdown", () => { S.lastSide = "live"; }, { capture: true, passive: true });
+    tellUpdate().catch(() => {});                                                // beside the rest: no answer from GitHub is no trouble
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
     mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);

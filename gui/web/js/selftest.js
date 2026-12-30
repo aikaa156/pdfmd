@@ -748,6 +748,13 @@
         S.editor.setSelection(0); S.editor.replaceSelection("x", false); await sleep(20); window.appCommand("edit.undo"); await sleep(40);
         check("after typing, Undo is the text's again", !F.files["empty.md"] && S.editor.getText() === "# Away\n", S.editor.getText());
         S.deleted = []; await api.deleteFile("away.md", F.files["away.md"].text); S.project = await api.project(); window.appCommand("file.closeTab"); await sleep(60); await window.appOpen(front); if (sideWas[1] !== "files") $(`#rail [data-panel=${sideWas[1]}]`).click(); if (S.sideOpen !== sideWas[0]) window.appCommand("view.sidePanel"); await sleep(40); }
+      // a newer version
+      { const real = api.update, realHints = api.hints, realSee = api.seeHint, seen = [], box = $("#stUpdate"); let asked = 0;
+        api.update = async () => { asked++; return { version: "99.1.0", page: "https://github.com/aliperdehan/pdfmd/releases/tag/v99.1.0" }; }; api.hints = async () => seen; api.seeHint = async id => { seen.push(id); return {}; };
+        await window.appTellUpdate(); const shown = !box.hidden && box.textContent.includes("Version 99.1.0 is out") && box.querySelector("a").href.endsWith("/v99.1.0") && box.querySelector("a").target === "_blank";
+        box.querySelector("button").click(); const hidden = box.hidden; await window.appTellUpdate(); const quiet = box.hidden; const was = S.settings.tellUpdates; S.settings.tellUpdates = "0"; const before = asked; await window.appTellUpdate();
+        check("a newer version is a link in the status bar; hidden, it stays hidden for that version, and with the setting off nobody is asked", shown && hidden && quiet && seen.join() === "update-99-1-0" && asked === before, [shown, hidden, quiet, seen, asked, before].join());
+        S.settings.tellUpdates = was; api.update = real; api.hints = realHints; api.seeHint = realSee; }
       // Part B: one search across text and live view (chooser, pairing, mirror marks, comments, Replace, Not here, single sheet, narrow 640px)
       { const realRender = api.renderLive, savedText = text();
         const lakeText = "# The harbour\n\nAralsk was a *fishing port*. The water drew\nback so far that the **ships stayed behind**\nin the sand.\n\n<!-- find the water level for 1960 -->\n\nTwo rivers fed the lake:\n\n## The north comes back\n\nIn 2005 a dam closed off the northern part,\nthe [Small Aral](north.md). The water has\nrisen since, and it is less salty [@atlas].\n";

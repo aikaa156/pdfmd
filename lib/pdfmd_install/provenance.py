@@ -145,8 +145,26 @@ def cache_hours(value) -> int:
 
 
 def latest_version(hours: int) -> str | None:
+    return _asked("pypi-version.json", f"https://pypi.org/pypi/{DISTRIBUTION}/json", lambda answer: answer["info"]["version"], hours)
+
+
+RELEASES = "https://github.com/aliperdehan/pdfmd/releases/tag/v"
+
+
+def latest_release(hours: int) -> str | None:
+    """The newest version with a page under GitHub's Releases, where the installers are; a draft or a candidate is none. RELEASES + it is the page."""
+    return _asked("github-release.json", "https://api.github.com/repos/aliperdehan/pdfmd/releases/latest",
+                  lambda answer: answer["tag_name"][1:] if answer["tag_name"].startswith("v") else "", hours)
+
+
+def newer_release(hours) -> str | None:
+    latest = latest_release(cache_hours(hours))
+    return latest if latest and version_key(latest) > version_key(core.PDFMD_VERSION) else None
+
+
+def _asked(receipt: str, url: str, read, hours: int) -> str | None:
     try:
-        path = core.cache_root() / "pypi-version.json"
+        path = core.cache_root() / receipt
     except (OSError, RuntimeError):
         path = None
     if path is not None and (cached := fresh_version(path, hours)) is not None:
@@ -155,12 +173,11 @@ def latest_version(hours: int) -> str | None:
     from http.client import HTTPException
     from urllib.request import Request
 
-    request = Request(f"https://pypi.org/pypi/{DISTRIBUTION}/json",
-                      headers={"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"})
+    request = Request(url, headers={"User-Agent": f"pdfmd/{core.PDFMD_VERSION}"})
     try:
         with core.open_url(request, core.PROBE_TIMEOUT) as response:
-            latest = json.load(response)["info"]["version"]
-    except (OSError, HTTPException, ValueError, KeyError, TypeError, RecursionError):
+            latest = read(json.load(response))
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
     if not version_key(latest):
         return None

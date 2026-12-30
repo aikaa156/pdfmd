@@ -27,6 +27,7 @@
     convertLayout: ["All formats as", "Cards show previews as you choose formats.", { names: "Names", cards: "Cards" }],
     convertMost: ["Formats used most", "How many of them follow the starred ones in Convert. 0: none."],
     tabNameMin: ["Shortest name on a tab (characters)", "Long names are cut when the tabs do not fit; the tab in front keeps its own. 0: never."],
+    tellUpdates: ["Say when there is a newer version", "Asks GitHub once a day and shows a link. Nothing is installed."],
     reopenTabs: ["Open the tabs of the last time", "Otherwise a folder opens with its main document."],
     mainDocument: ["Main document of a folder", "What Build makes with Shift, when no file is pinned.", { keep: "The one it was opened with", newest: "The one saved last" }],
     encodings: ["Encodings to read", "Offered for a file that is not UTF-8. IANA names with commas between them."],

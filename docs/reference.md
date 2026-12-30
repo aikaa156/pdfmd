@@ -3063,6 +3063,10 @@ globally for 24 hours by default. Set `version-check-cache-hours` to a positive 
 or in `--setup` to change the lifetime. Both `pdfmd-options` keys are read only from the config for this machine.
 If the check fails, `--version` still prints the installed version.
 
+Colophon's studio says in its status bar when GitHub has a page for a newer version, and links to it; nothing is fetched or
+installed. It asks GitHub (`GET /api/update`) when a window opens, and after an answer not again for `version-check-cache-hours`. This is on;
+"Say when there is a newer version" in its settings turns it off. `version-check` concerns `--version` only.
+
 ### JSON build result
 
 Run `pdfmd --help agent` for a short guide to unattended builds and reading the receipt.

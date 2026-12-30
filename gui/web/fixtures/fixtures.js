@@ -5119,7 +5119,7 @@ window.FIXTURES = {
    },
    "update": {
     "newer": "Version {{version}} is out",
-    "tip": "Opens its page on GitHub. You have the choice what to do there; nothing is installed by itself.",
+    "tip": "Opens its page on GitHub. Nothing is installed by itself.",
     "hide": "Don’t show this version again"
    }
   }

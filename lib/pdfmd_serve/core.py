@@ -780,6 +780,14 @@ class Core:
                 self.write_bytes(path, data)
             return 201, {"path": name, "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
 
+    def update(self, query: dict, body: dict) -> tuple[int, dict]:
+        """`GET /api/update`: the newer version that GitHub has a page for, and that page; nothing when there is none or no answer came. The page asks only
+        while its setting is on. Nothing is fetched or installed."""
+        from pdfmd_base import core
+        from pdfmd_install.provenance import RELEASES, newer_release
+        found = newer_release(core.config_options().get("version-check-cache-hours"))
+        return 200, {"version": found, "page": RELEASES + found} if found else {}
+
     def remove_file(self, query: dict, body: dict) -> tuple[int, dict]:
         from .removal import remove
         return remove(self, body)
@@ -1356,6 +1364,7 @@ ROUTES: dict = {
     ("POST", "/api/share/plan"): Core.share_plan,
     ("POST", "/api/picture"): Core.web_picture,
     ("GET", "/api/hints"): Core.read_hints,
+    ("GET", "/api/update"): Core.update,
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,

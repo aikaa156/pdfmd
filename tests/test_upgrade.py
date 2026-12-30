@@ -231,6 +231,41 @@ class VersionNotice(unittest.TestCase):
         with mock.patch.object(pdfmd, "open_url", return_value=self.response(self.newer)):
             self.assertIn(self.newer, self.version("options: {version-check: on}"))
 
+    def studio(self, reply):
+        """What Colophon's page is told by `GET /api/update`."""
+        from pdfmd_serve.core import Core
+        self.config.write_text("options: {version-check: off}", encoding="utf-8")       # that key is for `pdfmd --version`; the page has a setting of its own
+        pdfmd.load_config.cache_clear()
+        self.addCleanup(pdfmd.load_config.cache_clear)
+        studio = Core(self.cache)
+        self.addCleanup(studio.close)
+        with mock.patch.dict(os.environ, {"PDFMD_CONFIG": str(self.config)}), mock.patch.object(pdfmd, "cache_root", return_value=self.cache), \
+                mock.patch.object(pdfmd, "open_url", side_effect=[reply]) as request:
+            status, answer = studio.handle("GET", "/api/update", None)
+        self.assertEqual(status, 200)
+        answer.pop("api", None)
+        return answer, request
+
+    @staticmethod
+    def release(tag):
+        return io.BytesIO(json.dumps({"tag_name": tag, "html_url": "https://example.org/elsewhere"}).encode("utf-8"))
+
+    def test_colophon_is_told_of_a_newer_release_and_its_page(self):
+        answer, request = self.studio(self.release(f"v{self.newer}"))
+        self.assertEqual(answer, {"version": self.newer, "page": f"https://github.com/aliperdehan/pdfmd/releases/tag/v{self.newer}"})
+        self.assertEqual(request.call_args.args[0].full_url, "https://api.github.com/repos/aliperdehan/pdfmd/releases/latest")
+        answer, request = self.studio(OSError("not asked again"))
+        self.assertEqual(answer["version"], self.newer)
+        request.assert_not_called()
+
+    def test_colophon_says_nothing_without_a_newer_release(self):
+        for reply in (OSError("offline"), io.BytesIO(b"not JSON"), io.BytesIO(b"[]"), io.BytesIO(b'{"tag_name": 5}'), self.release(self.newer), self.release("vnext"),
+                      self.release(f"v{self.newer}rc1"), self.release(f"v{self.newer}/../../other"), self.release(f"v{self.bump(-1)}"), self.release(f"v{pdfmd.PDFMD_VERSION}")):
+            with self.subTest(reply=reply):
+                for record in self.cache.glob("github-release.json"):
+                    record.unlink()
+                self.assertEqual(self.studio(reply)[0], {})
+
     def test_offline_invalid_and_older_releases_leave_version_output_alone(self):
         enabled = "options: {version-check: true}"
         for reply in (OSError("offline"), io.BytesIO(b"not JSON"), self.response({}), self.response(f"{self.newer}rc1"),

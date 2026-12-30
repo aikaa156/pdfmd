@@ -121,6 +121,7 @@
     { key: "convertLayout", kind: "choice", choices: ["names", "cards"], default: "names", tab: "Editor", help: "show the formats in Convert as names or cards" },
     { key: "convertMost", kind: "number", default: "2", tab: "Editor", help: "how many frequently used formats follow the stars in Convert (0 hides them)" },
     { key: "tabNameMin", kind: "number", default: "10", tab: "Editor", help: "when the tabs do not fit, the long names of those behind are cut, down to about this many characters, before the row is scrolled (0 = names are never cut); the tab in front keeps its whole name" },
+    { key: "tellUpdates", kind: "flag", default: "1", tab: "Editor", help: "1 = the status bar says when GitHub has a page for a newer version, with a link to it; after an answer it is not asked again for a day, nothing is installed (0 = never asked)" },
     { key: "reopenTabs", kind: "flag", default: "1", tab: "Editor", help: "1 = a folder opens with the tabs it had the last time (0 = with its main document)" },
     { key: "mainDocument", kind: "choice", choices: ["keep", "newest"], default: "keep", tab: "Editor", help: "the main document of a folder (Build with Shift makes it) when none is pinned: keep = the one the folder was opened with stays; newest = pdfmd chooses again each time, and of equals it takes the one that was saved last" },
     { key: "pdfHighlightColors", kind: "text", default: "#ffd60a, #7ee08a, #7cc4ff, #ff9ccb", tab: "PDF", help: "the highlighter's colours, as #rrggbb with commas between them; the last one used is kept" },
@@ -192,6 +193,7 @@
     readFile: async p => { const r = await call("GET", "/api/file?path=" + encodeURIComponent(p)); versions[p] = versionOf(r); return r; },
     peekFile: p => call("GET", "/api/file?path=" + encodeURIComponent(p), undefined, quick()),      // the same, without taking its version for the next save: a look at what the disk has
     deleteFile: (path, sure) => call("DELETE", "/api/file", { path, sure }), putFileBack: id => call("POST", "/api/file/back", { id }),        // 409 `sure`: it is not empty, `answer.hash` is what to ask about
+    update: () => call("GET", "/api/update"),                          // {version, page} of a newer version, or nothing
     // `again`: a file that was open and is gone, not a new one
     createFile: async (name, text = "", again = false) => {
       const { encoding, lineEnding } = (again && versions[name]) || {}, r = await call("POST", "/api/file", { path: name, text, encoding, lineEnding }, quick());
@@ -317,6 +319,7 @@
       return later({ path, bin: !!text, back: String(demoDeleted.length - 1) });
     },
     putFileBack: id => { const { path, text, row } = demoDeleted[id]; F.files[path] = { text }; F.project.tree.push(row); return later({ path }); },
+    update: () => later({}),
     createFile: (name, text = "") => { F.files[name] = { text }; if (!F.project.tree.some(n => n.name === name)) F.project.tree.push({ name, kind: "markdown" }); F.outline[name] = F.outline[name] || []; F.preview[name] = F.preview[name] || ""; return later({ ok: true }); },   // POST /file (new)
     writeFile: (p, text) => { F.files[p].text = text; return later({ ok: true, mtime: new Date().toISOString() }); },   // PUT /file (409 on a newer mtime)
     fileIcons: () => later(F.fileIcons),                               // fileicons.json, as syntaxes
