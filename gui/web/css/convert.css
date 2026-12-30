@@ -58,7 +58,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvHead .cvStatus { min-width:0; }
 .convertTab .cvAction { border:1px solid var(--line); border-radius:var(--r); padding:5px 12px; white-space:nowrap; }
 .cvAction:hover { background:var(--hover); }
-.cvHead .cvAction:nth-last-child(-n+2) { margin-left:auto; }
+.cvOutside button.cvAction { padding:0 5px; margin-left:3px; font-size:16px; }
+.cvHead:has(input[type=file]) .cvViews { position:static; transform:none; }
+.cvHead > button:has(+ input[type=file]) { margin-left:auto; }
 .cvDialog { min-width:min(420px,90vw); max-width:90vw; }
 .cvFiles { display:grid; max-height:55vh; overflow:auto; margin:12px 0; }
 .cvFiles label { display:flex; gap:10px; padding:6px; overflow-wrap:anywhere; }
@@ -71,6 +73,11 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvItem .cvPaper[aria-pressed=true]::after { content:"✓"; position:absolute; right:7px; top:7px; background:var(--accent); color:var(--accent-fg); border-radius:50%; width:20px; line-height:20px; text-align:center; }
 .cvItem .cvPaper:focus-visible { box-shadow:0 0 0 2px var(--fg); }
 .cvCaption { margin-top:9px; color:var(--good); }
+.cvItem:has(.cvOutside) { height:auto; min-height:306px; }
+.cvActions { display:flex; align-items:center; flex-direction:column; gap:5px; margin-top:6px; }
+.convertTab a.cvSave { display:inline-block; border-radius:6px; padding:5px 12px; text-decoration:none; }
+.cvOmitted small { display:block; padding:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvDrop { border:1px dashed var(--dim); border-radius:6px; margin-top:5px; }
 .cvItem small { display:block; color:var(--dim); }
 .cvItem .cvError { color:var(--bad); }
 .cvWorking .cvCaption::before { content:""; display:inline-block; width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:cvSpin 1s linear infinite; }
@@ -102,6 +109,8 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvNames button[aria-pressed=true],.convertTab .cvSave { background:var(--accent); color:var(--accent-fg); }
 .cvBrowse .cvSearch { background:var(--hover); border-radius:7px; border:1px solid var(--line); }
 .cvInspect { grid-template-rows:38px minmax(0,1fr); background:var(--raised); border-radius:10px; padding:0; gap:0; border:1px solid var(--line); }
+.cvInspect:has(.cvTools a) { grid-template-rows:auto minmax(0,1fr); }
+.cvTools:has(a) { flex-wrap:wrap; }
 .cvTools { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 12px; border-bottom:1px solid var(--line); }
 .convertTab .cvSave { padding:5px 15px; border-radius:7px; font-weight:600; white-space:nowrap; }
 .cvSave:disabled { opacity:.5; cursor:default; }

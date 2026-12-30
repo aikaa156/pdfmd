@@ -52,6 +52,97 @@ await page.locator('#menus').getByText('File',{exact:true}).click();
 await page.getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
+if(process.argv.includes('--outside')){
+  const choose=tab.getByRole('button',{name:/Choose Files/});
+  assert.equal(await choose.count(),1,'Convert must offer a system file picker');
+  const [picker]=await Promise.all([page.waitForEvent('filechooser'),choose.click()]);
+  await picker.setFiles({name:'report.md',mimeType:'text/markdown',buffer:Buffer.from('# Outside only')});
+  const outside=tab.locator('.cvItem').filter({hasText:'Outside the project'});
+  await outside.waitFor();
+  assert.equal(await tab.locator('.cvItem').count(),2);
+  assert.match(await outside.innerText(),/report.md/);
+  assert.equal(await outside.locator('.cvPaper').getAttribute('aria-pressed'),'true','New outside files must be the only targets until project files are selected');
+  const plain=tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'});
+  await plain.click();
+  await tab.locator('.cvItem .cvActions, .cvItem .cvError').first().waitFor();
+  await outside.locator('.cvPaper').getByText(/Outside only/).first().waitFor();
+  const download=outside.getByRole('link',{name:'Download'});
+  assert.equal(await download.count(),1,'Outside conversions must offer a private download');
+  const [copy]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.match(fs.readFileSync(await copy.path(),'utf8'),/Outside only/);
+  assert.equal(copy.suggestedFilename(),'report.txt');
+  assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
+  await outside.getByRole('button',{name:'Save into the Project'}).click();
+  await tab.locator('.cvStatus').getByText('report-3.txt').waitFor();
+  assert.match(fs.readFileSync(path.join(project,'report-3.txt'),'utf8'),/Outside only/);
+  assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  if(!await tab.isVisible()){
+    await page.locator('#menus').getByText('File',{exact:true}).click();
+    await page.getByText('Convert',{exact:true}).click();
+  }
+  await tab.getByText('Outside the project',{exact:true}).first().waitFor();
+  await tab.getByRole('button',{name:/Remove report.md/}).click();
+  await tab.getByText('Outside the project',{exact:true}).waitFor({state:'detached'});
+  assert.deepEqual((await page.evaluate(()=>window.api.outside())).files,[]);
+  const session=await page.context().newCDPSession(page);
+  async function drop(files){
+    const box=await tab.boundingBox();
+    const data={items:[],files,dragOperationsMask:1};
+    for(const type of ['dragEnter','dragOver','drop'])
+      await session.send('Input.dispatchDragEvent',{type,x:box.x+60,y:box.y+70,data});
+  }
+  const folder=path.join(scratch,'Папка'),images=path.join(folder,'img');
+  fs.mkdirSync(images,{recursive:true});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXkAAAAASUVORK5CYII=','base64');
+  fs.writeFileSync(path.join(images,'a.png'),png);
+  fs.writeFileSync(path.join(folder,'notes.md'),'# Notes\n\n![A](img/a.png) ![B](img/b.png) ![C](https://example.org/web.png)');
+  await drop([folder]);
+  await tab.getByText('notes.md',{exact:true}).first().waitFor({timeout:4000});
+  const held=await page.evaluate(()=>window.api.outside());
+  assert.equal(held.files[0].pictures[0].name,'img/a.png');
+  assert.equal(await outside.locator('.cvPaper').getAttribute('aria-pressed'),'true');
+  await tab.locator('.cvStrip .cvFormat').filter({hasText:'Web page'}).first().click();
+  await outside.getByText(/Missing pictures.*b.png/).waitFor();
+  await outside.getByText(/Web.*web.png/).waitFor();
+  const picture=path.join(scratch,'b.png');
+  fs.writeFileSync(picture,png);
+  await drop([picture]);
+  await outside.getByText(/Missing pictures/).waitFor({state:'detached'});
+  const [html]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal((fs.readFileSync(await html.path(),'utf8').match(/data:image\/png/g)||[]).length,2);
+  const catalogue=tab.locator('.cvCatalogue');
+  await tab.getByText('All Formats',{exact:true}).click();
+  await catalogue.locator('[data-format=html]').click();
+  await catalogue.locator('.cvTools button:enabled').last().waitFor();
+  await catalogue.locator('.cvTools strong').getByText('notes.html').waitFor();
+  assert.equal(await catalogue.getByRole('link',{name:'Download'}).count(),1,'Download also comes first in All Formats');
+  await catalogue.getByText(/Web.*web.png/).waitFor();
+  await tab.getByRole('button',{name:'Files',exact:true}).click();
+  const doc=path.join(scratch,'letter.docx');
+  cp.execFileSync('pandoc',['-o',doc],{input:'![test](img/a.png)',cwd:folder});
+  await drop([doc]);
+  const letter=outside.filter({hasText:'letter.docx'});
+  await letter.locator('.cvPaper[aria-pressed=true]').waitFor();
+  assert.equal(await outside.filter({hasText:'notes.md'}).getByRole('link',{name:'Download'}).count(),1,
+    'Adding a file must leave earlier outside downloads available');
+  await tab.getByText('All Formats',{exact:true}).click();
+  await catalogue.locator('[data-format=md]').click();
+  const [markdown]=await Promise.all([page.waitForEvent('download'),catalogue.getByRole('link',{name:'Download'}).click()]);
+  assert.equal(markdown.suggestedFilename(),'letter.md');
+  assert.match(fs.readFileSync(await markdown.path(),'utf8'),/encoding: base64/);
+  await catalogue.locator('[data-format=latex]').click();
+  const [archive]=await Promise.all([page.waitForEvent('download'),catalogue.getByRole('link',{name:'Download'}).click()]);
+  assert.equal(archive.suggestedFilename(),'letter.zip');
+  const listing=cp.execFileSync(py,['-m','zipfile','-l',await archive.path()],{encoding:'utf8'});
+  assert.match(listing,/letter[.]tex/);
+  assert.match(listing,/media.*png/);
+  assert.ok(!fs.existsSync(path.join(project,'letter.md')));
+  assert.match(fs.readFileSync(path.join(project,file),'utf8'),/Hydrolysis/);
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(programs){
   const requests=[];
   page.on('request',r=>{if(r.url().endsWith('/api/build'))requests.push(r.postDataJSON())});
