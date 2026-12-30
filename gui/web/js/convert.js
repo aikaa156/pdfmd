@@ -588,7 +588,7 @@
           }
           if (!used && !errors.length) errors.push(w.unsupported);
         }
-        const archives = entries.filter(({ path }) => /\.mdz$/i.test(path)).map(({ path }) => name(path));
+        const archives = entries.filter(entry => /\.mdz$/i.test(entry.path) && !documents.includes(entry)).map(({ path }) => name(path));
         if (entries.length > 1 && archives.length) errors.push(w.archivesSkipped.replace("{names}", () => archives.join(", ")));
         if (added.length) showFiles([...new Set([...files, ...added])], added);
         if (errors.length) status.textContent = status.title = errors.join(" · ");
