@@ -162,6 +162,7 @@ is low priority.
 - [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
 - [ ] The Mac's `--smoke-web`: two checks of the find bar count without the live view, and the page's self-test stops after Build in the hidden window [colophon.md: Checks by hand]
 - [ ] Right click, New, Colophon Document in the Explorer [colophon.md: New Colophon Document in the Explorer]
+- [ ] Convert and an `.mdz`: files from the Explorer beside a protected archive, archives named that were left out; an `.mdz` from outside waits for the author [colophon.md: Convert and an `.mdz`]
 - [ ] "Convert with Colophon": the Mac's part, including pictures beside a Markdown file [colophon.md: Convert with Colophon in the right-click menu]
 - [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
