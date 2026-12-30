@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.132a — 2026-12-31
+
+Pre-edit state: commit `21c138a4`.
+
+GitHub's Windows job with LaTeX makes its first builds one at a time. MiKTeX makes its formats
+and fetches packages at the first use of each, and since 3.36.130e four test modules begin
+beside each other: in runs 223 and 224 a `pdflatex` build failed without a reason and a formula
+was left out of a page, both of which had passed one after another. A small document
+(tests/warm.md) is now built with every engine and as a Word file before the tests; what goes
+wrong there is shown.
+
+Not verified: that this was the cause, until the next run there.
+
 ## v3.36.132 — 2026-12-31
 
 Pre-edit state: commit `5d4702e5`.

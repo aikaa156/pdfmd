@@ -375,6 +375,17 @@ jobs:
           ok=; for try in 1 2 3; do if pdfmd --install fonts:stix-two; then ok=1; break; fi; echo "WARN try $try failed (mirrors.ctan.org picks another mirror each time)"; sleep 15; done; [ -n "$ok" ]      # mirrors.ctan.org: see linux-pandoc
           pdfmd --install fonts:jetbrains-mono
           pdfmd --install fonts:dejavu
+      - name: MiKTeX's first builds, one at a time
+        # MiKTeX makes its formats and fetches packages at the first use of each. Two builds beside each other that both begin with that get in
+        # each other's way (run 224: a pdflatex build "failed", a formula was left out). A failure here only warns: the tests decide.
+        run: |
+          mkdir -p "$RUNNER_TEMP/warm" && cp tests/warm.md docs/results.png "$RUNNER_TEMP/warm" && cd "$RUNNER_TEMP/warm"
+          for how in "-e pdflatex" "-e xelatex" "-e lualatex" "-t docx"; do
+            for try in 1 2; do
+              if pdfmd warm.md $how --rewrite --verbose > log.txt 2>&1; then tail -1 log.txt; break; fi
+              echo "WARN $how, try $try"; tail -60 log.txt
+            done
+          done
       - run: pdfmd --check-dependencies
       - name: The whole test suite
         # Git Bash puts Git's own ucrt64/bin first on PATH, and its pdftotext is xpdf's (no -bbox, Latin-1 output): poppler's goes in front
