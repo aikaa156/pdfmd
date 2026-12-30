@@ -288,7 +288,11 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
 - Rule: the build reads the cleaned document as Pandoc's JSON (`office_tree()`), never as Markdown: a second reading of the text let a file's words become commands, and lost spaces, equations and cells. The Markdown beside it is for `--stop-at markdown` and an import (`office_markdown.lua`): there every sign is escaped, not a list of known syntax, except in ordinary words of prose (`ordinary()`), and empty comments keep neighbours apart.
 - Built: a single top heading stays a heading in every target; Pandoc's Title metadata in `.docx` and bold paragraph in `.odt`/`.rtf` are left as Pandoc gives them.
 - Built: converting to the file's own format is refused with one sentence; damaged and password-protected files give one clear sentence; `.doc`, `.docm`, `.ott`, `.xlsx`, `.pptx` and the other office formats keep their direct-PDF-only refusal, naming `.docx`, `.odt` and `.rtf`.
-- Not built (left for later): `.doc`, `.docm`, `.dot` and `.ott` through LibreOffice first; `.xlsx` and `.pptx` when Pandoc reads them well enough; `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
+- Not built: `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
+- Not built, proposed: the other office files into every format. LibreOffice turns an old file into the new one, and the same cleaning and build follow. Tried on 2026-12-30 with small files made for it (LibreOffice, Pandoc 3.13), about 1.5 s for each file:
+  - `.doc`, `.docm`, `.dot`, `.ott` to `.docx`: bold, link, list, table and picture came through as from the `.docx` itself.
+  - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph.
+  - `.xls`, `.ods` and `.xlsx`: not through Pandoc, which gives a date as `46143.0` and 1,000 as `1000.0`. pdfmd's own reader for `.csv` blocks (`lib/pdfmd_tables/sheets.py`) reads these files and keeps dates; each sheet would be a heading and a table.
 
 ### Mixed-format parts
 Not built. `parts: auto` collects only `.md` files (`collect_parts()`, lib/pdfmd_parts). Another document in the parts
