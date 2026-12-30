@@ -1,5 +1,13 @@
 # Changelog — pdfmd.py
 
+## v3.36.127e — 2026-12-30
+
+Pre-edit state: commit `948c4d1f`.
+
+Two tests of the page (reload, and the choice after a change on disk) failed since 3.36.127c:
+their stand-in for a rendered text had no `querySelector`, which the title's place now asks.
+Only the stand-in is changed; the module was not run for 3.36.127c.
+
 ## v3.36.127d — 2026-12-30
 
 Pre-edit state: commit `4d31f643`.

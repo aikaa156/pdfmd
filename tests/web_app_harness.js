@@ -1,6 +1,6 @@
 const fs = require("fs"), vm = require("vm"), assert = require("assert"), path = require("path");
 const nodes = new Map();
-const element = () => ({content: {querySelectorAll: () => []}, textContent: "", hidden: false, dataset: {}, children: [], append(...kids) { this.children.push(...kids); }, prepend(...kids) { this.children.unshift(...kids); }, replaceChildren(...kids) { this.children = kids; }, get firstChild() { return this.children[0]; }, setAttribute() {}, removeAttribute(name) { delete this[name]; },
+const element = () => ({content: {querySelector: () => null, querySelectorAll: () => []}, textContent: "", hidden: false, dataset: {}, children: [], append(...kids) { this.children.push(...kids); }, prepend(...kids) { this.children.unshift(...kids); }, replaceChildren(...kids) { this.children = kids; }, get firstChild() { return this.children[0]; }, setAttribute() {}, removeAttribute(name) { delete this[name]; },
   addEventListener(name, run) { (this.on = this.on || {})[name] = run; }, classList: {add() {}, remove() {}, toggle() {}}, style: {}});
 const document = {body: element(), addEventListener() {}, querySelector(s) { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); }, querySelectorAll: () => [], createElement: element};
 const window = {addEventListener() {}};
