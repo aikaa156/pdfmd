@@ -13,7 +13,8 @@ defaults you would otherwise repeat on every build: Unicode-ready engines with f
 right Markdown dialect per file, project source/metadata/preamble/filter discovery, and matching output routes for Word,
 OpenDocument, HTML, Typst and slides. It also ships an inline calculator, CSV/Excel table embedding, reusable kits,
 and PDFs that carry their own restorable source. It comes with [Colophon](#colophon), an editor that shows the
-live view or the finished PDF beside your text.
+live view or the finished PDF beside your text, and is fully compatible with
+[MDZip](https://github.com/mdzip-project/mdzip-spec).
 
 <!-- contents -->
 **Contents:** [Quick start](#quick-start) · [What sets pdfmd apart](#what-sets-pdfmd-apart) · [Common commands](#common-commands) · [Colophon](#colophon) · [Documentation](#documentation) · [Contributing](#contributing) · [License](#license)
@@ -96,7 +97,7 @@ Markdown with no front matter and no configuration.
 
 | Task | Command |
 | --- | --- |
-| Build a PDF, and open it when it is done | `pdfmd report.md` · `pdfmd report --open` |
+| Build a PDF, and open it when it is done | `pdfmd` · `pdfmd report.md` · `pdfmd report.mdz` · `pdfmd report --open` |
 | Watch and rebuild on every save | `pdfmd report -w` |
 | Build a Word or HTML file | `pdfmd report --to docx` · `--to html` |
 | Build slides: Beamer PDF, PowerPoint, web page | `pdfmd talk -p` · `--to pptx` · `--to revealjs -o talk.html` |

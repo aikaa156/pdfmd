@@ -189,7 +189,8 @@ def which_command(names: list[str], args) -> bool:
     if names:
         for name in names:
             try:
-                print(f"{name}  ->  {core.display_path(core.find_markdown(Path(name)))}")
+                found = core.load_package("pdfmd_mdz.found").named(Path(name)) or core.find_markdown(Path(name))
+                print(f"{name}  ->  {core.display_path(found)}")
             except (FileNotFoundError, core.LookupAmbiguous) as error:
                 print(f"{name}: {error}", file=sys.stderr)
                 ok = False
@@ -197,6 +198,12 @@ def which_command(names: list[str], args) -> bool:
     folder = Path.cwd()
     files = sorted(folder.glob("*.md"), key=lambda path: path.name.casefold())
     if not files:
+        archive, beaten, warnings = core.load_package("pdfmd_mdz.found").pick(folder, args.newest)
+        for line in warnings:
+            emit("warning", "ranking-choice", line, file=sys.stderr)
+        if archive is not None:
+            print(f"WHICH  no Markdown files in this folder: bare pdfmd builds {core.display_path(archive)}" + (f" (over {beaten})" if beaten else ""))
+            return True
         print(f"WHICH  no Markdown files in {core.display_path(folder)}")
         return False
     picking = len(files) > 1 and (args.newest or core.priority_enabled(folder))

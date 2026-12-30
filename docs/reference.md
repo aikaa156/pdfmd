@@ -880,6 +880,12 @@ folder gives -b, -r, --merge and --view as well; a named document is always buil
 rules and the files they came from, and builds nothing; `--which NAME` says which
 file a name finds.
 
+An `.mdz` is found as well (v3.36.121), where no Markdown file answers. Bare `pdfmd` in a
+folder without Markdown files builds its `.mdz`; several are ranked by their names and
+then by age, as above, and `--no-auto priority` stops with the list. `pdfmd report` takes
+report.mdz when no Markdown file is called exactly report.md; for an archive only the exact
+name counts, in any case, never a guess. An `AUTO MDZ` line says what a bare run took.
+
 ## Output formats
 
 Default is PDF. Ask for something else with --to FORMAT (any Pandoc

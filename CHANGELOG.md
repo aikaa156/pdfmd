@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.121 — 2026-12-30
+
+Pre-edit state: commit `a3c3a43d`.
+
+**`pdfmd` finds an `.mdz` by itself.** In a folder with an archive and no Markdown file a bare
+`pdfmd` stopped with "No Markdown files found", and `pdfmd report` did not find report.mdz.
+Both build it now. Markdown comes first: a bare run looks for an archive only when the folder
+has no Markdown file, and a name takes one only when no Markdown file is called exactly so.
+Several archives are ranked by their names and then by age, as Markdown files are;
+`--no-auto priority` stops with the list. `--which` says the same. `-b`, `-r` and the agent
+profile do not look for archives, and the question about foreign code is the one asked for a
+named archive.
+
+**An archive whose directory and file headers name a file differently is read,** by the name
+in the directory, as MDZip's specification asks. Python's `zipfile` calls such a file damaged.
+
+The README says that Colophon is fully compatible with MDZip, and names `pdfmd` alone and
+`pdfmd report.mdz` among the common commands.
+
+Tests: 11 new ones in tests/test_mdz.py (one archive, several, Markdown beside it, a name in
+another case, names that are none, options, the build record, other commands). Tried besides:
+the five sample archives of the specification build, and an archive written by pdfmd has no
+error under its manifest schema. Not tried: MDZip's own `mdz validate`.
+
 ## v3.36.120f — 2026-12-30 — Colophon 0.7.15
 
 Pre-edit state: commit `487a6eec`.

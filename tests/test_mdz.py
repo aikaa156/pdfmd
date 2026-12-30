@@ -126,6 +126,38 @@ class Names(Base):
         self.assertEqual(list(found.files), ["caf\u00e9.md"])
         self.assertEqual(container.read_file(found, "caf\u00e9.md"), b"x")
 
+    def test_the_directory_has_the_last_word_on_a_name(self):
+        """MDZip's specification, 4: a consumer uses the name in the central directory when a file's own header says another one."""
+        for name, other in (("index.md", b"other.md"), ("index.md", b"\xff\xfe\x80aa.md"), ("caf\u00e9.md", b"cafe1.md"), ("cafe.md", b"caf\xe9.md")):
+            with self.subTest(name=name, other=other):
+                path = self.pack({name: "# Text\n", "b.md": "# B\n"})
+                raw = bytearray(path.read_bytes())
+                stored = name.encode("utf-8")
+                self.assertEqual((bytes(raw[30:30 + len(stored)]), len(other)), (stored, len(stored)))      # the first header of the file
+                raw[30:30 + len(stored)] = other
+                path.write_bytes(raw)
+                found = container.read(path, container.Limits())
+                self.assertEqual(sorted(found.files), sorted([name, "b.md"]))
+                self.assertEqual(container.read_file(found, name), b"# Text\n")
+                with container.open_zip(path) as archive:                                            # what a save reads
+                    self.assertEqual(archive.read("b.md"), b"# B\n")
+                out = self.root / f"out-{other.hex()}"
+                out.mkdir()
+                self.assertEqual(container.unpack(found, out, route.place), [])
+                self.assertEqual((out / name).read_bytes(), b"# Text\n")
+
+    def test_a_header_that_is_not_there_is_still_an_error(self):
+        for name, at, wrong in (("index.md", 0, b"nope"), ("caf\u00e9.md", 33, b"\xff\xff")):              # the second: marked as UTF-8, and it is not
+            with self.subTest(name=name):
+                path = self.pack({name: "# Text\n"})
+                raw = bytearray(path.read_bytes())
+                raw[at:at + len(wrong)] = wrong
+                path.write_bytes(raw)
+                found = container.read(path, container.Limits())
+                with self.assertRaises(container.MdzError) as caught:
+                    container.read_file(found, name)
+                self.assertEqual(caught.exception.code, "ERR_ZIP_INVALID")
+
     def test_what_windows_cannot_hold_stays_in_the_archive(self):
         found = container.read(self.pack({"CON.md": "x", "index.md": "y"}), container.Limits())
         self.assertEqual([name for name, _ in container.unpack(found, self.root, route.place)], ["CON.md"])
@@ -363,6 +395,82 @@ class Commands(Runs):
         self.run_pdfmd("x.mdz", "--entry", "a.md", "--to", "html", "-o", "o")
         self.assertIn("A", (self.work / "o" / "x.html").read_text(encoding="utf-8"))
         self.assertTrue((self.work / "x.html").is_file() and (self.work / "x.tex").is_file())
+
+
+class WithoutAName(Runs):
+    """A bare `pdfmd` and `pdfmd NAME` find an archive where no Markdown file answers."""
+
+    TEXT = "# {}\n\nText.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.env["PATH"] = str(self.home)                                    # no Pandoc: the built-in renderer is enough here
+
+    def made(self) -> list[str]:
+        return sorted(path.name for path in self.work.iterdir() if path.suffix == ".pdf")
+
+    def test_the_only_archive_of_a_folder(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "report.mdz")
+        self.assertIn("bare pdfmd builds report.mdz", self.run_pdfmd("--which"))
+        said = self.run_pdfmd("--no-stamp")
+        self.assertIn("AUTO MDZ   report.mdz", said)
+        self.assertEqual(self.made(), ["report.pdf"])
+
+    def test_a_bare_run_keeps_its_options(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "Two Words.MDZ")
+        self.run_pdfmd("-o", "made.pdf", "--quiet")
+        self.assertEqual(self.made(), ["made.pdf"])
+
+    def test_the_record_of_a_bare_run(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "report.mdz")
+        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "--json"], cwd=self.work, env=self.env, capture_output=True, text=True, encoding="utf-8",
+                              stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("report.pdf", json.dumps(json.loads(done.stdout)))
+
+    def test_markdown_comes_first(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "report.mdz")
+        (self.work / "notes.md").write_text(self.TEXT.format("Notes"), encoding="utf-8")
+        self.run_pdfmd()
+        self.assertEqual(self.made(), ["notes.pdf"])
+        self.assertIn("report.mdz", self.run_pdfmd("--which", "report"))
+        (self.work / "report.md").write_text(self.TEXT.format("Report"), encoding="utf-8")
+        self.assertIn("report.md\n", self.run_pdfmd("--which", "report"))
+
+    def test_a_name_without_its_ending(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "Report.v2.mdz")
+        (self.work / "report.v2 old.md").write_text(self.TEXT.format("Old"), encoding="utf-8")      # begins so: a guess, and an exact name goes before it
+        self.run_pdfmd("report.v2")
+        self.assertEqual(self.made(), ["Report.v2.pdf"])
+        self.assertIn("ARCHIVE", self.run_pdfmd("report.v2", "--check"))
+
+    def test_what_is_no_name_of_an_archive(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "report.mdz")
+        for name in ("report.md", "rep", "rep*", "report.docx"):
+            with self.subTest(name=name):
+                self.assertNotIn("ARCHIVE", self.run_pdfmd(name, status=1))
+        self.assertEqual(self.made(), [])
+
+    def test_several_archives(self):
+        for age, name in enumerate(("draft of it.mdz", "report.mdz", "other.mdz")):
+            path = self.pack({"index.md": self.TEXT.format(name)}, name)
+            os.utime(path, (1_700_000_000 + age, 1_700_000_000 + age))
+        said = self.run_pdfmd()
+        self.assertEqual(self.made(), ["other.pdf"])
+        self.assertIn("report.mdz", said)                                    # the others are named
+        said = self.run_pdfmd("--no-auto", "priority", status=1)
+        self.assertIn("Name one of them", said)
+
+    def test_other_commands_open_nothing(self):
+        self.pack({"index.md": self.TEXT.format("One")}, "report.mdz")
+        for command in ("--kits", "--show-config", "--version"):
+            with self.subTest(command=command):
+                self.assertNotIn("ARCHIVE", self.run_pdfmd(command))
+
+    def test_the_question_about_foreign_code_stays(self):
+        self.pack({"index.md": self.TEXT.format("One"), "filters/f.lua": "return {}\n",
+                   ".pdfmd/config.yaml": "options:\n  lua-filters: [filters/f.lua]\n"}, "report.mdz")
+        self.assertEqual(self.run_pdfmd("report.mdz").count("mdz-code"), self.run_pdfmd().count("mdz-code"))
 
 
 class Code(Runs):
