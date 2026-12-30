@@ -425,6 +425,7 @@ class Core:
         self.history_keep_failed = history_keep_failed    # failed builds kept in .hst (... reads user config)
         self.history_cache = None               # in-memory history metadata/change cache (history.py)
         self.history_failures: dict[str, dict[str, str]] = {}  # last copy failure per project file (keeps.failed)
+        self.history_in_git: set[str] = set()   # the files whose versions went to the git branch the last time
         self.history_last_mono: dict[str, float] = {}          # monotonic timestamp of last version kept per file
 
     # ---- dispatch ---------------------------------------------------------------------------------------------------------------
@@ -1382,6 +1383,7 @@ HISTORY_ROUTES = {
     ("GET", "/api/history"): "list_versions",
     ("POST", "/api/history"): "keep_now",
     ("PUT", "/api/history/name"): "name_version",
+    ("POST", "/api/history/git"): "use_git",
     ("GET", "/api/history/text"): "version_text",
 }
 

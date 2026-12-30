@@ -165,7 +165,7 @@
       const r = await fetch(url, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: stop ? stop.signal : undefined });
       const j = await r.json().catch(e => { if (stop && stop.signal.aborted) throw e; return { error: r.statusText || "no answer", code: "bad_answer" }; });
       if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; e.code = j.code; e.answer = j; throw e; }
-      if (j.keeps && j.keeps.warning) window.dispatchEvent(new CustomEvent("colophon-keeps", { detail: j.keeps.warning }));        // few automatic versions are left (a save, a build)
+      if (j.keeps && j.keeps.warning) window.dispatchEvent(new CustomEvent("colophon-keeps", { detail: j.keeps.warning }));        // few automatic versions are left, or the versions went to git for the first time (a save, a build)
       return j;
     } finally { if (timer) clearTimeout(timer); }
   }
@@ -245,6 +245,7 @@
     history: (p, before) => call("GET", "/api/history?path=" + encodeURIComponent(p) + (before ? "&before=" + encodeURIComponent(before) : "")),
     historyText: (p, id) => call("GET", "/api/history/text?path=" + encodeURIComponent(p) + "&id=" + encodeURIComponent(id)),
     keepVersion: (p, text) => call("POST", "/api/history", { path: p, text }), nameVersion: (p, id, name) => call("PUT", "/api/history/name", { path: p, id, name }),
+    useGit: p => call("POST", "/api/history/git", { path: p }),                  // starts a repository in the project's folder, after the person said so
     checks: async () => ({ note: "Checks are not connected to the core yet.", items: [] }),
     words: async () => { try { const r = await fetch("words/en.json"); return r.ok ? await r.json() : F.words.en; } catch { return F.words.en; } },      // what the first window says
     // The programs pdfmd can use (js/setup.js): the list with its folder and queue; what of it is on this computer (slower: each one is started once); the downloads
@@ -291,7 +292,7 @@
     const q = demoQueue.find(x => x.state === "fetching") || demoQueue.find(x => x.state === "waiting"); if (!q) return;
     q.state = "fetching"; q.done = Math.min(q.total, q.done + 4 * MB); if (q.done === q.total) q.state = "done";
   };
-  const demoKept = Object.create(null), demoVersions = p => (demoKept[p] = demoKept[p] || (p === "report.md" ? F.history.versions : []).map(({ ago, ...v }) => ({ ...v, when: new Date(Date.now() - ago * 6e4).toISOString() })));
+  let demoGit = false; const demoKept = Object.create(null), demoVersions = p => (demoKept[p] = demoKept[p] || (p === "report.md" ? F.history.versions : []).map(({ ago, ...v }) => ({ ...v, when: new Date(Date.now() - ago * 6e4).toISOString() })));
   const fixture = {
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
@@ -328,7 +329,8 @@
     setSetting: (key, raw) => { const r = validate(key, raw); if (r.value != null) store.set("set." + key, r.value); return later(r); },          // PUT /settings/KEY
     clearSetting: key => store.set("set." + key, undefined),                    // back to the default, also when a later version has another one
     // GET /history?path=, GET /history/text, POST /history, PUT /history/name: the sample's versions, with the text of each; `ago`: how many minutes old
-    history: p => later({ versions: demoVersions(p).map(({ body, ...v }) => ({ ...v })), more: false, keeps: { copies: true, minutes: 15, beforeBuild: true, failed: null } }),
+    history: p => later({ versions: demoVersions(p).map(({ body, ...v }) => ({ ...v })), more: false, keeps: { copies: true, minutes: 15, beforeBuild: true, failed: null, branch: demoGit ? "pdfmd/history" : null, offerGit: !demoGit } }),
+    useGit: p => { demoGit = true; return later({ path: p, kept: false, version: null, keeps: { failed: null, warning: null } }); },
     historyText: (p, id) => { const v = demoVersions(p).find(v => v.id === id); return v ? later({ text: v.body }) : Promise.reject(Object.assign(new Error("No version matches that id."), { status: 404 })); },
     keepVersion: (p, text) => {
       const all = demoVersions(p), same = all[0] && all[0].body === text, v = same ? all[0] : { id: "copy:" + (all.length + 1), when: new Date().toISOString(), source: "copy", title: null, text: true, build: null, body: text,

@@ -97,7 +97,7 @@
     }
     const toNow = () => S.at !== "now" && S.against === "now";
     function choose(id) {
-      if (S.busy) return;
+      if (S.busy) return; S.asking = false;
       if (S.pick) { S.pick = false; if (id !== S.at) S.against = id; return show(); }
       if (id === "now") S.against = "before"; else if (S.at === "now" || S.against === id) S.against = "now";
       S.at = id; S.listOpen = false; clearTimeout(saidTimer); S.said = null; return show(true);
@@ -156,6 +156,11 @@
     async function keepOne() {
       if (!same()) return anew(); const mine = S; try { await api.keepVersion(S.path, S.now); } catch (e) { app.toast(e.message); return; }
       if (S === mine) await load(++asked);
+    }
+    async function startGit() {              // after the question in the strip: a repository in the project's folder, and the text as its first version
+      if (!same()) return anew(); const mine = S; S.asking = false; S.busy = true; strip();
+      try { await api.useGit(S.path); app.toast(W("gitStarted")); } catch (e) { app.toast(e.message); }
+      if (S !== mine) return; S.busy = false; await load(++asked);
     }
     function naming(v) {
       const mine = S, path = S.path, r = row(v.id), title = r.querySelector(".t"), input = el("input", { type: "text", value: v.title || "", placeholder: W("nameHint"), ariaLabel: W("nameHint") }); let done = false;
@@ -228,6 +233,7 @@
       const old = box.querySelector(".hvStrip"); if (!old) return; const all = S.diff ? S.diff.changes.length : 0, out = [], says = (t, kind = "") => { const s = el("span", { className: "hvSaid " + kind }, t); s.setAttribute("role", "status"); return s; };
       const gap = el("span", { className: "grow" });
       if (S.stop) out.push(says(W("notKeptNow", { why: S.stop }), "bad"), gap, button(W("cancel"), () => { S.stop = null; strip(); front(S.n, false); }), button(W("restoreAnyway"), () => { S.stop = null; restoreAll(true); }));
+      else if (S.asking) out.push(says(W("askGit")), gap, button(W("cancel"), () => { S.asking = false; strip(); front(S.n, false); }), button(W("startGit"), startGit));
       else if (S.pick) out.push(says(W("pick")), gap, button(W("cancel"), () => { S.pick = false; strip(); front(S.n, false); }));
       else if (S.state === "ready" && !S.versions.length) out.push(says(W(S.keeps?.copies || S.keeps?.minutes || S.keeps?.beforeBuild ? "nothing" : "nothingOff")), gap, button(W("keepNow"), keepOne));
       else if (S.state === "ready" && !S.gone) {
@@ -250,8 +256,9 @@
     function foot() {
       const k = S.keeps, failed = k && k.failed; if (!k) return [];
       if (failed) return [icon("warn"), el("span", { className: "warn" }, W("notKept", { why: failed.message || failed.code })), button(W("tryAgain"), keepOne, "link")];
-      const every = k.minutes > 0 ? "Time" : k.minutes < 0 ? "Save" : ""; if (!every && !k.beforeBuild) return [W("off")];
-      return [W("kept" + (every + (k.beforeBuild ? "Build" : "")), { n: k.minutes })];
+      const every = k.minutes > 0 ? "Time" : k.minutes < 0 ? "Save" : "", kept = every || k.beforeBuild ? W("kept" + (every + (k.beforeBuild ? "Build" : "")), { n: k.minutes }) : W("off");
+      if (k.branch) return [kept, el("span", { title: W("inGitTip") }, W("inGit", { branch: k.branch }))];
+      return k.offerGit && !app.locked() ? [kept, button(W("offerGit"), () => { if (S.busy) return; S.pick = false; S.stop = null; S.asking = true; strip(); }, "link")] : [kept];
     }
     function draw() {
       if (S.naming) return;                 // a name is being typed: all is drawn when that is done, and closing the view keeps it
@@ -267,7 +274,7 @@
     // ---------- the keys: true = taken ----------
     function key(e) {
       if (!S || e.target.closest?.("input")) return false;
-      if (e.key === "Escape") { if (S.pick) { S.pick = false; draw(); front(S.n, false); } else if (S.listOpen) { S.listOpen = false; draw(); front(S.n, false); } else close(); return true; }
+      if (e.key === "Escape") { if (S.asking) { S.asking = false; strip(); front(S.n, false); } else if (S.pick) { S.pick = false; draw(); front(S.n, false); } else if (S.listOpen) { S.listOpen = false; draw(); front(S.n, false); } else close(); return true; }
       const at = e.target.closest?.(".hvRow"); if (!at) return false;
       const list = [...box.querySelectorAll(".hvRow")], to = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (to) { const next = list[list.indexOf(at) + to]; if (next) { if (S.pick) next.focus(); else choose(next.dataset.id); next.scrollIntoView?.({ block: "nearest" }); } return true; }

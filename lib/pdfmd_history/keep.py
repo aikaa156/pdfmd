@@ -1,4 +1,5 @@
-"""Automatic and explicit version copies in `.backups/` for the studio server.
+"""Automatic and explicit versions for the studio server: commits of the branch `pdfmd/history` in a git repository (`branch.py`, the setting
+`history-git`), copies in `.backups/` everywhere else and whenever git does not take one.
 
 Uses the single writing, naming, containment and retention mechanism of `pdfmd_history` (`record.py` and
 `backups.py`): never overwrites an existing snapshot, finds the newest version from directory metadata without
@@ -24,19 +25,23 @@ from pathlib import Path
 
 from pdfmd_base import UsageError, bound, core
 
-from . import backups, hst, record
+from . import backups, branch, hst, record
 
 # Defaults of the user-only settings `options.history-minutes` and `options.history-before-build`.
 # `history-minutes`: 15 by default; 0 = none by time; negative = at every save.
 # `history-before-build`: on by default.
 # `history-keep`: the newest 50 automatic copies of a text stay; 0 = none are made, negative = all stay.
 # `history-warn-percent`: say so once when 20 % of them are left; 0 or negative = never.
+# `history-git`: in a git repository the versions are commits of a branch of their own; off = copies there too.
+# `history-picture-mb`: a picture above this size stays out of them; 0 = no picture goes in, negative = every one.
 # `history-keep-failed`: the newest 20 failed studio builds stay in `.hst`; 0 = none recorded, negative = all stay.
 HISTORY_MINUTES = 15
 HISTORY_BEFORE_BUILD = True
 HISTORY_KEEP = 50
 HISTORY_WARN_PERCENT = 20
 HISTORY_KEEP_FAILED = 20
+HISTORY_GIT = True
+HISTORY_PICTURE_MB = 10
 
 
 class _OutsideProject(Exception):
@@ -51,6 +56,11 @@ class KeepResult:
     failure: dict[str, str] | None = None
     checked: bool = False
     warning: dict | None = None
+    ident: str | None = None         # the version's id where it is not a copy at `path`
+    age: float | None = None         # seconds since the newest version, when that is why none was kept
+
+    def version_id(self, document: Path) -> str | None:
+        return self.ident or (copy_id(self.path, document) if self.path is not None else None)
 
 
 def _now() -> datetime:
@@ -104,6 +114,20 @@ def history_keep_failed() -> int:
     if number is None or not math.isfinite(number):
         return HISTORY_KEEP_FAILED
     return int(number)
+
+
+def history_git() -> bool:
+    """Read `history-git` from the person's own config only."""
+    raw = core.config_options().get("history-git") if bound() is not None else None
+    parsed = core.option_flag(raw) if raw is not None else None
+    return HISTORY_GIT if parsed is None else parsed
+
+
+def history_picture_bytes() -> float:
+    """Read `history-picture-mb` from the person's own config only, as bytes (negative = no limit)."""
+    number = core.option_flag_number(core.config_options().get("history-picture-mb")) if bound() is not None else None
+    megabytes = HISTORY_PICTURE_MB if number is None or not math.isfinite(number) else number
+    return megabytes * 1024 * 1024
 
 
 def copy_id(path: Path, document: Path, prefix: str = "") -> str:
@@ -300,6 +324,50 @@ def _same_notice(backup_dir: Path, options: dict) -> None:
         core.backup_notice(backup_dir, options)
 
 
+# The pictures that were named as too large, once each while pdfmd runs.
+_NAMED: set[str] = set()
+_REASON = {"save": "before a save", "build": "before a build", "explicit": "kept on request"}
+
+
+def keep_in_git(document: Path, texts: dict[Path, bytes], metadata_files: list[Path], mode: str) -> tuple[KeepResult, tuple[Path, ...]] | None:
+    """One version of `document` with `texts` (path -> bytes, the document among them) on the git branch, and those of `texts` that git did not take.
+
+    None when the versions of this folder are copies, or git did not take this one."""
+    if not history_git():
+        return None
+    limit = history_picture_bytes()
+    kept = branch.keep(document, texts, metadata_files, f"{document.name}: {_REASON[mode]}", _now(), largest=limit)
+    if kept is None:
+        return None
+    warning = None
+    large = [path for path in kept.too_big if str(path) not in _NAMED] if limit > 0 else []
+    if kept.begun:
+        spot = branch.look(document.parent)
+        name = spot.branch if spot is not None else ""
+        warning = {"kind": "branch", "file": document.name, "branch": name,
+                   "message": f"The versions of {document.name} are now commits of the git branch {name}. Your own branch and files are not touched; "
+                              "`git push --all` would send this branch along."}
+    elif large:
+        _NAMED.add(str(large[0]))
+        megabytes = f"{limit / 1024 / 1024:g}"
+        warning = {"kind": "picture", "file": large[0].name, "limit": megabytes,
+                   "message": f"{large[0].name} is larger than {megabytes} MB and stays out of the versions; to keep it, raise `history-picture-mb` (pdfmd --setup)."}
+    return KeepResult(kept=kept.made, checked=True, ident=f"history:{kept.commit}", warning=warning), kept.left
+
+
+def _young_in_git(document: Path, minutes: float, last_monotonic: float | None) -> float | None:
+    """The age in seconds of the newest version on the git branch when it is younger than `minutes`, else None."""
+    if minutes <= 0 or not history_git():
+        return None
+    newest = branch.log(document, 1)
+    if not newest:
+        return None
+    age = _now().timestamp() - newest[0].when
+    if age < 0:                      # it says it is from the future: a clock that was wrong
+        age = _monotonic() - last_monotonic if last_monotonic is not None else math.inf
+    return age if age < minutes * 60 else None
+
+
 def keep_version(
     document: Path,
     metadata_files: list[Path],
@@ -310,8 +378,9 @@ def keep_version(
     before_build: bool | None = None,
     project_root: Path | None = None,
     last_monotonic: float | None = None,
+    git: bool = True,
 ) -> KeepResult:
-    """Keep a byte-for-byte snapshot of `document` in its backup folder according to `mode`.
+    """Keep the bytes of `document` as a version, according to `mode`: on the branch of its git repository, else (or with `git` off) as a copy in its backup folder.
 
     `mode`:
       - `"save"`: pre-save periodic snapshot (`minutes`: 0 = none, negative = every save, >0 = when older than N min
@@ -332,7 +401,16 @@ def keep_version(
     try:
         options = _resolve_options(document, metadata_files)
         limit, percent = history_limits()
-        if mode in ("save", "build") and (options["keep"] == 0 or limit == 0):
+        if mode in ("save", "build") and options["keep"] == 0:
+            return KeepResult(kept=False, checked=False)
+        if git:
+            age = _young_in_git(document, eff_minutes, last_monotonic) if mode == "save" else None
+            if age is not None:
+                return KeepResult(kept=False, age=age)
+            in_git = keep_in_git(document, {document: document.read_bytes() if data is None else data}, metadata_files, mode)
+            if in_git is not None:
+                return in_git[0]
+        if mode in ("save", "build") and limit == 0:         # it counts the copies alone
             return KeepResult(kept=False, checked=False)
         resolved_root = project_root.resolve() if project_root is not None else None
         allowed, backup_dir = backup_dir_allowed(document, options, resolved_root)

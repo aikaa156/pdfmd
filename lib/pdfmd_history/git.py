@@ -211,7 +211,8 @@ class Contents:
     def __init__(self) -> None:
         self._process: subprocess.Popen | None = None
         self._path: Path | None = None
-        self._names: dict[str, str] = {}
+        self._names: dict[str, str] | None = None
+        self._begun = False
         self._limit: float | None = None
 
     def __enter__(self) -> "Contents":
@@ -233,9 +234,8 @@ class Contents:
         process.wait()
 
     def _begin(self, path: Path) -> None:
-        self._end()
-        self._path, self._names = path, _names(path)[0]
-        call = _call(path.parent, None) if self._names else None
+        self._begun = True
+        call = _call(path.parent, None)
         if call is None:
             return
         command, env, self._limit = call
@@ -245,13 +245,19 @@ class Contents:
         except OSError:
             self._process = None
 
-    def read(self, path: Path, commit: str) -> bytes | None:
-        """The bytes of `path` at `commit` (its full hash), or None."""
+    def read(self, path: Path, commit: str, name: str | None = None) -> bytes | None:
+        """The bytes of `path` at `commit` (its full hash), or None. `name`: what it is called there, when that is known (a version of `branch.py`)."""
         if path != self._path:
-            self._begin(path)
-        name = self._names.get(commit)
+            self._end()
+            self._path, self._names, self._begun = path, None, False
+        if name is None:
+            if self._names is None:
+                self._names = _names(path)[0]
+            name = self._names.get(commit)
         if name is None or "\n" in name:                     # one question is one line
             return show_bytes(path, commit)
+        if not self._begun:
+            self._begin(path)
         process = self._process
         if process is None:
             return None

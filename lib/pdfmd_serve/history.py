@@ -1,7 +1,7 @@
 """History routes, version naming, failed-build recording and automatic `.backups/` version keeping of
 `pdfmd --serve` and `pdfmd --api`.
 
-Handles `GET /api/history`, `POST /api/history`, `PUT /api/history/name` and `GET /api/history/text`, plus
+Handles `GET /api/history`, `POST /api/history`, `PUT /api/history/name`, `POST /api/history/git` and `GET /api/history/text`, plus
 pre-save (`history-minutes`), pre-build (`history-before-build`) snapshot keeping and studio failed-build
 recording (`history-keep-failed`)."""
 
@@ -161,6 +161,10 @@ def keep_before_save(studio, path: Path, name: str, old_bytes: bytes) -> dict:
     from pdfmd_history.keep import keep_version
 
     minutes, _ = effective_settings(studio)
+    last = studio.history_last_mono.get(name)
+    young = minutes > 0 and last is not None and time.monotonic() - last < minutes * 60
+    if young and name in studio.history_in_git:
+        return {"failed": studio.history_failures.get(name), "warning": None}
     result = keep_version(
         path,
         _metadata_for(path, old_bytes),
@@ -168,16 +172,25 @@ def keep_before_save(studio, path: Path, name: str, old_bytes: bytes) -> dict:
         mode="save",
         minutes=minutes,
         project_root=studio.root,
-        last_monotonic=studio.history_last_mono.get(name),
+        last_monotonic=last,
+        git=not young,                                       # the last one was a copy a moment ago: git, which did not take it, is not asked again
     )
-    if result.kept:
-        studio.history_last_mono[name] = time.monotonic()
+    (studio.history_in_git.add if result.ident is not None or result.age is not None else studio.history_in_git.discard)(name)
+    if result.kept or result.age is not None:                # with the newest one's age known, the next saves need not ask git for it
+        studio.history_last_mono[name] = time.monotonic() - (result.age or 0)
     if result.failure is not None:
         studio.history_failures[name] = result.failure
         return {"failed": result.failure, "warning": result.warning}
     if result.checked:
         studio.history_failures.pop(name, None)
     return {"failed": studio.history_failures.get(name), "warning": result.warning}
+
+
+def _keeps_any(path: Path, metadata: list[Path]) -> bool:
+    """Whether the document's own `backup: {keep: 0}` does not say that nothing of it is kept."""
+    from pdfmd_history.keep import _resolve_options
+
+    return _resolve_options(path, metadata)["keep"] != 0
 
 
 def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
@@ -196,7 +209,7 @@ def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
         _, before_build = effective_settings(studio)
         if not before_build:
             return keeps, None
-        from pdfmd_history.keep import copy_id, keep_version
+        from pdfmd_history.keep import keep_in_git, keep_version
 
         if kind_of(source.name) == "markdown":
             _, raw_files = studio.pdf_of(source)
@@ -212,13 +225,34 @@ def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
             seen.add(name)
             targets.append((studio.root / name, name))
 
-        for file_path, file_name in targets:
+        texts: dict[Path, bytes] = {}
+        for file_path, _ in targets:
             try:
                 raw = file_path.read_bytes()
             except OSError:
                 continue
-            if is_binary(raw):
+            if not is_binary(raw):
+                texts[file_path] = raw
+        # In a git repository the document and its parts are one version; what git does not take (a file it ignores) is copied below.
+        main = studio.root / source_name if source_name is not None else None
+        apart = set(texts)
+        if main in texts:
+            settings = {found: None for path, raw in texts.items() for found in _metadata_for(path, raw)}
+            in_git = keep_in_git(main, texts, list(settings), "build") if _keeps_any(main, list(settings)) else None
+            if in_git is not None:
+                result, left = in_git
+                apart = set(left)
+                built_version, keeps["warning"] = result.ident, result.warning
+                for file_path, file_name in targets:
+                    if file_path in texts and file_path not in apart:
+                        studio.history_failures.pop(file_name, None)
+                        studio.history_in_git.add(file_name)
+                        studio.history_last_mono[file_name] = time.monotonic()
+
+        for file_path, file_name in targets:
+            if file_path not in apart:
                 continue
+            raw = texts[file_path]
             result = keep_version(
                 file_path,
                 _metadata_for(file_path, raw),
@@ -226,11 +260,12 @@ def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
                 mode="build",
                 before_build=True,
                 project_root=studio.root,
+                git=False,
             )
             if result.kept:
                 studio.history_last_mono[file_name] = time.monotonic()
-            if file_name == source_name and result.path is not None:
-                built_version = copy_id(result.path, file_path)
+            if file_name == source_name:
+                built_version = result.version_id(file_path)
             if result.failure is not None:
                 studio.history_failures[file_name] = result.failure
                 keeps["failed"] = keeps["failed"] or result.failure
@@ -383,7 +418,7 @@ def list_versions(studio, query: dict, body: dict) -> tuple[int, dict]:
         )
     except KeyError:
         raise ApiError(404, "no_version", "No version matches `before`.") from None
-    return 200, {"path": name, "versions": versions, "keeps": _studio_keeps(studio, path, name, keeps), "more": more}
+    return 200, {"path": name, "versions": versions, "keeps": {**_studio_keeps(studio, path, name, keeps), "offerGit": _offers_git(studio)}, "more": more}
 
 
 def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
@@ -392,7 +427,7 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
     from pdfmd_base import UsageError
     from pdfmd_history import hst
     from pdfmd_history.keep import copy_id, keep_version
-    from pdfmd_history.listing import describe_copy
+    from pdfmd_history.listing import describe_copy, describe_version
 
     if body.keys() - {"path", "text"}:
         raise ApiError(400, "body", "`POST /api/history` takes `path` and an optional `text`")
@@ -432,6 +467,10 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
         studio.history_failures.pop(name, None)
         if result.kept:
             studio.history_last_mono[name] = time.monotonic()
+        if result.ident is not None:
+            studio.history_in_git.add(name)
+            version = describe_version(path, metadata, result.ident, project_root=studio.root, cache=_cache(studio))
+            return 200, {"path": name, "kept": result.kept, "version": version, "keeps": {"failed": None, "warning": result.warning}}
         title = None
         try:
             hst_path, doc_tag = _hst_location(studio, path, metadata)
@@ -454,7 +493,7 @@ def name_version(studio, query: dict, body: dict) -> tuple[int, dict]:
     """
     from pdfmd_base import UsageError
     from pdfmd_history import hst
-    from pdfmd_history.keep import being_named, classify_failure, copy_id, keep_version
+    from pdfmd_history.keep import being_named, classify_failure, keep_version
     from pdfmd_history.listing import VersionNotFound, _collect_candidates, describe_version
 
     if body.keys() - {"path", "id", "name"}:
@@ -507,7 +546,7 @@ def name_version(studio, query: dict, body: dict) -> tuple[int, dict]:
                 raise ApiError(status, result.failure["code"], result.failure["message"], keeps={"failed": result.failure})
             if result.kept:
                 studio.history_last_mono[name] = time.monotonic()
-            target_id = copy_id(result.path, path)
+            target_id = result.version_id(path)
         else:
             candidates, _ = _collect_candidates(
                 path,
@@ -553,6 +592,48 @@ def name_version(studio, query: dict, body: dict) -> tuple[int, dict]:
     except VersionNotFound:
         raise ApiError(404, "no_version", "No version matches that id.") from None
     return 200, {"path": name, "version": version}
+
+
+_NOT_BEGUN = {
+    "held": (403, "This file came from somebody else: git is not started in it."),
+    "there": (409, "There is a git repository here already."),
+    "no_git": (501, "git is not installed."),
+    "place": (403, "This folder holds too much for a repository: open a folder of its own for the text."),
+    "cloud": (403, "Another program carries this folder to a cloud, which can spoil a git repository."),
+}
+
+
+def _offers_git(studio) -> bool:
+    """Whether the History window may offer to start a repository in the project's folder."""
+    from pdfmd_history import branch
+    from pdfmd_history.keep import history_git
+
+    return not _blocked(studio) and studio.archive is None and history_git() and branch.why_not_begin(studio.root) is None
+
+
+def use_git(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`POST /api/history/git {"path": NAME}`: starts a git repository in the project's folder (the person asked for it) and keeps the first version of the
+    text there. No file is added to the person's own branch, and no commit made on it."""
+    from pdfmd_history import branch
+    from pdfmd_history.keep import history_git
+
+    if body.keys() - {"path"}:
+        raise ApiError(400, "body", "`POST /api/history/git` takes `path`")
+    path, name = studio.resolve(body.get("path"))
+    if not path.is_file():
+        raise ApiError(404, "no_file", f"{name} is not a file of this project")
+    with studio.lock:
+        if _blocked(studio) or studio.archive is not None:
+            raise ApiError(403, "place", "The versions of this text do not go to git.")
+        if not history_git():
+            raise ApiError(409, "off", "The setting history-git is off.")
+        reason = branch.why_not_begin(studio.root)
+        if reason is not None:
+            status, message = _NOT_BEGUN[reason]
+            raise ApiError(status, reason, message)
+        if not branch.begin(studio.root):
+            raise ApiError(500, "git", "git could not start a repository in this folder.")
+    return keep_now(studio, query, {"path": body["path"]})
 
 
 def version_text(studio, query: dict, body: dict) -> tuple[int, dict]:

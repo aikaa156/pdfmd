@@ -576,7 +576,7 @@ class RetentionAndSafety(KeepFixture):
         def untracked():
             return subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=self.root, capture_output=True, text=True, encoding="utf-8").stdout
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
-        self.write_config("options:\n  history-minutes: -1\n")
+        self.write_config("options:\n  history-git: off\n  history-minutes: -1\n")
         self.make("report.md", "# v0\n")
         self.make("part/other.md", "# v0\n")
         self.make("part/.backups/other.md.submitted.bak", "# mine\n")
@@ -963,7 +963,7 @@ class SettingsAndCliJson(KeepFixture):
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         data = json.loads(done.stdout)
-        self.assertEqual(set(data["keeps"]), {"copies", "keep", "git", "minutes", "beforeBuild", "automatic", "failed"})
+        self.assertEqual(set(data["keeps"]), {"copies", "keep", "git", "branch", "minutes", "beforeBuild", "automatic", "failed"})
         self.assertFalse(data["keeps"]["copies"])
         self.assertEqual(data["keeps"]["minutes"], 25)
         self.assertFalse(data["keeps"]["beforeBuild"])

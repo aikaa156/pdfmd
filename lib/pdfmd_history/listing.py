@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pdfmd_base import UsageError
 
-from . import backups, git, hst, keep as history_keep, record
+from . import backups, branch, git, hst, keep as history_keep, record
 from .change import normalize_text, summarize_change
 
 _PDF_IN_NOTE_RE = re.compile(r"`([^`/\\\r\n]+\.pdf)`", re.IGNORECASE)
@@ -45,12 +45,13 @@ class _TextMeta:
 class _Candidate:
     ident: str
     when: float
-    source: str                                  # copy | commit | build
+    source: str                                  # copy | history (a version on the git branch) | commit | build
     title: str | None = None
     path: Path | None = None
     commit: str = ""
     build: dict | None = None
     document: Path | None = None
+    name: str | None = None                      # history: what the document is called in the repository
 
 
 class HistoryCache:
@@ -312,6 +313,16 @@ def _collect_candidates(
         for path in copy_paths
     ]
 
+    # The versions kept on the git branch stand among the copies: they are the same thing in another place.
+    is_git = include_git and not git._held(document.parent) and git.in_repository(document.parent)
+    spot = branch.look(document.parent) if is_git else None
+    kept_in_git = [
+        _Candidate(ident=f"history:{id_prefix}{commit.full}", when=commit.when, source="history", commit=commit.full, document=document,
+                   name=branch.name_in(spot, document))
+        for commit in (branch.log(document, spot=spot) if spot is not None else [])
+    ]
+    copies = _merge_streams(copies, [], kept_in_git)
+
     # 3. Attach .hst builds to their backup copies; leave unmatched or later secondary builds as standalone build entries.
     #    Successful builds match by proximity; for failed builds targeting a copy, attach the earliest one so newer
     #    retries on the same copy remain strictly newest-first above it.
@@ -377,21 +388,18 @@ def _collect_candidates(
 
     # 4. Discover git commits (only when enabled, not held, and inside a repository).
     commits: list[_Candidate] = []
-    is_git = False
-    if include_git and not git._held(document.parent):
-        is_git = git.in_repository(document.parent)
-        if is_git:
-            for commit in git.log(document):
-                commits.append(
-                    _Candidate(
-                        ident=f"commit:{id_prefix}{commit.full}",
-                        when=commit.when,
-                        source="commit",
-                        title=commit.subject,
-                        commit=commit.full,
-                        document=document,
-                    )
+    if is_git:
+        for commit in git.log(document):
+            commits.append(
+                _Candidate(
+                    ident=f"commit:{id_prefix}{commit.full}",
+                    when=commit.when,
+                    source="commit",
+                    title=commit.subject,
+                    commit=commit.full,
+                    document=document,
                 )
+            )
 
     # 5. Apply custom version names from `.hst` (overrides commit subjects; names whose version is gone are ignored).
     if names:
@@ -406,6 +414,7 @@ def _collect_candidates(
         "copies": bool(options["enabled"] and options["keep"] != 0 and not options.get("_backup_dir_refused")),
         "keep": options["keep"],
         "git": is_git,
+        "branch": spot.branch if spot is not None and history_keep.history_git() and spot.free and branch.name_in(spot, document) else None,
         "minutes": minutes,
         "beforeBuild": before_build,
         "automatic": history_keep.automatic_state(document, backups.backup_directory(document, options), project_root=project_root),
@@ -437,8 +446,8 @@ def _read_normalized(candidate: _Candidate, contents: git.Contents) -> str | Non
             return normalize_text(raw.decode("utf-8-sig"))
         except UnicodeDecodeError:
             return None
-    if candidate.source == "commit" and candidate.document is not None and candidate.commit:
-        raw = contents.read(candidate.document, candidate.commit)
+    if candidate.source in ("commit", "history") and candidate.document is not None and candidate.commit:
+        raw = contents.read(candidate.document, candidate.commit, candidate.name)
         if raw is None:
             return None
         try:
@@ -483,7 +492,7 @@ def _load_meta(
         cache.put_file(key, meta)
         return meta
 
-    if candidate.source == "commit" and candidate.document is not None and candidate.commit:
+    if candidate.source in ("commit", "history") and candidate.document is not None and candidate.commit:
         key = (candidate.commit, str(candidate.document))
         cached = cache.get_commit(key)
         if cached is not None:
@@ -585,7 +594,7 @@ def _page(candidates: list[_Candidate], limit: int | None, before: str | None, c
         older_meta = meta_at(older_index) if older_index is not None else None
 
         same_text = (older_meta is not None and meta.content_hash == older_meta.content_hash)
-        if same_text and candidate.source == "copy" and effective_build is None and candidate.title is None:
+        if same_text and candidate.source in ("copy", "history") and effective_build is None and candidate.title is None:
             index += 1
             continue
 
@@ -693,8 +702,8 @@ def read_version_text(
             return normalize_text(raw.decode("utf-8-sig"))
         except UnicodeDecodeError as error:
             raise VersionTextUnavailable("The text of this version is not UTF-8 and cannot be read.") from error
-    if candidate.source == "commit" and candidate.commit:
-        raw = git.show_bytes(document, candidate.commit)
+    if candidate.source in ("commit", "history") and candidate.commit:
+        raw = (git if candidate.source == "commit" else branch).show_bytes(document, candidate.commit)
         if raw is None:
             raise VersionTextUnavailable("The text of this commit cannot be read.")
         if max_bytes is not None and len(raw) > max_bytes:
@@ -882,6 +891,7 @@ def cli_history_report(
             "copies": False,
             "keep": -1,
             "git": False,
+            "branch": None,
             "minutes": minutes,
             "beforeBuild": before_build,
             "automatic": {"count": 0, "limit": history_keep.history_limits()[0], "near": False},

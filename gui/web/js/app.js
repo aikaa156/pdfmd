@@ -1756,8 +1756,9 @@
     if (location.hash === "#result") return startResult();
     const told = new Set();        // a build says the same with every look at it
     window.addEventListener("colophon-keeps", e => {
-      const { file: name, count, limit } = e.detail, key = name + "\n" + count; if (told.has(key) || !S.words) return; told.add(key);
-      toast(S.words.history.fewLeft.replace("{{n}}", count).replace("{{all}}", limit).replace("{{file}}", () => name), 8000);
+      const { kind, file: name, count, limit, branch } = e.detail, key = [kind, name, count].join("\n"), words = S.words?.history; if (told.has(key) || !words) return; told.add(key);
+      const says = kind === "branch" ? words.branchBegun.replace("{{branch}}", () => branch) : kind === "picture" ? words.pictureOut.replace("{{limit}}", limit) : words.fewLeft.replace("{{n}}", count).replace("{{all}}", limit);
+      toast(says.replace("{{file}}", () => name), 8000);
     });
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;

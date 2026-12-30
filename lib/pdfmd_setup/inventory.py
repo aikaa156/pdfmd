@@ -277,6 +277,7 @@ OPTIONS: dict[str, str | Omitted] = {
     "history-keep": "options.history-keep", "history-keep-failed": "options.history-keep-failed",
     "history-lock-seconds": "options.history-lock-seconds",
     "history-warn-percent": "options.history-warn-percent",
+    "history-git": "options.history-git", "history-picture-mb": "options.history-picture-mb",
     "engine-card-timeout": "options.engine-card-timeout",
     "engine-error-scan-kib": "options.engine-error-scan-kib",
     "mdz-max-files": "options.mdz-max-files",

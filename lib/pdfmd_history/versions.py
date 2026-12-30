@@ -12,7 +12,7 @@ from pathlib import Path
 @dataclass
 class Version:
     when: float                                  # seconds since the epoch
-    kind: str                                    # backup | git | compile | partial | restore | note
+    kind: str                                    # backup | git | kept (on the branch of branch.py) | compile | partial | restore | note
     ref: str                                     # what `--history-diff REF` takes: a timestamp id, or a commit hash
     label: str                                   # the file name of a backup, the commit's subject
     summary: str = ""                            # what was compiled / who committed
@@ -41,9 +41,9 @@ def table(versions: list[Version], show_document: bool = False, width: int = 110
     """The numbered list a person reads."""
     rows = []
     for number, version in enumerate(versions, 1):
-        what = {"backup": "backup", "git": "git", "compile": "compiled", "restore": "restored",
+        what = {"backup": "backup", "git": "git", "kept": "kept", "compile": "compiled", "restore": "restored",
                 "note": "note", "partial": "partial"}[version.kind]
-        name = version.label if version.kind != "git" else f"{version.ref[:7]}  {version.label}"
+        name = version.label if version.kind not in ("git", "kept") else f"{version.ref[:7]}  {version.label}"
         extra = f"  {version.summary}" if version.summary else ""
         if show_document and version.document is not None:
             name = f"{version.document.name}: {name}"
@@ -62,7 +62,7 @@ def resolve(reference: str, versions: list[Version], differs=lambda version: Tru
     prefix of it), its file name, or a commit hash (4 digits or more). None when nothing matches; Ambiguous when
     several do."""
     word = reference.strip()
-    restorable = [version for version in versions if version.kind in ("backup", "git")]
+    restorable = [version for version in versions if version.kind in ("backup", "git", "kept")]
     if word.casefold() in ("latest", "previous", "last"):
         if word.casefold() == "latest":
             return restorable[0] if restorable else None
@@ -76,7 +76,7 @@ def resolve(reference: str, versions: list[Version], differs=lambda version: Tru
                  and digits.isascii() and digits.isdigit()
                  and timestamp_id(version.label).startswith(digits)]
     if not found and re.fullmatch(r"[0-9a-fA-F]{4,40}", word):
-        found = [version for version in restorable if version.kind == "git" and version.commit.startswith(word.lower())]
+        found = [version for version in restorable if version.kind in ("git", "kept") and version.commit.startswith(word.lower())]
     if len(found) > 1:
         raise Ambiguous(", ".join(version.label for version in found[:6]))
     return found[0] if found else None

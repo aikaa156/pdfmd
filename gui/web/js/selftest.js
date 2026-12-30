@@ -452,6 +452,11 @@
       said("Undo").click(); await sleep(40); check("History: its Undo brings the text back, and the line goes", S.editor.getText() === start && $("#historyNote").hidden);
       window.appCommand("file.history"); await shown(); check("History: the text before the restoring is a version", $$("#history .hvRow").length === 6, String($$("#history .hvRow").length));
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(20); check("History: Esc leaves it", !S.history.isOpen() && S.editor.getText() === start);
+      // git is offered under the list, and started only after its question
+      window.appCommand("file.history"); await shown(); const foot = () => $("#history .hvFoot").textContent, go = () => said("Keep Them in Git…"); go().click(); const asks = text().includes("Start a git repository") && !!said("Start Git");
+      said("Cancel").click(); check("History: git is offered under the list, and asked about first", asks && !!go() && !text().includes("Start a git") && !foot().includes("pdfmd/history"), text() + " / " + foot());
+      go().click(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); check("... Esc takes the question away, not the view", S.history.isOpen() && !said("Start Git"));
+      go().click(); said("Start Git").click(); await soon(() => foot().includes("pdfmd/history")); check("... then the line says where the versions are", foot().includes("on the branch pdfmd/history") && !go(), foot()); await shown(); S.history.close();
       // what could put a wrong text in: the choice changes while the text is being kept, the newest version cannot be read, another file comes in front, an editor without the focus
       const real = { ...window.api }, version = window.FIXTURES.history.versions[0].body, open = async n => { window.appCommand("file.history"); await shown(n); }, row = id => $$("#history .hvRow").find(r => r.dataset.id === id);
       const again = async () => { S.history.close(); const t = S.editor.getText(); if (t !== start) S.editor.change([{ from: 0, to: t.length, insert: start }]); await sleep(20); };
@@ -653,7 +658,9 @@
     // the find bar
     { const say = count => { $("#toast").hidden = true; $("#toast").textContent = ""; window.dispatchEvent(new CustomEvent("colophon-keeps", { detail: { file: "a$&.md", count, limit: 50 } })); return $("#toast").textContent; };
       const first = say(40), again = say(40);
-      check("the notice that few automatic versions are left comes once", first.startsWith("40 of 50") && first.includes("a$&.md") && first.includes("history-keep") && again === "", first + "/" + again); $("#toast").hidden = true; }
+      check("the notice that few automatic versions are left comes once", first.startsWith("40 of 50") && first.includes("a$&.md") && first.includes("history-keep") && again === "", first + "/" + again); $("#toast").hidden = true;
+      const said = detail => { window.dispatchEvent(new CustomEvent("colophon-keeps", { detail })); return $("#toast").textContent; }, begun = said({ kind: "branch", file: "a.md", branch: "pdfmd/$&" }), large = said({ kind: "picture", file: "$&.png", limit: "10" });
+      check("... and so do the first version in git and a picture that is too large", begun.includes("on the branch pdfmd/$&.") && large.startsWith("“$&.png” is larger than 10 MB"), begun + "/" + large); $("#toast").hidden = true; }
     { const start = S.cur, order = [...S.tabs], bar = $("#find"), what = $("#findText"), by = $("#findBy"), says = () => $("#findSays").textContent, text = () => S.editor.getText(), sel = () => { const s = S.editor.selection(); return S.editor.slice(s.from, s.to); };
       const calm = async () => { await sleep(40); while (S.find.busy()) await sleep(20); await sleep(20); };
       const type = async (f, t) => { f.value = t; f.dispatchEvent(new Event("input")); await calm(); }, hit = async (f, key, more = {}) => { f.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); await calm(); };

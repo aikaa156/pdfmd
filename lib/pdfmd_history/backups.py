@@ -213,6 +213,9 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
         for commit in history.git.log(document):
             result.append(versions.Version(commit.when, "git", commit.short, commit.subject, commit.author,
                                            commit=commit.full, document=document))
+        from . import branch
+        for commit in branch.log(document):
+            result.append(versions.Version(commit.when, "kept", commit.short, commit.subject, "", commit=commit.full, document=document))
     return versions.sort_newest_first(result)
 
 
@@ -225,6 +228,13 @@ def version_text(version) -> str | None:
             return None
     if version.kind == "git" and version.document is not None:
         return history.git.show(version.document, version.commit)
+    if version.kind == "kept" and version.document is not None:
+        from . import branch
+        raw = branch.show_bytes(version.document, version.commit)
+        try:
+            return None if raw is None else raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return None
     return None
 
 
@@ -362,7 +372,7 @@ def history_view_command(args) -> int:
     except history.versions.Ambiguous as error:
         emit("error", "history-ambiguous", f"ERROR  {reference!r} matches several versions: {error}", file=sys.stderr)
         return 1
-    if version is None or version.kind not in ("backup", "git") or version.document is None:
+    if version is None or version.kind not in ("backup", "git", "kept") or version.document is None:
         emit("error", "history-version-missing", f"ERROR  no version of {', '.join(core.display_path(item) for item in documents)} matches {reference!r}"
               + (" (a recorded entry has no copy of the file to go back to)" if version is not None else "")
               + ". `pdfmd --history FILE` lists them.", file=sys.stderr)
@@ -412,7 +422,7 @@ def history_interactive(documents: list[Path], versions: list, shown: list, args
         except history.versions.Ambiguous as error:
             print(f"  {target!r} matches several: {error}")
             continue
-        if version is None or version.kind not in ("backup", "git"):
+        if version is None or version.kind not in ("backup", "git", "kept"):
             print("  no such version" if version is None else "  that is a recorded entry; there is no copy of the file to use")
             continue
         if action == "restore":

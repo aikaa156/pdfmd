@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.110 — 2026-12-30 — Colophon 0.7.11
+
+Pre-edit state: commit `06da727e`.
+
+**Versions in git.** In a folder with git, the versions that Colophon keeps by itself are
+now commits of a branch of their own, `pdfmd/history`, instead of copies in `.backups/`;
+the History window and `pdfmd --history` show them, and they come back from there like any
+other. Git keeps many versions in very little space, so nothing is cleared for its number:
+`history-keep` counts the copies alone.
+
+- The new module `pdfmd_history/branch.py` writes a version with one `git fast-import`:
+  the document, its parts in the same commit before a build, its settings files, and the
+  pictures they name. The person's branch, index, files and stash stay as they are, also
+  in the middle of a merge; no hook, no filter and no signature program runs; the bytes
+  are the file's own. Git moves the branch only forwards: when another window was quicker,
+  the version is made again on top of that one.
+- A plain copy is made, as before, wherever git does not take a text: no git, an ignored file, the
+  branch checked out somewhere or pointing to another one, a stranger's `.mdz`, `history-git: off`.
+  Where a branch `pdfmd` exists, git allows no name below it: the branch is then `pdfmd-history`.
+- Two settings of the person's own setup: `history-git` (on), and `history-picture-mb` (10; 0 = no
+  picture, a negative number = every one). A larger picture stays out and is named once.
+- The window says once that the versions went to git and on which branch. In a folder without git it
+  offers "Keep Them in Git…" under the list, asks, and then starts a repository there
+  (`POST /api/history/git`): no file is added and no commit made on the person's own branch. Not
+  offered in the home folder, at the top of a disk, or in a folder that a cloud program carries.
+- `GET /api/history`: `source: "history"`, `keeps.branch` and `keeps.offerGit`.
+- Tests: `tests/test_history_branch.py` (30) and the page's self-test. Measured: 0.17 s
+  for a version in a repository of about 5,000 commits. Not verified: Windows and Linux, a
+  git older than 2.50, the Mac's and Windows' own windows, a real folder in iCloud.
+
 ## v3.36.109 — 2026-12-30
 
 Pre-edit state: commit `2bddab2d`.

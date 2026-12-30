@@ -129,7 +129,7 @@ UNSET = {
     "options.office.reference-doc": "one beside the document, else Pandoc's",
     "options.keep-source": "off",
     "options.stamp.packages": "none", "options.stamp.include-output": "off", "options.stamp.pdf-metadata": "on", "options.stamp.partial": "off (a partial build leaves no entry)",
-    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-before-build": "on", "options.history-keep": "50", "options.history-keep-failed": "20", "options.history-lock-seconds": "5", "options.history-warn-percent": "20",
+    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-git": "on", "options.history-picture-mb": "10 MB", "options.history-before-build": "on", "options.history-keep": "50", "options.history-keep-failed": "20", "options.history-lock-seconds": "5", "options.history-warn-percent": "20",
     "options.bundle-packages": "off", "options.cache.plots": "off", "options.cache.max-mb": "1000 (1 GB)",
     "options.csv.enabled": "on", "options.csv.rows": "10", "options.csv.cols": "7", "options.table-keep": "the filter's own (10)", "options.table-ascii": "repair", "options.cell-align": "on", "options.table-tag-brackets": "angle, amp", "options.table-align": "the column's own", "options.table-valign": "top (the baseline of the row)", "options.table-height-mode": "grow (the declared height is a minimum)", "options.md-macro": "on", "options.linebreak": "every spelling, inside table cells only", "options.table-captions": "note", "options.table-caption-label": "strip", "options.table-caption-need-label": "on", "options.table-caption-colon-words": "0 (off)", "options.table-caption-words": "the document language's word, and Table", "options.pager": "on",
     "options.table-height-shrink": "off", "options.table-height-shrink-min": "50% of the original size",
@@ -780,6 +780,14 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
              "A negative number (-1): wait as long as it takes. When the time runs out nothing is written and the save or "
              "build goes on. Read from this setup only.",
              "Backups", "config", "number"),
+        choice("options.history-git", "Keep the versions of a text in its git repository",
+               on_off, "",
+               "In a folder with git, the versions that `pdfmd --serve` keeps by itself become commits of a branch of their own, `pdfmd/history`. Your "
+               "branch, index, files and hooks are not touched, and none is ever deleted. `git push --all` sends the branch along. off: copies in "
+               "`.backups/`, as in a folder without git. Read from this setup only.", "Backups"),
+        text("options.history-picture-mb", "Largest picture kept with a version in git (MB)",
+             "The pictures a text names go into its versions on the git branch. Default 10: a larger one stays out and is named once. "
+             "0: no picture goes in. A negative number (-1): every one. Read from this setup only.", "Backups", "config", "number"),
         text("options.history-warn-percent", "Say so when few automatic versions are left (percent)",
              "Say once that the oldest versions will soon go, when this share of `history-keep` is left. Default 20 (at 40 of 50). "
              "0 or a negative number: never. Read from this setup only.", "Backups", "config", "number"),

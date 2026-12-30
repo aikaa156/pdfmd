@@ -275,7 +275,7 @@ class ManyCommits(unittest.TestCase):
         with mock.patch.object(git.subprocess, "run", wraps=subprocess.run) as starts:
             versions, _, _ = listing.list_history(new, [], limit=50)
         self.assertEqual(len(versions), 13)
-        self.assertLess(starts.call_count, len(commits))
+        self.assertLess(starts.call_count, len(commits) + 5)       # a fixed number (the branch of the kept versions is asked for too), not some for each commit
 
     @unittest.skipIf(os.name == "nt", "a shell script stands for git")
     def test_a_git_that_does_not_answer_is_stopped(self):
@@ -400,7 +400,7 @@ class ServeHistory(unittest.TestCase):
         self.assertEqual(answer["api"], API_VERSION)
         self.assertEqual(answer["path"], "report.md")
         self.assertIn("keeps", answer)
-        self.assertEqual(set(answer["keeps"]), {"copies", "keep", "git", "minutes", "beforeBuild", "automatic", "failed"})
+        self.assertEqual(set(answer["keeps"]), {"copies", "keep", "git", "branch", "offerGit", "minutes", "beforeBuild", "automatic", "failed"})
         self.assertFalse(answer["keeps"]["git"])
         versions = answer["versions"]
         self.assertEqual([v["source"] for v in versions], ["build", "copy", "copy"])

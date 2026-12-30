@@ -895,12 +895,27 @@ version, comes back as one step of Undo, and only when the comparison is with th
 back the text of the window is kept, saved or not (`POST /api/history` with `text`); if that fails nothing is replaced
 unless the person says so. Constants, not settings: lines count as one changed line when half their words are the
 same, runs of fewer than three equal words between changes are joined, the list folds older days above 20
-versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there, the
-`pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
-The branch comes before the next release (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
-The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
-branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
-The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
+versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there,
+permanent deletion, and `.tar.xz` PDF archives.
+
+The branch `pdfmd/history` is built (`lib/pdfmd_history/branch.py`, 2026-12-30): in a git repository the versions of `history-minutes`, of `history-before-build` and those
+asked for (Keep One Now, the text before a restore) are commits of it, one for a document with its parts, its settings files and the pictures they name.
+- One `git fast-import` writes a version: no index is opened, no hook of the hooks folder and no filter runs, the bytes are the file's own, and git moves the branch only forwards, so two windows lose
+  nothing to each other. The commits are pdfmd's (`pdfmd@localhost`), unsigned. 0.17 s in a repository of about 5,000 commits, on a Mac.
+- A copy in `.backups/` is made instead when git does not take the text: no git, an ignored file, `history-git: off`, a branch of this name that is checked out somewhere or only
+  points to another one, a stranger's `.mdz`, a git older than 2.23. Where a branch `pdfmd` exists the name is `pdfmd-history`.
+- `history-picture-mb` (10; 0 = no pictures, negative = all): a larger one stays out and is named once. `history-keep` counts the copies alone; no commit is ever cleared.
+- They stand in the list as versions like the copies (`source: "history"`), can be named, and come back in the window and with `--history-restore`. The first one says in a notice where they are.
+- "Keep Them in Git…" under the list asks, then runs `git init` in the project's folder (`POST /api/history/git`). It is not offered in the home folder, at the top of a
+  disk or in a folder that a cloud program carries (known by its name, OneDrive's variables, or macOS's mark on Documents and Desktop).
+- Left: versions before `-o` replaces a file and at other places that cannot be undone, in the terminal too; a new folder as the repository for a text in a cloud folder; bringing pictures and
+  settings back with a version (they are in it, `git show` gives them); hooks that a newer git reads from its settings instead of the hooks folder. A document that is open in two worktrees, or that changes with the person's
+  branch, has all its versions in one list, since the branch knows only its name.
+
+200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
+The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and the
+notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
+The offer to use git stands under the list (built), also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
 - A version is kept by itself: every so many minutes when something changed (1, 15, 30 or any number), and before every build. Each of these is a setting.
 - The user can take a version, or a file, out of the history for good, and say what never enters it.
 - The pictures the document uses go in (2026-12-26; they were to stay out at first), so that a deleted one comes back with its version. Git keeps bytes that are
@@ -914,7 +929,7 @@ The offer to use git stands under the list, also for somebody who left it out in
   allows no branch of that name where one called `pdfmd` exists; another name is then taken and said. It takes every commit that
   pdfmd and Colophon make by themselves: every N minutes, before a build, before `-o` replaces a file, before anything that cannot be undone. The user commits to
   `main` when they want to; the two are never mixed. Without a repository `.backups/` is the fallback.
-- How, so that nobody's work is disturbed: the commit is made with an index of its own (`GIT_INDEX_FILE`, `git commit-tree`, `git update-ref`), so the branch the
+- How, so that nobody's work is disturbed: the commit is made without an index (`git fast-import`), so the branch the
   user is on, their staging area and their files are not touched, their hooks do not run, and it works during a merge or a rebase.
 - What goes in: the document, its parts and its settings files, not the whole folder; never what `.gitignore` names, nor binaries other than its pictures.
 - To know: `git push --all` and `--mirror` send this branch along, an ordinary `git push` does not. Taking a version out for good means writing the branch anew and
