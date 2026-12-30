@@ -237,11 +237,17 @@ def backup_notice(backup_dir: Path, options: dict) -> None:
                     "`pdfmd --setup` or `pdfmd-options: {backup: {dir: ...}}` changes the place.")
 
 
+def _dated(now, template: str) -> str:
+    """The template with its strftime codes filled in, one by one: strftime() of Python 3.9 and 3.10 on Windows refuses a text with letters
+    that the system's code page lacks, such as a Cyrillic file name."""
+    return re.sub(r"%[-_^#:0EO]*[A-Za-z%]", lambda code: now.strftime(code[0]), template)
+
+
 def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=None,
                   format_cli=True, now: datetime | None = None, start_counter: int = 1) -> Path:
     """First free snapshot path for `template` right now."""
     now = now or datetime.now()
-    rendered = now.strftime(core.fill_backup_template(template, md_path))
+    rendered = _dated(now, core.fill_backup_template(template, md_path))
     target = backup_dir / rendered
     origin = (options or {}).get("_project_backup_format")
     if origin is not None:
@@ -251,7 +257,7 @@ def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=Non
         if not trusted_source(target, (*roots, backup_dir)):
             _backup_path_note(md_path, source, "format", options["format"], "Using the default name format.",
                               format_cli=format_cli)
-            rendered = now.strftime(core.fill_backup_template(core.backup_template(DEFAULT_BACKUP_OPTIONS["format"]), md_path))
+            rendered = _dated(now, core.fill_backup_template(core.backup_template(DEFAULT_BACKUP_OPTIONS["format"]), md_path))
             target = backup_dir / rendered
     head, tail = rendered, ""
     for candidate in core.backup_tails(md_path):

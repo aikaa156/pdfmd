@@ -17,7 +17,7 @@ import isolation_support  # noqa: E402,F401  (the run's own cache, config and da
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIPPED = {".git", "__pycache__", "dist", "build"}
-CHECK = ("import ast, pathlib, sys\nbad = []\nfor name in sys.argv[1:]:\n"
+CHECK = ("import ast, pathlib, sys\nbad = []\nfor name in sys.stdin.buffer.read().decode('utf-8').splitlines():\n"
          "    try:\n        ast.parse(pathlib.Path(name).read_text(encoding='utf-8'), filename=name)\n"
          "    except SyntaxError as error:\n        bad.append(f'{name}:{error.lineno}: {error.msg}')\n"
          "print('\\n'.join(bad))\nsys.exit(1 if bad else 0)\n")
@@ -82,7 +82,7 @@ class OldPython(unittest.TestCase):
         self.assertGreater(len(files), 50)
         for python in pythons:
             with self.subTest(python):
-                done = subprocess.run([python, "-c", CHECK, *files], capture_output=True, text=True, encoding="utf-8", timeout=300)
+                done = subprocess.run([python, "-c", CHECK], input="\n".join(files), capture_output=True, text=True, encoding="utf-8", timeout=300)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_no_annotation_fails_on_3_9_when_its_module_loads(self):

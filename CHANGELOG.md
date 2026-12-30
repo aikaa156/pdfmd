@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.107 — 2026-12-30
+
+Pre-edit state: commit `ae3df60b`.
+
+**Windows with Python 3.9 or 3.10 keeps versions of a file with a Cyrillic name.**
+
+- The name of a copy was made by giving the whole pattern, the file's name included, to
+  `strftime()`. That function refuses letters there that the system's code page lacks, and
+  no version was kept ("'locale' codec can't encode character"). Only the date codes go
+  through it now.
+- A test that reads every file with an old Python handed over all their names on the command
+  line, which has become too long for Windows; they go through standard input now.
+- Tests: `test_backup_keep` with a clock that refuses such letters as Windows does; it fails
+  on the old code. Both seen in the Windows jobs of pull request 46, not run on Windows yet.
+
 ## v3.36.106 — 2026-12-30 — Colophon 0.7.8
 
 Pre-edit state: commit `dc5822b8`.

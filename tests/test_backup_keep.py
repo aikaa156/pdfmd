@@ -379,6 +379,21 @@ class BackupPaths(LimitProject):
             config = pdfmd.resolve_backup_options(self.source, [], True)
             self.assertEqual(pdfmd.backup_directory(self.source, config).resolve(), self.root / "trusted")
 
+    def test_a_file_name_does_not_go_through_strftime(self):
+        """Python 3.9 and 3.10 on Windows refuse a time format with letters that the code page lacks."""
+        from datetime import datetime
+
+        class Windows(datetime):
+            def strftime(self, code):
+                code.encode("cp1252")
+                return super().strftime(code)
+
+        with tempfile.TemporaryDirectory() as folder:
+            for name, template, wanted in (("отчёт.md", "{stem}.%Y%m%d-%H%M%S.md.bak", "отчёт.20261230-101112.md.bak"),
+                                           ("100%d %% ж.md", "{name}.%Y%%.bak", "100%d %% ж.md.2026%.bak")):
+                made = pdfmd.backup_target(Path(folder), template, Path(folder) / name, now=Windows(2026, 12, 30, 10, 11, 12))
+                self.assertEqual(made.name, wanted)
+
     def test_fix_tables_keeps_the_snapshot_inside_with_a_symlink_or_format(self):
         outside = self.root / "outside"
         outside.mkdir()
