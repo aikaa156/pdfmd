@@ -9,13 +9,14 @@ then keeps a plain copy in `.backups/`. Uses only `git.py` of this package and `
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
 import subprocess
 import sys
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -24,12 +25,14 @@ from . import git
 
 BRANCH = "refs/heads/pdfmd/history"
 OTHER = "refs/heads/pdfmd-history"               # where a branch `pdfmd` exists, git allows none below that name
+MADE_IN = "Made-In:"                             # the line of a commit's message with `_mark()`
 WHO = "pdfmd <pdfmd@localhost>"                  # a commit made by itself does not carry the person's name
 PICTURES = frozenset(".png .jpg .jpeg .gif .svg .svgz .webp .avif .bmp .tif .tiff .heic .pdf .eps .ps .emf .wmf".split())
 # No hook of the repository runs, and nothing is fetched for a clone that left objects out.
 _QUIET = ("-c", "core.hooksPath=/dev/null", "-c", "log.follow=false", "-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8")
 _ENV = {"GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"}
 _HTML_PICTURE = re.compile(r"""<(?:img|source|image)\b[^>]*?\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_SHORT = re.compile(r"git~[0-9]+", re.IGNORECASE)          # Windows' short name of `.git`, which git takes nowhere
 _EMBED = re.compile(r"!\[\[([^\]|#]+)")
 _TYPST = re.compile(r"""\bimage\(\s*"((?:[^"\\]|\\.)*)\"""")
 _CLOUDS = re.compile(r"(?:onedrive|dropbox|google ?drive|icloud ?drive|yandex\.?disk|box sync|nextcloud|pcloud|my drive)(?:[^a-z].*)?", re.IGNORECASE)
@@ -83,39 +86,78 @@ def look(folder: Path) -> Spot | None:
         return None
     top = Path(os.fsdecode(said.rstrip(b"\r\n")))
     # `refs/heads/pdfmd` as a pattern names that branch and all below it
-    found = _said(_run(folder, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(worktreepath)%00%(symref)", BRANCH.rsplit("/", 1)[0], OTHER))
+    found = _said(_run(folder, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(worktreepath)%00%(symref)%00%(committeremail)", BRANCH.rsplit("/", 1)[0], OTHER))
     if found is None:
         return None
     refs = {}
     for line in found.split(b"\n"):
         parts = line.split(b"\0")
-        if len(parts) == 4:
-            refs[os.fsdecode(parts[0])] = (parts[1].decode("ascii"), not parts[2] and not parts[3])
-    ref = OTHER if BRANCH.rsplit("/", 1)[0] in refs else BRANCH
+        if len(parts) == 5:                      # a branch whose newest commit is somebody else's is theirs: nothing is added to it
+            refs[os.fsdecode(parts[0])] = (parts[1].decode("ascii"), not parts[2] and not parts[3] and parts[4] == WHO.split()[1].encode("ascii"))
+    # once begun under the other name it stays there, also when the branch `pdfmd` is gone
+    ref = OTHER if BRANCH not in refs and (refs.get(OTHER, (None, False))[1] or BRANCH.rsplit("/", 1)[0] in refs) else BRANCH
     tip, free = refs.get(ref, (None, True))
+    if tip is None:                              # a branch without a commit is in no list of branches, but somebody may stand on it
+        said = _said(_run(folder, "worktree", "list", "--porcelain"))
+        free = said is not None and b"branch " + ref.encode("ascii") not in said.splitlines()
     return Spot(folder, top.resolve(), ref, tip, free)
+
+
+def programs(spot: Spot) -> bool:
+    """Whether a configuration names a program that git starts at an event (`hook.NAME.command`, newer than the folder of hooks that is off here)."""
+    done = _run(spot.folder, "config", "--name-only", "--get-regexp", r"^hook\.")
+    return done is None or done.returncode != 1
+
+
+def _mark(spot: Spot) -> str:
+    """This working folder's own mark: the branch is one for all the worktrees of a repository. It gives no name away."""
+    return hashlib.sha256(os.fsencode(str(spot.top))).hexdigest()[:12]
+
+
+@functools.lru_cache(maxsize=256)
+def _names(folder: str, changed: int) -> dict[str, str]:
+    """The names in a folder by their form without capitals; `changed` is its time, so that a new name is seen."""
+    return {unicodedata.normalize("NFC", name).casefold(): name for name in os.listdir(folder)}
+
+
+def _as_on_disk(top: Path, inside: Path) -> Path:
+    """`inside` as the disk spells it: a Mac opens `KAP/a.md` for `Kap/a.md`, and git holds them for two."""
+    at = top
+    for part in inside.parts:
+        try:
+            if not (at / part).exists():
+                return inside
+            there = _names(str(at), at.stat().st_mtime_ns)
+        except OSError:
+            return inside
+        spelled = there.get(unicodedata.normalize("NFC", part).casefold(), part)
+        at /= spelled
+    return at.relative_to(top)
 
 
 def name_in(spot: Spot, path: Path) -> str | None:
     """The name of `path` in the repository, or None when it lies outside it (also through a link) or in git's own folder."""
     try:
-        name = path.resolve().relative_to(spot.top).as_posix()
+        inside = path.resolve().relative_to(spot.top)
+        name = (_as_on_disk(spot.top, inside) if sys.platform in ("darwin", "win32") else inside).as_posix()
     except (OSError, ValueError, RuntimeError):
         return None
     if sys.platform == "darwin":
         name = unicodedata.normalize("NFC", name)            # as git itself writes names there
-    if name == "." or "\n" in name or any(part.casefold().rstrip(". ") == ".git" for part in name.split("/")):
+    if name == "." or "\n" in name or any(part.casefold().rstrip(". ") == ".git" or _SHORT.fullmatch(part) for part in name.split("/")):
         return None
     return name
 
 
-def log(document: Path, limit: int = 0, spot: Spot | None = None) -> list[git.Commit]:
-    """The kept versions of `document`, newest first (`limit` 0: all): the commits of the branch that changed it."""
+def log(document: Path, limit: int = 0, spot: Spot | None = None, *, here: bool = False) -> list[git.Commit]:
+    """The kept versions of `document`, newest first (`limit` 0: all): the commits of the branch that changed it. `here`: only those made
+    from this working folder; another worktree of the repository holds another text under the same name."""
     spot = spot or look(document.parent)
     name = name_in(spot, document) if spot is not None and spot.tip else None
     if name is None:
         return []
     count = [f"-n{limit}"] if limit else []
+    count += ["--basic-regexp", f"--grep=^{MADE_IN} {_mark(spot)}$"] if here else []
     said = _said(_run(spot.folder, "log", *count, "--format=%H%x1f%h%x1f%ct%x1f%an%x1f%s", spot.tip, "--", f":(top,literal){name}"))
     commits = []
     for line in (said or b"").decode("utf-8", "replace").splitlines():
@@ -205,7 +247,7 @@ def _quoted(name: str) -> bytes:
 
 
 def _stream(spot: Spot, files: dict[str, bytes], subject: str, when: datetime) -> bytes:
-    message = " ".join(subject.split()).encode("utf-8", "replace") + b"\n"
+    message = " ".join(subject.split()).encode("utf-8", "replace") + f"\n\n{MADE_IN} {_mark(spot)}\n".encode("ascii")
     stamp = when.astimezone()
     parts = [f"commit {spot.ref}\nmark :1\ncommitter {WHO} {max(0, int(stamp.timestamp()))} {stamp:%z}\n".encode("ascii"),
              b"data %d\n" % len(message), message, b"\n"]
@@ -217,12 +259,45 @@ def _stream(spot: Spot, files: dict[str, bytes], subject: str, when: datetime) -
     return b"".join([*parts, b"\nget-mark :1\ndone\n"])
 
 
+def _import(spot: Spot, stream: bytes) -> str | None:
+    """Writes one commit; its name, or None. A name's capitals count, also where git was told that this disk does not tell them apart:
+    the version would else go into the entry of the old spelling, where nobody looks for it."""
+    call = git._call(spot.folder, None)
+    if call is None:
+        return None
+    command, env, limit = call
+    try:
+        process = subprocess.Popen([*command, *_QUIET, "-c", "core.ignorecase=false", "fast-import", "--quiet", "--done", "--date-format=raw"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={**env, **_ENV})
+    except OSError:
+        return None
+    try:
+        said = process.communicate(stream, timeout=limit)[0]
+    except (OSError, subprocess.TimeoutExpired):
+        process.kill()
+        process.communicate()
+        return None
+    commit = said.decode("ascii", "replace").strip()
+    if process.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit):
+        return commit
+    # git leaves a report of its own failure in the repository, by the number of this very process
+    where = _said(_run(spot.folder, "rev-parse", "--git-path", f"fast_import_crash_{process.pid}"))
+    if where is not None and where.strip():
+        try:
+            (spot.folder / os.fsdecode(where.rstrip(b"\r\n"))).unlink()
+        except OSError:
+            pass
+    return None
+
+
 def keep(document: Path, texts: dict[Path, bytes], extra: list[Path], subject: str, when: datetime, *, largest: float = -1) -> Kept | None:
     """Makes a version of `document` with `texts` (it is one of them: path -> bytes), the settings files in `extra`, and the pictures the texts name.
 
     `largest`: pictures of more bytes stay out (negative: none does). None: nothing was kept, and a copy has to do it."""
     spot = look(document.parent)
-    while spot is not None and spot.free:
+    if spot is None or programs(spot):
+        return None
+    while spot.free:
         found = _keep(spot, document, texts, extra, subject, when, largest)
         if found is not None:
             return found
@@ -281,9 +356,11 @@ def _keep(spot: Spot, document: Path, texts: dict[Path, bytes], extra: list[Path
     left = tuple(path for path, name in given.items() if name is None or name in ignored)
     commit = None
     if files:
-        said = _said(_run(spot.folder, "fast-import", "--quiet", "--done", "--date-format=raw", data=_stream(spot, files, subject, when)))
-        commit = said.decode("ascii", "replace").strip() if said is not None else ""
-        if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit):
+        commit = _import(spot, _stream(spot, files, subject, when))
+        if commit is None:
+            return None
+        held = _there(replace(spot, tip=commit), [own])
+        if held is None or held.get(own) != _object(texts[document], commit):        # never say "kept" of a text that is not there
             return None
     if own not in files:
         newest = log(document, 1, spot)
@@ -323,7 +400,7 @@ def why_not_begin(folder: Path) -> str | None:
         return "there"
     if not git._git_timeout(None)[0] or git._find_git() is None:
         return "no_git"
-    if folder == Path(folder.anchor) or folder == Path.home().resolve() or folder in Path.home().resolve().parents:
+    if os.path.ismount(folder) or folder == Path(folder.anchor) or folder == Path.home().resolve() or folder in Path.home().resolve().parents:
         return "place"
     return "cloud" if in_cloud(folder) else None
 

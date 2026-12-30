@@ -356,10 +356,10 @@ def keep_in_git(document: Path, texts: dict[Path, bytes], metadata_files: list[P
 
 
 def _young_in_git(document: Path, minutes: float, last_monotonic: float | None) -> float | None:
-    """The age in seconds of the newest version on the git branch when it is younger than `minutes`, else None."""
+    """The age in seconds of the newest version that this working folder has on the git branch when it is younger than `minutes`, else None."""
     if minutes <= 0 or not history_git():
         return None
-    newest = branch.log(document, 1)
+    newest = branch.log(document, 1, here=True)
     if not newest:
         return None
     age = _now().timestamp() - newest[0].when

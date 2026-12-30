@@ -200,6 +200,164 @@ class ThePersonsRepository(Repository):
         self.assertEqual(len(self.backups_of()), 1)
 
 
+class WhatReviewFound(Repository):
+    """Each of these lost a version, or wrote one where nobody looks."""
+
+    def test_a_name_that_changes_only_its_capitals(self):
+        self.init()
+        self.git("config", "core.ignorecase", "true")                # as `git init` sets it on a Mac and on Windows
+        self.make("report.md", "one\n")
+        core = self.serve()
+        self.save(core, "report.md", "two\n")
+        (self.root / "report.md").rename(self.root / "Report.md")
+        self.assertIsNone(self.save(core, "Report.md", "three\n", T0 + timedelta(hours=1))["failed"])
+        found = [item for item in self.versions(core, "Report.md")["versions"] if item["source"] == "history"]
+        self.assertEqual([self.text(core, item["id"], "Report.md") for item in found], ["two\n"])
+
+    def test_a_version_that_is_not_there_is_not_called_kept(self):
+        self.init()
+        self.make("report.md", "one\n")
+        core = self.serve()
+        with mock.patch.object(branch, "_import", return_value="0" * 40):
+            self.save(core, "report.md", "two\n")
+        self.assertEqual([copy.read_bytes() for copy in self.backups_of()], [b"one\n"])
+
+    def test_two_worktrees_do_not_count_as_one(self):
+        self.init()
+        self.make("report.md", "one\n")
+        self.commit()
+        other = self.base / "second"
+        self.git("worktree", "add", "-q", "-b", "second", str(other))
+        self.addCleanup(self.git, "worktree", "remove", "--force", str(other))
+        self.make("report.md", "mine, here\n")
+        self.save(self.serve(), "report.md", "two\n")
+        (other / "report.md").write_text("mine, there\n", encoding="utf-8")
+        with mock.patch("pdfmd_history.keep._now", return_value=T0 + timedelta(minutes=2)):
+            result = keep.keep_version(other / "report.md", [], mode="save", minutes=15, project_root=other)
+        self.assertTrue(result.kept)
+        self.assertEqual(self.at(f"{REF}:report.md"), b"mine, there\n")
+        with mock.patch("pdfmd_history.keep._now", return_value=T0 + timedelta(minutes=3)):
+            self.assertFalse(keep.keep_version(self.root / "report.md", [], mode="save", minutes=15, project_root=self.root).kept)
+
+    def test_a_part_that_keeps_nothing(self):
+        self.init()
+        self.make("report.md", "---\npdfmd-options:\n  parts: auto\n---\n\n# A\n")
+        self.make("parts/one.md", "---\npdfmd-options:\n  backup:\n    keep: 0\n---\n\nsecret\n")
+        self.make("parts/two.md", "two\n")
+        core = self.serve()
+        from pdfmd_serve.history import prepare_build
+
+        with mock.patch.object(core, "pdf_of", return_value=(None, [self.root / "parts" / "one.md", self.root / "parts" / "two.md"])):
+            prepare_build(core, self.root / "report.md")
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", REF).splitlines(), ["parts/two.md", "report.md"])
+        self.assertFalse((self.root / "parts" / ".backups").exists())
+
+    def test_the_other_name_stays_when_the_branch_pdfmd_goes(self):
+        self.init()
+        self.make("report.md", "one\n")
+        self.commit()
+        self.git("branch", "pdfmd")
+        core = self.serve()
+        self.save(core, "report.md", "two\n")
+        self.git("branch", "-D", "pdfmd")
+        self.save(self.serve(), "report.md", "three\n", T0 + timedelta(hours=1))
+        self.assertEqual(len(self.kept("refs/heads/pdfmd-history")), 2)
+        self.assertEqual(self.kept(), [])
+
+    def test_a_branch_without_a_commit_that_somebody_stands_on(self):
+        self.init()
+        self.git("checkout", "-q", "--orphan", "pdfmd/history")
+        self.make("report.md", "one\n")
+        self.save(self.serve(), "report.md", "two\n")
+        self.assertEqual(self.kept(), [])
+        self.assertEqual([copy.read_bytes() for copy in self.backups_of()], [b"one\n"])
+
+    def test_a_program_named_in_the_configuration_makes_it_a_copy(self):
+        self.init()
+        self.git("config", "hook.mine.event", "reference-transaction")
+        self.git("config", "hook.mine.command", "touch ran")
+        self.make("report.md", "one\n")
+        core = self.serve()
+        self.save(core, "report.md", "two\n")
+        self.assertEqual(self.kept(), [])
+        self.assertEqual([copy.read_bytes() for copy in self.backups_of()], [b"one\n"])
+        self.assertFalse((self.root / "ran").exists())
+        self.assertIsNone(self.versions(core)["keeps"]["branch"])
+
+    def test_a_failure_leaves_no_report_in_the_repository(self):
+        self.init()
+        self.make("report.md", "one\n")
+        spot = branch.look(self.root)
+        self.assertIsNone(branch._import(spot, b"nonsense\n"))
+        self.assertEqual(list((self.root / ".git").glob("fast_import_crash*")), [])
+        self.assertIsNone(branch.name_in(spot, self.root / "GIT~1" / "a.md"))
+
+    def test_the_persons_own_archive_keeps_its_versions_itself(self):
+        """Its working folder has a new name each time, so a repository around it would hold versions that nobody finds."""
+        import zipfile
+
+        from pdfmd_mdz import workspace
+        from test_serve_history_keep import serve_core
+
+        self.git("init", "-q", folder=self.base)
+        archive = self.base / "book.mdz"
+        with zipfile.ZipFile(archive, "w") as made:
+            made.writestr("report.md", "one\n")
+        space = workspace.open_archive(archive, self.base / "data" / "pdfmd" / "studio" / "mdz")
+        self.addCleanup(space.unlock)
+        space.enter()
+        core = serve_core(space.folder, archive=space)
+        self.addCleanup(core.close)
+        self.assertEqual(core.handle("PUT", "/api/mdz", {"editing": True})[0], 200)
+        self.save(core, "report.md", "two\n")
+        self.assertEqual([copy.read_bytes() for copy in self.backups_of(space.folder)], [b"one\n"])
+        self.assertEqual(self.git("for-each-ref", folder=self.base), "")
+        self.assertIsNone(self.versions(core)["keeps"]["branch"])
+
+    def test_a_folder_opened_with_other_capitals(self):
+        self.init()
+        self.make("Kap/report.md", "one\n")
+        if not (self.root / "KAP" / "report.md").exists():
+            self.skipTest("this disk tells capitals apart")
+        spot = branch.look(self.root)
+        self.assertEqual(branch.name_in(spot, self.root / "KAP" / "REPORT.md"), "Kap/report.md")
+        self.save(self.serve(), "KAP/report.md", "two\n")
+        self.assertEqual(self.at(f"{REF}:Kap/report.md"), b"one\n")
+
+    def test_a_wrong_setting_costs_one_file_its_version(self):
+        from pdfmd_serve.history import prepare_build
+
+        self.make("report.md", "# A\n")
+        self.make("ch.md", "---\npdfmd-options:\n  backup:\n    keep: abc\n---\n\nx\n")
+        self.init()
+        core = self.serve()
+        with mock.patch.object(core, "pdf_of", return_value=(None, [self.root / "ch.md"])):
+            keeps, version = prepare_build(core, self.root / "report.md")
+        self.assertEqual(keeps["failed"]["code"], "backup_setting")
+        self.assertTrue(version.startswith("history:"), version)
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", REF).split(), ["report.md"])
+
+    def test_a_branch_of_the_persons_own_is_not_added_to(self):
+        for name, copies in (("pdfmd-history", 0), ("pdfmd/history", 1)):
+            with self.subTest(name):
+                if not (self.root / ".git").exists():
+                    self.init()
+                    self.make("report.md", "one\n")
+                    self.commit()
+                else:
+                    self.git("update-ref", "-d", REF)
+                self.git("branch", name)
+                before = self.git("rev-parse", name)
+                self.make("report.md", f"{name}\n")
+                self.save(self.serve(), "report.md", "two\n")
+                self.assertEqual(self.git("rev-parse", name), before)
+                self.assertEqual(len(self.backups_of()), copies)
+
+    def test_the_top_of_a_disk(self):
+        with mock.patch("os.path.ismount", return_value=True):
+            self.assertEqual(branch.why_not_begin(self.root), "place")
+
+
 class WhatGoesIn(Repository):
     def test_pictures_and_settings_go_in_and_others_do_not(self):
         self.init()

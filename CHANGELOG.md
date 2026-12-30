@@ -1,5 +1,39 @@
 # Changelog — pdfmd.py
 
+## v3.36.111 — 2026-12-30
+
+Pre-edit state: commit `0870dcd5`.
+
+**Versions in git: what a review found.** Two of these lost a text or hid it; none had been
+released.
+
+- **A name that changes only its capitals** (`report.md` to `Report.md`): on a Mac and on
+  Windows git wrote the versions into the entry of the old spelling. Colophon said "kept",
+  and the list was empty. Capitals now count, and a version is called kept only after it
+  was found in the branch under the document's name; otherwise a copy is made.
+- **Two worktrees of a repository** share the branch, so a version from one made the other's
+  text count as kept a moment ago, and a save overwrote it with nothing kept. A commit now
+  carries a mark of its working folder (`Made-In:`, a hash that gives no name away), and
+  the minutes are counted for each folder by itself.
+- An opened `.mdz` of the person's own keeps copies again, which go into the archive. Its
+  working folder has a new name each time, so versions in a repository around it could not
+  be found again.
+- A part with `backup: {keep: 0}` stays out of the version made before a build.
+- Newer gits start programs that a repository's settings name (`hook.NAME.command`). Where
+  there is any such line, copies are made and git writes nothing.
+- The offer to begin a repository is not made at the top of any disk, not only the first.
+- The branch `pdfmd-history` stays in use when the branch `pdfmd` that caused the name is
+  deleted. A branch `pdfmd/history` without a commit that somebody stands on is left alone.
+- When git fails to write a version, its crash report is taken out of `.git` again.
+- A folder opened with other capitals (`KAP` for `Kap`, which a Mac allows) keeps its
+  versions under the name on the disk.
+- A part whose `backup` setting is wrong costs only itself the version before a build.
+- A branch `pdfmd/history` or `pdfmd-history` that the person made is not added to.
+- The window no longer says "They are in git" where copies are made.
+
+Tests: tests/test_history_branch.py (43, thirteen of them new). Not verified: Windows, Linux, a
+git older or newer than 2.50, a full disk, a real folder in iCloud.
+
 ## v3.36.110 — 2026-12-30 — Colophon 0.7.11
 
 Pre-edit state: commit `06da727e`.

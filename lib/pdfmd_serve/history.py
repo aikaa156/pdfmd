@@ -61,6 +61,11 @@ def _include_git(studio) -> bool:
     return True
 
 
+def _versions_in_git(studio) -> bool:
+    """Not for an opened .mdz, the person's own neither: its working folder has a new name each time, and the copies in it go into the archive."""
+    return studio.archive is None
+
+
 def _cache(studio):
     from pdfmd_history.listing import HistoryCache
 
@@ -173,7 +178,7 @@ def keep_before_save(studio, path: Path, name: str, old_bytes: bytes) -> dict:
         minutes=minutes,
         project_root=studio.root,
         last_monotonic=last,
-        git=not young,                                       # the last one was a copy a moment ago: git, which did not take it, is not asked again
+        git=not young and _versions_in_git(studio),          # the last one was a copy a moment ago: git, which did not take it, is not asked again
     )
     (studio.history_in_git.add if result.ident is not None or result.age is not None else studio.history_in_git.discard)(name)
     if result.kept or result.age is not None:                # with the newest one's age known, the next saves need not ask git for it
@@ -237,11 +242,19 @@ def prepare_build(studio, source: Path) -> tuple[dict, str | None]:
         main = studio.root / source_name if source_name is not None else None
         apart = set(texts)
         if main in texts:
-            settings = {found: None for path, raw in texts.items() for found in _metadata_for(path, raw)}
-            in_git = keep_in_git(main, texts, list(settings), "build") if _keeps_any(main, list(settings)) else None
+            found, together = {}, {}
+            for file_path, raw in texts.items():
+                try:
+                    found[file_path] = _metadata_for(file_path, raw)
+                    if _keeps_any(file_path, found[file_path]):
+                        together[file_path] = raw
+                except UsageError:                               # a wrong setting costs this one file its version, and is said below
+                    pass
+            settings = dict.fromkeys(file for path in together for file in found[path])
+            in_git = keep_in_git(main, together, list(settings), "build") if main in together and _versions_in_git(studio) else None
             if in_git is not None:
                 result, left = in_git
-                apart = set(left)
+                apart = set(left) | (set(texts) - set(together))
                 built_version, keeps["warning"] = result.ident, result.warning
                 for file_path, file_name in targets:
                     if file_path in texts and file_path not in apart:
@@ -418,6 +431,8 @@ def list_versions(studio, query: dict, body: dict) -> tuple[int, dict]:
         )
     except KeyError:
         raise ApiError(404, "no_version", "No version matches `before`.") from None
+    if not _versions_in_git(studio):
+        keeps["branch"] = None
     return 200, {"path": name, "versions": versions, "keeps": {**_studio_keeps(studio, path, name, keeps), "offerGit": _offers_git(studio)}, "more": more}
 
 
@@ -459,6 +474,7 @@ def keep_now(studio, query: dict, body: dict) -> tuple[int, dict]:
             data=raw,
             mode="explicit",
             project_root=studio.root,
+            git=_versions_in_git(studio),
         )
         if result.failure is not None:
             studio.history_failures[name] = result.failure
@@ -539,6 +555,7 @@ def name_version(studio, query: dict, body: dict) -> tuple[int, dict]:
                 data=raw,
                 mode="explicit",
                 project_root=studio.root,
+                git=_versions_in_git(studio),
             )
             if result.failure is not None:
                 studio.history_failures[name] = result.failure

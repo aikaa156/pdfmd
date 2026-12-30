@@ -414,7 +414,7 @@ def _collect_candidates(
         "copies": bool(options["enabled"] and options["keep"] != 0 and not options.get("_backup_dir_refused")),
         "keep": options["keep"],
         "git": is_git,
-        "branch": spot.branch if spot is not None and history_keep.history_git() and spot.free and branch.name_in(spot, document) else None,
+        "branch": spot.branch if spot is not None and history_keep.history_git() and spot.free and branch.name_in(spot, document) and not branch.programs(spot) else None,
         "minutes": minutes,
         "beforeBuild": before_build,
         "automatic": history_keep.automatic_state(document, backups.backup_directory(document, options), project_root=project_root),

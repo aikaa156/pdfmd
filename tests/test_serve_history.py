@@ -275,7 +275,7 @@ class ManyCommits(unittest.TestCase):
         with mock.patch.object(git.subprocess, "run", wraps=subprocess.run) as starts:
             versions, _, _ = listing.list_history(new, [], limit=50)
         self.assertEqual(len(versions), 13)
-        self.assertLess(starts.call_count, len(commits) + 5)       # a fixed number (the branch of the kept versions is asked for too), not some for each commit
+        self.assertLess(starts.call_count, len(commits) + 7)       # a fixed number (the branch of the kept versions, the worktrees and git's own hooks are asked for too), not some for each commit
 
     @unittest.skipIf(os.name == "nt", "a shell script stands for git")
     def test_a_git_that_does_not_answer_is_stopped(self):

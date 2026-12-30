@@ -903,13 +903,17 @@ asked for (Keep One Now, the text before a restore) are commits of it, one for a
 - One `git fast-import` writes a version: no index is opened, no hook of the hooks folder and no filter runs, the bytes are the file's own, and git moves the branch only forwards, so two windows lose
   nothing to each other. The commits are pdfmd's (`pdfmd@localhost`), unsigned. 0.17 s in a repository of about 5,000 commits, on a Mac.
 - A copy in `.backups/` is made instead when git does not take the text: no git, an ignored file, `history-git: off`, a branch of this name that is checked out somewhere or only
-  points to another one, a stranger's `.mdz`, a git older than 2.23. Where a branch `pdfmd` exists the name is `pdfmd-history`.
+  points to another one, a stranger's `.mdz`, a git older than 2.23, and any `hook.` line in git's settings, since a newer git starts programs named there, and a branch
+  of this name whose newest commit is somebody else's. An opened `.mdz` of the
+  person's own keeps copies too: they go into the archive. Where a branch `pdfmd` exists the name is `pdfmd-history`, and stays so.
+- A name goes in as the disk spells it, and its capitals count, whatever git is told about the disk. A version is called kept only after it was found in the branch. A commit carries a mark of the working folder it was made
+  from (`Made-In:`, a hash): the minutes between versions are counted for each worktree by itself, so that one never takes the other's text for its own.
 - `history-picture-mb` (10; 0 = no pictures, negative = all): a larger one stays out and is named once. `history-keep` counts the copies alone; no commit is ever cleared.
 - They stand in the list as versions like the copies (`source: "history"`), can be named, and come back in the window and with `--history-restore`. The first one says in a notice where they are.
 - "Keep Them in Git…" under the list asks, then runs `git init` in the project's folder (`POST /api/history/git`). It is not offered in the home folder, at the top of a
   disk or in a folder that a cloud program carries (known by its name, OneDrive's variables, or macOS's mark on Documents and Desktop).
 - Left: versions before `-o` replaces a file and at other places that cannot be undone, in the terminal too; a new folder as the repository for a text in a cloud folder; bringing pictures and
-  settings back with a version (they are in it, `git show` gives them); hooks that a newer git reads from its settings instead of the hooks folder. A document that is open in two worktrees, or that changes with the person's
+  settings back with a version (they are in it, `git show` gives them); the versions from before a file was renamed. A document that is open in two worktrees, or that changes with the person's
   branch, has all its versions in one list, since the branch knows only its name.
 
 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
