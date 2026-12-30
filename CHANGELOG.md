@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.99 — 2026-12-30
+
+Pre-edit state: commit `6302b117`.
+
+**The Markdown that `--stop-at markdown` makes of a Word file reads like prose again.**
+
+- Since 3.36.98 every sign of the text had a backslash there (`Hello\.`, `\(p\. 3\)`), so
+  that nothing in a stranger's file is read as a command. A person who wants to edit the
+  file saw little else. An ordinary word now goes without: letters and digits, single
+  signs inside (`e.g.`, `1,000.5`, `x-y`, `It’s`), and the marks of a sentence around it.
+  Every other sign keeps its backslash, and so do the number of a list or `Table:` at the
+  start of a line. Builds are not affected: they never read this Markdown.
+- 44 random documents (prose with signs among it, and signs only) read by Pandoc directly
+  and through this Markdown gave the same text and blocks. They found one fault on the
+  way: a `!` before a link made a picture of it; it is escaped there.
+- Two new tests in `tests/test_office_input.py`; the comparison letter for letter lets
+  pass the no-break space that Pandoc sets after `Mr.` and `e.g.` in any Markdown.
+
 ## v3.36.98a — 2026-12-30 — Colophon 0.7.3
 
 Pre-edit state: commit `222f8407`.

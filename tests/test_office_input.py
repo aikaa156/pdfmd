@@ -568,7 +568,8 @@ class OfficeInputConversions(unittest.TestCase):
         for text in ((self.folder / "read.xml").read_text(encoding="utf-8"), again.stdout):
             made = re.findall(r"<(?:para|title)>(.*?)</(?:para|title)>", text, re.S)
             read.append([re.sub(r"[ \n]+", " ", html.unescape(re.sub(r"<[^>]+>", "", item))).strip(" ") for item in made])
-        self.assertEqual(read[1], read[0])
+        # Pandoc's own `smart` sets a no-break space after "Mr." and "e.g." when it reads Markdown.
+        self.assertEqual([item.replace("\u00a0", " ") for item in read[1]], [item.replace("\u00a0", " ") for item in read[0]])
         return read[0]
 
     def test_text_comes_through_letter_for_letter(self):
@@ -578,6 +579,24 @@ class OfficeInputConversions(unittest.TestCase):
                  "Table: no caption", ": no definition", "&copy; &lt; a. b) (c) (1) i. x", "{.x} {=html} [x]{.y} [ ] [x] a", "Мир \u2014 \u2026 \u4e2d\u6587 \U0001f600"]
         self.with_body("hostile.docx", "".join(_docx_paragraph(line) for line in lines))
         self.assertEqual(self.paragraphs("hostile.docx"), [*lines, "Start."])
+
+    def test_the_markdown_for_a_person_reads_like_prose(self):
+        """Ordinary words carry no backslash; a sign that could mean something does."""
+        prose = "It\u2019s a \u201csimple\u201d text (see p. 3), e.g. 5.5 % of 1,000.5 \u2013 100% = x-y: done! Or not? 12:30, 2026-05-01."
+        self.with_body("prose.docx", _docx_paragraph(prose) + _docx_paragraph("1.5 begins") + _docx_paragraph("1. no list") + _docx_paragraph("Table: no caption"))
+        done = self.run_pdfmd("prose.docx", "--stop-at", "markdown", "-o", "prose.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = (self.folder / "prose.assembled.md").read_text(encoding="utf-8").splitlines()
+        for line in (prose, "1.5 begins", r"1\. no list", r"Table\: no caption"):
+            self.assertIn(line, lines)
+
+    def test_a_sign_before_a_link_makes_no_picture(self):
+        self.make_office("sign.docx", "Look\\![here](https://example.org/a)\n")
+        done = self.run_pdfmd("sign.docx", "--stop-at", "markdown", "-o", "sign.assembled.md")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = subprocess.run([PANDOC, "sign.assembled.md", "-t", "html"], cwd=self.folder, check=True, capture_output=True, encoding="utf-8").stdout
+        self.assertNotIn("<img", page)
+        self.assertIn('href="https://example.org/a"', page)
 
     def test_no_mix_of_signs_is_read_as_anything(self):
         """Signs and words in any order (a fixed seed), so that no list of known syntax decides what is safe."""

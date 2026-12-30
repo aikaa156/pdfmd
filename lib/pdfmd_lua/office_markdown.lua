@@ -4,12 +4,47 @@
 -- The text goes on as Markdown, which Pandoc and pdfmd read again. Pandoc's writer escapes what it knows to be read there,
 -- and that is not all ({ after code, @ after a bracket, ==, a caption's "Table:"). So every sign is escaped here, whatever
 -- it means; only the comma, the semicolon and the slash begin nothing. The curly quotes too, which `smart` would turn round.
+-- What needs no escape is known the other way round: an ordinary word of prose (`ordinary`), so that the text stays readable.
+local PLAIN = { Str = true, Space = true, SoftBreak = true, LineBreak = true }
+local BLANK = { Space = true, SoftBreak = true, LineBreak = true }
 local QUOTES = { ["\u{2018}"] = true, ["\u{2019}"] = true, ["\u{201C}"] = true, ["\u{201D}"] = true }
 
 local function literal(text)
   text = text:gsub("[\t-\r]", " "):gsub("[!-+%-.:<-@%[\\%]^_`{-~]", "\\%0")
   text = text:gsub("\xE2\x80[\x98-\x9D]", function(quote) return QUOTES[quote] and "\\" .. quote or nil end)
   return pandoc.RawInline("markdown", text)
+end
+
+-- Letters and digits, joined by single signs inside, with the marks of a sentence around: (see, e.g., “word”, 1,000.5, 100%).
+local LETTER = "[%w\x80-\xFF]"
+
+local function ordinary(text, first)
+  if first and (text:find("^%(?%d+[.)]+$") or text:find("^%(?%a[.)]+$") or text:find("^%(?[ivxlcdmIVXLCDM]+[.)]+$") or text:lower():find("^table:")) then
+    return false                                          -- the number of a list, a caption
+  end
+  if text:find("\xE2\x80\x98") or text:find("^%(?\xE2\x80\x99") then return false end       -- a single quote that `smart` may turn
+  if not first and (text == "=" or text == "+" or text == "-" or text == "%") then return true end
+  local core = text:gsub("^%(", ""):gsub("[.,;:!?)]+$", ""):gsub("(%d)%%$", "%1")
+  if core == "" or text:find("%.%.") or text:find("::") then return false end
+  core = core:gsub("(%d):(%d)", "%1%2")
+  return not core:gsub("(" .. LETTER .. ")[.,'/-]%f" .. LETTER, "%1"):find("[^%w\x80-\xFF]") and not core:find("'")
+end
+
+local function escape_words(inlines)
+  local out, first = pandoc.List({}), true
+  for index, item in ipairs(inlines) do
+    if item.t == "Str" then
+      local before, after = inlines[index - 1], inlines[index + 1]
+      local free = not (before and before.t == "Str") and not (after and after.t == "Str")
+        and not (item.text:find("!$") and after and not BLANK[after.t])         -- ![ would be a picture
+      local mark = before and not PLAIN[before.t] and (not after or BLANK[after.t]) and item.text:find("^[.,;!?]$")
+      out:insert(free and (mark or ordinary(item.text, first)) and pandoc.RawInline("markdown", item.text) or literal(item.text))
+    else
+      out:insert(item)
+    end
+    first = item.t == "SoftBreak" or item.t == "LineBreak"
+  end
+  return out
 end
 
 -- Pandoc's reader reads what stands in ^...^ and ~...~ twice, so that an escaped sign is a sign again: what holds one
@@ -25,7 +60,6 @@ end
 -- An empty comment, as Pandoc's own writer puts it between two lists: it keeps apart what its Markdown would join, a list
 -- and the table after it, or two pieces in bold that touch. It is no text in any format.
 local APART = "<!-- -->"
-local PLAIN = { Str = true, Space = true, SoftBreak = true, LineBreak = true }
 local LISTS = { BulletList = true, OrderedList = true, DefinitionList = true }
 
 local function apart_inlines(inlines)
@@ -53,8 +87,6 @@ end
 
 -- Emphasis that begins or ends with a space has none for Markdown (a word marked together with the space after it): the
 -- space goes outside. One that begins or ends with emphasis would be *****, which says nothing certain.
-local BLANK = { Space = true, SoftBreak = true, LineBreak = true }
-
 local function emphasis(el)
   local content = pandoc.Inlines(el.content):walk({ [el.t] = function(inner) return inner.content end })       -- bold in bold is bold
   local before, after = pandoc.List({}), pandoc.List({})
@@ -111,5 +143,5 @@ function Pandoc(doc)
       return el
     end,
   }):walk({ Inlines = apart_inlines, Blocks = apart_blocks, Emph = emphasis, Strong = emphasis, Strikeout = emphasis })
-    :walk({ Str = function(el) return literal(el.text) end })
+    :walk({ Inlines = escape_words })
 end
