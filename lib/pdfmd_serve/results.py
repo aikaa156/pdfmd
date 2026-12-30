@@ -112,12 +112,54 @@ def find(studio, query):
     return studio.results[ident]
 
 
+def paragraphs(path):
+    """A bounded text preview from document parts. No extraction, relationships or active markup."""
+    import zipfile
+    from xml.etree import ElementTree as xml
+
+    parts = {".docx": "word/document.xml", ".odt": "content.xml"}
+    lines = []
+    remaining = 4 * 1024 * 1024
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for item in archive.infolist():
+                name = item.filename
+                if path.suffix == ".epub":
+                    if not name.endswith((".xhtml", ".html")) or name.endswith("nav.xhtml"):
+                        continue
+                elif path.suffix == ".pptx":
+                    if not name.startswith("ppt/slides/slide") or not name.endswith(".xml"):
+                        continue
+                elif name != parts.get(path.suffix):
+                    continue
+                if item.file_size > remaining:
+                    break
+                data = archive.read(item)
+                remaining -= len(data)
+                if b"<!ENTITY" in data or b"\0" in data:
+                    continue
+                for node in xml.fromstring(data).iter():
+                    tag = node.tag.split("}")[-1]
+                    if tag not in {"p", "h", "h1", "h2", "h3", "h4"}:
+                        continue
+                    text = "".join(node.itertext()).strip()
+                    if text:
+                        lines.append(["h2" if tag == "h" else tag, text])
+                    if len(lines) >= 300:
+                        return lines
+    except (zipfile.BadZipFile, xml.ParseError, RuntimeError, ValueError):
+        return []
+    return lines
+
+
 def fetch(studio, query):
     with studio.lock:
         result = find(studio, query)
         if result.files and "file" not in query:
             return 200, {"files": result.files}
         output = result.member(query.get("file"))
+        if query.get("text") == "1":
+            return 200, {"paragraphs": paragraphs(output)}
         file = output.open("rb")
         size = os.fstat(file.fileno()).st_size
         download = Download(file, 0, size, size, False, name=output.name)

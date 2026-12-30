@@ -234,6 +234,21 @@ class Jobs(unittest.TestCase):
         answer = _build_answer(self.core, json.dumps(request).encode(), None)
         self.assertEqual(answer["error"]["id"], "needs_server")
 
+    def test_read_only_text_from_a_private_document(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys, zipfile; z=zipfile.ZipFile(sys.argv[1], 'w'); "
+                  "z.writestr('word/document.xml','<doc><p>Only in the <t>result</t></p></doc>'); "
+                  "z.writestr('secret.xml','<p>Omit me</p>'); z.close(); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        result = self.events(self.start("report.md", format="docx", keep=False))[-1][2]["result"]
+        status, answer = self.core.handle("GET", "/api/result?text=1&id=" + result["id"])
+        if not isinstance(answer, dict):
+            answer.file.close()
+        self.assertIsInstance(answer, dict)
+        self.assertEqual(status, 200)
+        self.assertEqual(answer["paragraphs"], [["p", "Only in the result"]])
+
     def test_preview_setting(self):
         from unittest.mock import patch
         from pdfmd_serve import commands

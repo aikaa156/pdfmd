@@ -358,6 +358,7 @@
     standIn: (n, t) => standIn(n, t),
     validate: fixture.validate,
     pdfUrl: async p => ((await probe) ? "/api/raw?path=" + encodeURIComponent(p) + "&v=" + Date.now() : fixture.pdfUrl()),   // a PDF of the project, else the demo's
+    resultText: id => call("GET", "/api/result?text=1&id=" + encodeURIComponent(id)),
     resultBytes: async (id, file) => {
       const query = new URLSearchParams({ id });
       if (file) query.set("file", file);

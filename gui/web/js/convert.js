@@ -405,9 +405,17 @@
             if (choice !== active) { release(answer.result); continue; }
             if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
             const r = choice.result = answer.result;
-            const bytes = await api.resultBytes(r.id, r.files?.[0]);
-            if (choice !== active) continue;
-            await preview(choice.box, r.name, ctx, choice.file, bytes);
+            if (/[.](docx|epub|pptx|odt)$/i.test(r.name)) {
+              const { paragraphs } = await api.resultText(r.id);
+              if (choice !== active) continue;
+              const article = el("div", "cvSample");
+              for (const [tag, text] of paragraphs) article.append(el(/^h[1-4]$/.test(tag) ? tag : "p", "", text));
+              choice.box.replaceChildren(paragraphs.length ? article : w.noPreview);
+            } else {
+              const bytes = await api.resultBytes(r.id, r.files?.[0]);
+              if (choice !== active) continue;
+              await preview(choice.box, r.name, ctx, choice.file, bytes);
+            }
             if (choice === active) choice.ready(r);
           } catch (e) {
             if (choice === active) choice.box.textContent = e.message;

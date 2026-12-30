@@ -69,6 +69,13 @@ if(inspecting){
   await tab.locator('.cvStatus').getByText('report-3.txt',{exact:true}).waitFor();
   assert.match(fs.readFileSync(path.join(project,'report-3.txt'),'utf8'),/Rates of reaction/);
   assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
+  for(const format of ['docx','epub']){
+    await tab.locator('[data-format='+format+']').click();
+    await paper.getByText(/Rates of reaction/).first().waitFor({timeout:30000});
+    assert.equal(await paper.locator('.cvApprox').count(),0);
+    assert.ok(!fs.existsSync(path.join(project,'report.'+format)));
+    if(out)await page.screenshot({path:path.join(out,format+'.png')});
+  }
   await tab.locator('[data-format=pdf]').click();
   await paper.locator('canvas').waitFor({timeout:30000});
   assert.ok(!fs.existsSync(path.join(project,'report.pdf')));
