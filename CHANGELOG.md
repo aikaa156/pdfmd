@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.124 — 2026-12-30 — Colophon 0.7.19
+
+Pre-edit state: commit `716ca5dd`.
+
+**A new, empty Colophon document opens for editing.** A document made with the Explorer's New
+had never been saved on this computer, so it counted as somebody else's: Colophon opened it to
+read only and asked for Enable Editing before the first word. An `.mdz` that holds one empty
+Markdown text and exactly the manifest that pdfmd writes for it is the person's own now. The
+rule looks at the content alone, never at the name or the place. A download mark still wins,
+and with anything more in the archive (a text, a filter, a folder, a title) it is a stranger's
+as before.
+
+Tests: the document as pdfmd makes it and as another version did, one with a mark, fifteen
+archives with a little more or something wrong in them, a file that is no archive, and the
+installer's document under another name. Over the server: opened, written, saved and opened
+again. Not verified by hand: the Explorer's menu on a screen.
+
 ## v3.36.123a — 2026-12-30 — Colophon 0.7.18
 
 Pre-edit state: commit `d4e39223`.

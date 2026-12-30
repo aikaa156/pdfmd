@@ -110,8 +110,7 @@ class Installer(unittest.TestCase):
                 self.assertEqual(archive.getinfo("untitled.md").date_time, (1980, 1, 1, 0, 0, 0))
             opened = workspace.open_archive(document, folder / "work")
             try:
-                self.assertTrue(opened.protected)
-                self.assertEqual(opened.why, "not-saved-here")
+                self.assertEqual((opened.protected, opened.why), (False, ""), "the person made it a moment ago")
                 self.assertEqual(opened.archive.name, "Заметки.mdz")
                 self.assertEqual((opened.folder / "untitled.md").read_bytes(), b"")
             finally:

@@ -99,6 +99,54 @@ class TrustBase(unittest.TestCase):
         return Namespace(trust_embedded=trust_embedded)
 
 
+class BlankTests(TrustBase):
+    """A document that somebody just made with New: an empty text and pdfmd's own manifest. There is nothing of a stranger in it."""
+
+    MADE = {"spec": {"version": "1.2.2"}, "mode": "document", "entryPoint": "untitled.md",
+            "pdfmd": {"layout": 1, "main": "untitled.md", "documents": [], "generated": {}, "pdfmdVersion": "3.0.0"}}
+
+    def test_what_new_makes_is_the_person_s_own(self):
+        self.use_isolated_env()
+        (self.work / "untitled.md").touch()
+        made = self.work / "Заметки.mdz"
+        writer.write_mdz(self.work / "untitled.md", made, parts=[], metadata_files=[], skip_toc=True)
+        copy = self.pack({"untitled.md": container.read_file(container.read(made, container.Limits()), "untitled.md"),
+                          "manifest.json": container.read_file(container.read(made, container.Limits()), "manifest.json")}, "copy.mdz")
+        self.assertFalse(trust.was_saved_here(copy))
+        self.assertEqual(trust.is_foreign(copy), (False, "blank"))
+        self.assertTrue(trust.may_edit(copy))
+        self.assertEqual(trust.is_foreign(self.pack({"manifest.json": self.MADE, "untitled.md": b""})), (False, "blank"), "made by another version of pdfmd")
+        with mock.patch.object(trust, "has_system_mark", return_value="com.apple.quarantine"):
+            self.assertEqual(trust.is_foreign(copy), (True, "com.apple.quarantine"), "a mark always wins")
+
+    def test_anything_more_in_it_makes_it_a_stranger_s_again(self):
+        self.use_isolated_env()
+        made, text = self.MADE, {"untitled.md": b""}
+        ours = made["pdfmd"]
+        for why, files in {
+            "a text": {"manifest.json": made, "untitled.md": b"\n"},
+            "a filter": {"manifest.json": made, **text, "untitled.lua": b""},
+            "a second text": {"manifest.json": made, **text, "b.md": b""},
+            "a folder": {"manifest.json": made, **text, "x/": b""},
+            "no manifest": text,
+            "a manifest alone": {"manifest.json": made},
+            "Quarto": {"manifest.json": {**made, "entryPoint": "a.qmd", "pdfmd": {**ours, "main": "a.qmd"}}, "a.qmd": b""},
+            "a text in a folder": {"manifest.json": {**made, "entryPoint": "x/a.md", "pdfmd": {**ours, "main": "x/a.md"}}, "x/a.md": b""},
+            "a title": {"manifest.json": {**made, "title": "Invoice"}, **text},
+            "another entry": {"manifest.json": {**made, "entryPoint": "b.md"}, **text},
+            "more of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "generated": {"a": "b"}}}, **text},
+            "a key of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "x": 1}}, **text},
+            "a version that is no text": {"manifest.json": {**made, "pdfmd": {**ours, "pdfmdVersion": {"x": 1}}}, **text},
+            "a list": {"manifest.json": b"[]", **text},
+            "no JSON": {"manifest.json": b"\xff{", **text},
+        }.items():
+            with self.subTest(why):
+                self.assertEqual(trust.is_foreign(self.pack(files)), (True, "not-saved-here"))
+        broken = self.work / "broken.mdz"
+        broken.write_bytes(b"PK no archive")
+        self.assertEqual(trust.is_foreign(broken), (True, "not-saved-here"))
+
+
 class InspectCodeTests(TrustBase):
     def test_detects_lua_qmd_entry_and_auto_run_of_the_project_and_beside_it(self):
         long_line = "return " + "a" * 140

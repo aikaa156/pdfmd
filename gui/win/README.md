@@ -143,7 +143,7 @@ puts it on its page under GitHub's Releases.
 - **One page:** the file types for which Colophon is offered in Open With, "Convert with Colophon" for the right-click menu (off until it is ticked), and a shortcut. It never becomes the default program; only `.mdz` opens in it by a double click where no
   other program has the type. Colophon starts by itself at the end. An update shows one sentence instead and keeps the ticks.
 - **New → Colophon Document** in Explorer goes with the `.mdz` tick where Colophon has the type and no other New entry exists. The installer packs a blank archive made by its own pdfmd.
-  Explorer names the copy. The text inside is `untitled.md`. Choose Enable Editing on first open: the copy has no local save record yet.
+  Explorer names the copy. The text inside is `untitled.md`. It opens for editing at once, because it is empty.
 - **The icons of the file types** are made by `scripts/build_win_file_icons.py` from the Mac's drawings. Windows shows one where a person made Colophon the program of the type.
 - **An open Colophon** has to be closed first; Setup says so when it starts (`AppMutex`) and looks again before it copies. So Colophon itself asks about unsaved text; Setup closes nothing
   (`CloseApplications=no`).

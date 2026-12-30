@@ -2,7 +2,7 @@
 
 An `.mdz` archive is made to be passed on, so code inside it (a `.qmd` entry, files that a tool runs by itself, `.lua` files, and whatever a text or a
 settings file names as a filter) runs only when one of the following holds: `--trust-embedded` was passed, the archive is unquarantined and its exact SHA-256 was recorded locally when pdfmd
-wrote it (`mdz-saved.txt`), the person remembered trust for this exact file path and code digest (`trusted-mdz.json`), or the person answered `[y]` or
+wrote it (`mdz-saved.txt`), it is an empty document with nothing else in it (`is_blank()`), the person remembered trust for this exact file path and code digest (`trusted-mdz.json`), or the person answered `[y]` or
 `[a]` at an interactive terminal prompt. Quarantine / Mark-of-the-Web attributes always override `mdz-saved.txt`.
 
 To edit a foreign archive is a permission of its own (`mdz-edited.txt`, by the archive's SHA-256): it says nothing about the code, so an archive that
@@ -26,8 +26,8 @@ from pdfmd_base import core
 from pdfmd_log import emit
 
 from . import FOREIGN, HELD
-from .container import Archive, contents, open_zip
-from .manifest import Manifest
+from .container import Archive, MdzError, contents, open_zip, read, read_file
+from .manifest import NAME, Manifest
 from .named import FRONT, NOTHING, named_code, names_in
 
 SAVED_FILE = "mdz-saved.txt"
@@ -265,7 +265,31 @@ def is_foreign(path: Path) -> tuple[bool, str]:
         return True, mark
     if was_saved_here(path):
         return False, "saved-here"
+    if is_blank(path):
+        return False, "blank"
     return True, "not-saved-here"
+
+
+def is_blank(path: Path) -> bool:
+    """Whether the archive is an empty document and nothing else, as the Explorer's New makes one: one Markdown text without a byte, and exactly the
+    manifest that pdfmd writes for it. It goes by the content alone, never by the file's name or place."""
+    from .route import limits
+
+    try:
+        found = read(path, limits())
+        texts = [name for name in found.files if name != NAME]
+        if len(texts) != 1 or NAME not in found.files or len(found.files) != 2 or found.links or found.folders:
+            return False
+        name = texts[0]
+        if "/" in name or not name.endswith(".md") or found.files[name].file_size or read_file(found, name):
+            return False
+        manifest = json.loads(read_file(found, NAME))
+        spec, version = manifest["spec"]["version"], manifest["pdfmd"]["pdfmdVersion"]
+    except (MdzError, OSError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+    return isinstance(spec, str) and isinstance(version, str) and manifest == {
+        "spec": {"version": spec}, "mode": "document", "entryPoint": name,
+        "pdfmd": {"layout": 1, "main": name, "documents": [], "generated": {}, "pdfmdVersion": version}}
 
 
 def _load_trusted_map(target: Path) -> dict:

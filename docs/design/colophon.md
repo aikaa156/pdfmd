@@ -1252,7 +1252,7 @@ Not built; agreed 2026-12-30. Tried by the contributor on Windows, 2026-12-30, w
 Windows: right click in a folder, New, Colophon Document. Explorer copies a blank `.mdz` there and offers to name it.
 - The installer adds `ShellNew` for this user with the `.mdz` tick when Colophon has the type and no entry exists. Unticking it on update or removing Colophon takes away only its own template value.
 - The staged pdfmd makes `Colophon.mdz` during packaging. It holds a manifest and one empty `untitled.md`, with the neutral ZIP date, no title and no author. Naming the copy changes the archive name alone.
-- The copy has no local save record. Colophon opens it read-only and asks for Enable Editing as for any other such archive. No exception is made for a file by its name or where it lies.
+- The copy opens for editing at once: an empty document with nothing else in it holds nothing of a stranger's [mdz.md: Opening a foreign file safely]. No exception is made for a file by its name or where it lies.
 - Checked with a renamed copy and in a browser. The installed Explorer menu and the rename box still need a check on screen.
 
 ### Pasting pictures and files
