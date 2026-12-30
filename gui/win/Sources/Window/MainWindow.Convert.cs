@@ -6,7 +6,14 @@ namespace ColophonWin;
 
 public partial class MainWindow
 {
-    internal bool CanReceiveConversion => !_closed && !_leaving && !_pageGone && _readers == null && _serve != null;
+    internal async Task<bool> CanReceiveConversionAsync()
+    {
+        bool Available() => !_closed && !_leaving && !_starting && !_pageGone && _readers == null && ServerRuns;
+        if (!Available() || _serve is not { } session) return false;
+        if (_archive == null) return true;
+        var state = await ServerCall.TellAsync(session.Info, HttpMethod.Get, "/api/mdz", null, SaveLimit);
+        return Available() && session == _serve && ServerCall.Flag(state, "protected") == false;
+    }
 
     // Send only the chosen bytes to our server. Even a file in the open project is an outside file here.
     internal async Task ConvertFilesAsync(string[] paths)

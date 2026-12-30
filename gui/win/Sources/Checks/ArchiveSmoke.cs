@@ -92,6 +92,31 @@ internal static class ArchiveSmoke
         await a.EvalAsync("window.NATIVE.post({type:'openFile',path:'old.docx'});0");
         checks.Check("no other program gets a file of it meanwhile", await Smoke.WaitUntil(() => a.InformedForSmoke.Any(t => t.Contains("Enable Editing")), Short) && a.OutsideFiles.Count == 0, string.Join(", ", a.OutsideFiles));
 
+        var selection = Path.Combine(place, "other.md");
+        File.WriteAllText(selection, "# Outside");
+        var studio = Window("--convert", selection);
+        studio.Show();
+        await studio.StartAsync();
+        var hub = new ConvertHub(Window);
+        var channel = "Smoke" + Guid.NewGuid().ToString("N");
+        hub.ForwardOrListen([], channel);
+        hub.Ready(a, []);
+        async Task<bool> Send() => await Task.Run(() => new ConvertHub().ForwardOrListen([selection], channel));
+        const string arrived = "document.querySelectorAll('.convertTab .cvOutside').length === 1";
+        checks.Check("Explorer: an editable Studio takes files instead of a protected archive",
+            await Send() && await Smoke.WaitUntilBool(studio, arrived, true, Short) && (await Bar(a)).Contains("Enable Editing"),
+            "the outside file did not reach the other Studio");
+        studio.CloseForSmoke();
+        await Gone(studio);
+
+        var before = Application.Current.Windows.OfType<MainWindow>().ToArray();
+        MainWindow? Fresh() => Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => !before.Contains(w));
+        checks.Check("Explorer: a protected archive alone gets a separate untitled Studio",
+            await Send() && await Smoke.WaitUntil(() => Fresh()?.CurrentFile == "untitled.md", Short) &&
+            Fresh() is { IsUnsaved: true } fresh && await Smoke.WaitUntilBool(fresh, arrived, true, Short) &&
+            (await Bar(a)).Contains("Enable Editing"), "the file needs a fresh Studio");
+        if (Fresh() is { } extra) { extra.CloseForSmoke(); await Gone(extra); }
+
         // editing, Cancel, Save
         checks.Check("Enable Editing works", await Editing(a), await Bar(a));
         await a.EvalAsync("window.NATIVE.post({type:'openFile',path:'old.docx'});0");
@@ -117,6 +142,8 @@ internal static class ArchiveSmoke
         var b = await Opened(file);
         b.AnswerForSmoke = Answer;
         checks.Check("a file that was saved here opens for editing", !(await Bar(b)).Contains("Enable Editing"), await Bar(b));
+        checks.Check("Explorer: an archive that allows editing takes the file itself",
+            await Send() && await Smoke.WaitUntilBool(b, arrived, true, Short), "editable archive skipped");
         b.Close();
         checks.Check("without a change it closes without a question", await Gone(b) && asked.Count == 0 && Folders().Length == 0 && OpenArchives.All().Count == 0, asked.Count + " questions, " + string.Join(", ", Folders()));
         var c = await Opened(file);
