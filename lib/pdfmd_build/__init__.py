@@ -204,6 +204,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
     from pdfmd_config.project_styles import pdf_writer, template_args
     from pdfmd_routing.office import (
         NO_PICTURE_TARGETS,
+        converts_directly,
         copy_media_beside,
         embeds_pictures,
         folder_anchor,
@@ -367,12 +368,12 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
 
     if md_path.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:
         # An Office file converts straight to PDF by headless soffice, no Pandoc involved (convert_office_direct). For every other
-        # target a .docx, .odt or .rtf became Markdown before this point (pdfmd_routing/office.py); what is refused here has no route:
+        # target a Word, OpenDocument or Rich Text file became Markdown before this point (pdfmd_routing/office.py); refused here:
         # every helper below reads md_path as text and would crash on a binary file.
-        if target_format != "pdf" or from_format is not None or core.auto_disabled(no_auto, "officedirect"):
+        if not converts_directly(md_path, target_format) or from_format is not None or core.auto_disabled(no_auto, "officedirect"):
             raise UsageError(refusal_message(md_path, target_format=target_format))
         result_event("route", "office-direct")
-        ok, reason = core.convert_office_direct(md_path, output, verbose, debug)
+        ok, reason = core.convert_office_direct(md_path, output, verbose, debug, target_format)
         if ok:
             core.record_engine("soffice")
         flush_summary()

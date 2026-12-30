@@ -114,7 +114,7 @@ class Selection(unittest.TestCase):
 
     def test_non_pandoc_routes_and_pictures_are_skipped(self):
         a = self.source("a.md")
-        skipped = [self.source("old" + suffix) for suffix in (".pdf", ".png", ".doc", ".mobi", ".qmd", ".ansi")]
+        skipped = [self.source("old" + suffix) for suffix in (".pdf", ".png", ".ppt", ".mobi", ".qmd", ".ansi")]
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(self.collect([a, *skipped]), [a.resolve()])
         self.assertEqual(len(output.getvalue().splitlines()), 1)

@@ -1,4 +1,6 @@
-"""Word (.docx), OpenDocument (.odt) and Rich Text (.rtf) inputs routed through Pandoc into Markdown.
+"""Word (.docx, .docm, .doc), OpenDocument (.odt, .ott) and Rich Text (.rtf) inputs routed through Pandoc into Markdown.
+
+An old .doc becomes a .docx by LibreOffice first, only when it really is one (`_word_binary()`).
 
 `office_to_markdown(source, directory)` is the shared first half for both conversion routes and a later
 `pdfmd --import`: it validates the input container, runs Pandoc with `office_input.lua` to extract
@@ -6,7 +8,7 @@ Markdown in which text stays text, and the embedded pictures, into `directory`, 
 picture lies outside it.
 
 The core seam reads `DISPLAY_ALIAS`, `HTML_TARGETS`, `OFFICE_INPUT_EXTENSIONS`, `PANDOC_MISSING`,
-`display_path`, `html_settings`, `log_cmd` and `which`.
+`display_path`, `html_settings`, `log_cmd`, `resolve_soffice` and `which`.
 """
 
 from __future__ import annotations
@@ -22,16 +24,20 @@ from pdfmd_base import UsageError, core, pandoc_run
 from pdfmd_log import emit
 
 
-PANDOC_OFFICE_EXTENSIONS = frozenset({".docx", ".odt", ".rtf"})
+PANDOC_OFFICE_EXTENSIONS = frozenset({".docx", ".docm", ".doc", ".odt", ".ott", ".rtf"})
 
 OFFICE_FORMAT_BY_SUFFIX = {
     ".docx": "docx",
+    ".docm": "docx",
+    ".doc": "docx",
     ".odt": "odt",
+    ".ott": "odt",
     ".rtf": "rtf",
 }
 
 SAME_FORMAT_TARGETS = {
     ".docx": frozenset({"docx"}),
+    ".doc": frozenset({"doc"}),
     ".odt": frozenset({"odt", "opendocument"}),
     ".rtf": frozenset({"rtf"}),
 }
@@ -42,7 +48,28 @@ EMBEDDED_PICTURE_TARGETS = frozenset({
 
 NO_PICTURE_TARGETS = frozenset({"txt", "plain", "ansi"})
 
+# LibreOffice writes these itself: the look of the file stays, which Pandoc would not take over.
+SAME_KIND_TARGETS = {".doc": "docx", ".docm": "docx", ".ott": "odt"}
+
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def _word_binary(source: Path) -> bool:
+    """Whether a file is Word's old binary format. LibreOffice takes any file named .doc: an RTF file, whose links to
+    pictures it follows, plain text, or bytes without a meaning."""
+    try:
+        data = source.read_bytes()
+    except OSError:
+        return False
+    return data.startswith(OLE2_MAGIC) and "WordDocument".encode("utf-16-le") in data
+
+
+def converts_directly(source: Path, target_format: str) -> bool:
+    """Whether LibreOffice makes `target_format` out of `source` by itself, with no Pandoc between."""
+    suffix = source.suffix.lower()
+    if target_format == "pdf":
+        return True
+    return SAME_KIND_TARGETS.get(suffix) == target_format.casefold() and (suffix != ".doc" or _word_binary(source))
 
 
 def office_origin(path: Path | None) -> Path | None:
@@ -74,7 +101,7 @@ def wants_pandoc_route(source: Path, target_format: str, *, export=None) -> bool
     """Whether `source` should route through Pandoc Markdown rather than direct LibreOffice PDF."""
     return (
         source.suffix.lower() in PANDOC_OFFICE_EXTENSIONS
-        and target_format != "pdf"
+        and not converts_directly(source, target_format)
         and export is None
     )
 
@@ -102,12 +129,12 @@ def refusal_message(source: Path, *, target_format: str = "pdf") -> str:
         )
     return (
         f"{shown}: only direct PDF conversion (via LibreOffice) is supported for {suffix} files; "
-        "other output formats work for .docx, .odt and .rtf."
+        "other output formats work for Word (.docx, .docm, .doc), OpenDocument (.odt, .ott) and .rtf."
     )
 
 
 def _validate_container(source: Path) -> None:
-    """Reject damaged or password-protected .docx/.odt/.rtf files with one clear sentence."""
+    """Reject damaged or password-protected files with one clear sentence."""
     import zipfile
 
     shown = core.display_path(source)
@@ -124,7 +151,7 @@ def _validate_container(source: Path) -> None:
             raise SystemExit(f"{shown}: could not read it (the file is damaged or not valid Rich Text).")
         return
 
-    if suffix == ".docx" and head.startswith(OLE2_MAGIC):
+    if suffix in (".docx", ".docm") and head.startswith(OLE2_MAGIC):
         raise SystemExit(
             f"{shown}: could not read it (the file is password-protected or saved in an older binary Word format)."
         )
@@ -132,7 +159,7 @@ def _validate_container(source: Path) -> None:
     try:
         with zipfile.ZipFile(source, "r") as archive:
             names = set(archive.namelist())
-            if suffix == ".odt" and "META-INF/manifest.xml" in names:
+            if suffix in (".odt", ".ott") and "META-INF/manifest.xml" in names:
                 manifest = archive.read("META-INF/manifest.xml").decode("utf-8", errors="replace")
                 if "encryption-data" in manifest:
                     raise SystemExit(f"{shown}: could not read it (the file is password-protected).")
@@ -140,6 +167,23 @@ def _validate_container(source: Path) -> None:
         raise SystemExit(f"{shown}: could not read it (the file is damaged or not a valid {suffix} archive).") from None
     except OSError as error:
         raise SystemExit(f"{shown}: could not read file ({error}).") from None
+
+
+def _newer_word(source: Path, directory: Path, verbose: bool) -> tuple[Path, str]:
+    """(the file Pandoc reads, its reader) for an old .doc: LibreOffice makes a .docx of it in `directory`."""
+    shown = core.display_path(source)
+    if not _word_binary(source):
+        with source.open("rb") as handle:
+            if handle.read(64).lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{\\rtf"):
+                return source, "rtf"
+        raise SystemExit(f"{shown}: could not read it (it is no Word file, or it is damaged).")
+    if core.resolve_soffice() is None:
+        raise SystemExit(f"{shown}: an old .doc is read with LibreOffice, which was not found; install it, or save the file as .docx.")
+    made = directory / "newer" / (source.stem + ".docx")
+    ok, reason = core.run_soffice_convert(source, made, verbose, "docx")
+    if not ok:
+        raise SystemExit(f"{shown}: LibreOffice could not read it ({reason}); the file may be damaged or password-protected.")
+    return made, "docx"
 
 
 def _enforce_media_containment(directory: Path) -> None:
@@ -172,7 +216,7 @@ def office_tree(markdown: Path) -> Path:
 
 
 def office_to_markdown(source: Path, directory: Path, *, verbose: bool = False) -> Path:
-    """Convert a .docx, .odt or .rtf file into sanitized Markdown + media/ in `directory`, and its tree (`office_tree()`).
+    """Convert a Word, OpenDocument or Rich Text file into sanitized Markdown + media/ in `directory`, and its tree (`office_tree()`).
 
     Reusable first half shared by conversion routing and future `pdfmd --import`.
     """
@@ -184,16 +228,19 @@ def office_to_markdown(source: Path, directory: Path, *, verbose: bool = False) 
     if not core.which("pandoc"):
         raise SystemExit(core.PANDOC_MISSING)
 
-    _validate_container(source)
     directory.mkdir(parents=True, exist_ok=True)
+    readable, reader = source, OFFICE_FORMAT_BY_SUFFIX[suffix]
+    if suffix == ".doc":
+        readable, reader = _newer_word(source, directory, verbose)
+    else:
+        _validate_container(source)
     markdown = directory / (source.stem + ".md")
-    reader = OFFICE_FORMAT_BY_SUFFIX[suffix]
 
     from pdfmd_lua import path as shipped_filter
 
     tree = office_tree(markdown)
     # Two steps: what the build reads is the tree, and its text is never read as Markdown (office_input.lua).
-    for command in (["pandoc", str(source.resolve()), "-f", reader, "-s", "-t", "json", "--extract-media=media",
+    for command in (["pandoc", str(readable.resolve()), "-f", reader, "-s", "-t", "json", "--extract-media=media",
                      "-o", str(tree), "--lua-filter", str(shipped_filter("office_input"))],
                     ["pandoc", str(tree), "-f", "json", "-s", "-t", "markdown", "--wrap=none",
                      "-o", str(markdown), "--lua-filter", str(shipped_filter("office_markdown"))]):

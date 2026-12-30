@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 import pdfmd  # noqa: E402,F401  (puts lib/ on the path)
 
 PANDOC = shutil.which("pandoc")
+SOFFICE = shutil.which("soffice") or next((path for path in ("/Applications/LibreOffice.app/Contents/MacOS/soffice",) if os.path.exists(path)), None)
 
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
@@ -146,7 +147,7 @@ class WithoutPandoc(unittest.TestCase):
                 self.assertNotIn("Traceback", combined)
 
     def test_unsupported_office_formats_keep_updated_refusal(self):
-        for suffix in (".doc", ".docm", ".xlsx", ".pptx", ".ott"):
+        for suffix in (".xlsx", ".xls", ".pptx", ".ppt"):
             path = self.folder / f"slides{suffix}"
             path.write_bytes(b"placeholder")
             with self.subTest(suffix=suffix):
@@ -579,6 +580,62 @@ class OfficeInputConversions(unittest.TestCase):
                  "Table: no caption", ": no definition", "&copy; &lt; a. b) (c) (1) i. x", "{.x} {=html} [x]{.y} [ ] [x] a", "Мир \u2014 \u2026 \u4e2d\u6587 \U0001f600"]
         self.with_body("hostile.docx", "".join(_docx_paragraph(line) for line in lines))
         self.assertEqual(self.paragraphs("hostile.docx"), [*lines, "Start."])
+
+    def test_a_file_named_doc_that_is_no_word_file(self):
+        """LibreOffice would take any bytes, and follow the links of a Rich Text file: neither goes there."""
+        (self.folder / "text.doc").write_text("just text\n", encoding="utf-8")
+        (self.folder / "page.doc").write_text("<html><body><img src='secret.png'></body></html>", encoding="utf-8")
+        (self.folder / "sheet.doc").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600) + "Workbook".encode("utf-16-le"))
+        for name in ("text.doc", "page.doc", "sheet.doc"):
+            for target in ("html", "docx"):
+                with self.subTest(name=name, target=target):
+                    done = self.run_pdfmd(name, "-o", f"made.{target}", env_extra={"PDFMD_NO_SOFFICE": ""})
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn("no Word file", done.stdout + done.stderr)
+                    self.assertFalse((self.folder / f"made.{target}").exists())
+        (self.folder / "rich.doc").write_text(r'{\rtf1 Rich {\b text}{\field{\*\fldinst INCLUDEPICTURE "secret.png"}{\fldrslt x}}}', encoding="ascii")
+        done = self.run_pdfmd("rich.doc", "-o", "rich.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = (self.folder / "rich.html").read_text(encoding="utf-8")
+        self.assertIn("<strong>text</strong>", page)
+        self.assertNotIn("<img", page)
+
+    def test_an_old_word_file_needs_libreoffice(self):
+        (self.folder / "old.doc").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600) + "WordDocument".encode("utf-16-le"))
+        done = self.run_pdfmd("old.doc", "-o", "old.html")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("is read with LibreOffice", done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_macro_files_and_templates_are_read_as_their_kind(self):
+        self.make_office("a.docx", "# Head\n\nSome **bold**.\n")
+        self.make_office("a.odt", "# Head\n\nSome **bold**.\n")
+        shutil.copy(self.folder / "a.docx", self.folder / "macro.docm")
+        shutil.copy(self.folder / "a.odt", self.folder / "form.ott")
+        done = self.run_pdfmd("-b", "macro.docm", "form.ott", "--to", "html", "-o", "out")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for name in ("macro", "form"):
+            self.assertIn("<strong>bold</strong>", (self.folder / "out" / f"{name}.html").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(SOFFICE, "needs LibreOffice")
+    def test_an_old_word_file_converts_like_a_new_one(self):
+        self.make_office("new.docx", "# Head\n\nSome **bold** and a [link](https://example.org/a).\n\n- one\n- two\n\n<!-- -->\n\n| a | b |\n|---|---|\n| c | d |\n\n![dot](dot.png)\n", with_image=True)
+        subprocess.run([SOFFICE, f"-env:UserInstallation={(self.folder / 'profile').as_uri()}", "--headless", "--convert-to", "doc", "--outdir", str(self.folder / "old"),
+                        str(self.folder / "new.docx")], check=True, capture_output=True, timeout=120)
+        shutil.copy(self.folder / "old" / "new.doc", self.folder / "old.doc")
+        soffice = {"PDFMD_NO_SOFFICE": ""}
+        done = self.run_pdfmd("-b", "old.doc", "--to", "html,typst", "-o", "out", env_extra=soffice)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        page = (self.folder / "out" / "old.html").read_text(encoding="utf-8")
+        for part in ("<strong>bold</strong>", 'href="https://example.org/a"', "<li>", "<table", "<img"):
+            self.assertIn(part, page)
+        self.assertTrue((self.folder / "out" / "old.typ").is_file())
+        done = self.run_pdfmd("old.doc", "-o", "again.docx", env_extra=soffice)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("(soffice)", done.stdout + done.stderr)
+        self.assertTrue(zipfile.is_zipfile(self.folder / "again.docx"))
+        done = self.run_pdfmd("old.doc", "--to", "doc", env_extra=soffice)
+        self.assertIn("already in doc format", done.stdout + done.stderr)
 
     def test_the_markdown_for_a_person_reads_like_prose(self):
         """Ordinary words carry no backslash; a sign that could mean something does."""

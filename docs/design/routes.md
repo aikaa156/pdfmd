@@ -129,7 +129,7 @@ History: notes entries 3ac-3bg (3.28-3.29 releases), D15/D25/D27 (Typst parity, 
   output is known by its place, folder and name, and never by what a link there leads to; every other listed file is
   kept from each file the run writes, through symbolic and hard links too (3.35.161, `keep_unread`). A folder that cannot be opened has the same rule; one
   without a Markdown file is a warning (`report-folder-empty`), which stops `--strict` before anything is written (3.35.158), and so is a folder further down that cannot be opened (`report-folder-closed`, 3.35.186). `--from docx` does not build
-  a misnamed file: `.docx`, `.odt` and `.rtf` route through Pandoc only under their own extensions for non-PDF targets (3.36.98); PDF output from all office files stays with LibreOffice, and `.doc`/`.docm`/`.ott`/`.pptx`/`.xlsx` have no Pandoc input route.
+  a misnamed file: Word, OpenDocument and Rich Text files route through Pandoc only under their own extensions for non-PDF targets (3.36.98, 3.36.100); PDF output from all office files stays with LibreOffice, and slides and sheets have no Pandoc input route.
 - Windows PATH lookup skips unlaunchable bare files with `tool-path-unusable`, checking the same folder for an executable before moving on.
 - Pandoc template and partial text uses LF before editing, so the Typst page-number override also matches Windows CRLF output.
 - Typst vs LaTeX parity is a standing goal: Typst takes LaTeX's line pitch by default (3.33.73; `typst-line-spacing: latex|pandoc`, default latex); tables, indent, page numbers, margins and metadata are mirrored where possible. [exists]
@@ -287,12 +287,12 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
 - Built: text stays text (only `title`, `subtitle`, `author`, `date` and `abstract` metadata go on; raw blocks/inlines, classes/attributes, local links, external pictures and pdfmd syntaxes are neutralized).
 - Rule: the build reads the cleaned document as Pandoc's JSON (`office_tree()`), never as Markdown: a second reading of the text let a file's words become commands, and lost spaces, equations and cells. The Markdown beside it is for `--stop-at markdown` and an import (`office_markdown.lua`): there every sign is escaped, not a list of known syntax, except in ordinary words of prose (`ordinary()`), and empty comments keep neighbours apart.
 - Built: a single top heading stays a heading in every target; Pandoc's Title metadata in `.docx` and bold paragraph in `.odt`/`.rtf` are left as Pandoc gives them.
-- Built: converting to the file's own format is refused with one sentence; damaged and password-protected files give one clear sentence; `.doc`, `.docm`, `.ott`, `.xlsx`, `.pptx` and the other office formats keep their direct-PDF-only refusal, naming `.docx`, `.odt` and `.rtf`.
+- Built: converting to the file's own format is refused with one sentence; damaged and password-protected files give one clear sentence; slides and sheets keep their direct-PDF-only refusal, naming what works.
 - Not built: `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
-- Not built, proposed: the other office files into every format. LibreOffice turns an old file into the new one, and the same cleaning and build follow. Tried on 2026-12-30 with small files made for it (LibreOffice, Pandoc 3.13), about 1.5 s for each file:
-  - `.doc`, `.docm`, `.dot`, `.ott` to `.docx`: bold, link, list, table and picture came through as from the `.docx` itself.
-  - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph.
-  - `.xls`, `.ods` and `.xlsx`: not through Pandoc, which gives a date as `46143.0` and 1,000 as `1000.0`. pdfmd's own reader for `.csv` blocks (`lib/pdfmd_tables/sheets.py`) reads these files and keeps dates; each sheet would be a heading and a table.
+- Built (3.36.100): `.docm` and `.ott` are read as `.docx` and `.odt`; LibreOffice makes a `.docx` of an old `.doc` first (about 1.5 s). Only a file that is Word's old format goes there: LibreOffice takes any bytes named `.doc`, and puts a picture from the disk into the result when an RTF file links to one (it does not for a `.doc`, tried on 2026-12-30). `.doc`/`.docm` to `.docx` and `.ott` to `.odt` are LibreOffice's alone, so the look stays. `.dot` is left out: Graphviz has that ending.
+- Not built, agreed and not urgent (2026-12-30): slides and sheets into every format. Tried with small files made for it (LibreOffice, Pandoc 3.13):
+  - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph. A line of the run says what is lost.
+  - `.xls`, `.ods` and `.xlsx`: not through Pandoc, which gives a date as `46143.0` and 1,000 as `1000.0`. pdfmd's own reader for `.csv` blocks (`lib/pdfmd_tables/sheets.py`) reads these files and keeps dates; each sheet becomes a heading and a table.
 
 ### Mixed-format parts
 Not built. `parts: auto` collects only `.md` files (`collect_parts()`, lib/pdfmd_parts). Another document in the parts

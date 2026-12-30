@@ -2,10 +2,9 @@
 (function (root) {
   "use strict";
   // What pdfmd makes out of a file: everything from Markdown; from Word, OpenDocument and Rich Text files too, but not slides as a PDF and
-  // not what the file is already; only a PDF from an old .doc.
-  const word = path => /\.(docx?|odt|rtf)$/i.test(path), ending = path => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  // not what the file is already.
+  const word = path => /\.(doc[xm]?|odt|ott|rtf)$/i.test(path), ending = path => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   function choices(formats, path) {
-    if (/\.doc$/i.test(path)) return formats.filter(f => f.id === "pdf");
     if (!word(path) && !/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
     return formats.filter(f => !f.id.startsWith("pdf:") && f.id !== "mdz" && !(word(path) && (f.id === "slides-pdf" || f.extension === ending(path))));
   }
@@ -46,7 +45,7 @@
     return { made, failed, remaining: files.length - made - failed };
   }
 
-  const binary = path => /\.(docx?|odt|rtf|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
+  const binary = path => /\.(doc[xm]?|odt|ott|rtf|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
   const name = path => path.split("/").pop();
   function el(tag, cls, ...kids) {
     const node = document.createElement(tag);

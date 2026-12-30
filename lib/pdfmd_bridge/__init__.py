@@ -63,8 +63,10 @@ def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: s
         result = core.run_soffice(cmd, cwd=input_path.parent)
         produced = scratch / f"{input_path.stem}.{target}"
         if result.returncode != 0 or not produced.exists():
-            reason = result.stderr.strip() or result.stdout.strip() or f"soffice failed to produce a {target}"
-            return False, reason.splitlines()[-1]
+            said = [line for line in (result.stderr + "\n" + result.stdout).splitlines()
+                    if line.strip() and "Task policy set failed" not in line]            # macOS says that at every start
+            errors = [line for line in said if line.startswith("Error:")]
+            return False, (errors or said or [f"soffice failed to produce a {target}"])[-1].strip()
         output.parent.mkdir(parents=True, exist_ok=True)
         if produced.resolve() != output.resolve():
             shutil.copy2(produced, output)
@@ -73,9 +75,9 @@ def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: s
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def convert_office_direct(input_path: Path, output: Path, verbose: bool, debug: bool) -> tuple[bool, str]:
-    """Convert an office document straight to PDF -- no Pandoc involved."""
-    ok, reason = run_soffice_convert(input_path, output, verbose)
+def convert_office_direct(input_path: Path, output: Path, verbose: bool, debug: bool, target: str = "pdf") -> tuple[bool, str]:
+    """Convert an office document straight to PDF, or an old one to its newer kind (`target`) -- no Pandoc involved."""
+    ok, reason = run_soffice_convert(input_path, output, verbose, target)
     if ok:
         emit("verbose", "OFFICEDIRECT", f"AUTO OFFICEDIRECT  {input_path}: converted with soffice directly (no Pandoc)", shown=verbose)
     else:

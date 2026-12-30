@@ -155,8 +155,8 @@ Disabling that direct PDF path with `--no-auto officedirect` or passing
 `--from` for a PDF target is refused.
 
 For non-PDF targets (`-o report.html`, `--to epub`, `-t markdown`, `-t
-latex`, `-t typst`, and every other Pandoc target), `.docx`, `.odt` and
-`.rtf` inputs are read and cleaned by Pandoc in a scratch folder (with their
+latex`, `-t typst`, and every other Pandoc target), `.docx`, `.docm`,
+`.doc`, `.odt`, `.ott` and `.rtf` inputs are read and cleaned by Pandoc in a scratch folder (with their
 embedded pictures) and then run through the normal build
 (v3.36.98). Text stays text: nothing written in the file becomes a
 setting, a command, a raw block or pdfmd's own syntax; comments and
@@ -170,8 +170,14 @@ copy.docx`) is refused. Project `metadata.yaml`, reference documents
 and user configuration apply as to a Markdown file in that folder, and
 `-b` takes such files by name (`-b *.docx`); a folder gives its `.md`
 files only, as before.
-Other office formats (`.doc`, `.docm`, `.ott`, `.pptx`, `.ppt`, `.odp`,
-`.xlsx`, `.xls`, `.ods`) remain direct-PDF-only via LibreOffice.
+
+An old `.doc` becomes a `.docx` in the scratch folder first, so it needs
+LibreOffice and takes a second or two longer (v3.36.100). A `.doc` that is
+really Rich Text is read as that; one that is no Word file is refused.
+`.doc` and `.docm` to `.docx`, and `.ott` to `.odt`, are written by
+LibreOffice alone, which keeps the look of the document.
+Other office formats (`.pptx`, `.ppt`, `.odp`, `.xlsx`, `.xls`, `.ods`)
+remain direct-PDF-only via LibreOffice.
 
 The route is chosen by the extension. A Word file called `x.md`, a PDF called `x.txt`
 or a text in another encoding than UTF-8 stops the run with `input-not-text`, which names
@@ -4127,7 +4133,7 @@ formats" above -- disabling it routes a .tex input back through Pandoc
 the old way), officedirect (the direct office-document-to-PDF path,
 also under "Input formats" -- PDF output from office files always uses
 LibreOffice directly, so disabling it is an error; for non-PDF targets
-from .docx, .odt and .rtf, choose the target with --to or -o), typstdirect and htmldirect (the same for a .typ and an
+from Word, OpenDocument and .rtf files, choose the target with --to or -o), typstdirect and htmldirect (the same for a .typ and an
 .html file: off, they go through Pandoc), svg and remoteimages (see "Images LaTeX cannot read" above), pdfimages (PDF images in HTML builds become SVG), diagrams (fenced mermaid/d2/dot blocks drawn by mmdc/d2/dot), smiles (smiles blocks drawn as chemical structures), crossref (the auto-detected `--filter pandoc-
 crossref` for `@fig:`/`@eq:`/`@tbl:`/`@sec:`/`@lst:` syntax or a
 `{#fig:...}`-style attribute -- see crossref_filter_args()),

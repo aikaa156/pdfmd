@@ -172,6 +172,8 @@ def convert(build, document, *args, **kwargs):
     given.apply_defaults()
     args = given.arguments
     target = output_name(args["target_format"])
+    if document.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS:        # LibreOffice does it alone; nothing here reads text
+        return build(**args)
     files = args["metadata_file"]
     metadata = files if isinstance(files, list) else [files] if files else []
     selected = configured(document, metadata, target)

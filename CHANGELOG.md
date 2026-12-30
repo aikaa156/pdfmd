@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.100 — 2026-12-30 — Colophon 0.7.4
+
+Pre-edit state: commit `762af873`.
+
+**Old Word files (`.doc`), `.docm` and `.ott` convert into every format too.**
+
+- LibreOffice makes a `.docx` of a `.doc` in the scratch folder, and the route of 3.36.98
+  goes on from there: the same cleaning, pictures, `-b`, `--json` and refusals.
+  `.docm` and `.ott` are read as the `.docx` and `.odt` they are.
+- `.doc` and `.docm` to `.docx`, and `.ott` to `.odt`, are written by LibreOffice alone:
+  the look of the document stays, which Pandoc would not take over.
+- Only a file in Word's old format goes to LibreOffice. It would "convert" any bytes named
+  `.doc`, and it puts a picture from the disk into the result when a Rich Text file links
+  to one. A `.doc` that is Rich Text inside is read by Pandoc as that; plain text, a web
+  page or a spreadsheet of that name is refused with one sentence. Without LibreOffice the
+  message says that it is needed.
+- `-b` takes these files by name (`.docm` was skipped, `.doc` too). A failed LibreOffice
+  run gives its `Error:` line as the reason, not a line that macOS prints at every start.
+- Colophon's Convert offers every format for these files, but not the one they have.
+- `.dot` is left out, because Graphviz files have that ending. Slides and sheets still
+  become a PDF only (`docs/design/routes.md` says what was tried, `TODO.md` lists them).
+- Tests: four new ones in `tests/test_office_input.py` (one with a real LibreOffice, skipped
+  without it), `tests/convert.cjs`, `tests/test_batch_paths.py`. Tried by hand: a `.doc`
+  with a link to a picture and to a text on the disk (neither came in), a broken one. Not
+  tried: a file made by Word itself, a password-protected `.doc`.
+
 ## v3.36.99 — 2026-12-30
 
 Pre-edit state: commit `6302b117`.

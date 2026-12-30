@@ -21,7 +21,7 @@ SOURCE_LIKENESS = (
     frozenset({".txt", ".rst", ".org", ".adoc", ".asciidoc", ".textile", ".tex", ".latex",
                ".typ", ".typst", ".wiki", ".man"}),
     frozenset({".html", ".htm"}),
-    frozenset({".docx", ".doc", ".odt", ".ott", ".rtf", ".epub", ".pptx", ".ppt", ".odp",
+    frozenset({".docx", ".docm", ".doc", ".odt", ".ott", ".rtf", ".epub", ".pptx", ".ppt", ".odp",
                ".xlsx", ".xls", ".ods"}),
 )
 
@@ -32,12 +32,14 @@ def input_suffixes(core) -> set[str]:
     A folder still discovers only *.md, in any letter case. Explicit files also accept the Markdown spellings and reader aliases used by
     single-file mode. Quarto and the other special single-file routes are deliberately outside this selection.
     """
+    from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
+
     formats = (core.FORMAT_EXTENSION.keys()
                - {*core.PICTURE_FORMATS, *core.CALIBRE_ONLY_FORMATS, *core.SOFFICE_ONLY_FORMATS,
                   "ansi", core.ASSEMBLED_FORMAT})
     return ({extension for name, extension in core.FORMAT_EXTENSION.items() if name in formats}
             | {extension for extension, name in core.EXTENSION_FORMAT.items() if name in formats}
-            | core.SUFFIX_READERS.keys() | set(core.MARKDOWN_LIKE_SUFFIXES))
+            | core.SUFFIX_READERS.keys() | set(core.MARKDOWN_LIKE_SUFFIXES) | PANDOC_OFFICE_EXTENSIONS)
 
 
 def collect_inputs(core, paths: list[Path], recursive: bool = False, include_never: bool = False,

@@ -1001,14 +1001,14 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     single_input = not args.batch and not args.report and len(paths) == 1
     presentation_request = cli_presentation
     if single_input:
-        from pdfmd_routing.office import refusal_message, same_format_error, wants_pandoc_route
+        from pdfmd_routing.office import converts_directly, refusal_message, same_format_error, wants_pandoc_route
 
         try:
             plan_source = core.find_markdown(paths[0])
             if plan_source.suffix.lower() in core.OFFICE_INPUT_EXTENSIONS and not args.to_many:
                 if error := same_format_error(plan_source, target_format):
                     raise UsageError(error)
-                if (target_format != "pdf" and cli_export is None
+                if (not converts_directly(plan_source, target_format) and cli_export is None
                         and not wants_pandoc_route(plan_source, target_format, export=cli_export)):
                     raise UsageError(refusal_message(plan_source, target_format=target_format))
             if (plan_source.suffix.lower() not in {".qmd", *core.OFFICE_INPUT_EXTENSIONS}
@@ -1214,6 +1214,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         from pdfmd_routing.office import (
             OFFICE_FORMAT_BY_SUFFIX,
             PANDOC_OFFICE_EXTENSIONS,
+            converts_directly,
             refusal_message,
             same_format_error,
             unpack_to_scratch,
@@ -1326,7 +1327,7 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
                 goal = convert_job["goal"] if convert_job else target_format
                 if error := same_format_error(source, goal):
                     raise UsageError(error)
-                if export is None and target_format != "pdf":
+                if export is None and not converts_directly(source, target_format):
                     if not wants_pandoc_route(source, target_format, export=export):
                         raise UsageError(refusal_message(source, target_format=target_format))
                     if not core.which("pandoc"):
