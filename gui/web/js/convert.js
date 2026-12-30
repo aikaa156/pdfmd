@@ -1,12 +1,17 @@
 // Convert works with the same formats and build requests as Export As.
 (function (root) {
   "use strict";
-  const word = path => /\.docx?$/i.test(path);
+  // What pdfmd makes out of a file: everything from Markdown; from Word, OpenDocument and Rich Text files too, but not slides as a PDF and
+  // not what the file is already; only a PDF from an old .doc.
+  const word = path => /\.(docx?|odt|rtf)$/i.test(path), ending = path => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   function choices(formats, path) {
-    if (word(path)) return formats.filter(f => f.id === "pdf");
-    if (!/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
-    return formats.filter(f => !f.id.startsWith("pdf:") && f.id !== "mdz");
+    if (/\.doc$/i.test(path)) return formats.filter(f => f.id === "pdf");
+    if (!word(path) && !/\.(md|markdown|mdown|mkd|mkdn|mdwn)$/i.test(path)) return [];
+    return formats.filter(f => !f.id.startsWith("pdf:") && f.id !== "mdz" && !(word(path) && (f.id === "slides-pdf" || f.extension === ending(path))));
   }
+  // For several files: what can be made out of every one. A file that is a Word file already does not take Word from the others.
+  const common = (formats, paths) => paths.map(path => new Set(choices(formats, path).concat(formats.filter(f => word(path) && f.extension === ending(path)))))
+    .reduce((rest, can) => rest.filter(f => can.has(f)), paths.length ? formats : []);
   function row(formats, stars, counts, limit) {
     const ids = formats.map(f => f.id);
     const used = ids.filter(id => !stars.includes(id) && counts[id] > 0);
@@ -41,7 +46,7 @@
     return { made, failed, remaining: files.length - made - failed };
   }
 
-  const binary = path => /\.(docx?|odt|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
+  const binary = path => /\.(docx?|odt|rtf|pptx|epub|mobi|azw3|kepub|tiff)$/i.test(path);
   const name = path => path.split("/").pop();
   function el(tag, cls, ...kids) {
     const node = document.createElement(tag);
@@ -324,7 +329,7 @@
       status.textContent = (chosen.size ? w.some : w.many).replace("{n}", chosen.size).replace("{total}", files.length);
       files.forEach(file => items.get(file).querySelector(".cvPaper").setAttribute("aria-pressed", chosen.has(file)));
       const paths = targets(files, chosen);
-      formats = choices(ctx.formats, paths.find(word) || paths[0]);
+      formats = common(ctx.formats, paths);
       draw();
     }
 
@@ -351,7 +356,7 @@
         const said = el("small", "cvError", result.summary || result.message || w.failed);       // the short sentence; the whole message under the pointer
         said.title = result.message || ""; item.append(said);
       }
-      if (result?.renamed) item.append(el("small", "dim", w.taken.replace("{name}", name(result.original))));
+      if (result?.ok && result.renamed) item.append(el("small", "dim", w.taken.replace("{name}", name(result.original))));
       preview(paper, path, ctx, result?.ok && file);
     }
 
@@ -453,7 +458,7 @@
     };
     return tab;
   }
-  const api = { panel, binary, choices, row, make, draggable, batch, targets };
+  const api = { panel, binary, choices, common, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);

@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.98a — 2026-12-30 — Colophon 0.7.3
+
+Pre-edit state: commit `222f8407`.
+
+**[Colophon] Convert makes every format out of a Word file.**
+
+- `.docx`, `.odt` and `.rtf` files of the project offer what pdfmd makes of them since
+  3.36.98: all but slides as a PDF and the format they have already. An old `.doc` still
+  gives a PDF only. Before, a Word file had one button.
+- Several files are offered what fits them all. A Word file among Markdown files does not
+  take Word from the others: it says that it is one already, and the rest is made.
+- A file that failed no longer says beside the reason that a name "was there already".
+- `tests/convert.cjs` checks the choice for each kind and for mixed files. Tried in Edge with
+  a real server: Word into a web page with its picture, two Word files, a Markdown and an
+  OpenDocument file into Word and into Markdown.
+
 ## v3.36.98 — 2026-12-30
 
 Pre-edit state: commit `1b287fdd`.

@@ -1,9 +1,17 @@
 // Run from the checkout with node tests/convert.cjs.
 const assert = require("node:assert/strict");
 const formats = require("../lib/pdfmd_serve/formats.json");
-const { choices, row, make } = require("../gui/web/js/convert.js");
+const { choices, common, row, make } = require("../gui/web/js/convert.js");
 const all = choices(formats, "folder/report.md");
-assert.deepEqual(choices(formats, "a.DOCX").map(f => f.id), ["pdf"]);
+assert.deepEqual(choices(formats, "a.DOC").map(f => f.id), ["pdf"]);
+const ids = list => list.map(f => f.id), less = (...out) => ids(all).filter(id => !out.includes(id));
+assert.deepEqual(ids(choices(formats, "a.DOCX")), less("docx", "slides-pdf"));
+assert.deepEqual(ids(choices(formats, "a.rtf")), less("rtf", "slides-pdf"));
+assert.ok(!ids(choices(formats, "a.odt")).includes("odt"));
+// several files: what fits every one, and a Word file among them does not take Word from the others
+assert.deepEqual(ids(common(formats, ["a.md", "b.docx"])), less("slides-pdf"));
+assert.deepEqual(ids(common(formats, ["a.md", "b.doc"])), ["pdf", "doc"]);
+assert.deepEqual(ids(common(formats, ["a.md"])), ids(all));
 assert.deepEqual(choices(formats, "x.pdf"), []);
 assert.ok(all.some(f => f.id === "html:self-contained"));
 assert.ok(!all.some(f => f.id.startsWith("pdf:")));
