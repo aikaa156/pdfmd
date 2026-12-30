@@ -1069,8 +1069,8 @@ Several files are offered what fits them all. The first page of a PDF or a pictu
 EPUB is an approximation from the source and says so. Several files (Project files…, or dropped from the list) are made one after the
 other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
 why under its page and the next goes on. Next, in this order: all formats with the result shown before it is saved; the program for
-each format, and the map of the ways between them. The server still needs calls for the first two (the next two sections). Undecided: files from
-outside the project, and what such a file may read and run ("Convert: files from outside the project").
+each format, and the map of the ways between them. The server still needs calls for the first two (the next two sections). Then files from
+outside the project ("Convert: files from outside the project").
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
@@ -1144,8 +1144,19 @@ survive).
 Until then the studio says that a Word file is no text (3.35.211; before, "Convert to UTF-8" destroyed it). Such a file has a card of its own with Open in Its Own App (Colophon 0.5.103; the Mac opens documents, pictures, sound and fonts, and only shows in the Finder what could be a program; the Windows shell needs `openFiles`). Next: Show as PDF (LibreOffice makes it).
 
 ### Convert: files from outside the project
-Not built: the decision is open. Today only files of the open project are converted. A file from elsewhere may come from a stranger, so what it
-may read beside itself and which programs it may start has to be settled before any code.
+Not built; agreed 2026-12-30: Convert takes files from anywhere, as any converter does. Today it takes files of the open project only. It comes after
+"a result before it is saved", whose private folder it uses.
+- **Ways in:** a button that opens the system's panel, files dropped on the tab from the Finder or the Explorer, several at once, mixed with files of the
+  project. The page gets a file's bytes and its name, never its place.
+- **On the server:** each file goes alone into a folder of its own in the private folder of the results, under its own name, and is known by a random id. It is
+  cleared as the results are. A request never names a place. The size limit is a setting.
+- **What such a file may do:** it counts as a stranger's, by the rules for a foreign `.mdz` ([mdz.md](mdz.md), "Opening a foreign file safely"): no code runs
+  (filters, kits with code, `.qmd`), nothing beside it or outside its folder is read, no pictures from the web are fetched. What was left out is said under the
+  page. Text from a Word file stays text, as today; what the Office file links to on the disk is not taken in, whatever the format.
+- **Pictures of a Markdown file** lie beside it and do not come along: the page names what is missing, and the person drops the files or the whole folder.
+- **Where the result goes:** never into the project unasked. The browser downloads it; the apps show the system's save panel. "Save into the project" is a
+  second button. Undo is for what was saved into the project.
+- PDF files, pictures and ebooks as a source are a later step.
 
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
@@ -1253,9 +1264,9 @@ Not built.
 - An opt-in that keeps the computer awake while a build runs.
 
 ### Languages of the reader and the print window
-Not built: the decision is open. Both choose their words by the language of the computer and show Russian and Kazakh by themselves (3.36.92),
-while the rule for Colophon is no Kazakh interface for now and no Russian words before the author has read them. Either both stay English
-until then, or the author reads the words first.
+Partly built: both choose their words by the language of the computer and show Russian and Kazakh by themselves (3.36.92). They stay so while
+Colophon is an alpha (decided 2026-12-30). Not built: the same for the whole page, once the words have been seen in use; the Mac's own menus and windows
+can wait.
 
 ### Pictures in the Mac's windows
 Built (Colophon 0.6.36, `gui/mac/Sources/Picture/`): a window that shows a picture of any kind that macOS reads (PNG, JPEG, GIF, BMP, TIFF, HEIC, WebP, AVIF ...), with zoom and the pages

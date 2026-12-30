@@ -30,8 +30,6 @@ a green run of the full tests on that state. Everything else on this page comes 
 - [ ] **decide** the list: text shorthands such as `+/-` -> ±, beside the `--`/`---` dashes; opt-in, never inside code or maths [flavour.md: Text shorthands]
 - [ ] **later** PlantUML as a diagram language next to mermaid, d2 and dot: not now (author, 2026-11-02: no second Java for it); pick up if asked [routes.md: PlantUML]
 
-- [ ] **decide** The words of the PDF reader and the print window in Russian and Kazakh, before the next release [colophon.md: Languages of the reader and the print window]
-- [ ] **decide** Convert for files from outside the project: what such a file may read and run [colophon.md: Convert: files from outside the project]
 
 ## Features, agreed
 
@@ -158,6 +156,8 @@ is low priority.
 - [ ] Window checks: the result pane’s width on a small screen, Save As forcing an extension and the scroll place after a reload [colophon.md: Checks by hand]
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
 - [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
+- [ ] Convert: files from anywhere, chosen or dropped, after "a result before it is saved" [colophon.md: Convert: files from outside the project]
+- [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
 
 ## Investigate first, no commitment

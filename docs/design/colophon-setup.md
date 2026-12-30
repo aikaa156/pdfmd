@@ -92,4 +92,4 @@ look and menu", "Standalone PDF reader", "Print preview and output"). None of it
 there, everything of this file, the live view, History, and editing Markdown in the rendered view (not before 0.7).
 
 ## 4. Rules not to re-ask
-The installer carries no Pandoc and no Typst. No download without a checksum. No signature that costs money. No Kazakh interface for now; no Russian words before the author has read them.
+The installer carries no Pandoc and no Typst. No download without a checksum. No signature that costs money. In the installer no Kazakh and Russian words for now; those of the PDF reader and the print window stay (2026-12-30).
