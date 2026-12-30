@@ -15,7 +15,7 @@ have beeped. It opens the save panel now (`gui/mac/Sources/Web/Downloads.swift`)
 is fetched beside its place first, so a download that stops leaves an older file whole.
 
 Tests: `--outside` in tests/convert-browser.cjs (headless Edge, on Windows by the contributor
-and on a Mac), five new checks in `pdfmdedit --smoke-web` against a real server. Three older
+and on a Mac), four new checks in `pdfmdedit --smoke-web` against a real server. Three older
 checks of that run fail with and without this change: two of the find bar, and the page's
 self-test, which stops in WebKit. Not verified by hand: the panels, drops from the Finder and
 the Explorer.
