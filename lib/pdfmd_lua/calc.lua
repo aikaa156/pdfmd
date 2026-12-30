@@ -22,6 +22,8 @@
 --
 -- This filter is added only when a document has a `{=}` after inline code and `calc` is not off (pdfmd.py: calc_filter_args()).
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
+
 -- Pandoc before 3.2 has no pandoc.Caption: a caption is the table {long, short}. This stands in (as in csv_table.lua).
 if not pandoc.Caption then
   pandoc.Caption = function(long, short) return {long = long or {}, short = short} end

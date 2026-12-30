@@ -91,7 +91,9 @@ function io.open(path, ...)
   if path:find("café cache", 1, true) then return nil, "simulated ANSI path failure" end
   return open(path, ...)
 end
+pandoc.text.toencoding = function() error("a letter the code page lacks") end
 """
+        shutil.copy(ROOT / "lib" / "pdfmd_lua" / "files.lua", self.root)
         launcher = self.root / "guarded_pdfmd.py"
         launcher.write_text(f"""import sys
 from pathlib import Path

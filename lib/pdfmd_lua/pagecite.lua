@@ -1,5 +1,6 @@
 -- pdfmd P1a: a page marker in a Para/Plain refers to that block's last source.
 -- Runs before crossref and citeproc. Notes and every cell/list paragraph have their own scope.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local config
 local function message(diagnostic_prefix, text) io.stderr:write(os.getenv("PDFMD_LUA_IDS") and diagnostic_prefix or "", "WARN  pagecite: " .. text .. "\n") end
 local function clean(text)
@@ -117,15 +118,6 @@ return {{Pandoc = function(doc)
   if not path then return doc end
   path = tostring(path)
   local file, reason = io.open(path, "rb")
-  if not file and package.config:sub(1, 1) == "\\" then
-    local name = pandoc.path.filename(path)
-    if name:match("^[0-9a-f]+%.json$") then
-      -- Pandoc can enter the Unicode cache directory. Lua opens the ASCII leaf.
-      local ok, opened = pcall(pandoc.system.with_working_directory, pandoc.path.directory(path),
-        function() return io.open(name, "rb") end)
-      if ok then file = opened end
-    end
-  end
   assert(file, reason)
   config = pandoc.json.decode(file:read("*a"))["pdfmd-pagecite"]
   file:close()

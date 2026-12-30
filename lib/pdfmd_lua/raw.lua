@@ -18,6 +18,7 @@
 -- The families are the writer's: latex/beamer -> tex, typst, html/html5/epub -> html, docx/odt/pptx -> office, and the flat
 -- outputs (gfm, plain) -> md.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local SENTINEL = "PDFMDRAWMARK"
 
 local FAMILY = {

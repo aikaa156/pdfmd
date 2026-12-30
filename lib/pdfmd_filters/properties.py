@@ -172,6 +172,7 @@ def arguments(source: Path, metadata: list[Path], no_auto) -> list[str]:
     directory = Path(temporary_filter_directory("pdfmd-properties-"))
     filter_path = directory / "properties.lua"
     copyfile(shipped, filter_path)
+    copyfile(shipped.with_name("files.lua"), directory / "files.lua")       # it loads this beside itself
     config = {"rows": rows, "place": str(properties.get("place", "top")),
               "style": str(properties.get("style", "table")),
               "latex_fallback": LATEX_FALLBACK,

@@ -7,21 +7,13 @@
 -- value the document itself sets. This filter runs FIRST, so every other filter and the template see the finished value,
 -- and it removes the `key+` keys, which no template knows.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 function Meta(meta)
   local path = PANDOC_WRITER_OPTIONS.variables["pdfmd-merged-file"]
   local merged
   if path then
     path = tostring(path)
     local file, reason = io.open(path, "rb")
-    if not file and package.config:sub(1, 1) == "\\" then
-      local name = pandoc.path.filename(path)
-      if name:match("^[0-9a-f]+%.yaml$") then
-        -- Pandoc can enter the Unicode cache directory. Lua opens the ASCII leaf.
-        local ok, opened = pcall(pandoc.system.with_working_directory, pandoc.path.directory(path),
-          function() return io.open(name, "rb") end)
-        if ok then file = opened end
-      end
-    end
     assert(file, reason)
     local yaml = file:read("a")
     file:close()

@@ -1068,8 +1068,7 @@ does. Markdown gives every format, a Word file only a PDF. The first page of a P
 EPUB is an approximation from the source and says so. Next, in this order: many files with Stop; all formats with the result shown
 before it is saved; the program for each format, and the map of the ways between them. The server still needs calls for: a result that is
 not saved, the programs of each format, Undo, Word files into more than PDF, and files from outside the project (undecided: what such
-a file may read and run). Known: a Word export failed once on Windows with Cyrillic letters in the temporary folder's path
-("Office collect pass did not write its report"); the cause is not found.
+a file may read and run).
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output

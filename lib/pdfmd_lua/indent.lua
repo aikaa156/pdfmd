@@ -25,6 +25,7 @@
 --
 -- This filter is added only when a document has such a div (pdfmd.py: indent_filter_args()).
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local target = FORMAT:lower():gsub("[+-].*$", "")
 
 local TEX = {latex = true, beamer = true}

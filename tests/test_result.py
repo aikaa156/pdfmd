@@ -67,7 +67,7 @@ class Result(unittest.TestCase):
         done = build(file="chapter.md", engine="inkmd")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         reply = json.loads(done.stdout)
-        self.assertEqual(set(reply), {"ok", "result"})
+        self.assertEqual(set(reply), {"ok", "result", "keeps"})             # `keeps`: what the history of the document keeps of it
         self.assertIs(reply["ok"], True)
         receipt = reply["result"]
         self.assertEqual(set(receipt), FIELDS)
@@ -501,7 +501,7 @@ run(build, [])
         aliases = ("-V", "colourlinks=true", "-V", "colorlinks=true")
         cases = [
             (("--show-config", *aliases, "--font"), "expected one argument"),
-            (("--show-config", "--doctor"), "either --show-config or --doctor"),
+            (("--show-config", "--doctor"), "one of --show-config, --doctor or --history"),
             (("--show-config", "--deep"), "--deep goes with --doctor"),
             (("--show-config", "missing.md"), "missing.md"),
             (("--doctor", "missing.md"), "missing.md"),

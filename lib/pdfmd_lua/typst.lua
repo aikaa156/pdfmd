@@ -68,6 +68,7 @@
 -- --include-in-header replaces the header-includes and with them the rule: the name is then set in Typst's own fallback
 -- font, still in the Author.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 if not FORMAT:match("^typst") then return {} end
 
 -- Probe the writer, rather than guessing which Pandoc release repaired call adjacency.

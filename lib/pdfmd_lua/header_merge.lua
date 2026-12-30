@@ -1,6 +1,7 @@
 -- Second of the two (see header_snap.lua), the last filter of the build: `header-includes` becomes the header files
 -- pdfmd approved and passed in the writer variable, with whatever the other filters added to it
 -- put in front of the packages header (packages-*.tex, which must see everything) or else at the end.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local utils = pandoc.utils
 
 -- what an item of `header-includes` says, as LaTeX: stringify would give "" for a raw block, so every raw item would look alike

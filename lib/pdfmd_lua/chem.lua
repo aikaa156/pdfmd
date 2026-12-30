@@ -8,6 +8,7 @@
 -- `pdfmd-chem-python` (the Python to run) and `pdfmd-chem-preamble` (the LaTeX preamble files, for \sisetup and
 -- \DeclareSIUnit). Both are removed once read, so that no output writes them out.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local here = (debug.getinfo(1, "S").source or ""):match("^@(.*)$") or ""
 local folder = (here:gsub("[/\\][^/\\]*$", ""))
 local loaded, chem = pcall(dofile, folder .. "/chem_client.lua")

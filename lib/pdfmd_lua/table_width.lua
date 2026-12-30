@@ -1,5 +1,6 @@
 -- pdfmd supplies the estimated line budget. Standalone filter use and unknown
 -- layouts use the table-chars fallback.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local FALLBACK_BUDGET = 95
 -- Rough per-column overhead (rule padding + inter-column gap) so a table
 -- with many columns, each individually short, doesn't dodge the budget

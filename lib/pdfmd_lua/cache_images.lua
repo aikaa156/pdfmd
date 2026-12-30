@@ -5,6 +5,7 @@
 -- the cache folder, for copies and for the pictures of `data:` addresses, which the LaTeX writer leaves out without a word; `latex`,
 -- the folders in which LaTeX looks, in its order; `extensions`, those it tries.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local settings = {}
 local listed = {}
 

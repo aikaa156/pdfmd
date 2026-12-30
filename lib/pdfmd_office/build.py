@@ -466,7 +466,7 @@ def build_office_pandoc(cmd: list[str], output: Path, arguments, pandoc_cwd: Pat
     if result.returncode != 0:
         return result
     if not wanted_path.is_file():
-        emit("error", "office-collect-missing", "ERROR  Office collect pass did not write its report", file=sys.stderr)
+        emit("error", "office-collect-missing", f"ERROR  Office collect pass did not write its report ({wanted_path})", file=sys.stderr)
         return incomplete(result)
     try:
         items = json.loads(wanted_path.read_text(encoding="utf-8"))

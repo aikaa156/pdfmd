@@ -1,6 +1,7 @@
 -- Native bibliography resources are literal file names, not prose. Run after citeproc and document filters.
 -- Pandoc escapes underscores in LaTeX and Typst paths, so the engine cannot open layered or cached sources.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local typst_path, _, readable = dofile(((PANDOC_SCRIPT_FILE or ""):gsub("[^/\\]*$", "")) .. "typst_path.lua")
 
 local function typst_name(name, kind)

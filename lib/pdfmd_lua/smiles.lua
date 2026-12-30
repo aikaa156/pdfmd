@@ -18,6 +18,7 @@
 -- interpreter), `pdfmd-smiles-dir` (the pdfmd_smiles folder) and the keys diagram.lua reads (`pdfmd-raw-cache`, `pdfmd-raw-rel`,
 -- `pdfmd-flat`).
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local FAMILY = {
   latex = "tex", beamer = "tex", context = "tex",
   typst = "typst",

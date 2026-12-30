@@ -5,6 +5,7 @@
 -- keeps a raw `align` for them), comments, definitions and commands that only arrange a printed page are not counted.
 -- `pdfmd-raw-left` in the writer variables is a JSON list of {path, name}: the files of the document, where the line is looked up.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local DROPS = {epub = true, epub2 = true, epub3 = true, chunkedhtml = true, revealjs = true, slidy = true, slideous = true, s5 = true,
                dzslides = true, pptx = true, typst = true}
 local QUIET = {}

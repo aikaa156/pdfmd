@@ -5,6 +5,7 @@
 -- writers are left alone (LaTeX and Typst read a PDF themselves; the Word route has its own). `pdfmd-raw-cache` is the
 -- folder for the SVGs; without it, or without a tool, the image is left as written and a warning says why.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local html = FORMAT:match("^html") or FORMAT:match("^epub") or FORMAT == "chunkedhtml"
 local markdown = FORMAT == "gfm"        -- flat Markdown (--to gfm): a viewer cannot show a PDF in an image either
 if not html and not markdown then return {} end

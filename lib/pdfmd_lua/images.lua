@@ -3,6 +3,7 @@
 -- result where the document named the SVG: a Markdown image, a raw `\includegraphics{a.svg}`, a raw `\includesvg{a}`.
 -- Word builds use the same map with PNGs for Markdown images.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local map = {}
 
 local function named(path)

@@ -318,7 +318,7 @@ from the project folder for a PDF build. The file must exist inside the project.
 The engine is optional. The command runs a normal build with prompts disabled,
 so use it only with sources you trust. It is available through the CLI only.
 Success returns `{"ok":true,"result":...}` with the full `--json` receipt,
-including `result.api`. Failure returns `ok: false` and `error` with exit 1.
+including `result.api`, and `keeps`, what the document's history keeps of it. Failure returns `ok: false` and `error` with exit 1.
 When a build ran, its receipt remains in `result` with its own `exit_code`.
 For another format send `{"file":"report.md","format":"docx","output":"report.docx"}`
 with an `id` of `GET /api/formats`, which also names the pdfmd options of each

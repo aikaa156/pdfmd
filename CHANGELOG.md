@@ -1,5 +1,34 @@
 # Changelog — pdfmd.py
 
+## v3.36.97 — 2026-12-30
+
+Pre-edit state: commit `296b8596`.
+
+**A Windows user name with Cyrillic letters no longer stops a build.**
+
+- Reported in pull request 43: a Word export on Windows ended with "Office collect pass did
+  not write its report" when the temporary folder's path had Cyrillic letters. Pandoc gives
+  its filters UTF-8 names, and the C functions behind Lua's `io.open`, `os.rename`,
+  `os.remove` and `dofile` read them in the PC's code page. The filter found no folder of
+  that name and said nothing. The same held for the cache, and for pdfmd itself installed
+  below such a folder: there the filters could not load their own parts, and HTML and plain
+  text failed too (seen on 27 December, 3.36.0c).
+- `lib/pdfmd_lua/files.lua` puts functions in the place of those four: the name in the code
+  page first, as Pandoc does for the filters, then from inside the file's folder when the
+  file's own name is ASCII, else an error that names the file. The 23 filters that reach
+  files load it first, on Windows only; elsewhere nothing changes. The two repairs of
+  3.34.643 for single filters gave way to it. The message above names the missing file.
+- `tests/test_windows_paths.py`: elsewhere than on Windows every filter gets a preamble that
+  makes Lua behave as it does there. Without the repair the Word export gives the reported
+  message word for word; with it the Word files equal those of an ordinary folder, for
+  letters the code page has (1251) and lacks (1252), from an ordinary and from a Cyrillic
+  installation; HTML, text and EPUB are built too. A new filter that reaches files without
+  the repair fails a test. On Windows the same tests make real builds.
+- Not tried on Windows itself. Open: pdfmd installed below letters the code page lacks, and
+  a data file whose own name has such letters (it is refused by name).
+- Two tests of `tests/test_result.py` had not followed 3.36.91 and 3.36.93: the message about
+  `--json` names `--history` too, and a build's answer has `keeps`, now also in the guide.
+
 ## v3.36.96 — 2026-12-30
 
 Pre-edit state: commit `43820d68`.

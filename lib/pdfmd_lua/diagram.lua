@@ -20,6 +20,7 @@
 -- in this build (a browser that cannot start would otherwise cost the limit for every diagram). `pdfmd-diagram-off` (the limit 0):
 -- no tool is run.
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local FAMILY = {
   latex = "tex", beamer = "tex", context = "tex",
   typst = "typst",

@@ -13,6 +13,8 @@ Settings arrive in metadata `pdfmd-office` (set by pdfmd): `latex` (auto | off),
 write the list of left-over fragments to).
 ]]
 
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.join({pandoc.path.directory(PANDOC_SCRIPT_FILE), "..", "pdfmd_lua"}), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
+
 -- Pandoc before 3.2 has no pandoc.Caption, no pandoc.TableBody: a caption is the table {long, short}, a body the table
 -- {attr, body, head, row_head_columns}. These stand in, so this filter and a profile written for a newer Pandoc work.
 if not pandoc.Caption then

@@ -1,5 +1,6 @@
 -- The private record never reaches Pandoc. This file's temporary sibling
 -- contains only citation fields and the settings needed to apply them.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local file = assert(io.open(PANDOC_SCRIPT_FILE .. ".json", "rb"))
 local config = pandoc.json.decode(file:read("*a"))
 file:close()

@@ -1,5 +1,6 @@
 -- Mark the writer's figures after the other filters have finished. Keep their native images in the
 -- AST so Pandoc still resolves resources, emits captions and labels, and detects the need for graphicx.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local here = PANDOC_SCRIPT_FILE:gsub("[^/\\]*$", "")
 
 local function read(name)

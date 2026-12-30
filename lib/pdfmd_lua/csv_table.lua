@@ -1,5 +1,6 @@
 -- Pandoc before 3.2 has no pandoc.Caption, no pandoc.TableBody: a caption is the table {long, short}, a body the table
 -- {attr, body, head, row_head_columns}. These stand in, so this filter and a profile written for a newer Pandoc work.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 if not pandoc.Caption then
   pandoc.Caption = function(long, short) return {long = long or {}, short = short} end
 end

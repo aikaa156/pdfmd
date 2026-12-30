@@ -26,6 +26,7 @@ def filter_args(sources, metadata, options, no_auto, named_reader, temporary, ci
         return []
     path = Path(temporary()) / source.name
     shutil.copyfile(source, path)
+    shutil.copyfile(source.with_name("files.lua"), path.with_name("files.lua"))       # it loads this beside itself
     config = {"prefix": state.prefix, "records": state.records if state.records is not None else False,
               "bibliography": dict.fromkeys(state.bibliography, True), "page_terms": state.page_terms,
               "locator_terms": state.locator_terms, "missing": state.missing}

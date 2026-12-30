@@ -1,4 +1,5 @@
 -- The document's first-line indent. Values share the div's parser; office references convert lengths to twips.
+if package.config:sub(1, 1) == "\\" then pcall(function() pandoc.system.with_working_directory(pandoc.path.directory(PANDOC_SCRIPT_FILE), function() dofile("files.lua") end) end) end   -- Windows: names beyond ASCII
 local here = (PANDOC_SCRIPT_FILE or ""):gsub("[^/\\]*$", "")
 local lengths = dofile(here .. "indent_length.lua")
 local target = FORMAT:lower():gsub("[+-].*$", "")
