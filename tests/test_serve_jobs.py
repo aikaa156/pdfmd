@@ -367,6 +367,20 @@ class Jobs(unittest.TestCase):
             self.assertFalse(undo.recycle(path))                 # it says yes, but the file is still there
         self.assertEqual(run.call_args[0][0], ["/usr/bin/trash", str(path)])
 
+    def test_recycle_status(self):
+        from unittest.mock import patch
+        from pdfmd_serve import windows_bin
+
+        for status, returned, expected in ((0, 1, True), (0x270008, 1, True), (-1, 1, False), (0, None, False)):
+            def recycle(handler, item, folder, flags, out):
+                windows_bin.c.cast(out, windows_bin.c.POINTER(windows_bin.PTR))[0] = returned
+                return status
+
+            with self.subTest(status=status, returned=returned), patch.object(windows_bin, "method", return_value=recycle), \
+                    patch.object(windows_bin, "release") as release:
+                self.assertEqual(windows_bin.recycle(None, None, None), expected)
+                self.assertEqual(release.call_count, int(bool(returned)))
+
     @unittest.skipUnless(os.name == "nt", "Windows Shell")
     def test_windows_bin_binding_without_moving_a_file(self):
         from pdfmd_serve import windows_bin
