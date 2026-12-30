@@ -443,7 +443,8 @@
       if (running || catalogue || !files.length) return;
       cancelHold?.();
       const paths = targets(files, chosen), file = paths[0];
-      const list = el("div", "cvNames"), search = el("input", "cvSearch");
+      const cards = ctx.cards(), thumbnails = new Map();
+      const list = el("div", cards ? "cvCards" : "cvNames"), search = el("input", "cvSearch");
       const page = el("div", "cvResult", w.selectFormat), caption = el("strong", "", name(file));
       const save = button("cvSave", paths.length > 1 ? w.saveAll.replace("{n}", paths.length) : w.save, saveChosen);
       save.disabled = true;
@@ -452,6 +453,7 @@
       search.setAttribute("aria-label", search.placeholder);
       catalogue = el("div", "cvCatalogue", el("div", "cvBrowse", list, search),
         el("div", "cvInspect", el("div", "cvTools", caption, save), page));
+      if (cards) catalogue.classList.add("cvCardView");
       tab.append(catalogue);
       tab.classList.add("cvBrowsing");
       chooseFiles.hidden = all.hidden = true;
@@ -464,7 +466,19 @@
         for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.format === f.id);
         caption.textContent = title(f);
         save.disabled = true;
-        requestPreview(file, f, page, result => { caption.textContent = result.name; save.disabled = false; });
+        catalogue.classList.add("cvInspecting");
+        requestPreview(file, f, page, result => {
+          caption.textContent = result.name;
+          save.disabled = false;
+          if (!cards) return;
+          const node = page.firstElementChild;
+          if (!node) return;
+          const copy = node.cloneNode(true);
+          if (node.tagName === "CANVAS") copy.getContext("2d").drawImage(node, 0, 0);
+          thumbnails.set(f.id, copy);
+          if (thumbnails.size > 8) thumbnails.delete(thumbnails.keys().next().value);
+          populate();
+        });
       }
       function populate() {
         const q = search.value.trim().toLowerCase();
@@ -475,6 +489,12 @@
           list.append(el("h3", "", label));
           for (const f of members) {
             const b = button("", el("span", "", title(f)), () => choose(f));
+            if (cards) {
+              const icon = new Image();
+              icon.alt = "";
+              icon.src = "convert/" + f.id.replace("+", "-plus-").replace(":", "-") + ".svg";
+              b.prepend(el("div", "cvThumb", thumbnails.get(f.id) || icon));
+            }
             b.dataset.format = f.id;
             b.title = title(f);
             b.setAttribute("aria-pressed", selectedFormat === f);

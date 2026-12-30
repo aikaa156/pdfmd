@@ -125,3 +125,16 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvReturn { order:-1; padding-left:18px; font-weight:600; }
 .cvFormat { user-select:none; touch-action:pan-x; }
 .cvFormat img { -webkit-user-drag:none; }
+
+.cvCardView:not(.cvInspecting) { grid-template-columns:1fr; }
+.cvCardView:not(.cvInspecting) .cvInspect { display:none; }
+.cvCards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr)); gap:14px; align-content:start; overflow:auto; padding:6px; }
+.cvCards h3 { grid-column:1/-1; font-size:14px; margin:9px 0 0; }
+.cvCards button { min-width:0; text-align:left; position:relative; padding:0; align-self:start; }
+.cvCards button small { margin-left:5px; color:var(--dim); }
+.cvCards .cvFavourite::before { left:auto; right:3px; bottom:1px; }
+.cvThumb { display:grid; place-items:center; container-type:inline-size; aspect-ratio:1.55; border-radius:8px; overflow:hidden; border:1px solid var(--line); box-shadow:0 3px 10px var(--hover); background:var(--raised); margin-bottom:7px; pointer-events:none; }
+.cvThumb > img { width:35%; }
+.cvThumb :is(pre,.cvSample,canvas) { width:100%; align-self:start; margin:0; font-size:4cqw; white-space:pre-wrap; overflow-wrap:anywhere; }
+.cvThumb pre { padding:6%; }
+.cvCards button:is(:hover,[aria-pressed=true]) .cvThumb { outline:2px solid var(--accent); }

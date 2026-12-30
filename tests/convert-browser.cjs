@@ -85,6 +85,22 @@ if(inspecting){
   assert.match(await tab.locator('[data-format=pdf-cropped]').innerText(),/cut to the text/);
   await tab.getByRole('button',{name:'Files',exact:true}).click();
 
+  await page.evaluate(()=>window.api.store.set('set.convertLayout','cards'));
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  if(!await tab.isVisible()){
+    await page.evaluate(()=>window.appOpen('report.md'));
+    await page.locator('#menus').getByText('File',{exact:true}).click();
+    await page.getByText('Convert',{exact:true}).click();
+  }
+  await view.click();
+  assert.ok(await tab.locator('.cvCards [data-format]').count()>60);
+  assert.ok(!await tab.locator('.cvInspect').isVisible());
+  await tab.locator('[data-format=txt]').click();
+  await paper.getByText(/Rates of reaction/).first().waitFor();
+  await tab.locator('.cvCards [data-format=txt] .cvThumb pre').waitFor();
+  if(out)await page.screenshot({path:path.join(out,'cards.png')});
+  await tab.getByRole('button',{name:'Files',exact:true}).click();
   const plain=tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'});
   await plain.hover();
   const count=jobs.length;

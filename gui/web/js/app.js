@@ -1101,7 +1101,7 @@
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
+      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
       unsaved,
