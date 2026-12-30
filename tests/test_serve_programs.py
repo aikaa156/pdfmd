@@ -478,7 +478,8 @@ class ServeProgramsRoutesTests(unittest.TestCase):
 
         with mock.patch.object(sys, "platform", "darwin"), \
                 mock.patch("pdfmd_engines.tools.macos_clt_installed", return_value=False), \
-                mock.patch("subprocess.run", side_effect=AssertionError("must not invoke /usr/bin/git stub")):
+                mock.patch("subprocess.run", side_effect=AssertionError("must not invoke /usr/bin/git stub")), \
+                mock.patch("subprocess.Popen", side_effect=AssertionError("must not invoke /usr/bin/git stub")):
             st, out = serve_programs._run_probe_isolated(Path("/usr/bin/git"), ["--version"], 5)
         self.assertEqual((st, out), ("missing", None))
 

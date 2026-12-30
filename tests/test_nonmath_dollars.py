@@ -75,7 +75,7 @@ class FindingThem(unittest.TestCase):
             done.stdout = json.dumps({"pandoc-api-version": [1, 23], "meta": {}, "blocks": [{"t": "Para", "c": list(inlines)}]})
             return done
         text, math = {"t": "Str", "c": "$\\geq$3"}, {"t": "Math", "c": [{"t": "InlineMath"}, "\\geq"]}
-        with mock.patch.object(pdfmd, "which", return_value="pandoc"), mock.patch.object(pdfmd.subprocess, "run") as run:
+        with mock.patch.object(pdfmd, "which", return_value="pandoc"), mock.patch("pdfmd_build.results.pandoc_run") as run:
             run.return_value = answer(math, {"t": "Str", "c": "3"}, {"t": "Space"}, text)        # the unescaped one is math
             self.assertEqual(pdfmd.nonmath_dollars(path, "gfm"), [])
             pdfmd._NONMATH_DOLLARS.clear()
@@ -95,7 +95,7 @@ class FindingThem(unittest.TestCase):
         from unittest import mock
         for text in ("Plain text, $x^2$ and $5 and $10 and `$\\geq$3`.\n", "A $\\geq 3$ b.\n"):
             path = self.document(FRONT + text)
-            with mock.patch.object(pdfmd.subprocess, "run", side_effect=AssertionError("Pandoc was asked")):
+            with mock.patch("pdfmd_build.results.pandoc_run", side_effect=AssertionError("Pandoc was asked")):
                 self.assertEqual(pdfmd.nonmath_dollars(path, None), [])
         path = self.document(FRONT + "a $\\geq$3 b\n")                  # a candidate: Pandoc is asked, and agrees
         self.assertEqual([line for line, _, _ in pdfmd.nonmath_dollars(path, None)], [5])

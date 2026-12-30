@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.132d — 2026-12-31
+
+Pre-edit state: commit `8e044721`.
+
+Two tests of the search for dollar signs that are no mathematics give Pandoc's answer, or forbid
+the question, where pdfmd asks (`pandoc_run`). They replaced `subprocess.run`, which a question
+with a time limit no longer calls since 3.36.131: one failed where Pandoc is installed (GitHub's
+run 226), the other passed without guarding anything any more. The test that Apple's stand-in for
+Git is never started forbids `Popen` too.
+
+Tests: tests/test_nonmath_dollars.py, tests/test_serve_programs.py.
+
 ## v3.36.132c — 2026-12-31
 
 Pre-edit state: commit `76252c89`.
