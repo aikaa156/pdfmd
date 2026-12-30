@@ -6837,7 +6837,7 @@ pdfmd --api GET '/api/source?key=glass'                # the excerpt source PDF,
 ```
 
 In the studio, each format from `GET /api/formats` lists its built-in `programs`. Each entry gives a `name`, a display
-`title` and a `found` flag. To request one program, include its name in `POST /api/build`, for example
+`title` and a `found` flag. A PDF row also has `office`, the programs for a Word, OpenDocument or other office file. To request one program, include its name in `POST /api/build`, for example
 `{"file":"report.md","format":"txt","program":"pandoc","keep":false}`. An unlisted name returns HTTP 400.
 An unavailable choice returns HTTP 409 (`converter-missing`). Omit `program` for automatic selection.
 Colophon remembers the choice per format in its own settings. Terminal builds keep their usual defaults.

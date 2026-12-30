@@ -1140,7 +1140,9 @@ Built for the studio. Use “Made by” on a result or right-click a format to c
 - `GET /api/formats` gives each row its `programs`: `{name, title, found}`, pdfmd's own first choice first. The names come from pdfmd's
   tables (`lib/pdfmd_bridge/converters.py`, for PDF the engines), never from a list in the page or a second one in the server. Looking
   whether a program is there does not start it.
-- A format with one program has no choice, and the page shows none.
+- A format with one program has no choice, and the page shows none. A picture of a page names none: it is drawn from a PDF.
+- pdfmd makes a PDF of an office file with LibreOffice only, whatever engine is named. So a row for PDF also has `office`, the programs for such a file; the page
+  offers and sends nothing else for it, and the server refuses another name. A kept choice that is no longer offered is not sent.
 - `POST /api/build` takes `program`, one of the names listed for that format. Anything else is refused: never a path, an option or free
   text. It is passed as `--converter FORMAT=NAME`, for PDF as the engine.
 - One name is passed, not a list. When the program is gone the run fails with `converter-missing`; no other one takes over in silence.

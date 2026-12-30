@@ -854,7 +854,7 @@ class Core:
             raise ApiError(400, "body", "`replace` is true or false")
         if "program" in body:
             from .writers import choose
-            row = choose(self, row, body["program"])
+            row = choose(self, row, body["program"], source)
         if "keep" in body:
             return source, "", {"preview": row}
         output, shown = self.resolve(body.get("output"))

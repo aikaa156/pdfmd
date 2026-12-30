@@ -73,16 +73,26 @@ def run_soffice_convert(input_path: Path, output: Path, verbose: bool, target: s
                 if given == input_path:         # a copy all the same: a name beside the file leads nowhere from there
                     given = scratch / "given" / input_path.name
                     shutil.copyfile(input_path, given)
-        cmd = [binary, "--headless", "--norestore",
-              f"-env:UserInstallation={profile_dir.as_uri()}",       # a real file URL: on Windows LibreOffice hangs on file://C:\...
-              "--convert-to", "txt:Text" if target == "txt" else target, "--outdir", str(scratch), str(given)]
-        core.log_cmd(cmd, input_path.parent, verbose)
-        if given == input_path:
-            result = core.run_soffice(cmd, cwd=input_path.parent)
-        else:
-            result = core.run_soffice(linked.walled(cmd, scratch), cwd=scratch)
-            if result.stderr.startswith("sandbox-exec: "):          # pdfmd itself runs in one, and LibreOffice did not start
-                result = core.run_soffice(cmd, cwd=scratch)
+
+        def run(source: Path, wanted: str, folder: Path):
+            cmd = [binary, "--headless", "--norestore",
+                   f"-env:UserInstallation={profile_dir.as_uri()}",       # a real file URL: on Windows LibreOffice hangs on file://C:\...
+                   "--convert-to", wanted, "--outdir", str(folder), str(source)]
+            core.log_cmd(cmd, input_path.parent, verbose)
+            if given == input_path:
+                return core.run_soffice(cmd, cwd=input_path.parent)
+            done = core.run_soffice(linked.walled(cmd, scratch), cwd=scratch)
+            if done.stderr.startswith("sandbox-exec: "):          # pdfmd itself runs in one, and LibreOffice did not start
+                done = core.run_soffice(cmd, cwd=scratch)
+            return done
+
+        source = given
+        if target == "txt" and input_path.suffix.lower() not in (".odt", ".ott"):
+            # LibreOffice 26.2 writes the text of a Word file that ends with a table without end; out of OpenDocument it does not.
+            result = run(given, "odt", scratch / "step")
+            source = scratch / "step" / f"{given.stem}.odt"
+        if source == given or source.exists():
+            result = run(source, "txt:Text" if target == "txt" else target, scratch)
         produced = scratch / f"{input_path.stem}.{target}"
         if result.returncode != 0 or not produced.exists():
             said = [line for line in (result.stderr + "\n" + result.stdout).splitlines()

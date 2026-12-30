@@ -9,6 +9,7 @@ fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
 const many=process.argv.includes('--many');
+if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
 if(many)for(const folder of ['Coast','Rivers','Valleys']){
   fs.mkdirSync(path.join(project,folder));
   fs.writeFileSync(path.join(project,folder,'notes.md'),'# '+folder+'\n\nField notes.');
@@ -64,6 +65,7 @@ if(programs){
   assert.ok(await routes.locator('svg path').count()>=2);
   assert.equal(await routes.locator('[data-format=epub]').count(),1);
   assert.equal(await routes.locator('[data-format=pdf]').count(),0);
+  assert.equal(await routes.locator('[data-format=mediawiki]').count(),1);
   assert.equal(requests.length,0);
   await pandoc.click();
   if(out)await page.screenshot({path:path.join(out,'map.png')});
@@ -101,6 +103,22 @@ if(programs){
   assert.equal(await tab.locator('.cvTools .cvWriter').count(),0);
   await result.getByText(/Rates of reaction/).first().waitFor();
   assert.equal(await page.evaluate(()=>window.api.store.get('convertPrograms',{}).txt),'pandoc');
+  // An office file: a PDF of it has one program, so there is no choice, and the one kept for Markdown is not sent.
+  await page.evaluate(()=>{const kept=window.api.store.get('convertPrograms',{});kept.pdf='typst';kept.odt='gone';window.api.store.set('convertPrograms',kept)});
+  await page.reload();
+  await page.locator('#side .row').filter({hasText:'letter.docx'}).first().click({button:'right'});
+  await page.getByText('Convert',{exact:true}).last().click();
+  await tab.getByText('letter.docx',{exact:true}).first().waitFor();
+  requests.length=0;
+  await tab.getByRole('button',{name:'Map',exact:true}).click();
+  assert.equal(await routes.locator('.cvWriters button').filter({hasText:'engines'}).count(),0);
+  assert.equal(await routes.locator('[data-format=pdf]').getAttribute('title'),'LibreOffice');
+  if(out)await page.screenshot({path:path.join(out,'map-word.png')});
+  await routes.locator('[data-format=pdf]').click();
+  await page.waitForFunction(()=>!document.querySelector('.cvTools button:last-child').disabled||document.querySelector('.cvResult')?.textContent.length>3,null,{timeout:60000}).catch(()=>{});
+  assert.equal(await tab.locator('.cvTools .cvWriter').count(),0);
+  assert.ok(requests.length&&!('program' in requests.at(-1)),JSON.stringify(requests));
+  assert.equal(await tab.locator('[data-format=odt]').count()>0,true);
   assert.deepEqual(errors,[]);
   console.log('Program selection passed');
   return;

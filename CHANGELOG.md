@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.106 — 2026-12-30 — Colophon 0.7.8
+
+Pre-edit state: commit `dc5822b8`.
+
+**Convert: a program for each format, and the map (pull request 46), with repairs; plain text
+through LibreOffice comes to an end.**
+
+- Right-click a format, or press "Made by" on a result, to choose the program. The map shows
+  which programs lead from the chosen files to which formats. `POST /api/build` takes
+  `program`, one of the names that `GET /api/formats` lists.
+- Undo on Windows 11 put the file into the Recycle Bin and said it had not: the Shell answers
+  with another number for success there. Found and repaired by the contributor.
+- Repaired here: a PDF of a Word or OpenDocument file was made by LibreOffice whatever
+  program was chosen, without a word. Such a file is offered LibreOffice alone, another name
+  is refused, and the choice kept for Markdown is not sent with it. The map joined the
+  formats that only Pandoc makes to no program and hid them when Pandoc was pressed.
+- pdfmd itself: `--converter txt=soffice` never ended for a document whose last part is a
+  table. LibreOffice 26.2 writes about 7 MB a second without end there, until
+  `soffice-timeout`. pdfmd now goes by way of OpenDocument, where it does not happen.
+- Tests: `test_serve_jobs` (programs, office files), `test_soffice_timeout` (the way of plain
+  text), the four browser scenarios in headless Edge on a Mac. Every program installed there
+  was tried for every format with a choice, from Markdown, Word and OpenDocument. Not tried
+  by hand on screen; Windows only by the contributor, before these repairs.
+
 ## v3.36.105 — 2026-12-30 — Colophon 0.7.7
 
 Pre-edit state: commit `24baabc2`.

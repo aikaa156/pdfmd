@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -106,6 +107,28 @@ class Limit(unittest.TestCase):
                 ok, reason = pdfmd.run_soffice_convert(document, folder / "a.pdf", False)
             self.assertFalse(ok)
             self.assertIn("soffice-timeout", reason)
+
+    def test_plain_text_goes_by_way_of_opendocument(self):
+        """LibreOffice 26.2 writes the text of a Word file that ends with a table without end; out of OpenDocument it does not."""
+        for name, wanted, fails in (("a.docx", ["odt", "txt:Text"], False), ("a.odt", ["txt:Text"], False), ("a.docx", ["odt"], True)):
+            with self.subTest(name=name, fails=fails), tempfile.TemporaryDirectory() as folder:
+                document = Path(folder) / name
+                document.write_bytes(b"x")
+                asked = []
+
+                def soffice(command, cwd=None):
+                    kind = command[command.index("--convert-to") + 1]
+                    asked.append(kind)
+                    self.assertTrue(Path(command[-1]).is_file())
+                    if not fails:
+                        made = Path(command[command.index("--outdir") + 1])
+                        made.mkdir(exist_ok=True)
+                        (made / f"a.{kind.split(':')[0]}").write_text("made", encoding="utf-8")
+                    return subprocess.CompletedProcess(command, int(fails), "", "Error: broken" if fails else "")
+
+                with mock.patch.object(pdfmd, "resolve_soffice", return_value="soffice"), mock.patch.object(pdfmd, "run_soffice", side_effect=soffice):
+                    ok, reason = pdfmd.run_soffice_convert(document, Path(folder) / "out.txt", False, "txt")
+                self.assertEqual((asked, ok, reason), (wanted, not fails, "Error: broken" if fails else ""))
 
     def test_a_document_names_its_own_limit(self):
         with tempfile.TemporaryDirectory() as folder:

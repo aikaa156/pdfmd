@@ -589,7 +589,9 @@ class Jobs(unittest.TestCase):
         self.assertEqual((status, len({row["id"] for row in rows})), (200, len(rows)))
         self.assertEqual([row["id"] for row in rows][:2], ["md", "pdf"])
         for row in rows:
-            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs", "programs"})
+            office = {"office"} if row["programs"] and row["pdfmd"][1] == "pdf" else set()
+            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs", "programs"} | office)
+            self.assertLessEqual({p["name"] for p in row.get("office", ())}, {"soffice"})
             self.assertTrue(row["pdfmd"] == ["--merge"] or row["pdfmd"][0] == "-t", row)
 
         from pdfmd_bridge import converters
@@ -597,6 +599,8 @@ class Jobs(unittest.TestCase):
         self.assertEqual([p["name"] for p in by_id["epub"]], converters.builtins()["epub"])
         self.assertIn("typst", [p["name"] for p in by_id["pdf"]])
         self.assertNotIn("tex", [p["name"] for p in by_id["pdf"]])
+        self.assertEqual([p["name"] for p in by_id["mediawiki"]], ["pandoc"])
+        self.assertEqual((by_id["png"], by_id["md"]), ([], []))
         for choices in by_id.values():
             for p in choices:
                 self.assertEqual(set(p), {"name", "title", "found"})
@@ -627,6 +631,8 @@ class Jobs(unittest.TestCase):
         self.core.which = lambda name: "installed"
         self.events(self.start("report.md", format="epub", output="out.epub", program="pandoc"))
         self.events(self.start("report.md", format="pdf", output="out.pdf", program="typst"))
+        self.events(self.start("report.md", format="mediawiki", output="out.wiki", program="pandoc"))
+        self.assertEqual(self.asked[2][2]["words"], ("-t", "mediawiki"))
         self.assertEqual(self.asked[0][2]["words"], ("-t", "epub", "--converter", "epub=pandoc"))
         self.assertEqual(self.asked[1][2]["words"], ("-t", "pdf", "-e", "typst"))
 
@@ -637,6 +643,17 @@ class Jobs(unittest.TestCase):
             self.assertEqual((status, answer["code"]), (400, "program"), value)
         self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md", "program": "typst"})[0], 400)
         self.assertFalse(self.asked)
+
+    def test_an_office_file_becomes_a_pdf_through_libreoffice_only(self):
+        """pdfmd would take LibreOffice whatever the request says, so another name is refused, not passed over in silence."""
+        self.core.which = lambda name: "installed"
+        (self.root / "letter.docx").write_bytes(b"PK")
+        for name in ("typst", "xelatex", "calibre"):
+            status, answer, _ = self.ask("POST", "/api/build", {"file": "letter.docx", "format": "pdf", "keep": False, "program": name})
+            self.assertEqual((status, answer["code"]), (400, "program"), name)
+        self.events(self.start("letter.docx", format="pdf", output="a.pdf", program="soffice"))
+        self.events(self.start("letter.docx", format="odt", output="a.odt", program="pandoc"))
+        self.assertEqual([asked[2]["words"] for asked in self.asked], [("-t", "pdf", "-e", "soffice"), ("-t", "odt", "--converter", "odt=pandoc")])
 
     def test_program_missing(self):
         self.core.which = lambda name: None

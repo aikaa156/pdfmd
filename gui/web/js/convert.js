@@ -150,10 +150,13 @@
       return page;
     }
     const programs = api.store.get("convertPrograms", {});
-    const selectable = f => f.programs?.length > 1;
+    // An office file becomes a PDF in one way only. A choice that is not offered for a file is not sent with it.
+    const offered = (f, path) => (word(path) && f.office) || f.programs || [];
+    const selectable = f => targets(files, chosen).some(path => offered(f, path).length > 1);
+    const programTitle = name => ctx.formats.flatMap(f => f.programs || []).find(p => p.name === name)?.title || name;
     function convert(request) {
-      const program = programs[request.format];
-      return ctx.build(program ? { ...request, program } : request);
+      const program = programs[request.format], f = ctx.formats.find(f => f.id === request.format);
+      return ctx.build(program && offered(f, request.file).some(p => p.name === program) ? { ...request, program } : request);
     }
     function programMenu(f, anchor, again) {
       if (!selectable(f) || running) return;
@@ -189,7 +192,7 @@
       d.querySelector('[aria-pressed=true]:enabled')?.focus();
     }
     function writer(f, used, again) {
-      const id = used || programs[f.id], label = f.programs.find(p => p.name === id)?.title || id || w.auto;
+      const id = used || programs[f.id], label = id ? programTitle(id) : w.auto;
       const b = button("cvWriter", w.madeBy + " " + label + " ⌄", () => programMenu(f, b, again));
       b.setAttribute("aria-haspopup", "dialog");
       return b;
@@ -541,7 +544,9 @@
 
       // Each node groups writers with identical routes. The list comes from the running server.
       const routes = new Map();
+      const paths = targets(files, chosen);
       for (const f of formats) for (const p of f.programs || []) {
+        if (!paths.some(path => offered(f, path).some(q => q.name === p.name))) continue;
         if (!routes.has(p.name)) routes.set(p.name, { ...p, targets: [] });
         routes.get(p.name).targets.push(f);
       }
@@ -583,8 +588,9 @@
           for (const f of members) {
             const b = button("", title(f), () => { leave(); enter(f); });
             b.dataset.format = f.id;
-            if (f.programs?.length && !f.programs.some(p => p.found)) b.className = "dim";
-            b.title = (f.programs || []).map(p => p.title).join(", ") || title(f);
+            const by = (f.programs || []).filter(p => routes.get(p.name)?.targets.includes(f));
+            if (by.length && !by.some(p => p.found)) b.className = "dim";
+            b.title = by.map(p => p.title).join(", ") || title(f);
             section.append(b);
           }
           outputs.append(section);
@@ -594,7 +600,7 @@
       let index = 0;
       for (const family of families.values()) {
         const names = family.programs.map(p => p.title);
-        const label = names.length > 3 ? w.engines.replace("{n}", names.length) : names.join(" · ");
+        const label = names.length > 3 ? (family.targets.some(f => f.id === "slides-pdf") ? w.latex : w.engines).replace("{n}", names.length) : names.join(" · ");
         const b = family.node = button("", label, () => {
           selected = selected === family ? null : family;
           for (const item of families.values()) item.node.setAttribute("aria-pressed", item === selected);
