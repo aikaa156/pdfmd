@@ -113,9 +113,13 @@ def installed_engines() -> list[str]:
     return [engine for engine in PDF_ENGINES if core.engine_executable(engine)]
 
 
+def builtin_engine_order():
+    return (*PDF_ENGINES[:-1], *BROWSER_ENGINES, "calibre", PDF_ENGINES[-1])
+
+
 def default_engine_order(cards: dict) -> dict[str, str]:
     """Rank all PDF candidates before filtering by availability, so missing tools keep their places as anchors."""
-    builtins = (*PDF_ENGINES[:-1], *BROWSER_ENGINES, "calibre", PDF_ENGINES[-1])
+    builtins = builtin_engine_order()
     ranks = {name: index for index, name in enumerate(builtins, 1)}
     adapter = core.load_package("pdfmd_kits.engine")
     cards = {name: kit for name, kit in cards.items() if adapter.automatic_pdf_card(kit)}

@@ -567,13 +567,49 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md"}, {**TOKEN, "Origin": "http://evil.example"})[0], 403)
 
     def test_the_export_table(self):
-        status, answer, _ = self.ask("GET", "/api/formats")
+        from unittest.mock import patch
+        import pdfmd  # noqa: F401  (bind the core, as in the running server)
+        with patch("subprocess.Popen", side_effect=AssertionError("listing must not start a program")):
+            status, answer, _ = self.ask("GET", "/api/formats")
         rows = answer["formats"]
         self.assertEqual((status, len({row["id"] for row in rows})), (200, len(rows)))
         self.assertEqual([row["id"] for row in rows][:2], ["md", "pdf"])
         for row in rows:
-            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs"})
+            self.assertEqual(set(row), {"id", "title", "extension", "menu", "pdfmd", "needs", "programs"})
             self.assertTrue(row["pdfmd"] == ["--merge"] or row["pdfmd"][0] == "-t", row)
+
+        from pdfmd_bridge import converters
+        by_id = {row["id"]: row["programs"] for row in rows}
+        self.assertEqual([p["name"] for p in by_id["epub"]], converters.builtins()["epub"])
+        self.assertIn("typst", [p["name"] for p in by_id["pdf"]])
+        self.assertNotIn("tex", [p["name"] for p in by_id["pdf"]])
+        for choices in by_id.values():
+            for p in choices:
+                self.assertEqual(set(p), {"name", "title", "found"})
+                self.assertIsInstance(p["found"], bool)
+
+    def test_select_program(self):
+        self.core.which = lambda name: "installed"
+        self.events(self.start("report.md", format="epub", output="out.epub", program="pandoc"))
+        self.events(self.start("report.md", format="pdf", output="out.pdf", program="typst"))
+        self.assertEqual(self.asked[0][2]["words"], ("-t", "epub", "--converter", "epub=pandoc"))
+        self.assertEqual(self.asked[1][2]["words"], ("-t", "pdf", "-e", "typst"))
+
+    def test_program_refused(self):
+        request = {"file": "report.md", "format": "txt", "keep": False}
+        for value in ["--engine", "../typst", "typst", "pandoc,soffice", ["pandoc"], None, "", "kit"]:
+            status, answer, _ = self.ask("POST", "/api/build", {**request, "program": value})
+            self.assertEqual((status, answer["code"]), (400, "program"), value)
+        self.assertEqual(self.ask("POST", "/api/build", {"file": "report.md", "program": "typst"})[0], 400)
+        self.assertFalse(self.asked)
+
+    def test_program_missing(self):
+        self.core.which = lambda name: None
+        for target, program in [("pdf", "typst"), ("epub", "pandoc")]:
+            request = {"file": "report.md", "format": target, "keep": False, "program": program}
+            status, answer, _ = self.ask("POST", "/api/build", request)
+            self.assertEqual((status, answer["code"]), (409, "converter-missing"))
+        self.assertFalse(self.asked)
 
     def test_an_export_names_a_format_and_a_file(self):
         self.events(self.start("report.md", format="docx", output="sub/out.docx"))
