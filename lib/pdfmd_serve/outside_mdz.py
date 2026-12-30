@@ -18,6 +18,20 @@ from .core import ApiError
 from .outside import Outside, _room, _wanted
 
 
+def _place(folder: Path, relative: str, spelled: dict[str, str]) -> Path:
+    """Where a picture goes, its folders made one by one: never ``folder`` itself, which the end of the server takes away. FileExistsError when a folder
+    of another spelling (img, IMG) is the same one on this disk, for then the picture would not lie under its name. ``spelled``: the folders so far."""
+    at, parts = folder, relative.split("/")
+    for number, part in enumerate(parts[:-1], 1):
+        at /= part
+        at.mkdir(exist_ok=True)
+        name = "/".join(parts[:number])
+        other = spelled.setdefault(name.casefold(), name)
+        if other != name and at.samefile(folder / other):
+            raise FileExistsError(name)
+    return at / parts[-1]
+
+
 def take_archive(studio, name: str, data: bytes) -> tuple[int, dict]:
     with studio.lock:
         if studio.closed:
@@ -59,12 +73,11 @@ def take_archive(studio, name: str, data: bytes) -> tuple[int, dict]:
             folder.mkdir(mode=0o700)
             try:
                 item.path.write_bytes(text)
+                spelled: dict[str, str] = {}
                 with container.open_zip(path) as archive:
                     for relative, key in pictures.items():
-                        target = folder.joinpath(*relative.split("/"))
                         try:
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            handle = target.open("xb")
+                            handle = _place(folder, relative, spelled).open("xb")
                         except (FileExistsError, NotADirectoryError):       # a.png and A.png are one file on this disk: the first stays, the other is named
                             del sizes[relative]
                             omitted.append(key)
@@ -76,8 +89,10 @@ def take_archive(studio, name: str, data: bytes) -> tuple[int, dict]:
                         raise ApiError(503, "closing", "the server is ending")
                     _room(studio, main + sum(sizes.values()), 1 + len(sizes))
                     studio.outside[ident] = item
-            except BaseException:
+            except BaseException as error:
                 shutil.rmtree(folder, ignore_errors=True)
+                if studio.closed and isinstance(error, OSError):        # its folder went while this was written
+                    raise ApiError(503, "closing", "the server is ending") from None
                 raise
             return 201, item.told(ident)
     except container.MdzError as error:

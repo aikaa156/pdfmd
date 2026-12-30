@@ -625,6 +625,16 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertEqual(result["left_out"].get("archive", []), [] if apart else ["A.png", "B.png/c.png"])
 
     @PANDOC
+    def test_archive_with_two_folders_that_differ_in_case_names_what_did_not_come(self):
+        self.core.outside_bytes = None
+        files = {"img/a.png": PNG, "IMG/b.png": PNG, "IMG/c.png": PNG}
+        item = self.take("x.mdz", self.packed({"index.md": " ".join(f"![]({name})" for name in files), **files}))[1]
+        left = self.made(item["id"], "html")["left_out"]
+        came = [picture["name"] for picture in item["pictures"]]
+        self.assertIn(came, (["img/a.png"], list(files)))                # by the disk
+        self.assertEqual((left.get("missing", []), left.get("archive", [])), ([name for name in files if name not in came],) * 2)
+
+    @PANDOC
     def test_archive_shows_no_picture_in_the_place_of_another_one(self):
         self.core.outside_bytes = self.core.outside_files = None
         for text, files, missing in (("![](old/a.png) ![](new/a.png)", {"old/a.png": PNG}, ["new/a.png"]), ("![](a.png)", {"img/a.png": PNG}, ["a.png"]),
@@ -683,13 +693,19 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         real = container.contents
 
         def ending(archive, info, name):
-            self.core.closed = name == "a.png"
+            if name == "a.png":                             # as Core.close() does, which takes the server's folder away
+                self.core.closed = True
+                if gone:
+                    shutil.rmtree(self.core.share_home[0])
             return real(archive, info, name)
 
-        with mock.patch.object(container, "contents", ending):
-            self.assertEqual(self.take("x.mdz", self.packed({"index.md": "![](a.png)", "a.png": PNG}))[1]["code"], "closing")
-        self.core.closed = False
-        self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".png")], [])
+        for gone in (False, True):
+            with self.subTest(gone=gone), mock.patch.object(container, "contents", ending):
+                data = self.packed({"index.md": "![](a.png) ![](b/c.png)", "a.png": PNG, "b/c.png": PNG})
+                self.assertEqual(self.take("x.mdz", data)[1]["code"], "closing")
+                self.core.closed = False
+                self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".png")], [])
+                self.assertEqual(self.core.share_home[0].exists(), not gone)
 
     @PANDOC
     def test_archive_picture_counts_towards_upload_limit(self):

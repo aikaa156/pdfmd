@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.127 — 2026-12-30 — Colophon 0.7.22
+
+Pre-edit state: commit `7364fbb7`.
+
+**An `.mdz` from outside: three small things after a third reading.**
+
+- Two folders whose names differ only in case (`img`, `IMG`) are one folder on most Macs and
+  Windows PCs. The pictures of the second were listed as taken and then missing. They are named
+  as left out now; a disk that keeps the two apart has them all.
+- When the server ended while an archive was unpacked, an empty folder stayed behind.
+- Windows: when pdfmd had failed to start once and that window was still open, later files from
+  the Explorer went nowhere without a word. Each selection tries anew now, and the new window
+  takes the place of the one that failed.
+
+Tests: the first two failed before, and pass on a disk that keeps case apart and on one that
+does not. The program for Windows compiles. Not verified: the last one on Windows.
+
 ## v3.36.126 — 2026-12-30 — Colophon 0.7.21
 
 Pre-edit state: commit `782c9c63`.

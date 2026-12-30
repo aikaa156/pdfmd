@@ -34,10 +34,12 @@ internal sealed class ConvertHub
         foreach (var next in Application.Current.Windows.OfType<MainWindow>().ToArray())
             if (next != first && await next.CanReceiveConversionAsync()) return next;
 
-        if (Application.Current.Dispatcher.HasShutdownStarted || _failed is { IsGone: false, HasNoServer: true }) return null;
+        if (Application.Current.Dispatcher.HasShutdownStarted) return null;
         var args = new[] { "--convert", _pending[0] };
         var window = _create?.Invoke(args) ?? new MainWindow(CommandLineTarget.Parse(args));
         window.Show();
+        // Tried anew for each selection, since pdfmd may be there by now; the window that said it was not gives its place to this one.
+        if (_failed is { IsGone: false, HasNoServer: true }) _failed.Close();
         await window.StartAsync();
         if (window.HasNoServer) _failed = window;
         return await window.CanReceiveConversionAsync() ? window : null;
