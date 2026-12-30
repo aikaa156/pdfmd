@@ -178,12 +178,22 @@ really Rich Text is read as that; one that is no Word file is refused.
 A Word, OpenDocument or Rich Text file into `.docx`, `.odt`, `.rtf`,
 `.doc` or `.fodt` is written by LibreOffice alone, which keeps fonts,
 colours and page layout (v3.36.101). Pandoc does it, with a warning
-(`office-look-lost`), when LibreOffice is missing, when an option of the
-command line shapes the document (`--toc`, `-V`, `--css` ...), or when a
-Rich Text file links to other files. `--converter odt=pandoc`,
-`converters:` in the settings, `-e pandoc` and `--no-auto officedirect`
-ask for Pandoc. A picture that a document only links to is not loaded: it
-stays a link, and is left out of `.rtf` (`office-links-left-out`).
+(`office-look-lost`), when LibreOffice is missing or when an option of the
+command line shapes the document (`--toc`, `-V`, `--css` ...).
+`--converter odt=pandoc`, `converters:` in the settings, `-e pandoc` and
+`--no-auto officedirect` ask for Pandoc.
+
+An office file can link to a picture on a disk or in the web instead of
+holding it. Such a picture is left out of every format, PDF too, and the
+run names it (`office-links-left-out`), because a file from somebody else
+could name any picture of your computer. `--include-linked` takes it in
+for one run, `options.include-linked: true` in your own config for every
+run (a project cannot set it), and Colophon's Convert has a button for it.
+LibreOffice (PDF and office formats) then loads whatever the file names,
+and in `.docx`, `.odt`, `.doc` and `.fodt` it stays a link. For the other
+formats pdfmd takes in pictures only, and names those that it cannot find
+(`office-linked-missing`). For a PDF or an office format LibreOffice does
+not say what it cannot find.
 Other office formats (`.pptx`, `.ppt`, `.odp`, `.xlsx`, `.xls`, `.ods`)
 remain direct-PDF-only via LibreOffice.
 
@@ -6829,6 +6839,8 @@ pdfmd --api GET '/api/source?key=glass'                # the excerpt source PDF,
 In the studio, `POST /api/build` with `{"file":"report.md","format":"txt","keep":false}` and no output makes a private preview.
 The job returns a result with an id, suggested name, extension and size in bytes. `GET /api/result?id=ID` gives its bytes, or the list
 of page pictures (add `&file=NAME` for one). `POST /api/result` with `{"id":"ID","output":"report.txt"}` saves without replacing a file.
+The answer of a job names in `linked` what an office file only links to and what was left out; the same request with
+`"linked":true` takes it in, also for an export with `output`.
 A changed source needs another preview. This checks the main file only, not its includes. `DELETE /api/result?id=ID` releases a preview.
 The setup setting `serve-results` keeps the last eight results by default, oldest out first, at least one. Closing the server clears them.
 

@@ -549,8 +549,11 @@ def catalogue():
         "Pandoc wrote an office file out of another one, so fonts, colours and page layout are gone.",
         "Install LibreOffice, or leave out the option that the message names; --converter odt=pandoc asks for Pandoc without this warning.")
     add("office-links-left-out",
-        "The document only links to files that are not in it, and LibreOffice would store their contents in .rtf.",
-        "Put the pictures into the document in the word processor, or choose .docx or .odt, where the links stay.")
+        "The office file only links to a picture or another file on a disk or in the web, and does not hold it.",
+        "--include-linked takes it in, for a file that you trust; or put the picture into the file in the word processor.")
+    add("office-linked-missing",
+        "--include-linked was asked for, but a picture that the office file links to is not there or is no picture.",
+        "Put the picture where the file looks for it, or into the file in the word processor.")
     add("office-input-pictures",
         "The pictures of a Word, OpenDocument or Rich Text file could not be saved beside the output, where a file has the name media.",
         "Choose another output folder with -o, or --self-contained for a web page.")

@@ -322,6 +322,24 @@ class Jobs(unittest.TestCase):
         self.assertEqual((status, answer["code"]), (409, "media"))
         self.assertEqual(set(self.root.iterdir()), before)
 
+    def test_linked_pictures_are_named_and_taken_in_when_asked(self):
+        (self.root / "note.rtf").write_text(r'{\rtf1 a{\field{\*\fldinst INCLUDEPICTURE "/x/one.png"}{\fldrslt b}}}', encoding="ascii")
+        self.core.shares, asked = Path(self.tmp.name) / "shared", []
+
+        def command(source, engine, words, output):
+            asked.append("--include-linked" in words)
+            script = ("import json, sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(b'x'); "
+                      "print(json.dumps(dict(error=None, outputs=[], warnings=[] if " + str(asked[-1]) + " else [dict(id='office-links-left-out')])))")
+            return [sys.executable, "-c", script, str(output), str(source)]
+
+        self.core.build_command = command
+        first = self.events(self.start("note.rtf", format="html", keep=False))[-1][2]
+        again = self.events(self.start("note.rtf", format="html", keep=False, linked=True))[-1][2]
+        self.assertEqual((first["linked"], again.get("linked"), asked), (["one.png"], None, [False, True]))
+        for body in ({"file": "note.rtf", "linked": True}, {"file": "note.rtf", "format": "html", "keep": False, "linked": 1}):
+            status, _, _ = self.ask("POST", "/api/build", body)
+            self.assertEqual(status, 400)
+
     def test_a_failed_preview_says_why_and_no_private_name(self):
         self.core.shares = Path(self.tmp.name) / "shared"
         script = ("import json, sys; print(json.dumps(dict(error=dict(id='x', message='long', summary='No Typst for ' + sys.argv[1]), outputs=[])))")

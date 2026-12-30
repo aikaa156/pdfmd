@@ -659,6 +659,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="built-in renderer: allow javascript:, data:, file: links (trusted Markdown only)")
     parser.add_argument("--allow-remote-images", action="store_true",
                         help="built-in renderer: fetch http(s) images while building")
+    parser.add_argument("--include-linked", action="store_true",
+                        help="Word, OpenDocument, Rich Text and other office files: take in the pictures that the file only links to, "
+                             "on this disk or in the web (they are left out, with a warning; for trusted files only)")
     parser.add_argument("--emoji-fallback", choices=("name", "drop"), default=None,
                         help="built-in renderer: an emoji its font lacks becomes a [name] label or is dropped")
     for name in ("title", "subject", "author", "keywords"):

@@ -258,14 +258,14 @@
       const t0 = performance.now();
       return (async () => {
         try {
-          job = call("POST", "/api/build", opts.keep === false ? { file: opts.file, format: opts.format, keep: false } : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace } : { file: opts.file, engine: opts.engine || "" }).then(a => a.job, e => {
+          job = call("POST", "/api/build", opts.keep === false ? { file: opts.file, format: opts.format, keep: false, ...(opts.linked ? { linked: true } : {}) } : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace, ...(opts.linked ? { linked: true } : {}) } : { file: opts.file, engine: opts.engine || "" }).then(a => a.job, e => {
             if (opts.format || e.code !== "build_running" || !e.answer.job) throw e;             // the page was loaded again, or another window builds
             onLine("A build was already running: these are its lines. Build again for what changed since.");
             return e.answer.job;
           });
           const id = await job; if (opts.started) opts.started();
           const r = await follow(id, onLine), output = r.pdf || ((r.result && r.result.outputs || [])[0] || {}).path || "";
-          return { undo: r.undo, ...(opts.keep === false ? { result: r.result } : {}), ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
+          return { undo: r.undo, linked: r.linked || [], ...(opts.keep === false ? { result: r.result } : {}), ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
                    seconds: (r.result && r.result.timings && r.result.timings.total_s) || (performance.now() - t0) / 1000 };
         } catch (e) { return { ok: false, failed: true, message: e.message, summary: e.message, place: null, output: "", seconds: 0, code: e.code, exists: e.answer && e.answer.exists }; }
         finally { job = null; }

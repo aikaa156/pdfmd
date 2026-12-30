@@ -291,13 +291,15 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
 - Not built: a line in the run when a Word file has comments, which are left out (`docs/reference.md` says it).
 - Pandoc 3.13 reads the text between two `^` (and two `~`) twice: `a^\<b\>^` gives raw HTML. Not reported to Pandoc yet.
 - Not built: `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
-- Built (3.36.100): `.docm` and `.ott` are read as `.docx` and `.odt`; LibreOffice makes a `.docx` of an old `.doc` first (about 1.5 s). Only a file that is Word's old format goes there: LibreOffice takes any bytes named `.doc`, and puts a picture from the disk into the result when an RTF file links to one (it does not for a `.doc`, tried on 2026-12-30). `.dot` is left out: Graphviz has that ending.
+- Built (3.36.100): `.docm` and `.ott` are read as `.docx` and `.odt`; LibreOffice makes a `.docx` of an old `.doc` first (about 1.5 s). Only a file that is Word's old format goes there: LibreOffice takes any bytes named `.doc`, and puts a picture from the disk into the result when an RTF file links to one. `.dot` is left out: Graphviz has that ending.
 - Built (3.36.101): one office format into another (`.docx`, `.odt`, `.rtf`, `.doc`, `.fodt`) is LibreOffice's, since Pandoc drops fonts, colours and page layout. Pandoc
-  stands in without LibreOffice, and when the command line shapes the document (`SHAPING` and what goes to Pandoc); the run then says that the look is lost. Linked files, tried
-  with LibreOffice 26.2: a picture linked from the disk stays a link in `.docx`, `.doc`, `.odt` and `.fodt`, but was drawn into the `.odt`'s thumbnail (switched off in the
-  throwaway profile) and stored in `.rtf` (made from a `.docx` whose external links are off, `links_off()`). Reading `.rtf`, LibreOffice stores the picture of an INCLUDEPICTURE
-  field in every format, and its own settings against active content do not stop that: a Rich Text file with any field that is not known to be harmless goes to Pandoc
-  (`_rtf_links()`). The contents decide, never the name, since LibreOffice goes by the contents too.
+  stands in without LibreOffice, and when the command line shapes the document (`SHAPING` and what goes to Pandoc); the run then says that the look is lost.
+  The contents decide, never the name, since LibreOffice goes by the contents too.
+- Built (3.36.103): what an office file only links to is left out of every format and named (`office-links-left-out`); `--include-linked`, the person's own
+  `options.include-linked` or Include in Colophon takes it in. Decided 2026-12-30: opt-out with one press, so that a person who meant it is not stuck. `lib/pdfmd_routing/linked.py`
+  gives LibreOffice a scratch copy without the links and a profile that refuses them; `linked_in.py` puts the pictures into a scratch copy for Pandoc, whose readers drop linked ones.
+  A file without such links is given as it is. Tried with LibreOffice 26.2 on 45 small files made for it (`.docx`, `.odt`, `.rtf`, `.doc`, `.pptx`, `.ods`, SVG and web pages inside and
+  under an office name). Not tried: files by Word and PowerPoint themselves, Windows, linked sound and film. Not built: LibreOffice's route does not say which picture it did not find.
 - Not built, agreed and not urgent (2026-12-30): slides and sheets into every format. Tried with small files made for it (LibreOffice, Pandoc 3.13):
   - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph. A line of the run says what is lost.
   - `.xls`, `.ods` and `.xlsx`: not through Pandoc, which gives a date as `46143.0` and 1,000 as `1000.0`. pdfmd's own reader for `.csv` blocks (`lib/pdfmd_tables/sheets.py`) reads these files and keeps dates; each sheet becomes a heading and a table.

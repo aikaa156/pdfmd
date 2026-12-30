@@ -125,7 +125,7 @@ UNSET = {
     "options.chatter": "normal", "options.mute": "none", "options.log": "none", "options.summary": "off",
     "options.check-ignore": "none",
     "options.html.standalone": "off (a page fragment)", "options.html.css": "none",
-    "options.office-profile-fallback": "off",
+    "options.office-profile-fallback": "off", "options.include-linked": "off: left out, with a warning",
     "options.office.reference-doc": "one beside the document, else Pandoc's",
     "options.keep-source": "off",
     "options.stamp.packages": "none", "options.stamp.include-output": "off", "options.stamp.pdf-metadata": "on", "options.stamp.partial": "off (a partial build leaves no entry)",
@@ -155,7 +155,7 @@ MACHINE = frozenset({*(f"options.{key}" for key in INSTALL_DIRS),
                      *(f"options.{permission(name)}" for name in PERMISSIONS),"setup-ui", "translit", "disabled", "user-path", "kits", "options.cache.max-mb",
                      "options.version-check", "options.version-check-cache-hours", "options.outside-project-bibliography",
                      "options.tex-safe-cache-dir", "options.download-tls-fallback", "options.project-template-symlink", "options.engine-error-scan-kib",
-                     "options.office-profile-fallback", f"options.{RETAINED_METADATA_CAP}",
+                     "options.office-profile-fallback", "options.include-linked", f"options.{RETAINED_METADATA_CAP}",
                      "options.mdz-max-files", "options.mdz-max-file-mb", "options.mdz-max-total-mb", "options.mdz-max-ratio",
                      "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb", "options.install-max-mb",
                      "options.install-tree-max-mb", "options.install-tree-max-files", "options.install-probe-timeout",
@@ -666,6 +666,10 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         choice("options.office-profile-fallback", "Use my Office profile after a project profile is refused",
                on_off, "", "Off by default. Use the user config's office.profile when a named project profile lacks "
                "permission. Only the user config can enable this. The agent profile ignores it.", "Word and OpenDocument"),
+        choice("options.include-linked", "Take in pictures that an office file only links to",
+               on_off, "", "Off by default: they are left out, and the run says which. On lets any office file, also one from "
+               "somebody else, put pictures of this computer or of the web into the result. User config only; for one run, "
+               "use --include-linked.", "Word and OpenDocument"),
         text("options.office.reference-doc", "Word/ODT template (reference document)",
              "A .docx/.dotx or .odt/.ott whose styles Word and ODT files take; an absolute path.", "Word and OpenDocument"),
         # -- plain Markdown and text

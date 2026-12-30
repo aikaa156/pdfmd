@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.103 — 2026-12-30 — Colophon 0.7.6
+
+Pre-edit state: commit `35535e3a`.
+
+**Pictures that an office file only links to are left out of every format and named, and
+`--include-linked` takes them in.**
+
+- A Word, OpenDocument, Rich Text, slide or sheet file can name a picture on a disk or in the
+  web instead of holding it. They are now left out of a PDF and of every office format as
+  well, not only of what Pandoc writes. A warning (`office-links-left-out`) gives the names.
+- `--include-linked` takes them in for one run, `options.include-linked` for every run. Only
+  the command line and the user's own config can say so, never a project's. A web page or
+  Markdown gets them too, where Pandoc had dropped them without a word; what is not found is
+  named (`office-linked-missing`).
+- Colophon's Convert shows a line with the names and Include, after a result and in the
+  preview of All Formats, for one file and for several. Over HTTP: `linked` in a job's answer
+  and in a build's request.
+- A Rich Text file with such links keeps its look: it no longer goes to Pandoc.
+- `lib/pdfmd_routing/linked.py` (what LibreOffice is given) and `linked_in.py` (for Pandoc).
+- Tests: ten in `tests/test_office_input.py`, one in `tests/test_serve_jobs.py`. By hand: 45
+  small files with LibreOffice 26.2, closed and with the option, into up to eight formats, and
+  Include in Edge with a real server. Not tried: files by Word itself, Windows, a picture in
+  the web, and what LibreOffice does not find is not named.
+
 ## v3.36.102 — 2026-12-30 — Colophon 0.7.5
 
 Pre-edit state: commit `86b36b93`.

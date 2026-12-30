@@ -4801,6 +4801,9 @@ window.FIXTURES = {
     "changed": "Preview refreshed. Check it before saving again.",
     "undo": "Undo",
     "undone": "{n} moved to the bin",
+    "linked": "Left out, as the file only links to it: {names}",
+    "include": "Include",
+    "includeHelp": "Takes it from this computer or the web into the result. Only for files you trust.",
     "left": "left in place",
     "reasons": {
      "no_bin": "no bin available",

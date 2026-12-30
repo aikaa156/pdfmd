@@ -58,7 +58,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         "--emoji-fallback", "--paper")),
     "office": ("Word / OpenDocument output and direct .typ / .html builds. "
                "CSV and spreadsheet files outside the project need tool-paths permission or folder trust. Spreadsheet fallback follows soffice-timeout and PDFMD_NO_SOFFICE. Project timeouts only tighten by default.", (
-        "--check-docx", "--init-reference", "--apply-defaults", "--no-apply-defaults", "--hybrid")),
+        "--check-docx", "--include-linked", "--init-reference", "--apply-defaults", "--no-apply-defaults", "--hybrid")),
     "crop": ("cutting and exporting PDF pages. Cropped Office exports use numbered names to protect existing files. "
              "For an existing PDF, set chatter and mute in its YAML metadata or use --chatter and "
              "--mute crop-empty-page,crop-already-pdf to hide notes about blank pages and PDFs left unchanged during a picture export",
@@ -376,6 +376,8 @@ def _topic(parser: argparse.ArgumentParser, topic: str) -> str:
                      + FIGURE_FIT_HELP + PRE_CITEPROC_HELP + CITATION_ALIASES_HELP + NUMBERED_REFERENCES_HELP + PROPERTIES_HELP
                      + ENGINE_CARD_HELP)
         if topic == "office":
+            text += ("\noptions.include-linked (user config): off by default. A picture that an office file only links to, on this "
+                     "computer or in the web, is left out with a warning (office-links-left-out); --include-linked takes it in for one run.\n")
             text += ("\noptions.office-profile-fallback (user config): off by default. Set it to true to use your own "
                      "options.office.profile when a named project profile is refused. The agent profile ignores it.\n"
                      "The Office profile reads the selected kit's generated LaTeX preamble before discovered preamble files. "

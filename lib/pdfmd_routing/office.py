@@ -1,7 +1,7 @@
 """Word (.docx, .docm, .doc), OpenDocument (.odt, .ott) and Rich Text (.rtf) inputs routed through Pandoc into Markdown.
 
 An office file into another office format is LibreOffice's, which keeps the look (`converts_directly()`); Pandoc does it when
-LibreOffice is missing, was not wanted, or would load what the file links to (`look_lost()` says so).
+LibreOffice is missing or was not wanted (`look_lost()` says so). Pictures that a file only links to: `linked.py`.
 An old .doc becomes a .docx by LibreOffice first, only when it really is one (`_word_binary()`).
 
 `office_to_markdown(source, directory)` is the shared first half for both conversion routes and a later
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import atexit
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -54,13 +53,6 @@ NO_PICTURE_TARGETS = frozenset({"txt", "plain", "ansi"})
 # LibreOffice writes these itself: the look of the file stays, which Pandoc would not take over.
 LIBREOFFICE_TARGETS = frozenset({"docx", "odt", "rtf", "doc", "fodt"})
 
-# Fields of a Rich Text file that load nothing. LibreOffice puts the picture that an INCLUDEPICTURE names into the result.
-RTF_FIELDS = frozenset("""
-    HYPERLINK PAGE NUMPAGES SECTION SECTIONPAGES PAGEREF REF NOTEREF STYLEREF TOC TC XE INDEX SEQ LISTNUM DATE TIME CREATEDATE
-    SAVEDATE PRINTDATE EDITTIME AUTHOR LASTSAVEDBY TITLE SUBJECT KEYWORDS COMMENTS NUMWORDS NUMCHARS REVNUM SYMBOL EQ FORMTEXT
-    FORMCHECKBOX FORMDROPDOWN MERGEFIELD CITATION BIBLIOGRAPHY
-""".split())
-
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
@@ -74,43 +66,23 @@ def _word_binary(source: Path) -> bool:
     return data.startswith(OLE2_MAGIC) and "WordDocument".encode("utf-16-le") in data
 
 
-def _rtf_plain(data: bytes) -> str:
-    """The characters of a piece of Rich Text, in capitals: groups, control words and escapes hide no field name."""
-    text = data.decode("latin-1")
-    text = re.sub(r"\\'([0-9a-fA-F]{2})", lambda found: chr(int(found[1], 16)), text)
-    text = re.sub(r"\\u(-?\d+) ?", lambda found: chr(int(found[1]) % 65536), text)
-    return re.sub(r"\\[a-zA-Z]+-?\d* ?|\\[^a-zA-Z]|[{}\r\n]", "", text).upper()
+def _readable_directly(source: Path) -> bool:
+    """Whether the file is what it is called. LibreOffice goes by the contents, not by the name, so the contents are looked at."""
+    from .linked import is_rtf
 
-
-def _rtf_links(data: bytes) -> bool:
-    """Whether a Rich Text file may name another file that LibreOffice would load."""
-    if re.search(rb"\\(?:objlink|objautlink|nextgraphic)", data, re.IGNORECASE) or "PIBNAME" in _rtf_plain(data):
-        return True
-    for field in data.split(b"\\fldinst")[1:]:
-        said = _rtf_plain(field.split(b"\\fldrslt")[0])
-        words = said.split(None, 1)
-        if not words or words[0] not in RTF_FIELDS or "INCLUDE" in said:
-            return True
-    return False
-
-
-def _readable_directly(source: Path) -> str:
-    """"" when LibreOffice may read `source`, "links" when it would load other files, "no" when the file is not what it is called.
-    LibreOffice goes by the contents, not by the name, so the contents are looked at."""
     suffix = source.suffix.lower()
     if suffix == ".doc":
-        return "" if _word_binary(source) else "no"
+        return _word_binary(source)
     if suffix == ".rtf":
         try:
-            data = source.read_bytes()
+            return is_rtf(source)
         except OSError:
-            return "no"
-        return "no" if not data.startswith(b"{\\rtf") else "links" if _rtf_links(data) else ""
+            return False
     try:
         _validate_container(source)
     except SystemExit:
-        return "no"
-    return ""
+        return False
+    return True
 
 
 def libreoffice_pair(source: Path, target_format: str) -> bool:
@@ -152,7 +124,7 @@ def converts_directly(source: Path, target_format: str, args=None) -> bool:
         return True
     return (libreoffice_pair(source, target_format) and not shaping_options(args)
             and not _pandoc_asked(source, target_format.casefold(), args)
-            and core.resolve_soffice() is not None and not _readable_directly(source))
+            and core.resolve_soffice() is not None and _readable_directly(source))
 
 
 def look_lost(source: Path, target_format: str, args=None) -> None:
@@ -161,38 +133,12 @@ def look_lost(source: Path, target_format: str, args=None) -> None:
         return
     if core.resolve_soffice() is None:
         why = "LibreOffice, which keeps the look, was not found"
-    elif _readable_directly(source) == "links":
-        why = "it links to other files, which LibreOffice would load"
     elif given := shaping_options(args):
         why = f"LibreOffice, which keeps the look, does not know {', '.join(dict.fromkeys(given))}"
     else:
         return
     emit("warning", "office-look-lost", f"WARN  {core.display_path(source)}: {why}. Pandoc makes the {target_format.casefold()}: text, tables and "
          "pictures stay; fonts, colours and page layout do not.", file=sys.stderr)
-
-
-def links_off(document: Path) -> int:
-    """Take the links to other files out of a .docx (hyperlinks stay); how many there were. In .rtf LibreOffice would store the
-    contents of the linked pictures."""
-    import xml.etree.ElementTree as ET
-    import zipfile
-
-    space, count = "http://schemas.openxmlformats.org/package/2006/relationships", 0
-    ET.register_namespace("", space)
-    clean = document.with_name("links-off-" + document.name)
-    with zipfile.ZipFile(document) as package, zipfile.ZipFile(clean, "w", zipfile.ZIP_DEFLATED) as made:
-        for entry in package.infolist():
-            data = package.read(entry)
-            if entry.filename.lower().endswith(".rels"):
-                tree = ET.fromstring(data)
-                for relation in tree:
-                    if relation.get("TargetMode", "").casefold() == "external" and not relation.get("Type", "").endswith("/hyperlink"):
-                        relation.set("Target", "about:blank")
-                        count += 1
-                data = ET.tostring(tree, encoding="utf-8", xml_declaration=True)
-            made.writestr(entry.filename, data)
-    os.replace(clean, document)
-    return count
 
 
 def office_origin(path: Path | None) -> Path | None:
@@ -303,7 +249,7 @@ def _newer_word(source: Path, directory: Path, verbose: bool) -> tuple[Path, str
     if core.resolve_soffice() is None:
         raise SystemExit(f"{shown}: an old .doc is read with LibreOffice, which was not found; install it, or save the file as .docx.")
     made = directory / "newer" / (source.stem + ".docx")
-    ok, reason = core.run_soffice_convert(source, made, verbose, "docx")
+    ok, reason = core.run_soffice_convert(source, made, verbose, "docx", left_out=[])
     if not ok:
         raise SystemExit(f"{shown}: LibreOffice could not read it ({reason}); the file may be damaged or password-protected.")
     return made, "docx"
@@ -357,6 +303,10 @@ def office_to_markdown(source: Path, directory: Path, *, verbose: bool = False) 
         readable, reader = _newer_word(source, directory, verbose)
     else:
         _validate_container(source)
+    if os.environ.get("PDFMD_INCLUDE_LINKED") == "1":
+        from .linked_in import filled
+
+        readable, reader = filled(readable, directory, source, reader, verbose)
     markdown = directory / (source.stem + ".md")
 
     from pdfmd_lua import path as shipped_filter
@@ -379,6 +329,8 @@ def office_to_markdown(source: Path, directory: Path, *, verbose: bool = False) 
 
 def unpack_to_scratch(source: Path, *, verbose: bool = False) -> Path:
     """Convert `source` into a scratch Markdown file and register `DISPLAY_ALIAS`."""
+    from . import linked
+
     scratch = Path(mkdtemp(prefix="pdfmd-office-in-"))
     atexit.register(shutil.rmtree, scratch, ignore_errors=True)
     markdown = office_to_markdown(source, scratch, verbose=verbose)
@@ -390,6 +342,8 @@ def unpack_to_scratch(source: Path, *, verbose: bool = False) -> Path:
         f"OFFICE    {core.display_path(source)} read as Markdown ({size_kb} KB"
         + (", with its pictures" if has_media else "") + ")",
     )
+    if not linked.wanted():
+        linked.report(source, linked.names(source))
     core.DISPLAY_ALIAS[markdown] = core.DISPLAY_ALIAS[markdown.resolve()] = source
     return markdown
 

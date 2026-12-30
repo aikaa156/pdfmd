@@ -103,7 +103,12 @@ class Job:
         # a failure is where the first located warning is; a build that another engine had to make says it in its notice
         place = next(({"file": name, "line": item["line"]} for item in (record.get("warnings", ()) if error else [record.get("notice") or {}])
                       if item.get("line") and item.get("source") and (name := self.locate(item["source"]))), None)
-        return {"ok": error is None, "result": record, "error": error, "pdf": pdf, "outputs": [name for _, name in made], "place": place}
+        answer = {"ok": error is None, "result": record, "error": error, "pdf": pdf, "outputs": [name for _, name in made], "place": place}
+        if any(item.get("id") == "office-links-left-out" for item in record.get("warnings", ())):
+            from pdfmd_routing.linked import names
+
+            answer["linked"] = names(Path(self.process.args[-1]))      # the source is the last word of a build's command
+        return answer
 
     @property
     def running(self) -> bool:

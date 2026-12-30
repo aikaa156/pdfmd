@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -607,44 +608,152 @@ class OfficeInputConversions(unittest.TestCase):
         self.assertIn("is read with LibreOffice", done.stdout + done.stderr)
         self.assertNotIn("Traceback", done.stderr)
 
-    def test_which_rich_text_files_libreoffice_may_read(self):
-        """LibreOffice stores the picture that a field of a Rich Text file names: such a file is Pandoc's, however the name is written."""
-        sys.path.insert(0, str(ROOT / "lib"))
-        self.addCleanup(sys.path.remove, str(ROOT / "lib"))
-        from pdfmd_routing.office import _rtf_links
+    def linked_package(self, name: str, body: str = "", rels: str = "", members: dict | None = None) -> Path:
+        path = self.folder / name
+        with zipfile.ZipFile(path, "w") as package:
+            package.writestr("word/_rels/document.xml.rels",
+                             f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
+            package.writestr("word/document.xml", f"<w>{body}</w>")
+            for member, data in (members or {}).items():
+                package.writestr(member, data)
+        return path
+
+    def closed(self, path: Path) -> tuple[Path, list[str]]:
+        from pdfmd_routing.linked import closed
+
+        scratch = self.folder / "scratch"
+        scratch.mkdir(exist_ok=True)
+        return closed(path, scratch)
+
+    def test_fields_of_rich_text_that_name_a_file_are_switched_off(self):
+        """LibreOffice loads the picture that such a field names, however the name is written."""
+        from pdfmd_routing.linked import fields_off
 
         field = r"{\rtf1 a{\field{\*\fldinst %s}{\fldrslt x}}}"
-        for said in (r'{HYPERLINK "https://example.org"}', "PAGE", r"{\rtlch\af0 PAGE  \\* MERGEFORMAT}", r'TOC \\o "1-3"'):
-            self.assertFalse(_rtf_links((field % said).encode("ascii")), said)
-        self.assertFalse(_rtf_links(rb"{\rtf1 no field, INCLUDEPICTURE as a word}"))
+        for said in (r'{HYPERLINK "https://example.org"}', "PAGE", r"{\rtlch\af0 PAGE  \\* MERGEFORMAT}", r'TOC \\o "1-3"',
+                     r"{\rtlch\fcs1 \af0 \ltrch\fcs0 \insrsid123  NUMPAGES }"):
+            data = (field % said).encode("ascii")
+            self.assertEqual(fields_off(data), (data, []), said)
+        data = rb"{\rtf1 no field, INCLUDEPICTURE as a word}"
+        self.assertEqual(fields_off(data)[0], data)
         for said in ('INCLUDEPICTURE "a.png"', 'includepicture "a.png"', 'INCLUDETEXT "a"', r'INCL{}UDE\'50ICTURE "a.png"',
                      r'\u73?NCLUDEPICTURE "a.png"', 'INCLUDE\nPICTURE "a.png"', 'LINK Excel.Sheet "a.xls"', "DDEAUTO a b", "UNKNOWN x", "",
-                     r'HYPERLINK {\field{\*\fldinst INCLUDEPICTURE "a.png"}}'):
-            self.assertTrue(_rtf_links((field % said).encode("ascii")), said)
-        self.assertTrue(_rtf_links(rb"{\rtf1 {\object\objautlink x}}"))
-        self.assertTrue(_rtf_links(rb"{\rtf1 {\shp{\sp{\sn pib{}Name}{\sv a.png}}}}"))
+                     r'{\*\x HYPERLINK }IN{\*\x a}CLUDEPICTURE "a.png"', r'{\pntext PAGE }IN{\pntext a}CLUDEPICTURE "a.png"',
+                     r'\uc11\u32 HYPERLINK IN\uc1\u67 xLUDEPICTURE "a.png"'):
+            self.assertNotIn(b"\\fldinst", fields_off((field % said).encode("ascii"))[0], said)
+        self.assertEqual(fields_off((field % r'INCLUDEPICTURE "file:///x/a b.png" \\d').encode("ascii"))[1], ["file:///x/a b.png"])
+        began = time.monotonic()
+        fields_off(b"{\\rtf1{\\fldinst " + b"\\b " * 20000 + b"?}}")
+        self.assertLess(time.monotonic() - began, 5)
 
     def test_links_are_taken_out_of_a_package(self):
-        sys.path.insert(0, str(ROOT / "lib"))
-        self.addCleanup(sys.path.remove, str(ROOT / "lib"))
-        from pdfmd_routing.office import links_off
-
         kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
-        rels = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                f'<Relationship Id="a" Type="{kind}image" Target="file:///secret.png" TargetMode="External"/>'
-                f'<Relationship Id="b" Type="{kind}hyperlink" Target="https://example.org/" TargetMode="External"/>'
-                f'<Relationship Id="c" Type="{kind}image" Target="media/own.png"/></Relationships>')
-        path = self.folder / "a.docx"
+        path = self.linked_package("a.docx", rels=f'''
+            <Relationship Id="a" Type="{kind}image" Target="file:///x/secret%20one.png" TargetMode="External"/>
+            <q:Relationship xmlns:q="http://schemas.openxmlformats.org/package/2006/relationships" Id="d" Type="{kind}image" Target='file:///two.png'/>
+            <Relationship Id="b" Type="{kind}hyperlink" Target="https://example.org/" TargetMode="External"/>
+            <Relationship Id="c" Type="{kind}image" Target="media/own.png"/>
+            <Relationship Id="e" Type="{kind}aFChunk" Target="page.txt"/>''', members={
+                "word/page.txt": '<p>Kept \u0436 <b>words</b><img src="file:///three.png"><a href="https://example.org/">l</a><style>@import "x"</style>',
+                "word/media/a.svg": '<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink"><image x:href="/four.png"/><use x:href="#a"/></svg>',
+                "word/media/own.png": PNG})
+        made, left = self.closed(path)
+        self.assertEqual(left, ["file:///x/secret one.png", "file:///two.png", "file:///three.png", "/four.png"])
+        with zipfile.ZipFile(made) as package:
+            relations = package.read("word/_rels/document.xml.rels").decode("utf-8")
+            page = package.read("word/page.txt").decode("utf-8")
+            drawing = package.read("word/media/a.svg").decode("utf-8")
+            self.assertEqual(package.read("word/media/own.png"), PNG)
+            self.assertEqual(package.read("word/document.xml"), b"<w></w>")
+        for text in (relations, page, drawing):
+            self.assertNotRegex(text, "secret|two|three|four|import")
+        self.assertIn('Target="https://example.org/"', relations)
+        self.assertIn('Target="media/own.png"', relations)
+        self.assertIn("Kept \u0436 <b>words</b>", page)
+        self.assertIn('<use x:href="#a"/>', drawing)
+
+    def test_links_are_taken_out_of_opendocument(self):
+        names = 'xmlns:d="d" xmlns:l="http://www.w3.org/1999/xlink" xmlns:s="s"'
+        content = (f'<?xml version="1.0"?><o {names}><d:image l:href="Pictures/own.png"/><d:image l:href="../near.png"/><d:image l:href="gone.png"/>'
+                   '<s:background-image l:href="file:///back.png" s:repeat="a&amp;b &gt; c"/><d:a l:href="https://example.org/">x</d:a><d:object l:href="./Object 1"/></o>')
+        path = self.folder / "a.odt"
         with zipfile.ZipFile(path, "w") as package:
-            package.writestr("word/_rels/document.xml.rels", rels)
-            package.writestr("word/document.xml", "<w/>")
-        self.assertEqual(links_off(path), 1)
-        with zipfile.ZipFile(path) as package:
-            left = package.read("word/_rels/document.xml.rels").decode("utf-8")
-            self.assertEqual(package.read("word/document.xml"), b"<w/>")
-        self.assertNotIn("secret", left)
-        self.assertIn('Target="https://example.org/"', left)
-        self.assertIn('Target="media/own.png"', left)
+            package.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+            package.writestr("content.xml", content.encode("utf-16"))
+            package.writestr("Pictures/own.png", PNG)
+            package.writestr("Object 1/content.xml", "<a/>")
+        made, left = self.closed(path)
+        self.assertEqual(left, ["../near.png", "gone.png", "file:///back.png"])
+        with zipfile.ZipFile(made) as package:
+            text = package.read("content.xml").decode("utf-8")
+            self.assertEqual(package.infolist()[0].compress_type, zipfile.ZIP_STORED)
+        self.assertEqual(text.count("l:href"), 3)
+        self.assertIn('<s:background-image s:repeat="a&amp;b &gt; c"/>', text)
+
+    def test_a_file_without_links_is_given_as_it_is(self):
+        path = self.linked_package("own.docx", members={"word/media/own.png": PNG})
+        self.assertEqual(self.closed(path), (path, []))
+        for name, data in (("own.rtf", b"{\\rtf1 words}"), ("own.xls", b"a;b\n1;2\n"), ("own.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(40))):
+            (self.folder / name).write_bytes(data)
+            self.assertEqual(self.closed(self.folder / name), (self.folder / name, []))
+
+    def test_another_kind_of_file_under_an_office_name(self):
+        """LibreOffice goes by the contents: a web page or a drawing named .docx is one."""
+        for name, data in (("page.docx", '<html><body>words<img src="file:///a.png"></body></html>'),
+                           ("drawing.odt", '<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///a.png"/></svg>')):
+            (self.folder / name).write_text(data, encoding="utf-8")
+            made, left = self.closed(self.folder / name)
+            self.assertEqual(left, ["file:///a.png"])
+            self.assertNotIn(b"a.png", made.read_bytes())
+        (self.folder / "entity.odt").write_text('<!DOCTYPE svg [<!ENTITY x "<image href=\'file:///a.png\'/>">]><svg>&x;</svg>', encoding="utf-8")
+        with self.assertRaises(Exception):  # noqa: B017  (whatever the reason, it is not opened)
+            self.closed(self.folder / "entity.odt")
+
+    def linked_docx(self, name: str, target: str) -> Path:
+        """A Word file, made by Pandoc, whose picture is a link to `target`."""
+        base = self.make_office("base.docx", "# Head\n\nplain ![dot](dot.png)\n", with_image=True)
+        with zipfile.ZipFile(base) as package, zipfile.ZipFile(self.folder / name, "w") as made:
+            for entry in package.infolist():
+                data = package.read(entry)
+                if entry.filename == "word/document.xml":
+                    data = data.replace(b"r:embed=", b"r:link=").replace(b"<w:r>", b'<w:r><w:rPr><w:color w:val="C81163" /></w:rPr>', 1)
+                if entry.filename == "word/_rels/document.xml.rels":
+                    data = re.sub(rb'Target="media/[^"]+"', f'Target="{target}" TargetMode="External"'.encode("utf-8"), data)
+                if not entry.filename.startswith("word/media/"):
+                    made.writestr(entry.filename, data)
+        return self.folder / name
+
+    def test_a_linked_picture_is_left_out_said_and_taken_in_when_asked(self):
+        (self.folder / "pics").mkdir()
+        (self.folder / "pics" / "near one.png").write_bytes(PNG)
+        self.linked_docx("near.docx", "pics/near%20one.png")
+        self.linked_docx("gone.docx", "pics/none.png")
+        done = self.run_pdfmd("near.docx", "-o", "a.html")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("only links to it: near one.png. --include-linked", done.stderr)
+        self.assertNotIn("<img", (self.folder / "a.html").read_text(encoding="utf-8"))
+        done = self.run_pdfmd("near.docx", "-o", "b.html", "--include-linked")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("left out", done.stderr)
+        source = re.search(r'<img[^>]*src="([^"]+)"', (self.folder / "b.html").read_text(encoding="utf-8"))
+        self.assertEqual((self.folder / source[1]).read_bytes(), PNG)
+        done = self.run_pdfmd("gone.docx", "-o", "c.html", "--include-linked")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("could not be taken in, because it was not found or is no picture: none.png", done.stderr)
+
+    def test_only_the_persons_own_setup_can_ask_for_linked_pictures(self):
+        (self.folder / "near.png").write_bytes(PNG)
+        self.linked_docx("near.docx", "near.png")
+        (self.folder / "metadata.yaml").write_text("pdfmd-options:\n  include-linked: true\n", encoding="utf-8")
+        (self.folder / ".pdfmd").mkdir()
+        (self.folder / ".pdfmd" / "config.yaml").write_text("options:\n  include-linked: true\n", encoding="utf-8")
+        done = self.run_pdfmd("near.docx", "-o", "a.html", env_extra={"PDFMD_INCLUDE_LINKED": "1"})
+        self.assertIn("left out", done.stderr)
+        own = self.folder / "own.yaml"
+        own.write_text("options:\n  include-linked: true\n", encoding="utf-8")
+        done = self.run_pdfmd("near.docx", "-o", "b.html", env_extra={"PDFMD_CONFIG": str(own)})
+        self.assertNotIn("left out", done.stderr)
+        self.assertIn("<img", (self.folder / "b.html").read_text(encoding="utf-8"))
 
     def test_office_to_office_without_libreoffice_is_pandocs_and_says_so(self):
         source = self.make_office("a.docx", "# Head\n\nSome **bold**.\n")
@@ -659,33 +768,27 @@ class OfficeInputConversions(unittest.TestCase):
     @unittest.skipUnless(SOFFICE, "needs LibreOffice")
     def test_libreoffice_keeps_the_look_and_loads_no_linked_picture(self):
         soffice = {"PDFMD_NO_SOFFICE": ""}
-        base = self.make_office("base.docx", "# Head\n\nplain ![dot](dot.png)\n", with_image=True)
-        with zipfile.ZipFile(base) as package:
-            body = package.read("word/document.xml").decode("utf-8")
-            rels = package.read("word/_rels/document.xml.rels").decode("utf-8")
         secret = self.folder / "secret.png"
         secret.write_bytes(PNG)
-        body = body.replace("<w:r>", '<w:r><w:rPr><w:color w:val="C81163" /></w:rPr>', 1)
-        body = body.replace("r:embed=", "r:link=")
-        rels = re.sub(r'Target="media/[^"]+"', f'Target="{secret.as_uri()}" TargetMode="External"', rels)
-        with zipfile.ZipFile(base) as package, zipfile.ZipFile(self.folder / "look.docx", "w") as made:
-            for entry in package.infolist():
-                if not entry.filename.startswith("word/media/"):
-                    data = {"word/document.xml": body.encode("utf-8"), "word/_rels/document.xml.rels": rels.encode("utf-8")}
-                    made.writestr(entry.filename, data.get(entry.filename, package.read(entry)))
+        self.linked_docx("look.docx", secret.as_uri())
         done = self.run_pdfmd("-b", "look.docx", "--to", "odt,rtf", env_extra=soffice)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("OFFICE  ", done.stdout + done.stderr)      # not read as Markdown
-        self.assertIn("because it is only linked: 1 file", done.stderr)
+        self.assertIn("only links to it: secret.png", done.stderr)
         with zipfile.ZipFile(self.folder / "look.odt") as package:
             self.assertIn("c81163", package.read("content.xml").decode("utf-8").lower())
-            self.assertFalse([name for name in package.namelist() if name.startswith(("Thumbnails/", "Pictures/"))])
+            self.assertFalse([name for name in package.namelist() if name.startswith("Pictures/")])
         rich = (self.folder / "look.rtf").read_text(encoding="utf-8", errors="replace")
         self.assertIn(r"\red200\green17\blue99", rich)
         self.assertNotIn("pngblip", rich)
         done = self.run_pdfmd("look.docx", "-o", "toc.odt", "--toc", env_extra=soffice)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("does not know --toc", done.stderr)
+        for name, more, there in (("shut.pdf", (), False), ("open.pdf", ("--include-linked",), True)):
+            done = self.run_pdfmd("look.docx", "-o", name, *more, env_extra=soffice)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual("left out" in done.stderr, not there)
+            self.assertEqual(bool(re.search(rb"/Subtype\s*/Image", (self.folder / name).read_bytes())), there)
 
     def test_macro_files_and_templates_are_read_as_their_kind(self):
         self.make_office("a.docx", "# Head\n\nSome **bold**.\n")

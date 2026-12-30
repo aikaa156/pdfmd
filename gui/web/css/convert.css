@@ -2,7 +2,7 @@ body.converting #workHead, body.converting #work { grid-template-columns: minmax
 body.converting #previewPane, body.converting #resultHead, body.converting #splitWork { display:none; }
 body.converting #editorPane { display:flex; }
 body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
-.convertTab { flex:1; min-width:0; display:grid; grid-template-rows:46px minmax(0,1fr) 134px; background:var(--bg); color:var(--fg); }
+.convertTab { flex:1; min-width:0; display:grid; grid-template-rows:46px auto minmax(0,1fr) 134px; background:var(--bg); color:var(--fg); }
 .convertTab button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
 .cvStatus { padding:0 20px; line-height:46px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); }
 .cvPages { display:flex; justify-content:center; align-items:center; gap:min(46px,4%); container-type:size; overflow:hidden; }
@@ -79,6 +79,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 
 /* All Formats shares the tab and its selection with Files. */
 .convertTab { container-type:inline-size; }
+.cvLinked { display:flex; align-items:center; gap:10px; padding:4px 16px 8px 20px; color:var(--dim); }
+.cvLinked[hidden] { display:block; height:0; padding:0; overflow:hidden; }
+.cvLinked span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cvHead { position:relative; }
 .cvHead .cvStatus { max-width:35%; }
 .cvViews:not([hidden]) { display:flex; border-radius:9px; padding:2px; background:var(--hover); position:absolute; left:50%; transform:translateX(-50%); }

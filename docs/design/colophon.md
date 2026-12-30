@@ -1094,6 +1094,8 @@ The server keeps results in the same locked home as copies for sharing. `serve-r
 Shell's recycle operation and `/usr/bin/trash` on a Mac that has it (macOS 14 and later). Where neither is there, no Undo is offered; Linux is not built.
 Save gives what a direct export gives, compared for 14 formats from Markdown and Word: the usual rights, the pictures of a Word file in `media/`
 beside it, and names of pictures as from the source's folder (`PDFMD_EXPORT_HOME`; not tried on Windows, where Typst exports copy their pictures). The view of all formats shows a result before Save.
+Pictures that an office file only links to are left out: a line names them, and Include makes the result again with them (`linked: true`), for one file, a preview or
+those of several files that need it. The first result goes to the bin when it is unchanged and there is one; else the new one gets the next free name.
 Names of calls and fields are a proposal; the rules are not.
 
 **The calls**
@@ -1162,7 +1164,7 @@ Not built; agreed 2026-12-30: Convert takes files from anywhere, as any converte
   cleared as the results are. A request never names a place. The size limit is a setting.
 - **What such a file may do:** it counts as a stranger's, by the rules for a foreign `.mdz` ([mdz.md](mdz.md), "Opening a foreign file safely"): no code runs
   (filters, kits with code, `.qmd`), nothing beside it or outside its folder is read, no pictures from the web are fetched. What was left out is said under the
-  page. Text from a Word file stays text, as today; what the Office file links to on the disk is not taken in, whatever the format.
+  page. Text from a Word file stays text, as today; what the Office file only links to is left out and named, with Include beside it (built for project files, 3.36.103).
 - **Pictures of a Markdown file** lie beside it and do not come along: the page names what is missing, and the person drops the files or the whole folder.
 - **Where the result goes:** never into the project unasked. The browser downloads it; the apps show the system's save panel. "Save into the project" is a
   second button. Undo is for what was saved into the project.

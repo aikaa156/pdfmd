@@ -17,13 +17,13 @@
     return [stars.filter(id => ids.includes(id)), used.sort((a, b) => counts[b] - counts[a]).slice(0, Math.max(0, limit))];
   }
   // Only the server knows whether the name (or a picture folder) is free.
-  async function make(file, format, build) {
+  async function make(file, format, build, linked = false) {
     const stem = file.replace(/\.[^./]+$/, "");
     const original = stem + "." + format.extension;
     for (let n = 1; ; n++) {
       const output = stem + (n === 1 ? "" : "-" + n) + "." + format.extension;
       if (output.toLowerCase() === file.toLowerCase()) continue;
-      const result = await build({ file, format: format.id, output, replace: false });
+      const result = await build({ file, format: format.id, output, replace: false, ...(linked ? { linked } : {}) });
       if (result.code === "exists" || result.code === "output_is_source") continue;
       return { ...result, original, path: result.outputs?.[0] || output, renamed: n > 1 };
     }
@@ -31,13 +31,13 @@
   const targets = (files, chosen) => chosen.size ? files.filter(file => chosen.has(file)) : files;
 
   // Stop takes effect between files. A job already accepted by the server finishes.
-  async function batch(files, format, build, stopped, update) {
+  async function batch(files, format, build, stopped, update, linked) {
     let made = 0, failed = 0;
     for (const file of files) {
       if (stopped()) break;
       update(file);
       let result;
-      try { result = await make(file, format, build); }
+      try { result = await make(file, format, build, linked); }
       catch (e) { result = { ok: false, message: e.message }; }
       if (result.ok) made++; else failed++;
       update(file, result);
@@ -172,20 +172,42 @@
       undo.hidden = !receipts.length;
     }
     offerUndo([]);
-    async function run(f) {
+    // Pictures that an office file only links to stay out until the person asks for them.
+    const note = el("div", "cvLinked");
+    note.setAttribute("role", "status");
+    function offerLinked(names, include) {
+      const all = [...new Set(names)];
+      note.hidden = !all.length;
+      if (!all.length) { note.replaceChildren(); return; }
+      const says = el("span", "", w.linked.replace("{names}", () => all.slice(0, 3).join(", ") + (all.length > 3 ? " …" : "")));
+      says.title = all.join("\n");
+      const go = button("cvAction", w.include, include);
+      go.title = w.includeHelp;
+      note.replaceChildren(says, go);
+    }
+    offerLinked([]);
+    // The result without them goes first, when it is unchanged and a bin is there, so that the new one gets its name.
+    async function include(f, only) {
+      if (running || building) return;
+      offerLinked([]);
+      if (receipts.length) await api.undoExports(receipts).catch(() => {});
+      await run(f, true, only);
+    }
+    async function run(f, linked = false, only = null) {
       if (running || building) return;
       running = true;
-      offerUndo([]); status.title = "";
+      offerUndo([]); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
-        if (files.length > 1) { await runMany(f); return; }
-        const result = await make(source, f, ctx.build);
+        if (files.length > 1) { await runMany(f, null, linked, only); return; }
+        const result = await make(source, f, ctx.build, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
         offerUndo([result.undo]);
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
+        offerLinked(result.linked || [], () => include(f));
       } catch (e) { status.replaceChildren(e.message); }
       finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
     }
@@ -385,7 +407,7 @@
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
-    tab.prepend(head);
+    tab.prepend(head, note);
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
     const chosen = new Set(), items = new Map(), results = new Map();
@@ -394,9 +416,9 @@
     const release = result => { if (result) api.discardResult(result.id).catch(() => {}); };
 
     // A choice replaces any waiting choice. A running build finishes, even if the tab has gone.
-    async function requestPreview(file, format, box, ready) {
+    async function requestPreview(file, format, box, ready, linked = false) {
       release(active?.result);
-      active = waiting = { file, format, box, ready };
+      active = waiting = { file, format, box, ready, linked };
       box.textContent = w.running;
       if (building) return;
       building = true; bar.inert = !cancelHold;
@@ -405,10 +427,11 @@
           const choice = waiting;
           waiting = null;
           try {
-            const answer = await ctx.build({ file: choice.file, format: choice.format.id, keep: false });
+            const answer = await ctx.build({ file: choice.file, format: choice.format.id, keep: false, linked: choice.linked });
             if (choice !== active) { release(answer.result); continue; }
             if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
             const r = choice.result = answer.result;
+            choice.names = answer.linked || [];
             if (/[.](docx|epub|pptx|odt)$/i.test(r.name)) {
               const { paragraphs } = await api.resultText(r.id);
               if (choice !== active) continue;
@@ -438,6 +461,7 @@
     function closeCatalogue() {
       clearPreview();
       catalogue.remove(); catalogue = null;
+      offerLinked([]);
       tab.classList.remove("cvBrowsing");
       filesView.setAttribute("aria-pressed", true);
       formatsView.setAttribute("aria-pressed", false);
@@ -463,10 +487,11 @@
       chooseFiles.hidden = all.hidden = true;
       filesView.setAttribute("aria-pressed", false);
       formatsView.setAttribute("aria-pressed", true);
-      let selectedFormat;
-      function choose(f) {
+      let selectedFormat, withLinked = false;
+      function choose(f, linked = false) {
         if (running) return;
-        selectedFormat = f;
+        selectedFormat = f; withLinked = linked;
+        offerLinked([]);
         for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.format === f.id);
         caption.textContent = title(f);
         save.disabled = true;
@@ -474,6 +499,7 @@
         requestPreview(file, f, page, result => {
           caption.textContent = result.name;
           save.disabled = false;
+          offerLinked(active.names, () => choose(f, true));
           if (!cards) return;
           const node = page.firstElementChild;
           if (!node) return;
@@ -482,7 +508,7 @@
           thumbnails.set(f.id, copy);
           if (thumbnails.size > 8) thumbnails.delete(thumbnails.keys().next().value);
           populate();
-        });
+        }, linked);
       }
       function populate() {
         const q = search.value.trim().toLowerCase();
@@ -520,7 +546,7 @@
           const saved = await make(file, f, async ({ output }) => {
             try {
               const receipt = await api.saveResult(result.id, output);
-              return { ok: true, outputs: [receipt.file], undo: receipt.undo };
+              return { ok: true, outputs: [receipt.file], undo: receipt.undo, linked: active?.names || [] };
             } catch (e) {
               if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
               throw e;
@@ -529,7 +555,7 @@
           if (files.length > 1) {
             closeCatalogue();
             chooseFiles.hidden = bar.inert = true;
-            try { await runMany(f, saved); }
+            try { await runMany(f, saved, withLinked); }
             finally { chooseFiles.hidden = bar.inert = false; await ctx.refresh(); }
             return;
           }
@@ -540,7 +566,7 @@
         } catch (e) {
           if (e.code === "source_changed" || e.status === 404) {
             status.textContent = w.changed;
-            running = false; choose(f);
+            running = false; choose(f, withLinked);
           } else { status.textContent = e.message; save.disabled = false; }
         } finally { running = filesView.disabled = false; }
       }
@@ -630,7 +656,7 @@
 
     function showFiles(paths) {
       cancelHold?.(); leave(); views.hidden = false;
-      offerUndo([]); status.title = "";
+      offerUndo([]); offerLinked([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
@@ -660,8 +686,8 @@
       draw();
     }
 
-    async function runMany(f, first) {
-      const paths = targets(files, chosen);
+    async function runMany(f, first, linked = false, only = null) {
+      const paths = only || targets(files, chosen), without = [], names = [];
       stopping = false;
       stop.hidden = stop.disabled = false;
       stop.textContent = w.stop;
@@ -680,14 +706,19 @@
           }
           done++;
           if (result.undo) ids.push(result.undo);
+          if (result.linked?.length) { without.push([file, result.undo]); names.push(...result.linked); }
           results.set(file, result);
           paint(file, files.indexOf(file));
           folders();
-        });
+        }, linked);
         const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
         offerUndo(ids);
+        offerLinked(names, () => {
+          receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
+          include(f, without.map(([file]) => file));
+        });
         if (summary.made) remember(f);
       } finally {
         pages.inert = false;

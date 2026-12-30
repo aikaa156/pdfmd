@@ -489,6 +489,9 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     for value, variable in ((args.max_asset_mb, "PDFMD_MAX_ASSET_MB"), (args.max_output_mb, "PDFMD_MAX_OUTPUT_MB")):
         if value is not None:
             os.environ[variable] = str(value)
+    # Only the command line and the person's own setup ask for the files that an office file links to, never the project's.
+    from pdfmd_config.limits import user_option
+    os.environ["PDFMD_INCLUDE_LINKED"] = "1" if args.include_linked or core.option_flag(user_option("include-linked")) is True else "0"
     configured = core.load_config().get("translit")
     if isinstance(configured, list):
         configured = ",".join(str(item) for item in configured)

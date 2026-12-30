@@ -399,7 +399,8 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `office-latex-engine` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
 | `office-latex-preamble` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
 | `office-latex-unsupported` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
-| `office-links-left-out` | [lib/pdfmd_bridge/__init__.py](../../lib/pdfmd_bridge/__init__.py) |
+| `office-linked-missing` | [lib/pdfmd_routing/linked_in.py](../../lib/pdfmd_routing/linked_in.py) |
+| `office-links-left-out` | [lib/pdfmd_routing/linked.py](../../lib/pdfmd_routing/linked.py) |
 | `office-look-lost` | [lib/pdfmd_routing/office.py](../../lib/pdfmd_routing/office.py) |
 | `office-markup` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
 | `office-media` | [lib/pdfmd_office/route.py](../../lib/pdfmd_office/route.py) |

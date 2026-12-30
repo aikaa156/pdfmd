@@ -826,7 +826,7 @@ class Core:
     def build_request(self, body: dict) -> tuple[Path, str, dict]:
         """The source, the engine and, for an export, its words and its output, all checked: what a request may ask of pdfmd is the name of an
         engine or of a format, never an option. An export writes no file that is there already unless `replace` says so, and never its source."""
-        if not isinstance(body, dict) or body.keys() - {"file", "engine", "format", "output", "replace", "keep"}:
+        if not isinstance(body, dict) or body.keys() - {"file", "engine", "format", "output", "replace", "keep", "linked"}:
             raise ApiError(400, "body", "a build takes `file` and an optional `engine`, or `format`, `output` and an optional `replace`")
         if "keep" in body and (body["keep"] is not False or "format" not in body or "output" in body or "replace" in body):
             raise ApiError(400, "body", "a preview takes a format and keep: false, without output or replace")
@@ -837,14 +837,18 @@ class Core:
         if not source.is_file():
             raise ApiError(404, "no_file", f"{name} is not a file of this project")
         if "format" not in body:
-            if body.keys() & {"output", "replace"}:
-                raise ApiError(400, "body", "`output` and `replace` belong to an export: name its `format`")
+            if body.keys() & {"output", "replace", "linked"}:
+                raise ApiError(400, "body", "`output`, `replace` and `linked` belong to an export: name its `format`")
             return source, engine, {}
         row = next((row for row in export_formats() if row["id"] == body["format"]), None)
         if row is None:
             raise ApiError(400, "format", "`format` must be an `id` of GET /api/formats")
         if engine:
             raise ApiError(400, "body", "a `format` names its engine itself (`pdf:typst`)")
+        if not isinstance(body.get("linked", False), bool):
+            raise ApiError(400, "body", "`linked` is true or false")
+        if body.get("linked"):                  # the person pressed Include: pictures that an office file only links to
+            row = {**row, "pdfmd": [*row["pdfmd"], "--include-linked"]}
         if not isinstance(body.get("replace", False), bool):
             raise ApiError(400, "body", "`replace` is true or false")
         if "keep" in body:
