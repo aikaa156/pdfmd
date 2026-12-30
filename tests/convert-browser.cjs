@@ -85,6 +85,21 @@ if(inspecting){
   assert.match(await tab.locator('[data-format=pdf-cropped]').innerText(),/cut to the text/);
   await tab.getByRole('button',{name:'Files',exact:true}).click();
 
+  await view.click();
+  const before=jobs.length;
+  let resume;
+  const gate=new Promise(resolve=>{resume=resolve});
+  await page.route('**/api/build',async r=>{await gate; await r.continue()},{times:1});
+  const started=page.waitForRequest('**/api/build');
+  await tab.locator('[data-format=txt]').click();
+  await started;
+  await tab.locator('[data-format=html]').click();
+  await page.locator('#tabs .tab').getByText('report.md',{exact:true}).click();
+  resume();
+  await page.waitForFunction(()=>!document.body.classList.contains('converting'));
+  await page.locator('#tabs .tab').getByText('Convert',{exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector('.cvBar').inert);
+  assert.equal(jobs.length,before+1,'do not start waiting previews after leaving');
   await page.evaluate(()=>window.api.store.set('set.convertLayout','cards'));
   await page.reload();
   await page.locator('#tabs .tab.on').waitFor();

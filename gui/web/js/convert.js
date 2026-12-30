@@ -701,6 +701,10 @@
       dragged = null;
     };
     views.hidden = true;
+    tab.pausePreview = () => {
+      cancelHold?.();
+      if (waiting || building) leave();
+    };
     tab.dispose = () => { stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
