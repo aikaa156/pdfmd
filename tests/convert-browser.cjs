@@ -35,11 +35,13 @@ if(!many){
   assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
   const text=await page.evaluate(async id=>{
     const bytes=await window.api.resultBytes(id);
-    await window.api.saveResult(id,'copy.txt');
+    const saved=await window.api.saveResult(id,'copy.txt');
+    if(!saved.undo)throw Error('missing Undo receipt');
     await window.api.discardResult(id);
     return new TextDecoder().decode(bytes);
   },preview.result.id);
   assert.match(text,/Rates of reaction/);
+  assert.equal(await page.evaluate(()=>typeof window.api.undoExports),'function');
   assert.equal(fs.readFileSync(path.join(project,'copy.txt'),'utf8'),text);
 }
 if(many)await page.evaluate(()=>window.appOpen('report.md'));

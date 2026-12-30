@@ -211,4 +211,7 @@ def save(studio, body):
                     shutil.rmtree(temp, ignore_errors=True)
                 else:
                     temp.unlink(missing_ok=True)
-        return 200, {"file": output.relative_to(studio.root).as_posix()}
+        from . import undo
+        answer = {"file": output.relative_to(studio.root).as_posix()}
+        undo.remember(studio, output, answer, result.files)
+        return 200, answer

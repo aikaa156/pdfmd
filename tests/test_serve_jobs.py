@@ -251,7 +251,7 @@ class Jobs(unittest.TestCase):
             self.assertEqual(self.ask("GET", "/api/result?id=" + ident)[0], status)
         self.assertEqual(len(list(self.core.shares.rglob("report.txt"))), 2)
 
-    def test_picture_result(self):
+    def picture_result(self):
         self.core.shares = Path(self.tmp.name) / "shared"
         script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]).with_suffix(''); p.mkdir(); "
                   "(p/'001.png').write_bytes(b'one'); (p/'002.png').write_bytes(b'two'); "
@@ -266,9 +266,87 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.ask("GET", url + "&file=002.png")[1], "two")
         self.assertEqual(result["size"], 6)
         body = {"id": result["id"], "output": "report.png"}
-        self.assertEqual(self.ask("POST", "/api/result", body)[0], 200)
+        status, saved, _ = self.ask("POST", "/api/result", body)
+        self.assertEqual(status, 200)
         self.assertEqual((self.root / "report/001.png").read_bytes(), b"one")
         self.assertEqual(self.ask("POST", "/api/result", body)[0], 409)
+
+        return saved
+
+    def test_picture_result(self):
+        self.picture_result()
+
+    @unittest.skipUnless(os.name == "nt", "Windows Shell")
+    def test_windows_bin_binding_without_moving_a_file(self):
+        from pdfmd_serve import windows_bin
+        path = self.root / "report.md"
+        seen = []
+        def stand_in(handler, item, bin_folder):
+            seen.append(bool(handler and item and bin_folder))
+            return False
+        self.assertFalse(windows_bin.move(path, operation=stand_in))
+        self.assertEqual(seen, [True])
+        self.assertTrue(path.exists())
+
+    def test_undo_results(self):
+        from unittest.mock import patch
+        result = self.sample_result()
+        names = ["-a 'note' файл.txt", "edited.txt", "replaced.txt", "offline.txt", "gone.txt"]
+        ids = []
+        for name in names:
+            status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": name})
+            self.assertEqual(status, 200, answer)
+            self.assertIn("undo", answer)
+            ids.append(answer["undo"])
+        (self.root / names[1]).write_bytes(b"change")  # the same length
+        (self.root / names[2]).rename(self.root / "old")
+        (self.root / names[2]).write_bytes(b"sample")
+        (self.root / names[4]).rename(self.root / "away")
+        attempted = []
+
+        def bin_item(path):
+            attempted.append(path.name)
+            if path.name == names[3]:
+                return False
+            path.rename(self.root.parent / path.name)
+            return True
+
+        with patch("pdfmd_serve.undo.recycle", bin_item):
+            self.assertEqual(self.ask("POST", "/api/undo", {"ids": [ids[0], "report.md"]})[0], 404)
+            status, answer, _ = self.ask("POST", "/api/undo", {"ids": ids})
+            self.assertEqual(status, 200, answer)
+            self.assertEqual(answer["moved"], names[:1])
+            self.assertEqual([item["file"] for item in answer["left"]], names[1:])
+            self.assertTrue(all(item["why"] for item in answer["left"]))
+            self.assertEqual(attempted, [names[0], names[3]])
+            self.assertEqual(self.ask("POST", "/api/undo", {"ids": ids})[0], 404)
+        self.assertEqual((self.root / "report.md").read_text(), "# A\n")
+        self.assertEqual((self.root / names[3]).read_bytes(), b"sample")
+
+    def test_undo_direct_export(self):
+        from unittest.mock import patch
+        script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_bytes(b'new'); "
+                  "print(json.dumps(dict(error=None, outputs=[dict(path=str(p), format='txt')])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        def export(**more):
+            return self.events(self.start("report.md", format="txt", output="report.txt", **more))[-1][2]
+        answer = export()
+        self.assertIn("undo", answer)
+        self.assertNotIn("undo", export(replace=True))
+        with patch("pdfmd_serve.undo.recycle") as move:
+            reply = self.ask("POST", "/api/undo", {"ids": [answer["undo"]]})[1]
+            self.assertEqual(reply["moved"], [])
+            move.assert_not_called()
+
+    def test_undo_folder(self):
+        from unittest.mock import patch
+        saved = self.picture_result()
+        self.assertIn("undo", saved)
+        (self.root / "report/extra.txt").write_bytes(b"keep")
+        with patch("pdfmd_serve.undo.recycle") as move:
+            reply = self.ask("POST", "/api/undo", {"ids": [saved["undo"]]})[1]
+            self.assertEqual(reply["left"][0]["file"], "report")
+            move.assert_not_called()
 
     def test_result_belongs_only_to_its_server(self):
         result = self.sample_result()

@@ -403,6 +403,7 @@ class Core:
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
         self.result_limit = result_limit
         self.results = {}
+        self.receipts = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):
             from . import share
             share._tidy(self)
@@ -873,7 +874,11 @@ class Core:
                 from . import results
                 return results.begin(self, source, export["preview"])
             keeps, built_version = serve_history.prepare_build(self, source)
-            return Job(
+            job = Job
+            if export:
+                from . import undo
+                job = undo.export_job(self, export["output"], body.get("replace"))
+            return job(
                 self.build_command(source, engine, **export),
                 self.root,
                 self._name_of,
@@ -901,6 +906,10 @@ class Core:
     def result_fetch(self, query, body):
         from . import results
         return results.fetch(self, query)
+
+    def undo(self, query, body):
+        from . import undo
+        return undo.take_back(self, body)
 
     def result_save(self, query, body):
         from . import results
@@ -1000,6 +1009,7 @@ class Core:
                 self.job.stop()
             program_jobs = self.program_jobs
             self.results.clear()
+            self.receipts.clear()
             if self.share_home is not None:
                 from .share import end
                 end(self)
@@ -1290,6 +1300,7 @@ ROUTES: dict = {
     ("POST", "/api/build"): Core.start_build,
     ("GET", "/api/result"): Core.result_fetch,
     ("POST", "/api/result"): Core.result_save,
+    ("POST", "/api/undo"): Core.undo,
     ("DELETE", "/api/result"): Core.result_delete,
     ("GET", "/api/programs"): Core.programs_list,
     ("GET", "/api/programs/found"): Core.programs_found,
