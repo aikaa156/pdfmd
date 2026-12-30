@@ -245,8 +245,8 @@ What `publish.yml` sends out today is pdfmd: PyPI, Homebrew, Scoop, the containe
 - Signing for Windows: the SignPath Foundation signs open-source programs at no cost, under its own name as the publisher, on application; Pandoc uses it. Whether it takes this project, and how soon SmartScreen then keeps
   silent, is to be found out.
 - The lasting address (the author, 2026-12-30): GitHub's Releases page. Each release carries both installers with their SHA-256. This changes the rule that there is one Release, 4.0.0 ("Zenodo DOI at 4.0"): Zenodo turns each
-  Release into a record that cannot be deleted, so its switch for this repository goes off first and on again for 4.0. Only the owner of the account can do that. Before the first Release: read in Zenodo's page that a
-  repository that is off gets no record, or ask there.
+  Release into a record that cannot be deleted, so its switch for this repository is off since 2026-12-30
+  (GitHub has no hook to it any more, which is how Zenodo hears of a Release) and goes on again for 4.0. Only the owner of the account can do that.
 
 ### winget and Chocolatey on Windows
 Not built; wished 2026-12-30, if feasible. `winget install` and `choco install` beside Scoop, for Colophon with the pdfmd inside it and, if it can be done, for pdfmd alone.
@@ -326,8 +326,8 @@ Windows runs execute these tests instead of skipping them.
   ANSI code page. Check a CRLF and an LF checkout.
 
 ### Zenodo DOI at 4.0
-Not built (release steps at 4.0, no code; docs-and-4.0.md has the release list). Zenodo's GitHub integration is on and
-mints a DOI only when a GitHub Release is published; a tag alone does nothing, and `publish.yml` pushes bare tags only.
+Not built (release steps at 4.0, no code; docs-and-4.0.md has the release list). Zenodo's GitHub integration is off (since 2026-12-30, for the Releases that carry
+Colophon's installers); switched on, it mints a DOI only when a GitHub Release is published; a tag alone does nothing, and `publish.yml` pushes bare tags only.
 At 4.0 the author publishes that Release by hand, with Zenodo's switch on again, with the Obsidian plugin's files attached if it is built, then adds the
 concept-DOI badge (always the latest version) to README.md and the DOI to `CITATION.cff`. Never add a workflow step that
 makes that one; earlier Releases carry Colophon's installers and get no DOI. A draft is safe; do not rely on a pre-release (reports differ on whether
