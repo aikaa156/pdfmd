@@ -277,6 +277,10 @@ generated reference. A beginner test on a clean machine (Windows especially) sti
 becomes a fix in the docs or in a `--doctor` message. Never quote PyPI download totals as users: they are release-day
 spikes, CI and bots.
 
+### Colophon in the README's heading
+Not built; wished 2026-12-30, the drawing is to be designed with the author. The heading of README.md shows the logo and the word pdfmd; Colophon stands there too, perhaps as
+"pdfmd & Colophon". Open: one line or two, Colophon's lettering beside pdfmd's italic and monospaced one, the light and dark versions, a phone's width, and whether the social preview follows.
+
 ### Surfaces for agents
 Not built in full. There today: `--help agent` (unattended builds, the JSON receipt, exit codes), `--explain CODE` (also
 with `--json`), `--json` results, `docs/agents.md` with a task-to-command table, and the generated lists of options and

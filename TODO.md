@@ -109,6 +109,8 @@ is low priority.
 
 - [ ] Define and enforce `--security basic|default|strict` by renderer, including raw TeX and front-matter `pdfmd-options`, with first-use prompts; then a page, a `--doctor` hint and a `--check` pass for documents somebody else wrote [security.md: Levels and what each one blocks; Run-code levels, first-use prompt and placeholders; Untrusted-input page, `--doctor` hint and `--check` pass]
 - [ ] Check and add front-matter Jinja context for `.md.j2` and Go `mdpdf` theme files and `--dump-theme` [routes.md: Other tools' command lines: what is left]
+- [ ] winget and Chocolatey for Colophon, and for pdfmd alone if it can be done; first a lasting address for the installer [install.md: winget and Chocolatey on Windows]
+- [ ] Colophon beside pdfmd in the README's heading, designed with the author, after the work for the release [docs-and-4.0.md: Colophon in the README's heading]
 
 ## Before 4.0
 
@@ -157,6 +159,7 @@ is low priority.
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
 - [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
 - [ ] Convert: files from anywhere, chosen or dropped: the page's part (the server's is built) [colophon.md: Convert: files from outside the project]
+- [ ] "Convert with Colophon" in the right-click menu of Finder and Explorer, after it [colophon.md: Convert with Colophon in the right-click menu]
 - [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
 
@@ -197,7 +200,8 @@ is low priority.
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder", and three small faults [mdz.md: Follow-ups agreed on 2026-12-29]
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
-- [ ] History, after it: the `pdfmd/history` branch (a later Colophon 0.7.x), the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
+- [ ] History in git, before the next release: automatic versions as commits of the `pdfmd/history` branch, shown and restored in the History view, and the offer of `git init` [colophon.md: History panel]
+- [ ] History, after it: the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
 - [ ] Colophon: search the output PDF in the result pane beside the text and pair places with it; a match in a footnote counts once [colophon.md: Search in the live view]
 - [ ] Colophon: every colour a variable, and one strip that folds, for page and reader [colophon.md: Colours as variables, and one strip]
 - [ ] Colophon's PDF reader: try its new states on Windows by hand, bring them to the Mac, then the box of options [colophon.md: PDF reader: states, look and menu]

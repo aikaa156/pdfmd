@@ -897,7 +897,7 @@ unless the person says so. Constants, not settings: lines count as one changed l
 same, runs of fewer than three equal words between changes are joined, the list folds older days above 20
 versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there, the
 `pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
-The branch comes in a later 0.7.x (Convert opened 0.7, decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
+The branch comes before the next release (decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
 The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
 branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
 The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
@@ -1189,6 +1189,17 @@ What the page needs (not built):
 - An outside file in the list says so, and has a way to take it off (`DELETE /api/outside`).
 - Under a result, what `left_out` names, in one line for each kind that is there; for `missing` a place to drop the pictures, then the file is converted again.
 - Download is the first button (`zip` when the answer says so), Save into the Project the second. Several results are downloaded one by one, or as one ZIP later.
+
+### Convert with Colophon in the right-click menu
+Not built; agreed 2026-12-30, after the page's part of files from outside the project. A file in the Finder or the Explorer has "Convert with Colophon": it opens Colophon
+on the Convert tab with the chosen files in the list, all of them in one window.
+- File types: those that Convert takes from outside. The files come in as outside files also when they lie in the open project's folder.
+- The app hands the files to the server itself (`POST /api/outside` with its token) and tells the page their ids: the page never gets a path. A Markdown file brings the
+  pictures it names that lie beside or below it, since here the app can see the folder.
+- With no window open one opens without a project; with one open it is used.
+- Windows: a tick in the installer, entries for this user under `SystemFileAssociations`, taken away by the uninstaller. It stands under "Show more options" on Windows 11;
+  the short menu needs a signed package and waits.
+- Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
 ### Pasting pictures and files
 Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).

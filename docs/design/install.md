@@ -228,6 +228,16 @@ design study, not a decision (open questions in section 6).
   side-by-side installs, path collisions, moved and recreated environments, extra replay, interrupted writes, offline
   rollback, Windows file locking.
 
+### winget and Chocolatey on Windows
+Not built; wished 2026-12-30, if feasible. `winget install` and `choco install` beside Scoop, for Colophon with the pdfmd inside it and, if it can be done, for pdfmd alone.
+- winget: a manifest in Microsoft's `winget-pkgs` repository, one pull request for each version. It knows Inno Setup installers as a kind of their own and starts them
+  silently, so Colophon's installer fits as it is. pdfmd alone has no Windows program to name there, only a Python package.
+- Chocolatey: a package that downloads the installer with a checksum written into it; every version is looked at by moderators. pdfmd alone could come as a package that needs Python and
+  installs from PyPI, as Scoop's manifest does.
+- What both need first: a lasting public address for the installer of each version. Today it is only a trial file of the GitHub run, kept for some days, and releases have no entry under GitHub's Releases.
+- To find out: whether `winget-pkgs` takes an installer that is not signed and one for this user only, Chocolatey's rules for a package that uses pip, and what a silent install does when Colophon is open.
+- After the first release with the installer: `publish.yml` raises the version in both, as for Homebrew and Scoop, and `--upgrade` names the command of the manager that owns the copy.
+
 ### Obsidian plugin
 Not built. A thin launcher inside this repository (no separate repository); pdfmd stays Python.
 - Files: `manifest.json` at the repository root (id `pdfmd`, name, version, minAppVersion, description, author,
