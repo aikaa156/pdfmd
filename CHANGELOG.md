@@ -1,5 +1,12 @@
 # Changelog — pdfmd.py
 
+## v3.36.127d — 2026-12-30
+
+Pre-edit state: commit `4d31f643`.
+
+**Tests: a line of tests/test_outside.py names its encoding.** The guard for that failed in the
+full run at GitHub on 3.36.127.
+
 ## v3.36.127c — 2026-12-30 — Colophon 0.7.25
 
 Pre-edit state: commit `c2070879`.

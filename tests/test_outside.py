@@ -618,7 +618,7 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertEqual(status, 201, item)
         result = self.made(item["id"], "html")
         self.assertTrue(result["ok"], result)
-        apart = (self.root / "case.txt").write_text("") == 0 and not (self.root / "CASE.txt").exists()
+        apart = (self.root / "case.txt").write_text("", encoding="utf-8") == 0 and not (self.root / "CASE.txt").exists()
         (self.root / "case.txt").unlink()               # a disk that keeps them apart has them all, another one the first of each, and says so
         self.assertEqual([picture["name"] for picture in item["pictures"]], ["a.png", "A.png", "b.png", "B.png/c.png"] if apart else ["a.png", "b.png"])
         self.assertEqual(result["left_out"].get("missing", []), [] if apart else ["A.png", "B.png/c.png"])
