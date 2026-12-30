@@ -26,6 +26,8 @@ def swift(test, source, *files):
 @unittest.skipUnless(sys.platform == 'darwin' and shutil.which('swiftc'), 'Colophon needs Swift and macOS frameworks')
 class LostEdits(unittest.TestCase):
     def test_only_fragment_jumps_bypass_the_dirty_check(self):
+        downloads = (ROOT / 'gui/mac/Sources/Web/Downloads.swift').read_text(encoding="utf-8")
+        is_result = next(line for line in downloads.splitlines() if 'static func isResult(' in line)
         source = (ROOT / 'gui/mac/Sources/Web/WebStudio.swift').read_text(encoding="utf-8")
         method = source[source.index('    func webView(_ webView: WKWebView, decidePolicyFor'):source.index('    /// The file of the project a link', source.index('    func webView(_ webView: WKWebView, decidePolicyFor'))]
         swift(self, r'''
@@ -33,13 +35,14 @@ import Foundation
 import Darwin
 import UniformTypeIdentifiers
 enum Kind { case linkActivated, reload, other, formSubmitted }
-enum WKNavigationActionPolicy { case allow, cancel }
+enum WKNavigationActionPolicy { case allow, cancel, download }
 class WKWebView { var url: URL? = URL(string: "http://localhost:8000/") }
 class Frame { var isMainFrame = true }
 class WKNavigationAction {
     var request: URLRequest
     var navigationType: Kind
     var targetFrame: Frame? = Frame()
+    var shouldPerformDownload = false
     init(_ url: String, _ kind: Kind) { request = URLRequest(url: URL(string: url)!); navigationType = kind }
 }
 class NSWorkspace { static let shared = NSWorkspace(); func open(_ url: URL) {}; func activateFileViewerSelecting(_ files: [URL]) {} }
@@ -56,7 +59,7 @@ class Studio {
     func mayLeavePage() -> Bool { checks += 1; return answer }
     func openInPage(_ name: String) {}
     static func projectFile(for url: URL, folder: URL, current: String?) -> String? { nil }
-''' + method + r'''
+''' + is_result + '\n' + method + r'''
 }
 let studio = Studio(), web = studio.web
 for kind: Kind in [.reload, .other, .linkActivated] {
@@ -73,6 +76,13 @@ studio.webView(web, decidePolicyFor: WKNavigationAction("http://localhost:8000/#
 studio.webView(web, decidePolicyFor: WKNavigationAction("http://localhost:8000/#changed", .formSubmitted)) { if $0 != .cancel { exit(7) } }
 studio.answer = true
 studio.webView(web, decidePolicyFor: WKNavigationAction("http://localhost:8000/#section", .reload)) { if $0 != .allow { exit(8) } }
+// a result of Convert is fetched, and the page stays: no question. Any other download from the server is refused as before.
+let asked = studio.checks
+let result = WKNavigationAction("http://localhost:8000/api/result?id=1", .linkActivated), other = WKNavigationAction("http://localhost:8000/api/file", .linkActivated)
+result.shouldPerformDownload = true; other.shouldPerformDownload = true
+studio.webView(web, decidePolicyFor: result) { if $0 != .download { exit(9) } }
+if studio.checks != asked { exit(10) }
+studio.webView(web, decidePolicyFor: other) { if $0 == .download { exit(11) } }
 ''')
 
     def test_unreadable_pop_file_is_not_replaced_but_missing_file_is_recreated(self):

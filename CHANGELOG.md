@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.120a — 2026-12-30
+
+Pre-edit state: commit `7e4e5dfb`.
+
+**The test of the Mac window's links** compiles one function of the window with stand-ins for
+Apple's classes, and those knew nothing of the Download that came with Colophon 0.7.12. They
+do now, and the test also checks that a result of Convert is fetched without the question
+about unsaved text, while any other download from the server is refused as before.
+
 ## v3.36.120 — 2026-12-30
 
 Pre-edit state: commit `4c8eef62`.
