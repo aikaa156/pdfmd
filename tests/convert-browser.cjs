@@ -100,6 +100,17 @@ if(inspecting){
   await page.locator('#tabs .tab').getByText('Convert',{exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.cvBar').inert);
   assert.equal(jobs.length,before+1,'do not start waiting previews after leaving');
+  await view.click();
+  await tab.locator('[data-format=txt]').click();
+  await paper.getByText(/Rates of reaction/).first().waitFor();
+  await page.route('**/api/result',async route=>{
+    fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRevised text.');
+    await route.continue();
+  },{times:1});
+  await tab.getByRole('button',{name:'Save',exact:true}).click();
+  await paper.getByText(/Revised text/).first().waitFor();
+  assert.ok(!fs.existsSync(path.join(project,'report-4.txt')));
+  await tab.getByRole('button',{name:'Files',exact:true}).click();
   await page.evaluate(()=>window.api.store.set('set.convertLayout','cards'));
   await page.reload();
   await page.locator('#tabs .tab.on').waitFor();
@@ -112,7 +123,7 @@ if(inspecting){
   assert.ok(await tab.locator('.cvCards [data-format]').count()>60);
   assert.ok(!await tab.locator('.cvInspect').isVisible());
   await tab.locator('[data-format=txt]').click();
-  await paper.getByText(/Rates of reaction/).first().waitFor();
+  await paper.getByText(/Revised text/).first().waitFor();
   await tab.locator('.cvCards [data-format=txt] .cvThumb pre').waitFor();
   if(out)await page.screenshot({path:path.join(out,'cards.png')});
   await tab.getByRole('button',{name:'Files',exact:true}).click();
@@ -126,7 +137,7 @@ if(inspecting){
   assert.equal(jobs.length,count,'releasing off the button must not export');
   await plain.hover();
   await page.mouse.down();
-  await tab.locator('.cvHold .cvPage:last-child').getByText(/Rates of reaction/).last().waitFor({timeout:6000});
+  await tab.locator('.cvHold .cvPage:last-child').getByText(/Revised text/).last().waitFor({timeout:6000});
   if(out)await page.screenshot({path:path.join(out,'hold.png')});
   await page.mouse.up();
   assert.equal(await tab.locator('.cvHold').count(),0);
