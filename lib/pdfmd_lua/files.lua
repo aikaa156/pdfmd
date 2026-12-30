@@ -26,6 +26,14 @@ local function split(name)
   if folder and plain(leaf) then return folder, leaf end
 end
 
+-- `action` from inside the folder. An old Pandoc (3.1.3) ends altogether, whatever pcall does, when it is to enter a folder that is not there; a
+-- look into one that fails it reports.
+local function within(folder, action)
+  local there, reason = pcall(pandoc.system.list_directory, folder)
+  if not there then return false, reason end
+  return pcall(pandoc.system.with_working_directory, folder, action)
+end
+
 local function refused(name) return nil, name .. ": this Windows cannot open a file with these letters in its name" end
 
 local function reach(name, action)
@@ -38,7 +46,7 @@ local function reach(name, action)
   local folder, leaf = split(name)
   if folder then
     local inside
-    local entered = pcall(pandoc.system.with_working_directory, folder, function() inside = table.pack(action(leaf)) end)
+    local entered = within(folder, function() inside = table.pack(action(leaf)) end)
     if entered and (inside[1] or not result) then result = inside end
   end
   if not result then return refused(name) end
@@ -58,7 +66,7 @@ os.rename = function(old, new)
   local other, name = split(new)
   if not folder or folder ~= other then return refused(from and new or old) end
   local done
-  local entered, reason = pcall(pandoc.system.with_working_directory, folder, function() done = table.pack(rename(leaf, name)) end)
+  local entered, reason = within(folder, function() done = table.pack(rename(leaf, name)) end)
   if not entered then return nil, tostring(reason) end
   return table.unpack(done, 1, done.n)
 end

@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.120 — 2026-12-30
+
+Pre-edit state: commit `4c8eef62`.
+
+**Windows, a name with letters beyond ASCII, and an old Pandoc (3.1.3):** when a filter of
+pdfmd reached for a file in a folder that is not there, Pandoc ended with
+"changeWorkingDirectory: does not exist" instead of telling the filter. That Pandoc lets no
+filter catch this one error. The filter looks into the folder first now, and a look that
+fails it is told.
+
+Tests: tests/test_windows_paths.py with Pandoc 3.1.3 and the installed one; three of them
+failed with 3.1.3 in the full tests on GitHub. Not tried on a PC.
+
 ## v3.36.119 — 2026-12-30
 
 Pre-edit state: commit `31b8ebe0`.
