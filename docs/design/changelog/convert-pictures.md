@@ -1,6 +1,6 @@
 # Windows: pictures beside Markdown files sent from the Explorer
 
-Commits: `a0c2c91f`, `1f369916`.
+Commits: `a0c2c91f`, `1f369916`, `933b3352`.
 
 Convert received the text alone, so even a picture beside it had to be dropped by hand.
 For Markdown, the Windows app now asks for picture names with `pictures=1` on the upload.
