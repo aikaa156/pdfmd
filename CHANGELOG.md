@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.96 — 2026-12-30
+
+Pre-edit state: commit `43820d68`.
+
+**[Colophon] Save for Sharing ends again.**
+
+- Since 3.36.94 a copy for sharing was made and its job never said so: the window waited for
+  ever, and every later build and copy was refused as long as the server ran. The build's
+  end got the time it took (for the list of failed builds), and the sharing job, which ends
+  in a way of its own, did not take it.
+- `tests/test_serve_share.py` hangs before and passes after. It was not among the modules run
+  for 3.36.94.
+
 ## v3.36.95b — 2026-12-30
 
 Pre-edit state: commit `3a316aa9`.
@@ -7,9 +20,10 @@ Pre-edit state: commit `3a316aa9`.
 **Three tests of the history no longer depend on the computer: on its speed, on Pandoc.**
 
 - The test of a git that does not answer gave every call one second. On a busy computer
-  the honest call before the stuck one took longer, pdfmd read the version in its other way,
-  as it should, and the test failed. The names are now asked before the short limit. Shown with a git that needs 1.5
-  seconds for its log: the old test fails, the new one passes.
+  the honest call before the stuck one took longer, pdfmd read the version in its other
+  way, as it should, and the test failed. The names are now asked before the short limit.
+  Shown with a git that needs 1.5 seconds for its log: the old test fails, the new one
+  passes.
 - Two tests of linked `.hst` files build with Pandoc and are skipped without it; run without
   Pandoc they failed.
 

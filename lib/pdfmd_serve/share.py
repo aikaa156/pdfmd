@@ -139,10 +139,10 @@ class ShareJob(Job):
         before, found, rest = re.sub("^(ERROR|WARN|NOTE) +", "", message).partition(self.copy.name + ": ")
         return (rest if found else before).replace(str(self.copy.parent) + os.sep, "").replace(str(self.studio.root) + os.sep, "")
 
-    def _end(self, answer: dict) -> None:
+    def _end(self, answer: dict, **more) -> None:
         if self.stopped or not answer.get("name"):
             shutil.rmtree(self.copy.parent, ignore_errors=True)
-        super()._end(answer)
+        super()._end(answer, **more)
 
 
 def request(studio, body: dict, *more: str) -> tuple[Path, str, list[str]]:
