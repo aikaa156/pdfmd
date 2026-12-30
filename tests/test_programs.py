@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.request  # noqa: F401  (loaded before a test plays a Mac: there it asks for _scproxy, which only a Mac has)
 import zipfile
 from pathlib import Path
 from unittest import mock

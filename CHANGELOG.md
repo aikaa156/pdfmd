@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.130g — 2026-12-30
+
+Pre-edit state: commit `8361990d`.
+
+A test that plays a Mac no longer fails on Linux when its module runs by itself. It writes
+`pdfmd --doctor`'s report while `sys.platform` says `darwin`; the report loads `urllib.request`,
+and that asks a Mac for `_scproxy`, which Linux does not have. Run one after another, an earlier
+module had always loaded it before. The test's module now loads it at its start.
+
+Side by side, GitHub's job with Pandoc 3.1.3 took 22 minutes for 6,738 tests; this was its only
+error.
+
+Test: tests/test_programs.py, failing before and passing after with the platform's name set to
+`linux` and `_scproxy` hidden, and as usual on a Mac.
+
 ## v3.36.130f — 2026-12-30
 
 Pre-edit state: commit `cd8b2151`.
