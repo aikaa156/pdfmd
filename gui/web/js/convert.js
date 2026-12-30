@@ -235,7 +235,7 @@
         const { moved, left } = await api.undoExports(receipts);
         const message = [w.undone.replace("{n}", moved.length), ...left.map(r => r.file + " — " + (w.reasons[r.why] || w.left))].join(" · ");
         status.textContent = status.title = message;
-        if (files.length === 1 && moved.length) pages.replaceChildren(card(source));
+        if (files.length === 1 && !outside.has(source) && moved.length) pages.replaceChildren(card(source));
         for (const [file, result] of results) if (moved.includes(result.path)) {
           results.delete(file); paint(file, files.indexOf(file));
         }
@@ -273,13 +273,12 @@
     }
     async function run(f, linked = false, only = null) {
       if (running || building) return;
-      if (targets(files, chosen).some(file => outside.has(file))) return enter(f);
       running = true;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
-        if (files.length > 1) { await runMany(f, null, linked, only); return; }
+        if (files.length > 1 || outside.has(source)) { await runMany(f, null, linked, only); return; }
         const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
         offerUndo([result.undo]);
@@ -755,15 +754,7 @@
         try {
           const left = await ctx.unsaved();
           if (left) throw Error(left);
-          const saved = await make(display(file), f, async ({ output }) => {
-            try {
-              const receipt = await api.saveResult(result.id, output);
-              return { ok: true, outputs: [receipt.file], undo: receipt.undo, linked: active?.names || [] };
-            } catch (e) {
-              if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
-              throw e;
-            }
-          });
+          const saved = await savePrivate(file, f, result, active?.names || []);
           if (files.length > 1) {
             closeCatalogue();
             chooseFiles.hidden = bar.inert = true;
@@ -822,7 +813,7 @@
       status.textContent = (chosen.size ? w.some : w.many).replace("{n}", chosen.size).replace("{total}", files.length);
       files.forEach(file => items.get(file).querySelector(".cvPaper").setAttribute("aria-pressed", chosen.has(file)));
       const paths = targets(files, chosen);
-      formats = common(ctx.formats, paths);
+      formats = common(ctx.formats, paths).filter(f => f.id !== "md" || !paths.some(p => outside.has(p) && !word(p)));
       draw();
     }
 
@@ -838,6 +829,37 @@
       selection();
     }
 
+    function savePrivate(file, f, result, names = []) {
+      return make(display(file), f, async ({ output }) => {
+        try {
+          const receipt = await api.saveResult(result.id, output);
+          return { ok: true, outputs: [receipt.file], undo: receipt.undo, linked: names };
+        } catch (e) {
+          if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
+          throw e;
+        }
+      });
+    }
+    function download(result) {
+      const a = el("a", "cvSave", w.download);
+      a.href = result.zip ? api.resultZip(result.id) : "/api/result?id=" + encodeURIComponent(result.id);
+      a.download = result.zip ? result.name.replace(/\.[^.]+$/, ".zip") : result.name;
+      return a;
+    }
+    async function saveOutside(file, answer, save) {
+      if (running || building) return;
+      running = save.disabled = true;
+      try {
+        const left = await ctx.unsaved();
+        if (left) throw Error(left);
+        const saved = await savePrivate(file, answer.format, answer.result);
+        offerUndo([...receipts, saved.undo]);
+        status.replaceChildren("✓ ", link(saved.path), el("span", "cvSaved", " " + w.saved));
+        await ctx.refresh();
+      } catch (e) { status.textContent = e.message; save.disabled = false; }
+      finally { running = false; }
+    }
+
     function paint(file, index) {
       const result = results.get(file), path = result?.ok ? result.path : file;
       const paper = button("cvPaper", "", e => toggle(index, e.shiftKey));
@@ -847,15 +869,19 @@
       if (outside.has(file)) {
         paper.append(el("span", "dim", ending(file).toUpperCase()));
         item.replaceChildren(paper, el("div", "cvCaption", name(file)), badge(file));
-        return;
+        if (result?.result) {
+          const save = button("cvAction", w.saveProject, () => saveOutside(file, result, save));
+          item.append(el("div", "cvActions", download(result.result), save));
+        }
+      } else {
+        item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
+        preview(paper, path, ctx, result?.ok && file);
       }
-      item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
       if (result && !result.ok) {
         const said = el("small", "cvError", result.summary || result.message || w.failed);       // the short sentence; the whole message under the pointer
         said.title = result.message || ""; item.append(said);
       }
       if (result?.ok && result.renamed) item.append(el("small", "dim", w.taken.replace("{name}", name(result.original))));
-      preview(paper, path, ctx, result?.ok && file);
     }
 
     function folders() {
@@ -879,6 +905,7 @@
     function showFiles(paths) {
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
+      for (const answer of results.values()) release(answer.result);
       files = paths;
       if (!files.length) {
         source = null; views.hidden = all.hidden = true;
@@ -934,7 +961,8 @@
           done++;
           if (result.undo) ids.push(result.undo);
           if (result.linked?.length) { without.push([file, result.undo]); names.push(...result.linked); }
-          results.set(file, result);
+          release(results.get(file)?.result);
+          results.set(file, { ...result, format: f });
           paint(file, files.indexOf(file));
           folders();
         }, linked);
@@ -968,7 +996,7 @@
       cancelHold?.();
       if (waiting || building) leave();
     };
-    tab.dispose = () => { routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
+    tab.dispose = () => { for (const answer of results.values()) release(answer.result); routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     api.outside().then(answer => {
       if (answer.files.length && tab.isConnected) showFiles([...new Set([...files, ...answer.files.map(register)])]);
     }).catch(e => { status.textContent = e.message; });

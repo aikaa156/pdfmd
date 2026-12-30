@@ -61,6 +61,20 @@ if(process.argv.includes('--outside')){
   await outside.waitFor();
   assert.equal(await tab.locator('.cvItem').count(),2);
   assert.match(await outside.innerText(),/report.md/);
+  await outside.locator('.cvPaper').click();
+  const plain=tab.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'});
+  await plain.click();
+  await tab.locator('.cvItem .cvActions, .cvItem .cvError').first().waitFor();
+  const download=outside.getByRole('link',{name:'Download'});
+  assert.equal(await download.count(),1,'Outside conversions must offer a private download');
+  const [copy]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.match(fs.readFileSync(await copy.path(),'utf8'),/Outside only/);
+  assert.equal(copy.suggestedFilename(),'report.txt');
+  assert.ok(!fs.existsSync(path.join(project,'report-3.txt')));
+  await outside.getByRole('button',{name:'Save into the Project'}).click();
+  await tab.locator('.cvStatus').getByText('report-3.txt').waitFor();
+  assert.match(fs.readFileSync(path.join(project,'report-3.txt'),'utf8'),/Outside only/);
+  assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
   await page.reload();
   await page.locator('#tabs .tab.on').waitFor();
   if(!await tab.isVisible()){

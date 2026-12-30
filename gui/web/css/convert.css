@@ -73,6 +73,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvItem .cvPaper[aria-pressed=true]::after { content:"✓"; position:absolute; right:7px; top:7px; background:var(--accent); color:var(--accent-fg); border-radius:50%; width:20px; line-height:20px; text-align:center; }
 .cvItem .cvPaper:focus-visible { box-shadow:0 0 0 2px var(--fg); }
 .cvCaption { margin-top:9px; color:var(--good); }
+.cvItem:has(.cvOutside) { height:auto; min-height:306px; }
+.cvActions { display:flex; align-items:center; flex-direction:column; gap:5px; margin-top:6px; }
+.convertTab a.cvSave { display:inline-block; border-radius:6px; padding:5px 12px; text-decoration:none; }
 .cvItem small { display:block; color:var(--dim); }
 .cvItem .cvError { color:var(--bad); }
 .cvWorking .cvCaption::before { content:""; display:inline-block; width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:cvSpin 1s linear infinite; }

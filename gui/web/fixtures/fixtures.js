@@ -4820,6 +4820,8 @@ window.FIXTURES = {
     "chooseFiles": "Choose Files…",
     "outside": "Outside the project",
     "remove": "Remove {name}",
+    "download": "Download",
+    "saveProject": "Save into the Project",
     "projectFiles": "Project files…",
     "apply": "Apply",
     "cancel": "Cancel",
