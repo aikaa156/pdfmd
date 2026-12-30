@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import pdfmd  # noqa: E402,F401  (puts lib/ on the path)
+from env_support import hidden_tools  # noqa: E402
 from pandoc_support import PANDOC_VERSION  # noqa: E402
 
 PANDOC = shutil.which("pandoc")
@@ -147,7 +148,7 @@ class WithoutPandoc(unittest.TestCase):
         for name in ("report.docx", "report.odt", "report.rtf"):
             (self.folder / name).write_bytes(b"placeholder")
             with self.subTest(name=name):
-                done = self.run_pdfmd(name, "--to", "html", env_extra={"PATH": str(self.folder / "empty-bin")})
+                done = self.run_pdfmd(name, "--to", "html", env_extra={**hidden_tools(self.folder / "empty-bin"), "PATH": str(self.folder / "empty-bin")})
                 self.assertNotEqual(done.returncode, 0)
                 combined = done.stdout + done.stderr
                 self.assertIn("pandoc", combined.lower())
@@ -184,7 +185,7 @@ class WithoutPandoc(unittest.TestCase):
 
     def test_pdf_target_stays_on_direct_soffice_route(self):
         (self.folder / "report.docx").write_bytes(b"PK\x03\x04placeholder")
-        done = self.run_pdfmd("report.docx", env_extra={"PATH": str(self.folder / "empty-bin")})
+        done = self.run_pdfmd("report.docx", env_extra={**hidden_tools(self.folder / "empty-bin"), "PATH": str(self.folder / "empty-bin")})
         self.assertNotEqual(done.returncode, 0)
         combined = done.stdout + done.stderr
         self.assertIn("soffice", combined.lower())

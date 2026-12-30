@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.130d — 2026-12-30
+
+Pre-edit state: commit `50509567`.
+
+Eight failures that kept GitHub's Windows job with LaTeX red lay in three tests, not in pdfmd.
+
+- `test_windows_paths`: a file was renamed while the test still had it open, which Windows
+  refuses. And pdfmd was installed under a Cyrillic folder on an English Windows, where Pandoc
+  opens no filter (known, docs/design/install.md): the folder now has letters of the PC's own
+  code page.
+- `test_office_input`: "without Pandoc" emptied PATH alone; pdfmd rightly finds Pandoc in the
+  Windows program folder. The test hides those folders too.
+
+Not verified on Windows until the next run on GitHub.
+
 ## v3.36.130c — 2026-12-30
 
 Pre-edit state: commit `14c25372`.

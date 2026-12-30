@@ -65,6 +65,17 @@ a * 3 = {ans}
 """
 
 
+def with_letters() -> str:
+    """A folder's name beyond ASCII that the code page can say: on Windows this PC's own (an English one has no Cyrillic, and Pandoc opens no filter there)."""
+    if os.name == "nt":
+        import ctypes
+        try:
+            "Имя".encode(f"cp{ctypes.windll.kernel32.GetACP()}")
+        except (UnicodeEncodeError, LookupError):
+            return "Zoë"
+    return "Имя"
+
+
 def parts(path: Path) -> dict[str, bytes]:
     with zipfile.ZipFile(path) as archive:
         return {name: archive.read(name) for name in archive.namelist() if name.startswith("word/") and name.endswith(".xml")}
@@ -94,13 +105,13 @@ class ForeignLetters(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         self.said = done.stdout + done.stderr
         self.assertEqual(done.returncode, 0, self.said)
-        strange = [str(path.relative_to(base)) for path in base.rglob("*") if re.search("[ÐÑРС][\u0080-\u00bf\u0400-\u045f]", path.name)]
+        strange = [str(path.relative_to(base)) for path in base.rglob("*") if re.search("[ÐÑРСÃ][\u0080-\u00bf\u0400-\u045f]", path.name)]
         self.assertEqual(strange, [], "a file under a name that was read in the wrong code page")
         return project / f"doc.{target}"
 
     def test_letters_of_the_code_page(self):
         plain = parts(self.build("plain", "docx", None, home="Имя"))
-        self.assertEqual(parts(self.build("Имя", "docx", "CP1251")), plain)
+        self.assertEqual(parts(self.build(with_letters(), "docx", "CP1251")), plain)
         self.assertNotIn("could not be loaded", self.said)
         document = plain["word/document.xml"].decode("utf-8")
         for piece in ("<pic:pic", "<w:tbl>", "salt", "°C", "6"):              # the picture, the table read from a file, the units, the calculation
@@ -122,7 +133,7 @@ class ForeignLetters(unittest.TestCase):
         for target in ("html", "txt", "epub"):
             with self.subTest(target=target):
                 plain = self.build("plain", target, None, home="Имя")
-                there = self.build("Имя", target, "CP1251")
+                there = self.build(with_letters(), target, "CP1251")
                 if target != "epub":
                     self.assertEqual(there.read_text(encoding="utf-8"), plain.read_text(encoding="utf-8"))
 
@@ -145,7 +156,7 @@ class Names(unittest.TestCase):
     WORK = r"""
 local file = assert(io.open(base .. "a.txt", "w")); file:write("one"); file:close()
 file = assert(io.open(base .. "a.txt", "a")); file:write("two"); file:close()
-assert(assert(io.open(base .. "a.txt")):read("a") == "onetwo")
+file = assert(io.open(base .. "a.txt")); assert(file:read("a") == "onetwo"); file:close()      -- Windows renames no open file
 assert(os.rename(base .. "a.txt", base .. "b.txt"))
 assert(io.open(base .. "a.txt") == nil)
 file = assert(io.open(base .. "c.lua", "w")); file:write("return 7"); file:close()
