@@ -94,8 +94,20 @@ internal static class UnsavedSmoke
             await Task.Run(() => new ConvertHub().ForwardOrListen([fourth], channel)) &&
             await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 4", true, Short),
             "the fourth file did not reach the tab");
+        var next = Window("--convert", report);
+        next.Show();
+        await next.StartAsync();
+        await Smoke.WaitUntil(() => next.CurrentFile == "untitled.md", Long);
         converter.CloseForSmoke();
         await Gone(converter);
+        var firstAfterClose = await Task.Run(() => new ConvertHub().ForwardOrListen([report], channel));
+        var secondAfterClose = await Task.Run(() => new ConvertHub().ForwardOrListen([third], channel));
+        checks.Check("Explorer: two commands after closing the first window reach the surviving Studio",
+            firstAfterClose && secondAfterClose &&
+            await Smoke.WaitUntilBool(next, "document.querySelectorAll('.convertTab .cvOutside').length === 2", true, Short),
+            $"pipe acknowledgements: {firstAfterClose}, {secondAfterClose}");
+        next.CloseForSmoke();
+        await Gone(next);
 
         // an empty one
         var a = await New();

@@ -1234,7 +1234,7 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Windows: a tick in the installer, entries for this user under `SystemFileAssociations`, taken away by the uninstaller. It stands under "Show more options" on Windows 11;
   the short menu needs a signed package and waits. The Explorer starts the program once for each file: the first Colophon of this login listens (`ConvertHub`, a pipe that only this login may use) and
   collects them, the others hand their file over and end. Files that come while a conversion runs wait until it has ended.
-  Open there: once the first window is closed while another one of the same program stays (a text or an archive after a crash), each file opens a window of its own. Not tried by hand: the real menu,
+  If the first window closes, another open Studio in the same process takes the next files, including those waiting to be sent. Not tried by hand: the real menu,
   a choice of many files, taking the tick away with an update, the uninstaller.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 

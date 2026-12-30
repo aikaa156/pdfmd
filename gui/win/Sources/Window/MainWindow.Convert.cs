@@ -6,6 +6,8 @@ namespace ColophonWin;
 
 public partial class MainWindow
 {
+    internal bool CanReceiveConversion => !_closed && !_leaving && !_pageGone && _readers == null && _serve != null;
+
     // Send only the chosen bytes to our server. Even a file in the open project is an outside file here.
     internal async Task ConvertFilesAsync(string[] paths)
     {

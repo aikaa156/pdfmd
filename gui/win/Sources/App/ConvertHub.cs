@@ -20,9 +20,20 @@ internal sealed class ConvertHub
         _ = SendAsync();
     }
 
+    // The pipe belongs to the process. A recovered text or archive can outlive the first Studio.
+    private bool HasWindow()
+    {
+        if (_window == null) return false;
+        if (!_window.IsGone) return true;
+        var next = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w.CanReceiveConversion);
+        if (next == null) return false;
+        _window = next;
+        return true;
+    }
+
     private bool Receive(string message)
     {
-        if (_window?.IsGone == true) return false;
+        if (_window != null && !HasWindow()) return false;
         string[]? files;
         try { files = JsonSerializer.Deserialize<string[]>(message); }
         catch (JsonException) { return false; }
@@ -40,10 +51,10 @@ internal sealed class ConvertHub
         _sending = true;
         try
         {
-            while (_pending.Count > 0 && !_window.IsGone)
+            while (_pending.Count > 0)
             {
                 await Task.Delay(250);
-                if (_window.IsGone) break;
+                if (!HasWindow()) break;
                 var paths = _pending.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 _pending.Clear();
                 if (!_window.IsSmoke)
