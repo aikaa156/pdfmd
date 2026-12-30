@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.104a — 2026-12-30
+
+Pre-edit state: commit `1778df9a`.
+
+**A test of `--summary` makes its worker stop with a slide file.**
+
+- It used a broken Word file, which since 3.36.98 fails alone in a batch and no longer ends
+  the run. The test was red wherever Pandoc is installed. pdfmd itself is unchanged.
+
 ## v3.36.104 — 2026-12-30
 
 Pre-edit state: commit `35380921`.
