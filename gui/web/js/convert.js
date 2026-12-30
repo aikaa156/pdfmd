@@ -1099,12 +1099,18 @@
       for (const answer of results.values()) release(answer.result);
       routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
     };
-    api.outside().then(answer => {
+    const restored = api.outside().then(answer => {
       if (answer.files?.length) {
         const held = answer.files.map(register);
         showFiles([...new Set([...files, ...held])], held);
       }
     }).catch(e => { status.textContent = e.message; });
+    tab.acceptOutside = async ids => {
+      await restored;
+      const answer = await api.outside();
+      const added = answer.files.filter(item => ids.includes(item.id)).map(register);
+      if (added.length) showFiles([...new Set([...files, ...added])], added);
+    };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);

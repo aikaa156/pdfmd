@@ -29,6 +29,29 @@ const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(process.argv.includes('--explorer')){
+  const tab=page.locator('.convertTab');
+  const send=async names=>page.evaluate(async names=>{
+    const ids=[];
+    for(const name of names){
+      const held=await window.api.takeOutside(new File(['# Report'],name));
+      ids.push(held.id);
+    }
+    if(!window.appConvertOutside)return false;
+    await window.appConvertOutside(ids);
+    return true;
+  },names);
+  assert.equal(await send(['Новый файл.md','report.md']),true,'The desktop host can open Convert with server ids');
+  await tab.locator('.cvItem').nth(1).waitFor();
+  assert.equal(await tab.locator('.cvPaper[aria-pressed=true]').count(),2);
+  await send(['third.md']);
+  await tab.getByText('third.md',{exact:true}).waitFor();
+  assert.equal(await tab.count(),1);
+  assert.equal(await tab.locator('.cvItem').count(),3);
+  assert.equal(await tab.locator('.cvPaper[aria-pressed=true]').count(),1);
+  assert.deepEqual(errors,[]);
+  return;
+}
 const inspecting=process.argv.includes('--preview');
 const programs=process.argv.includes('--programs');
 if(!many && !inspecting && !programs){

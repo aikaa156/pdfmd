@@ -1098,7 +1098,8 @@
   // The menu of a file's row, by the right button. The browser's own menu (Back, Reload, Print) has nothing to say about a list of files.
   // Project names are relative. A tool tab can never shadow a project file.
   const convertTab = "/Convert";
-  async function convert(path = S.cur) {
+  window.appConvertOutside = ids => convert("", ids);
+  async function convert(path = S.cur, ids = null) {
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
@@ -1120,7 +1121,8 @@
     });
     S.files[convertTab] = { view: "convert", panel, text: "", saved: "", original: "", sel: 0 };
     await openFile(convertTab);
-    panel.choose(path, S.project.tree);
+    if (ids) await panel.acceptOutside(ids);
+    else panel.choose(path, S.project.tree);
   }
   function rowMenu(e, n) {
     e.preventDefault(); e.stopPropagation();
