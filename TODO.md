@@ -189,7 +189,7 @@ is low priority.
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
 - [ ] Colophon: settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
 - [ ] Colophon, Convert: the map [colophon.md: Convert view]
-- [ ] Colophon, Convert: Undo on macOS and Linux [colophon.md: Convert: a result before it is saved, and Undo]
+- [ ] Colophon, Convert: Undo on Linux [colophon.md: Convert: a result before it is saved, and Undo]
 - [ ] Colophon, Convert: the program for each format [colophon.md: Convert: the program for each format]
 - [ ] A line in the run when a Word file has comments, which are left out [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Sheets (`.xlsx`, `.xls`, `.ods`) into every format with pdfmd's own reader, each sheet a heading and a table [routes.md: Word, OpenDocument and Rich Text files into every format]

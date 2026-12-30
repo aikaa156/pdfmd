@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import secrets
+import subprocess
+import sys
 from functools import partial
 
 from .core import ApiError, PAGE_PICTURES
@@ -26,6 +28,8 @@ def fingerprint(path, files):
 
 
 def remember(studio, path, answer, files=()):
+    if not has_bin():
+        return                          # nothing could be taken back, so no Undo is offered
     try:
         stamp = fingerprint(path, files)
     except (OSError, ValueError, RuntimeError):
@@ -67,11 +71,21 @@ class Export(Job):
         return answer
 
 
+TRASH = "/usr/bin/trash"                # macOS 14 and later
+
+
+def has_bin() -> bool:
+    return os.name == "nt" or sys.platform == "darwin" and os.access(TRASH, os.X_OK)
+
+
 def recycle(path):
-    if os.name != "nt":
+    if os.name == "nt":
+        from .windows_bin import move
+        return move(path)
+    if not has_bin():
         return False
-    from .windows_bin import move
-    return move(path)
+    done = subprocess.run([TRASH, str(path)], stdin=subprocess.DEVNULL, capture_output=True)      # an absolute name: never an option
+    return done.returncode == 0 and not os.path.lexists(path)
 
 
 def take_back(studio, body):

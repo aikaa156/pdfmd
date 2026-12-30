@@ -1091,7 +1091,9 @@ to track, no batchocr or LaTeX routes). pandoc.wasm may come later as a compatib
 
 ### Convert: a result before it is saved, and Undo
 The server keeps results in the same locked home as copies for sharing. `serve-results` defaults to eight. Undo uses the Windows
-Shell's recycle operation. On other systems the file stays and the answer says why. The view of all formats shows a result before Save.
+Shell's recycle operation and `/usr/bin/trash` on a Mac that has it (macOS 14 and later). Where neither is there, no Undo is offered; Linux is not built.
+Save gives what a direct export gives, compared for 14 formats from Markdown and Word: the usual rights, the pictures of a Word file in `media/`
+beside it, and names of pictures as from the source's folder (`PDFMD_EXPORT_HOME`; not tried on Windows, where Typst exports copy their pictures). The view of all formats shows a result before Save.
 Names of calls and fields are a proposal; the rules are not.
 
 **The calls**

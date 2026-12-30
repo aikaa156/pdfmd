@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import secrets
 import shutil
+import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +16,8 @@ from . import share
 from .core import PAGE_PICTURES, ApiError
 from .jobs import Job
 from .stream import Download
+
+OFFICE = {".docx", ".docm", ".doc", ".odt", ".ott", ".rtf"}
 
 
 def digest(path):
@@ -52,7 +56,16 @@ class Preview(Job):
     def __init__(self, studio, source, output, row):
         self.studio, self.output = studio, output
         self.result = Result(output, source, row["id"], digest(source))
-        super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output), studio.root, studio._name_of)
+        # Names of pictures in the result are written for the source's folder, where it is saved. Those of a Word file come out of it, beside the result.
+        beside = {} if source.suffix.lower() in OFFICE else {"PDFMD_EXPORT_HOME": str(source.parent)}
+        super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output), studio.root, studio._name_of, env=beside)
+
+    def _said(self, error):
+        """The reason that pdfmd gives, without the names of the private folder."""
+        says = str(error.get("summary") or error.get("message") or "")
+        for folder in (self.output.parent, self.output.parent.parent):
+            says = says.replace(str(folder) + os.sep, "").replace(str(folder), "")
+        return says or "The preview could not be made."
 
     def _read_lines(self):
         # Both the progress lines and the full build record may contain private paths.
@@ -66,7 +79,7 @@ class Preview(Job):
         extension = output.suffix[1:]
         folder = output.with_suffix("")
         if not answer["ok"]:
-            return self._failed("build-failed", "The preview could not be made.")
+            return self._failed("build-failed", self._said(answer["error"] or {}))
         ident = secrets.token_hex(16)
         info = {"id": ident, "name": output.name, "extension": extension}
         if safe_file(output):
@@ -96,7 +109,7 @@ class Preview(Job):
 def begin(studio, source: Path, row: dict):
     if studio.shares is None or studio.shares.resolve().is_relative_to(studio.root):
         raise ApiError(503, "no_preview", "No private folder is available outside the project.")
-    folder = share._home(studio) / secrets.token_hex(16)
+    folder = share._home(studio).resolve() / secrets.token_hex(16)      # a data folder may lie behind a link
     folder.mkdir(mode=0o700)
     try:
         return Preview(studio, source, folder / source.with_suffix("." + row["extension"]).name, row)
@@ -180,11 +193,46 @@ def discard(studio, query):
 
 
 def publish(temp: Path, output: Path):
-    """Create the final name atomically. Neither operation replaces an existing destination."""
+    """Create the final name atomically. No way of doing it replaces an existing destination."""
     if os.name == "nt":
         temp.rename(output)
-    else:
+        return
+    try:
         os.link(temp, output)
+    except FileExistsError:
+        raise
+    except OSError:                         # a disk without hard links, such as a USB stick
+        with output.open("xb") as made:
+            try:
+                with temp.open("rb") as data:
+                    shutil.copyfileobj(data, made)
+            except BaseException:
+                output.unlink(missing_ok=True)
+                raise
+
+
+def usual_rights(path: Path):
+    """What any new file here gets. A temporary file is for its owner alone."""
+    if os.name == "nt":
+        return
+    probe = path.with_name(path.name + ".new")
+    folder = path.is_dir()
+    probe.mkdir() if folder else probe.touch(exist_ok=False)
+    try:
+        path.chmod(stat.S_IMODE(probe.stat().st_mode))
+    finally:
+        probe.rmdir() if folder else probe.unlink()
+
+
+def pictures(studio, result, output: Path) -> Path | None:
+    """The folder with the pictures that came out of a Word file, when the result has one and it can lie beside `output`."""
+    made = result.output.parent / "media"
+    if result.files or not made.is_dir():
+        return None
+    beside, shown = studio.resolve((output.parent / "media").relative_to(studio.root).as_posix())
+    if beside.exists() and not beside.is_dir():
+        raise ApiError(409, "media", f"{shown} is a file, so the pictures of the document cannot be saved beside it.")
+    return made
 
 
 def publish_folder(temp, output):
@@ -203,7 +251,16 @@ def publish_folder(temp, output):
         raise ApiError(501, "folder", "This system cannot safely publish a folder.")
     if status:
         code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code))
+        if code == errno.EEXIST:
+            raise FileExistsError(code, os.strerror(code))
+        output.mkdir()                      # a disk that knows no such rename: making a folder is exclusive too
+        try:
+            for item in temp.iterdir():
+                shutil.copyfile(item, output / item.name)
+        except BaseException:
+            shutil.rmtree(output, ignore_errors=True)
+            raise
+        shutil.rmtree(temp, ignore_errors=True)
 
 
 def save(studio, body):
@@ -223,6 +280,7 @@ def save(studio, body):
             return target
 
         output = check()
+        media = pictures(studio, result, output)
         temp = None
         try:
             if result.files:
@@ -234,6 +292,7 @@ def save(studio, body):
                     temp = Path(written.name)
                     with result.member().open("rb") as data:
                         shutil.copyfileobj(data, written)
+            usual_rights(temp)
             if check() != output:
                 raise ApiError(409, "path", "The destination has changed.")
             try:
@@ -253,6 +312,9 @@ def save(studio, body):
                     shutil.rmtree(temp, ignore_errors=True)
                 else:
                     temp.unlink(missing_ok=True)
+        if media is not None:
+            from pdfmd_routing.office import copy_media_beside
+            copy_media_beside(result.output.parent, output.parent)
         from . import undo
         answer = {"file": output.relative_to(studio.root).as_posix()}
         undo.remember(studio, output, answer, result.files)

@@ -266,7 +266,8 @@ def environment(env=None, *, export=None):
     if project:
         return project.environment(env)
     if export is not None:
-        settings = dict(directory=str(export.absolute().parent), python=sys.executable, helper=__file__)
+        # a result that is looked at first lies elsewhere than where it will be saved (pdfmd_serve/results.py)
+        settings = dict(directory=os.environ.get("PDFMD_EXPORT_HOME") or str(export.absolute().parent), python=sys.executable, helper=__file__)
         return {**os.environ, **(env or {}), "PDFMD_TYPST_EXPORT": json.dumps(settings)}
     return env
 

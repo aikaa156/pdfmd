@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.102 — 2026-12-30 — Colophon 0.7.5
+
+Pre-edit state: commit `86b36b93`.
+
+**Convert: all formats, a result before it is saved, and Undo (pull request 45), with repairs.**
+
+- The merged work: All Formats as names or cards, a private result for the chosen format,
+  Save beside the source, holding a format to compare, and Undo for what this session
+  wrote and nobody changed since.
+- A saved result has the usual rights of a new file. It had those of a temporary one, for
+  its owner alone.
+- The pictures of a Word file are saved in `media/` beside the result, as by an export. The
+  saved page or source had links to pictures that were not there. Where `media` is a file,
+  Save says so and writes nothing.
+- A Typst result names its pictures as an export does, not by their full place on the disk
+  (`PDFMD_EXPORT_HOME` tells the build where the result will lie).
+- A preview that cannot be made gives pdfmd's reason, without the private folder's name.
+- Results work when pdfmd's data folder lies behind a link, and Save works on a disk without
+  hard links.
+- Undo uses the Mac's Trash (`/usr/bin/trash`). Where there is no bin, none is offered.
+- Tests: four new ones in `tests/test_serve_jobs.py`; the changelog's own test was red since
+  3.36.99 because of a comment mark in that entry. By hand: preview and Save against a direct
+  export for 14 formats from Markdown and Word, the Trash and the missing hard links on an
+  ExFAT disk image, All Formats in Edge with a real server. Not tried: the Windows Recycle
+  Bin with a real file, Typst results on Windows, the Mac and Windows apps.
+
 ## v3.36.101 — 2026-12-30
 
 Pre-edit state: commit `f532a7e3`.
@@ -116,7 +142,7 @@ non-PDF format.**
   inside the file leave it.
 - `--stop-at markdown` and a later import need Markdown. `office_markdown.lua` writes it
   so that it may be read again: every sign of the text is escaped, whatever it means, and
-  empty comments (`<!-- -->`) keep apart what Markdown would join, such as a table after a
+  empty HTML comments keep apart what Markdown would join, such as a table after a
   list or neighbouring bold pieces. Pandoc 3.13 reads what stands in `^...^` and `~...~`
   twice, so a superscript or subscript with signs in it stands on the line there.
 - pdfmd's own syntax steps and filters, and the title from a single heading, are not for

@@ -6833,7 +6833,8 @@ A changed source needs another preview. This checks the main file only, not its 
 The setup setting `serve-results` keeps the last eight results by default, oldest out first, at least one. Closing the server clears them.
 
 A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
-Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin. An edited file, a replacement or
+Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin or the Mac's Trash. Without a bin no
+`undo` id is given. An edited file, a replacement or
 a file without a bin stays. The answer lists `moved` names and `left` entries with `file` and `why`. A replace request gets no id.
 
 Over HTTP (`--serve`) a build is a job: `POST /api/build` with the same body answers 202 and `{"job": ID}` at once, `GET /api/job/ID/events` streams

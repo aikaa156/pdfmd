@@ -116,6 +116,10 @@ class Jobs(unittest.TestCase):
             self.asked.append((source, engine, export) if export else (source, engine))
             return [sys.executable, "-X", "utf8", str(fake), str(source)]
 
+        from unittest.mock import patch
+        there = patch("pdfmd_serve.undo.has_bin", return_value=True)      # each test puts a stand-in for the bin itself
+        there.start()
+        self.addCleanup(there.stop)
         self.core = Core(self.root, build_command=command)
         self.server = Server(self.core, WEB, "tok-123")
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
@@ -291,6 +295,60 @@ class Jobs(unittest.TestCase):
     def test_picture_result(self):
         self.picture_result()
 
+    @unittest.skipIf(os.name == "nt", "POSIX rights and links")
+    def test_saved_files_are_like_any_other(self):
+        """The rights of a new file, the pictures of a Word file beside it, and a data folder behind a link."""
+        from unittest.mock import patch
+        (Path(self.tmp.name) / "real").mkdir()
+        (Path(self.tmp.name) / "shared").symlink_to("real")
+        (self.root / "letter.docx").write_bytes(b"x")
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, os, sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_bytes(b'sample'); (p.parent/'media').mkdir(); "
+                  "(p.parent/'media/a-1.png').write_bytes(b'dot'); print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        result = self.events(self.start("letter.docx", format="html", keep=False))[-1][2]["result"]
+        usual = self.root / "usual"
+        usual.write_bytes(b"")
+        with patch("pdfmd_serve.results.os.link", side_effect=OSError("no links on this disk")):
+            status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": "sub/letter.html"})
+        self.assertEqual(status, 200, answer)
+        saved = self.root / "sub/letter.html"
+        self.assertEqual(saved.read_bytes(), b"sample")
+        self.assertEqual(saved.stat().st_mode, usual.stat().st_mode)
+        self.assertEqual((self.root / "sub/media/a-1.png").read_bytes(), b"dot")
+        (self.root / "media").write_bytes(b"a file of that name")
+        before = set(self.root.iterdir())
+        status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": "letter.html"})
+        self.assertEqual((status, answer["code"]), (409, "media"))
+        self.assertEqual(set(self.root.iterdir()), before)
+
+    def test_a_failed_preview_says_why_and_no_private_name(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys; print(json.dumps(dict(error=dict(id='x', message='long', summary='No Typst for ' + sys.argv[1]), outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        answer = self.events(self.start("report.md", format="txt", keep=False))[-1][2]
+        self.assertFalse(answer["ok"])
+        self.assertEqual(answer["error"]["summary"], "No Typst for report.txt")
+
+    def test_without_a_bin_no_undo_is_offered(self):
+        from unittest.mock import patch
+        result = self.sample_result()
+        with patch("pdfmd_serve.undo.has_bin", return_value=False):
+            status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": "report.txt"})
+        self.assertEqual(status, 200, answer)
+        self.assertNotIn("undo", answer)
+
+    @unittest.skipUnless(sys.platform == "darwin", "the Mac's bin")
+    def test_the_macs_bin_gets_a_plain_name(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from pdfmd_serve import undo
+        path = self.root / "-a 'note'.txt"
+        path.write_bytes(b"x")
+        with patch("pdfmd_serve.undo.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
+            self.assertFalse(undo.recycle(path))                 # it says yes, but the file is still there
+        self.assertEqual(run.call_args[0][0], ["/usr/bin/trash", str(path)])
+
     @unittest.skipUnless(os.name == "nt", "Windows Shell")
     def test_windows_bin_binding_without_moving_a_file(self):
         from pdfmd_serve import windows_bin
@@ -335,7 +393,7 @@ class Jobs(unittest.TestCase):
             self.assertTrue(all(item["why"] for item in answer["left"]))
             self.assertEqual(attempted, [names[0], names[3]])
             self.assertEqual(self.ask("POST", "/api/undo", {"ids": ids})[0], 404)
-        self.assertEqual((self.root / "report.md").read_text(), "# A\n")
+        self.assertEqual((self.root / "report.md").read_text(encoding="utf-8"), "# A\n")
         self.assertEqual((self.root / names[3]).read_bytes(), b"sample")
 
     def test_undo_direct_export(self):

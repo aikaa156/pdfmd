@@ -32,6 +32,7 @@ class Job:
         *,
         keeps: dict | None = None,
         on_end: Callable[[dict, float], dict | None] | None = None,
+        env: dict | None = None,
     ):
         """`locate(path)` is the project's name of a file, or None for one outside it."""
         self.id = secrets.token_hex(8)
@@ -45,7 +46,7 @@ class Job:
         self.started = time.monotonic()
         flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         self.process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1"}, **flags)
+                                        encoding="utf-8", errors="replace", env={**os.environ, "PDFMD_NO_PROMPT": "1", **(env or {})}, **flags)
         self.reader = threading.Thread(target=self._read_lines, daemon=True)
         self.reader.start()
         threading.Thread(target=self._finish, daemon=True).start()
