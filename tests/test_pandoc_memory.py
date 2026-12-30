@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -44,6 +45,33 @@ class Values(unittest.TestCase):
                 with mock.patch.object(pdfmd, "config_options", return_value={}):
                     memory.run(["pandoc", "--version"])
                     self.assertEqual(run.call_args.args[0], ["pandoc", "--version"])
+
+
+class TimeLimit(unittest.TestCase):
+    """`pandoc` may be a small program that starts the real one, as Chocolatey's and Scoop's are."""
+
+    def test_the_program_behind_the_program_ends_too(self):
+        from pdfmd_engines import memory
+        with tempfile.TemporaryDirectory() as folder:
+            began, survived = Path(folder) / "began", Path(folder) / "survived"
+            real = f"import pathlib, time; pathlib.Path({str(began)!r}).touch(); time.sleep(6); pathlib.Path({str(survived)!r}).touch(); time.sleep(60)"
+            starter = f"import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c', {real!r}]))"
+            start = time.monotonic()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                memory.run([sys.executable, "-c", starter], input=b"text", capture_output=True, timeout=3)
+            self.assertLess(time.monotonic() - start, 20, "it waited for the program that was left")
+            self.assertTrue(began.exists(), "the second program had not started: the test shows nothing")
+            time.sleep(max(0, 8 - (time.monotonic() - start)))
+            self.assertFalse(survived.exists(), "the second program works on")
+
+    def test_what_a_run_with_a_limit_gives_back(self):
+        from pdfmd_engines import memory
+        echo = [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read().upper()); sys.exit(3)"]
+        done = memory.run(echo, input="text", encoding="utf-8", capture_output=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (3, "TEXT", ""))
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            memory.run(echo, input="text", encoding="utf-8", capture_output=True, timeout=60, check=True)
+        self.assertEqual((caught.exception.returncode, caught.exception.stdout), (3, "TEXT"))
 
 
 @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")

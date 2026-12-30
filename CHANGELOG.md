@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.131 — 2026-12-31
+
+Pre-edit state: commit `f153a475`.
+
+A time limit on Pandoc now ends the real Pandoc. On Windows `pandoc` is often a small program
+that starts the real one (Chocolatey's and Scoop's are). When the time was up, pdfmd ended only
+the small one, and Python then waited for the output of the other without any limit: the search
+for picture names in a file for Convert, the live view and the short questions to tools could
+hang. On other systems the real program worked on unseen. pdfmd now ends it with everything it
+started, as Stop already did.
+
+The test of the search for picture names stood still in three runs on GitHub's Windows machine
+with Pandoc from Chocolatey.
+
+Tests: tests/test_pandoc_memory.py (a program behind a program, failing before; input, output,
+status and `check` of a run with a limit). 39 modules that start programs passed on a Mac. Not
+verified on Windows before the next run there. Converters of drawings, LibreOffice and other
+programs that pdfmd starts with a limit of their own still end only the first program.
+
 ## v3.36.130h — 2026-12-31
 
 Pre-edit state: commit `b041980d`.

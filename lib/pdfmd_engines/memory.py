@@ -106,25 +106,32 @@ def heap_note(error, arguments):
     return error
 
 
-def _told(arguments, started, *, input=None, capture_output=False, timeout=None, **kwargs):
-    """`subprocess.run()` that hands the process to `started` first, so that another thread can end it."""
+def _watched(arguments, started=None, *, input=None, capture_output=False, timeout=None, check=False, **kwargs):
+    """`subprocess.run()` that hands the process to `started` first, so that another thread can end it, and that ends it with everything it
+    started when the time is up. `pandoc` can be a small program that starts the real one (Chocolatey's and Scoop's are): with only that one
+    gone the real one works on, and on Windows `subprocess.run()` then waits for its output without any limit."""
+    from pdfmd_base.process import end_process_tree
     if capture_output:
         kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     with subprocess.Popen(arguments, stdin=None if input is None else subprocess.PIPE, **kwargs) as process:
         try:
-            started(process)
+            if started is not None:
+                started(process)
             out, err = process.communicate(input, timeout=timeout)
         except BaseException:
-            process.kill()
+            end_process_tree(process)
             raise
-        return subprocess.CompletedProcess(arguments, process.returncode, out, err)
+    if check and process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, arguments, out, err)
+    return subprocess.CompletedProcess(arguments, process.returncode, out, err)
 
 
 def run(arguments, *, started=None, **kwargs):
     """Run with the cap, keeping the original diagnostic and naming its setting on heap overflow. `started` gets the process as soon as it runs."""
     arguments = command(arguments)
     try:
-        done = subprocess.run(arguments, **kwargs) if started is None else _told(arguments, started, **kwargs)
+        plain = started is None and kwargs.get("timeout") is None
+        done = subprocess.run(arguments, **kwargs) if plain else _watched(arguments, started, **kwargs)
     except subprocess.CalledProcessError as error:
         error.stderr = heap_note(error.stderr, arguments)
         raise
