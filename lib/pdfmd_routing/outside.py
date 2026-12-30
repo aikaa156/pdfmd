@@ -7,6 +7,7 @@ does for a Word file (`office.py`). Raw HTML and LaTeX are read into the same no
 reads it as mathematics and every command in it is a known one (`formula_names.py`), and a picture only when it came with the file.
 
 `PDFMD_OUTSIDE` names the file for the list of what was left out (`LEFT`), as JSON; its presence is what makes a run one of these.
+`PDFMD_OUTSIDE_EXACT` says that the pictures lie under the very names the text has for them (they came in an archive).
 The core seam reads `DISPLAY_ALIAS`, `PANDOC_MISSING`, `block_comment_source`, `display_path`, `log_cmd`, `promote_bare_title`,
 `resolve_from_format`, `which` and `yaml`.
 """
@@ -36,6 +37,7 @@ from pdfmd_log import emit
 from .formula_names import COMMANDS, ENVIRONMENTS, UNITS
 
 OUTSIDE = "PDFMD_OUTSIDE"
+EXACT = "PDFMD_OUTSIDE_EXACT"
 MARKDOWN = frozenset({".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn"})
 PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".tif", ".tiff", ".ico", ".avif", ".heic"})
 MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/svg+xml": ".svg", "image/webp": ".webp", "image/bmp": ".bmp"}
@@ -456,7 +458,13 @@ class _Maker:
         if not parts or "\0" in name or "\\" in name or ":" in name or any(part in ("", "..") for part in parts):
             return None
         path = self.home.joinpath(*parts)
-        if not path.is_file():                  # dropped by itself: the one picture of that name, wherever the text looks for it
+        if os.environ.get(EXACT):               # out of an archive, whose names are certain: no other picture stands in, nor A.png for a.png on a disk that takes both for one
+            at = self.home
+            for part in parts:
+                if not at.is_dir() or part not in {unicodedata.normalize("NFC", item.name) for item in at.iterdir()}:
+                    return None
+                at /= part
+        elif not path.is_file():                # dropped by itself: the one picture of that name, wherever the text looks for it
             same = [item for item in self.home.rglob("*") if item.name == parts[-1]]
             path = same[0] if len(same) == 1 else path
         try:

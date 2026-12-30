@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.126 — 2026-12-30 — Colophon 0.7.21
+
+Pre-edit state: commit `782c9c63`.
+
+**An `.mdz` from outside: found by a second reading of 3.36.125.** No way was found to run
+anything or to reach a file. These were:
+
+- Another picture could stand in for one that was missing, without a word: the one of the same
+  last name in another folder, or `a.png` for `A.png` on a disk that takes both for one. The
+  names in an archive are certain, so they are taken exactly, and the picture is named as
+  missing.
+- Three odd archives broke the connection instead of getting an answer: a version number of
+  thousands of digits, half a character in the name of the main document, a damaged LZMA file.
+- A manifest with very many keys took time by the square of their number (46 KB took four
+  seconds). It is counted once now, for every `.mdz`.
+- Pictures were unpacked while everything else waited. They are unpacked first and entered
+  afterwards, when the room is looked at again.
+- Convert takes the two ways of packing that MDZip names. Older Pythons unpack the others whole
+  before the limits can count.
+- Windows: when pdfmd does not start, one window says so, however many files the Explorer sends,
+  and files that could not be handed over do not come along with a later selection.
+
+Tests: each of them on the Mac, all but the last failing before; the program for Windows
+compiles. Not verified: the last one on Windows.
+
 ## v3.36.125 — 2026-12-30 — Colophon 0.7.20
 
 Pre-edit state: commit `5ca5d076`.

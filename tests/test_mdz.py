@@ -215,6 +215,21 @@ class Sizes(Base):
         self.assertEqual(caught.exception.code, "ERR_ZIP_ENCRYPTED")
 
 
+class Damaged(Base):
+    def test_a_damaged_lzma_member_is_said_and_not_thrown(self):
+        path = Path(tempfile.mkdtemp()) / "x.mdz"
+        self.addCleanup(lambda: (path.unlink(), path.parent.rmdir()))
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_LZMA) as archive:
+            archive.writestr("index.md", "text " * 500)
+        data = bytearray(path.read_bytes())
+        at = data.index(b"index.md") + len("index.md")
+        data[at + 4:at + 9] = b"\xff" * 5                   # the settings of the packed text
+        path.write_bytes(data)
+        with self.assertRaises(container.MdzError) as caught:
+            container.read_file(container.read(path, container.Limits()), "index.md")
+        self.assertEqual(caught.exception.code, "ERR_ZIP_INVALID")
+
+
 class Manifests(Base):
     def code(self, text) -> str:
         with self.assertRaises(container.MdzError) as caught:
@@ -244,6 +259,10 @@ class Manifests(Base):
         def codes(text):
             return [code for code, _ in manifest.parse(text.encode()).notes]
         self.assertEqual(codes('{"title": "a", "title": "b"}'), ["manifest-duplicate"])
+        many = "{" + ", ".join(f'"k{number}": 1' for number in range(200_000)) + ', "k7": 2}'
+        began = time.monotonic()
+        self.assertEqual(codes(many), ["manifest-duplicate"])
+        self.assertLess(time.monotonic() - began, 20, "a long manifest took minutes")
         self.assertEqual(codes('{"title": 3, "keywords": "a", "author": "b"}'), ["manifest-field"] * 3)
         self.assertEqual(codes('{"spec": {"version": "0.9.0"}}'), ["spec-old"])
         self.assertEqual(codes('\ufeff{}'), ["manifest-bom"])

@@ -218,9 +218,10 @@ def request(studio, body: dict) -> tuple[Path, dict]:
     return source, row
 
 
-def environment(source: Path, folder: Path) -> dict[str, str]:
-    """What tells pdfmd that the file is a stranger's: where to write what it left out, and whose code stays where it is."""
-    return {"PDFMD_OUTSIDE": str(folder / LEFT_OUT), "PDFMD_MDZ_HELD": str(source.parent), "PDFMD_MDZ_FOREIGN": str(source.parent)}
+def environment(source: Path, folder: Path, exact: bool = False) -> dict[str, str]:
+    """What tells pdfmd that the file is a stranger's: where to write what it left out, and whose code stays where it is. `exact`: its pictures came in an archive, by their names."""
+    return {"PDFMD_OUTSIDE": str(folder / LEFT_OUT), "PDFMD_MDZ_HELD": str(source.parent), "PDFMD_MDZ_FOREIGN": str(source.parent),
+            **({"PDFMD_OUTSIDE_EXACT": "1"} if exact else {})}
 
 
 def left_out(folder: Path) -> dict:

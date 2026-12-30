@@ -9,6 +9,7 @@ internal sealed class ConvertHub
     private readonly List<string> _pending = new();
     private MainWindow? _window;
     private bool _sending;
+    private MainWindow? _failed;      // it says that pdfmd does not start
 
     internal bool ForwardOrListen(string[] files, string channel = "Convert") =>
         ReaderHub.ForwardOrListen(channel, files.Length == 0 ? null : JsonSerializer.Serialize(files), Receive);
@@ -17,7 +18,7 @@ internal sealed class ConvertHub
     {
         _window = window;
         // The window opened for these files has said why pdfmd does not start. Another one would only say it again.
-        if (initial.Length > 0 && window.HasNoServer) { _pending.Clear(); return; }
+        if (initial.Length > 0 && window.HasNoServer) { _failed = window; _pending.Clear(); return; }
         _pending.InsertRange(0, initial);
         _ = SendAsync();
     }
@@ -33,11 +34,12 @@ internal sealed class ConvertHub
         foreach (var next in Application.Current.Windows.OfType<MainWindow>().ToArray())
             if (next != first && await next.CanReceiveConversionAsync()) return next;
 
-        if (Application.Current.Dispatcher.HasShutdownStarted) return null;
+        if (Application.Current.Dispatcher.HasShutdownStarted || _failed is { IsGone: false, HasNoServer: true }) return null;
         var args = new[] { "--convert", _pending[0] };
         var window = _create?.Invoke(args) ?? new MainWindow(CommandLineTarget.Parse(args));
         window.Show();
         await window.StartAsync();
+        if (window.HasNoServer) _failed = window;
         return await window.CanReceiveConversionAsync() ? window : null;
     }
 
@@ -65,7 +67,7 @@ internal sealed class ConvertHub
             {
                 await Task.Delay(250);
                 var destination = await DestinationAsync(_window);
-                if (destination == null) break;
+                if (destination == null) { _pending.Clear(); break; }      // else they would come along with a selection much later
                 _window = destination;
                 var paths = _pending.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 _pending.Clear();

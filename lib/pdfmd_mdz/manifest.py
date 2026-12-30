@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -74,8 +75,7 @@ def parse(raw: bytes) -> Manifest:
         found.notes.append(("manifest-bom", "manifest.json begins with a byte order mark"))
 
     def members(pairs):
-        names = [name for name, _ in pairs]
-        for name in sorted({name for name in names if names.count(name) > 1}):
+        for name in sorted(name for name, times in Counter(name for name, _ in pairs).items() if times > 1):
             found.notes.append(("manifest-duplicate", f"manifest.json has {name!r} twice; the last one counts"))
         return dict(pairs)
 
@@ -95,7 +95,10 @@ def parse(raw: bytes) -> Manifest:
         version = data["spec"]["version"]
         if not isinstance(version, str) or not SEMVER.fullmatch(version):
             raise wrong(f"`spec.version` in manifest.json is no version number: {version!r}")
-        major = int(version.split(".", 1)[0])
+        try:
+            major = int(version.split(".", 1)[0])
+        except ValueError:                          # Python reads no number of thousands of digits
+            raise wrong("`spec.version` in manifest.json is no version number: it is too long") from None
         if major > MAJOR:
             raise wrong(f"it is made for version {version} of the MDZip specification; pdfmd reads {MAJOR}.x", "ERR_VERSION_UNSUPPORTED")
         if major < MAJOR:

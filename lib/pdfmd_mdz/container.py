@@ -18,6 +18,8 @@ OTHER_ARCHIVES = ((b"7z\xbc\xaf\x27\x1c", "a 7z archive"), (b"Rar!", "a RAR arch
                   (b"%PDF-", "a PDF"))
 READABLE = {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA}      # [4] asks for the first two; Python reads the others as well
 BLOCK = 1 << 16
+DAMAGE = (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError,
+          *([zipfile.lzma.LZMAError] if getattr(zipfile, "lzma", None) else []))          # a Python can be built without it
 
 
 class MdzError(ValueError):
@@ -218,7 +220,7 @@ def contents(archive: zipfile.ZipFile, info: zipfile.ZipInfo, name: str):
                 if count > info.file_size:
                     raise MdzError("ERR_LIMIT_EXCEEDED", f"{name!r} is larger than it says")
                 yield block
-    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError) as error:
+    except DAMAGE as error:
         raise MdzError("ERR_ZIP_INVALID", f"{name!r} is damaged ({error})") from None
     if count != info.file_size:
         raise MdzError("ERR_ZIP_INVALID", f"{name!r} is damaged (it ends after {count} of {info.file_size} bytes)")

@@ -19,6 +19,7 @@ import unittest
 import zipfile
 from html import escape
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
@@ -579,9 +580,9 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertEqual(self.ask("DELETE", f"/api/outside?id={one['id']}")[1]["code"], "no_outside")
 
     @staticmethod
-    def packed(files):
+    def packed(files, how=zipfile.ZIP_DEFLATED):
         data = io.BytesIO()
-        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(data, "w", how) as archive:
             for name, content in files.items():
                 archive.writestr(name, content)
         return data.getvalue()
@@ -614,8 +615,26 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
     @PANDOC
     def test_archive_with_two_pictures_that_differ_in_case_is_taken(self):
         status, item = self.take("x.mdz", self.packed({"index.md": "![](a.png) ![](A.png) ![](b.png) ![](B.png/c.png)", "a.png": PNG, "A.png": PNG, "b.png": PNG, "B.png/c.png": PNG}))
-        self.assertEqual(status, 201, item)             # a disk that keeps them apart has them all, another one the first of each
-        self.assertTrue(self.made(item["id"], "html")["ok"])
+        self.assertEqual(status, 201, item)
+        result = self.made(item["id"], "html")
+        self.assertTrue(result["ok"], result)
+        apart = (self.root / "case.txt").write_text("") == 0 and not (self.root / "CASE.txt").exists()
+        (self.root / "case.txt").unlink()               # a disk that keeps them apart has them all, another one the first of each, and says so
+        self.assertEqual([picture["name"] for picture in item["pictures"]], ["a.png", "A.png", "b.png", "B.png/c.png"] if apart else ["a.png", "b.png"])
+        self.assertEqual(result["left_out"].get("missing", []), [] if apart else ["A.png", "B.png/c.png"])
+        self.assertEqual(result["left_out"].get("archive", []), [] if apart else ["A.png", "B.png/c.png"])
+
+    @PANDOC
+    def test_archive_shows_no_picture_in_the_place_of_another_one(self):
+        self.core.outside_bytes = self.core.outside_files = None
+        for text, files, missing in (("![](old/a.png) ![](new/a.png)", {"old/a.png": PNG}, ["new/a.png"]), ("![](a.png)", {"img/a.png": PNG}, ["a.png"]),
+                                     ("![](img/a.png) ![](.x/a.png)", {"img/a.png": PNG, ".x/a.png": PNG + b"2"}, [".x/a.png"])):
+            with self.subTest(text):
+                item = self.take("x.mdz", self.packed({"index.md": text, **files}))[1]
+                self.assertEqual(self.made(item["id"], "html")["left_out"].get("missing"), missing)
+        loose = self.take("x.md", b"![](img/a.png)")[1]                 # a picture dropped by itself still finds its place
+        self.take("a.png", PNG, loose["id"])
+        self.assertEqual(self.made(loose["id"], "html")["left_out"], {})
 
     def test_archive_with_something_odd_inside_is_refused_and_leaves_nothing(self):
         locked = bytearray(self.packed({"index.md": "text"}))
@@ -632,12 +651,45 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         for why, data in {"encrypted": bytes(locked), "a size that lies": bytes(lying), "a link as its text": link.getvalue(),
                           "Quarto": self.packed({"manifest.json": '{"entryPoint":"a.qmd"}', "a.qmd": "x"}),
                           "a text of pdfmd's own folder": self.packed({"manifest.json": '{"entryPoint":"pdfmd/a.md"}', "pdfmd/a.md": "x"}),
-                          "a manifest that is no JSON": self.packed({"manifest.json": "{" * 100000, "index.md": "x"}), "nothing": b""}.items():
+                          "a manifest that is no JSON": self.packed({"manifest.json": "{" * 100000, "index.md": "x"}), "nothing": b"",
+                          "a version without an end": self.packed({"manifest.json": '{"spec":{"version":"%s.0.0"}}' % ("9" * 5000), "index.md": "x"}),
+                          "half a character": self.packed({"manifest.json": '{"entryPoint":"\\ud800.md"}', "index.md": "x"}),
+                          "packed in a way MDZip does not name": self.packed({"index.md": "x"}, zipfile.ZIP_LZMA)}.items():
             with self.subTest(why):
                 status, answer = self.take("x.mdz", data)
                 self.assertEqual((status, answer["code"]), (400, "mdz"), answer)
         self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
         self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".mdz")], [])
+
+    @PANDOC
+    def test_archive_is_unpacked_while_others_are_answered(self):
+        from pdfmd_mdz import container
+        real, seen = container.contents, []
+
+        def slow(*given):
+            free = threading.Event()
+            threading.Thread(target=lambda: self.core.lock.acquire() and (self.core.lock.release(), free.set()), daemon=True).start()
+            seen.append(free.wait(5))
+            return real(*given)
+
+        with mock.patch.object(container, "contents", slow):
+            self.assertEqual(self.take("x.mdz", self.packed({"index.md": "![](a.png)", "a.png": PNG}))[0], 201)
+        self.assertEqual(seen, [True] * len(seen))
+        self.assertGreaterEqual(len(seen), 2)
+
+    @PANDOC
+    def test_archive_that_arrives_as_the_server_ends_leaves_nothing(self):
+        from pdfmd_mdz import container
+        real = container.contents
+
+        def ending(archive, info, name):
+            self.core.closed = name == "a.png"
+            return real(archive, info, name)
+
+        with mock.patch.object(container, "contents", ending):
+            self.assertEqual(self.take("x.mdz", self.packed({"index.md": "![](a.png)", "a.png": PNG}))[1]["code"], "closing")
+        self.core.closed = False
+        self.assertEqual([path for path in (self.top / "shared").rglob("*") if path.suffix in (".md", ".png")], [])
 
     @PANDOC
     def test_archive_picture_counts_towards_upload_limit(self):

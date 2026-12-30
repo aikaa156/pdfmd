@@ -64,8 +64,8 @@ class Preview(Job):
         beside = {} if source.suffix.lower() in OFFICE else {"PDFMD_EXPORT_HOME": str(source.parent)}
         if outside:
             from .outside import environment
-            beside = environment(source, output.parent)
             self.upload = studio.outside.get(source.parent.name)
+            beside = environment(source, output.parent, exact=bool(self.upload and self.upload.archive))
         super().__init__(studio.build_command(source, "", words=tuple(row["pdfmd"]), output=output),
                          source.parent if outside else studio.root, studio._name_of, env=beside)
 
