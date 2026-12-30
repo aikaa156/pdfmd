@@ -353,6 +353,19 @@ class Jobs(unittest.TestCase):
             self.assertEqual(reply["moved"], [])
             move.assert_not_called()
 
+    def test_undo_direct_picture_export(self):
+        from unittest.mock import patch
+        script = ("import json, sys; from pathlib import Path; folder=Path(sys.argv[1]).with_suffix(''); folder.mkdir(); "
+                  "pages=[folder/'001.png',folder/'002.png']; [p.write_bytes(b'page') for p in pages]; "
+                  "print(json.dumps(dict(error=None, outputs=[dict(path=str(p), format='png') for p in pages])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        end = self.events(self.start("report.md", format="png", output="report.png"))[-1][2]
+        self.assertIn("undo", end)
+        with patch("pdfmd_serve.undo.recycle", return_value=True) as move:
+            answer = self.ask("POST", "/api/undo", {"ids": [end["undo"]]})[1]
+            self.assertEqual(answer["moved"], ["report"])
+            move.assert_called_once_with(self.root / "report")
+
     def test_undo_folder(self):
         from unittest.mock import patch
         saved = self.picture_result()
@@ -362,6 +375,17 @@ class Jobs(unittest.TestCase):
             reply = self.ask("POST", "/api/undo", {"ids": [saved["undo"]]})[1]
             self.assertEqual(reply["left"][0]["file"], "report")
             move.assert_not_called()
+
+    def test_preview_in_protected_archive(self):
+        from types import SimpleNamespace
+        self.core.archive = SimpleNamespace(protected=True, archive=Path("test.mdz"))
+        try:
+            request = {"file": "report.md", "format": "txt", "keep": False}
+            for route in ("build", "result", "undo"):
+                self.assertEqual(self.ask("POST", "/api/" + route, request)[0], 403)
+            self.assertFalse(self.asked)
+        finally:
+            self.core.archive = None
 
     def test_result_belongs_only_to_its_server(self):
         result = self.sample_result()

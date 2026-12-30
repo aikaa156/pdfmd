@@ -6,7 +6,7 @@ import os
 import secrets
 from functools import partial
 
-from .core import ApiError
+from .core import ApiError, PAGE_PICTURES
 from .jobs import Job
 from .results import digest, safe_file
 
@@ -48,14 +48,22 @@ def export_job(studio, output, replace):
 class Export(Job):
     def __init__(self, studio, output, *args, **kwargs):
         self.studio, self.output = studio, output
+        self.new_folder = output.suffix[1:] in PAGE_PICTURES and not os.path.lexists(output.with_suffix(""))
         super().__init__(*args, **kwargs)
 
     def _answer(self, printed):
         answer = super()._answer(printed)
-        if answer["ok"] and self.output.relative_to(self.studio.root).as_posix() in answer["outputs"]:
-            with self.studio.lock:
-                if not self.stopped and not self.studio.closed:
-                    remember(self.studio, self.output, answer)
+        if not answer["ok"]:
+            return answer
+        made = [self.studio.root / name for name in answer["outputs"]]
+        folder = self.output.with_suffix("")
+        with self.studio.lock:
+            if self.stopped or self.studio.closed:
+                return answer
+            if self.output in made:
+                remember(self.studio, self.output, answer)
+            elif self.new_folder and made and all(p.parent == folder and p.suffix == self.output.suffix for p in made):
+                remember(self.studio, folder, answer, tuple(p.name for p in made))
         return answer
 
 
