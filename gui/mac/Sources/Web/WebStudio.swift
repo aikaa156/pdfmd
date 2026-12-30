@@ -65,6 +65,10 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
     var failedPlace: String?
     /// The answer to the panel that asks where a text belongs, for the checks.
     var placeAnswer: ((String) -> URL?)?
+    /// The downloads that run (Downloads.swift), the answer to their save panel for the checks, and what the last one failed with.
+    var fetching: [ObjectIdentifier: Fetching] = [:]
+    var downloadAnswer: ((String) -> URL?)?
+    var downloadFailure: String?
     private var recentRestarts: [TimeInterval] = []
     private var restoringTabs = false
     private var replacement: (web: WKWebView, url: URL)?
@@ -629,6 +633,7 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
             return
         }
         let own = pageURL.map { url.scheme == $0.scheme && url.host == $0.host && url.port == $0.port } ?? false
+        if own, Self.isResult(action, url) { decisionHandler(.download); return }
         if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? ""), !own {
             NSWorkspace.shared.open(url); decisionHandler(.cancel); return
         }

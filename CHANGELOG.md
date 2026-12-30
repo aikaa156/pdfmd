@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.117a — 2026-12-30 — Colophon 0.7.12
+
+Pre-edit state: commit `377dc530`.
+
+**Convert takes files from anywhere** (the page's part, by the contributor of pull request
+#47). Choose Files, or a drop of files or a whole folder on the tab, puts files from outside
+beside those of the project. Each result offers Download first and Save into the Project
+second; several files come as a ZIP. The page names what was left out by its kind, takes the
+missing pictures and converts again. A reload brings the chosen files back.
+
+With it, for the Mac: its window refused every link to its own server, so Download would only
+have beeped. It opens the save panel now (`gui/mac/Sources/Web/Downloads.swift`); the file
+is fetched beside its place first, so a download that stops leaves an older file whole.
+
+Tests: `--outside` in tests/convert-browser.cjs (headless Edge, on Windows by the contributor
+and on a Mac), five new checks in `pdfmdedit --smoke-web` against a real server. Three older
+checks of that run fail with and without this change: two of the find bar, and the page's
+self-test, which stops in WebKit. Not verified by hand: the panels, drops from the Finder and
+the Explorer.
+
 ## v3.36.117 — 2026-12-30
 
 Pre-edit state: commit `e93711c3`.

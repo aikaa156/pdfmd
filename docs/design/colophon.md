@@ -1212,6 +1212,8 @@ How the server keeps the rule that nothing else is read (3.36.108):
 
 On the page:
 - The newly chosen files are selected so that converting them does not also export an open project file. Choose All includes the project files in the list.
+- Download is a link to the server. A browser and the Windows window save it their own way; the Mac window asks for the place in a save panel (`Sources/Web/Downloads.swift`, Colophon 0.7.12) and
+  refuses every other link to the server, as before.
 - Adding another file keeps the earlier downloads within the server's limit for results. Reloading the page restores the sources only.
 - Choose Files and dropping, on the whole tab; a folder that is dropped gives its Markdown and Word files, and of its pictures those beside or below the text. The names of
   pictures are relative to the text's folder. A picture that is dropped alone goes to the text that misses it.

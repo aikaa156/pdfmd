@@ -409,6 +409,34 @@ enum WebSmoke {
         live.filesAnswer = nil
         _ = js(live, "window.__app.editor.setText(\(JSONEncoder.quoted(textWas)), window.__app.cur)")
 
+        // Convert: a result that is not in the project goes where the person says
+        let fetched = fm.temporaryDirectory.appendingPathComponent("colophon-result-\(getpid()).txt")
+        defer { try? fm.removeItem(at: fetched) }
+        _ = js(live, """
+        window.__made = null;
+        window.api.takeOutside(new File(["# Taken along"], "far.md")).then(i => window.api.build({outside: i.id, format: "txt", keep: false}))
+          .then(a => { window.__made = a.result ? a.result.id : "none: " + (a.summary || a.message) }, e => { window.__made = "none: " + e.message }); 0
+        """)
+        _ = PDFSmoke.wait(60) { js(live, "window.__made") as? String != nil }
+        let made = js(live, "window.__made") as? String ?? "none"
+        if made.hasPrefix("none") { print("skip Download: no result was made (\(made))") } else {
+            func press(_ id: String) { _ = js(live, "{ const a = document.createElement('a'); a.href = '/api/result?id=\(id)'; a.download = 'far.txt'; document.body.append(a); a.click(); a.remove(); } 0") }
+            func there() -> String? { try? String(contentsOf: fetched, encoding: .utf8) }
+            var named = ""
+            live.downloadAnswer = { named = $0; return nil }
+            press(made)
+            check("Download asks for a place and proposes the name; cancelled, nothing is written", PDFSmoke.wait(10) { !named.isEmpty } && named == "far.txt" && there() == nil && live.fetching.isEmpty, named)
+            live.downloadAnswer = { _ in fetched }
+            press(made)
+            check("... chosen, the result is there", PDFSmoke.wait(10) { there()?.contains("Taken along") == true }, there() ?? "nothing")
+            try? Data("old".utf8).write(to: fetched)
+            press(made)
+            check("... and it takes the place of a file that is there", PDFSmoke.wait(10) { there()?.contains("Taken along") == true } && live.fetching.isEmpty && live.downloadFailure == nil, there() ?? "nothing")
+            press("gone")
+            check("a result that is gone is said, and the page stays", PDFSmoke.wait(10) { live.downloadFailure != nil } && js(live, "!!window.__app") as? Bool == true, "\(js(live, "location.href") ?? "")")
+            live.downloadAnswer = nil; live.downloadFailure = nil
+        }
+
         // Switch to Studio in a PDF window: this file, in the page's own viewer
         let looked = dir.appendingPathComponent("look.pdf"), pages = PDFDocument()
         for i in 0..<2 { let i2 = NSImage(size: NSSize(width: 300, height: 400), flipped: false) { NSColor.white.setFill(); $0.fill(); return true }; if let p = PDFPage(image: i2) { pages.insert(p, at: i) } }
