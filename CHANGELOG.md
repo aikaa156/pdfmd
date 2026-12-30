@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.133 — 2026-12-31
+
+Pre-edit state: commit `3667b465`.
+
+On Windows a server that ends tries a few times, for 0.75 s in all, to delete its folder with
+copies and results. Windows renames and deletes no folder in which some program has a file open,
+and a virus scanner, for one, opens a new file for a moment: a copy of somebody's text then stayed
+on the disk until the next server cleared it. That still happens to what is held for longer.
+The pauses are a constant (`HELD` in `lib/pdfmd_serve/share.py`), not a setting.
+
+Seen as one failure of 6,745 tests in GitHub's run 227, on Windows (`test_serve_jobs`,
+`test_result_belongs_only_to_its_server`), where the folder still had its old name; which program
+held the file is not known.
+
+Tests: tests/test_serve_share.py (refused renames and deletions, told; on Windows also a file that
+is really open for 0.15 s). Design: docs/design/mdz.md.
+
 ## v3.36.132f — 2026-12-31
 
 Pre-edit state: commit `689b5898`.

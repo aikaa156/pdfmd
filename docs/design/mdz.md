@@ -168,7 +168,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
   command as a job, keeps the copy in its data folder (`studio/shared/`) and never in the project, and hands it over by `GET /api/share`; the page (`gui/web/js/share.js`, `tests/test_web_share.py`) shows the
   rows, asks for the plan again after each change, and gives out a copy that did not build by itself only after "Save It Anyway". What else there is to say (nothing could compare the PDFs, the choices could not be
   remembered) is said before the copy is handed over, so every window says it. A document in a folder below makes a copy of that folder, named after it, and the dialog says which. Each server keeps a lock in its
-  folder in `studio/shared/`; one whose server was killed goes at the next share, with its lock held until it is gone, and a server whose folder was deleted makes a new one (3.36.28). A browser downloads it; a native window is told `shared` and has the
+  folder in `studio/shared/`; one whose server was killed goes at the next share, with its lock held until it is gone, and a server whose folder was deleted makes a new one (3.36.28). On Windows a file that some program has open for a moment is tried again for 0.75 s in all (`HELD` in `share.py`; 3.36.133), then it goes at the next share. A browser downloads it; a native window is told `shared` and has the
   panel (the windows' side is not built). A package goes in with all of its files or not at all, as in the command.
 
 ## 5. Saving

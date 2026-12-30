@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -280,6 +281,43 @@ sys.stdin.read()
         self.assertEqual(self.copies(), ["My report.mdz"])
         self.core.close()
         self.assertEqual([path.name for path in self.place.iterdir()], ["my notes"], "only what a server made")
+
+    def test_windows_tries_again_while_a_program_looks_at_a_file(self):
+        """A virus scanner opens a new file for a moment, and Windows then neither renames nor deletes its folder: the copy stayed on the disk until the
+        next server. Told here by a rename and a deletion that are refused; on Windows a file is really open, too."""
+        def folder():
+            path = self.root / secrets.token_hex(8)
+            path.mkdir()
+            (path / "copy.txt").write_text("x", encoding="utf-8")
+            return path
+
+        rename, rmtree = Path.rename, shutil.rmtree
+        for renames, deletions, stays in ((0, 0, False), (2, 0, False), (1, 2, False), (99, 0, True), (0, 99, True)):
+            refused = {"rename": renames, "rmtree": deletions}
+
+            def held(kind, do, *args, **options):
+                if refused[kind]:
+                    refused[kind] -= 1
+                    if kind == "rename":
+                        raise PermissionError(13, "held")
+                    return None
+                return do(*args, **options)
+
+            with self.subTest(renames=renames, deletions=deletions), mock.patch.object(share, "os", SimpleNamespace(name="nt")), \
+                    mock.patch.object(share, "HELD", (0, 0, 0, 0, 0)), \
+                    mock.patch.object(Path, "rename", lambda path, new: held("rename", rename, path, new)), \
+                    mock.patch.object(share.shutil, "rmtree", lambda path, **options: held("rmtree", rmtree, path, **options)):
+                path = folder()
+                share._take_away(path, None)
+                self.assertEqual(path.exists() or path.with_name(share.GONE + path.name).exists(), stays)
+        if os.name == "nt":
+            path = folder()
+            handle = (path / "copy.txt").open("rb")
+            closing = threading.Timer(share.HELD[1] + share.HELD[2], handle.close)
+            closing.start()
+            share._take_away(path, None)
+            closing.join()
+            self.assertFalse(path.exists() or path.with_name(share.GONE + path.name).exists())
 
     @unittest.skipIf(os.name == "nt", "Windows deletes no folder with an open file in it")
     def test_a_folder_that_somebody_deleted_is_made_anew(self):

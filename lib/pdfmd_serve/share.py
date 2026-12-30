@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from .core import ApiError
@@ -29,6 +30,7 @@ FAILED, SKIPPED, CODE, NOT_KEPT = "mdz-share-check-failed", "mdz-share-check-ski
 LOCK = "lock"
 OURS = re.compile("[0-9a-f]{16}")               # what a server calls its folder
 GONE = "gone-"                                  # before the name of one that is being deleted
+HELD = (0, 0.05, 0.1, 0.2, 0.4)                 # Windows: the seconds before each try to delete a folder in which some program, a virus scanner say, has a file open
 
 
 def _lock(folder: Path, *, make: bool = True):
@@ -54,16 +56,22 @@ def _lock(folder: Path, *, make: bool = True):
 
 def _take_away(folder: Path, lock) -> None:
     """Deletes a server's folder. Its lock is held until it is gone, so no other server can take it for its own meanwhile. Windows deletes and renames no
-    folder with an open file: there the folder gets a name that no server takes first, which fails when another one has the lock file open by then."""
+    folder with an open file: there the folder gets a name that no server takes first, which fails when another one has the lock file open by then. A new
+    file is often open for a moment, to be looked at, so it is tried a few times; what is still held then goes with a later share."""
     if os.name == "nt":
         if lock is not None:
             lock.close()
         gone = folder.with_name(GONE + folder.name)
-        try:
-            folder.rename(gone)
-        except OSError:
-            return                              # a later share tries again
-        shutil.rmtree(gone, ignore_errors=True)
+        for pause in HELD:
+            time.sleep(pause)
+            try:
+                if folder.exists():             # else it has its new name, or another server took it away
+                    folder.rename(gone)
+            except OSError:
+                continue
+            shutil.rmtree(gone, ignore_errors=True)
+            if not gone.exists():
+                break
         return
     shutil.rmtree(folder, ignore_errors=True)
     if lock is not None:
