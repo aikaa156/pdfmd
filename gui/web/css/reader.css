@@ -151,11 +151,12 @@
 .readerNotice .wrong { color:var(--error); }
 .noticeActions button.primary { background:var(--accent); color:var(--onAccent); font-weight:600; }
 
-.reader { --match:rgba(255,210,31,.5); --current:rgba(255,138,31,.62); --popupShadow:0 4px 18px #0002; }
+.reader { --found-tick:var(--found-tick-light); --found-tick-now:var(--found-tick-now-light); --popupShadow:0 4px 18px #0002; }
 .reader.readerDark {
   color-scheme:dark; --bg:#2d2d2f; --bg2:#1d1d1e; --fg:#e8e8ea; --muted:#a0a0a5;
   --line:#434346; --field:#38383b; --selected:#55555a; --accent:#4c9aff; --onAccent:#06101e;
   --error:#ff8078; --warning:#ffb74a; --desk:#19191a; --hover:rgba(255,255,255,.09); --chosen:rgba(0,0,0,.22);
+  --found-tick:var(--found-tick-dark); --found-tick-now:var(--found-tick-now-dark);
 }
 .readerDark :is(.pdfPage,.readerThumb) canvas { filter:brightness(.93); }
 .reader :is(.readerLayout,.readerParams,.pdfFind,.pdfFind input,select) { background-color:var(--field); color:var(--fg); }
@@ -167,8 +168,8 @@
 .menuZoom button.zoom { width:60px; }
 .reader .pdfFind { position:absolute; z-index:5; top:56px; right:20px; height:42px; border:1px solid var(--line);
   border-radius:10px; box-shadow:var(--popupShadow); }
-.reader .pdfFound i,.readerTicks i { background:var(--match); }
-.reader .pdfFound i.now,.readerTicks i.now { background:var(--current); }
+.readerTicks i { background:var(--found-tick); }
+.readerTicks i.now { background:var(--found-tick-now); }
 .readerTicks { position:absolute; top:0; bottom:0; right:10px; width:5px; pointer-events:none; }
 .readerTicks i { position:absolute; width:100%; height:3px; }
 .readerSide .readerHeading { position:sticky; top:-8px; height:40px; background:var(--bg2); z-index:1; }

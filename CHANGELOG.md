@@ -1,5 +1,399 @@
 # Changelog — pdfmd.py
 
+## v3.36.95b — 2026-12-30
+
+Pre-edit state: commit `3a316aa9`.
+
+**Three tests of the history no longer depend on the computer: on its speed, on Pandoc.**
+
+- The test of a git that does not answer gave every call one second. On a busy computer
+  the honest call before the stuck one took longer, pdfmd read the version in its other way,
+  as it should, and the test failed. The names are now asked before the short limit. Shown with a git that needs 1.5
+  seconds for its log: the old test fails, the new one passes.
+- Two tests of linked `.hst` files build with Pandoc and are skipped without it; run without
+  Pandoc they failed.
+
+## v3.36.95a — 2026-12-30 — Colophon 0.7.0
+
+Pre-edit state: commit `9bff0213`.
+
+**[Colophon] Convert: a project file in another format, beside the original. It opens
+Colophon 0.7.**
+
+- From pull request 43 (the merge before this commit): File > Convert, the right button on a
+  file or a drop from the file list opens a tab with the first page of the file and a row of
+  formats: the starred ones, those used most, and More with all of them in groups, a search
+  and the stars. One press saves the result beside the source. A name that is taken is left
+  alone, and the new file gets `-2`, `-3` and so on.
+- With it, in this commit: the new setting `convertMost` (2: how many formats used most follow
+  the stars) has its name and its sentence in the settings window; the file's name in the top
+  line stands level with the words beside it; the page's own checks know the new entries of
+  the File menu and of the right button, and look at the tab itself.
+- `tests/test_web_convert.py` runs the pull request's two node scripts, which nothing ran
+  before. The one for the browser needs Playwright and is skipped without it.
+- Tried headless in Edge with a real server, beside the History view: a text that was not
+  saved, names that were taken, the tab closed during a build, a second build during the
+  first. Not verified by hand, nor in the windows of the Mac and of Windows. Open: a Word
+  export failed once on Windows with Cyrillic letters in the temporary folder's path.
+
+## v3.36.95 — 2026-12-30 — Colophon 0.6.63
+
+Pre-edit state: commit `57b5948d`.
+
+**[Colophon] The History view: the versions of a text, what differs, and the way back.**
+
+- The clock in the rail and File > History… open it over the window (`gui/web/js/history.js`,
+  `gui/web/css/history.css`). The versions stand at the side by day, the chosen one in the
+  sheet with its changes marked: against the text now, the version before it, or any other.
+  It opens on the newest version that differs from the text now.
+- Restore Only This brings one change back, Restore This Version all of them, each as one
+  step of Undo; both only when the comparison is with the text now. Before a whole version
+  comes back, the text of the window is kept as a version, saved or not; if that fails,
+  nothing is replaced unless the person presses Restore Anyway. A line over the text then
+  offers Undo and History until the text changes or another file comes in front.
+- `POST /api/history` takes an optional `text`, the text of an open window: it is kept with
+  the byte order mark and the line endings of the file, and the file is not touched. Half a
+  character or anything but a string is refused (400 `text`).
+- A version can be named and opened as a copy beside the text. Failed builds are marked, a
+  failure to keep versions stands at the foot with Try Again, older pages come with Show
+  Older Versions, above 20 versions the older days are folded and the list can be narrowed to
+  named or built ones. Below 700 pixels the list opens from the tab.
+- What differs is found by `gui/web/js/historydiff.js`, which knows neither page nor server.
+  Constants, not settings: lines count as one changed line when half their words agree, and
+  fewer than three equal words between two changes are marked with them.
+- Gone: the hidden History panel with its two lanes and the dialog with a coloured diff,
+  which held sample data. The demo has four versions of its report instead.
+- A reviewer's findings, repaired before this commit: a choice changed while the text was
+  being kept brought back a mixture or another version; a slow file could be compared with
+  another one's versions; a double click after a version that could not be read put changes in
+  the wrong place; Undo did nothing in the plain text box; the line's Undo could take back
+  the typing in another file; Show Older Versions did nothing; a name being typed was lost when
+  the view closed; a part that went was said to be back.
+- Tests: `tests/test_web_history.py` (the comparison under node, among them 4,000 random
+  pairs whose changes are put back one by one and all at once), a test of `text` in
+  `tests/test_serve_history_keep.py`, and the page's own checks. Tried headless in Edge with
+  the demo and with a real server (a file with a byte order mark and Windows line endings, a
+  server that cannot keep the text), light, dark and narrow. At 1000 by 700 pixels two of the
+  page's checks fail, on the commit before as well. One test of
+  `tests/test_serve_history.py` depended on the tests before it and no longer does.
+- Not verified by hand, and not tried in the windows of the Mac and of Windows. Open: old PDFs
+  in the view, pictures and several files, changing the limit there, git, deletion for good.
+
+## v3.36.94 — 2026-12-30
+
+Pre-edit state: commit `a959cf13`.
+
+**History version names and failed studio builds in `.hst`.**
+
+- Added `PUT /api/history/name {"path": NAME, "id": ID, "name": TEXT}`
+  (`lib/pdfmd_serve/history.py`, `lib/pdfmd_serve/core.py`): names any version (copy,
+  commit or build), clears the name when `name` is empty, and for `id: "now"` keeps the
+  file on disk first as `POST /api/history` does before naming it, returning
+  `{"path", "version"}` with the exact item schema of `GET /api/history`. Names are
+  single-line, trimmed, in any script, with control characters refused (`400 name`); no
+  extra maximum-length limit is added because request bodies are already bounded by
+  `serve-max-request-mb`.
+- Stored version names (`# pdfmd-name ...`) and failed studio builds
+  (`# pdfmd-failed ...`) in the document's `.hst` (`lib/pdfmd_history/hst.py`), scoped per
+  document and filename (`doc=` via `automatic_tag` and `file=`) so shared backup folders
+  and same-stem files such as `a.md` and `a.tex` stay separate, written with the
+  document's permissions (keeping `0600` private files private), preserving every
+  unrelated hand-written line, BOM, line ending, extra field, comment and control byte
+  verbatim, and seeding a new `.backups/NAME.hst` from `NAME.unpacked/NAME.hst` without
+  modifying the unpacked file. Verified against `v3.36.62`'s `hst.py` (`ff747fd7`) that
+  older pdfmd versions read `.hst` without fault and preserve every name and failed-build
+  line verbatim when rewriting it.
+- Serialized every `.hst` read-modify-write — `set_version_name()`, `record_failed_build()`,
+  `add_entry()`, `record.write_history()`, `record.finish_history(False)`,
+  `--history-to-file`, `--history-to-notes` and `--merge-history -o` — under `hst.locked()`
+  (both Unix `fcntl.flock` and Windows `msvcrt.locking(LK_NBLCK)` never proceed without the
+  lock), with user-only setting `options.history-lock-seconds` (default 5; 0 = do not wait;
+  negative = wait as long as it takes; registered in `lib/pdfmd_setup/inventory.py` and
+  `registry.py`). `PUT /api/history/name` releases `studio.lock` before waiting on
+  `hst.locked()` so a held `.hst` lock never blocks `PUT /api/file` saves; when the wait
+  expires or a `.hst` is damaged, nothing is written over it and saves or builds go on with
+  `keeps.failed` (`locked`/`damaged`) or a `history-write`/`history-restore` warning.
+- A `.hst` that is a link is followed only when its target is a `.hst` too and lies in the
+  project (without one: in the folder of the link or of the document), and then keeps its own
+  permissions; any other link is refused with a warning and nothing is written. The same
+  holds for `NAME.unpacked/NAME.hst`, which is not read from outside. A new line is never
+  glued to a last line that has no line end. A version that is being named is not cleared by
+  a save that comes in between. When pdfmd's cache takes no lock file, the temporary folder
+  does. A copy such as `a.md.bak` beside `a.md` hides none of the versions of `a.md`.
+- Kept relative backup-folder paths in `copy_id()` (`lib/pdfmd_history/keep.py`) so named
+  copies in shared backup folders survive moving the whole project folder; exempted named
+  versions from `history-keep`, `backup.keep` (`lib/pdfmd_history/backups.py`) and
+  `history-keep-failed` counting and pruning (skipping pruning if `.hst` cannot be read); kept
+  named same-text copies visible in `GET /api/history` and `pdfmd --history --json`
+  (`lib/pdfmd_history/listing.py`); preserved `title` on unchanged `POST /api/history`
+  answers; prevented named failed builds from changing id when an older unnamed one is
+  trimmed; gave every version (including duplicate hand-written failed lines) a unique id so
+  pagination always terminates; excluded `.hst` and sibling-document snapshots (such as
+  `data.csv.md` beside `data.csv`) from snapshot scans; and enforced ASCII bounded-length
+  parsing for numbers and dates in `.hst`, copy names, query limits and `--history`
+  references.
+- Recorded failed studio builds (`POST /api/build` over HTTP in `lib/pdfmd_serve/jobs.py` and
+  one-shot `pdfmd --api POST /api/build` in `lib/pdfmd_serve/commands.py`) in `.hst` with when,
+  duration in seconds, the first error sentence, engine, error line when known, filename and
+  the copy kept before that build; builds stopped by the user are not recorded and terminal
+  `pdfmd FILE` is unchanged. Added user-only setting `options.history-keep-failed` (default
+  20; 0 = none recorded, negative = all stay) in `lib/pdfmd_setup/inventory.py` and
+  `registry.py`.
+- Blocked naming and failed-build recording in reader windows, protected `.mdz` archives,
+  unsaved text folders and outside-project paths with the same codes as `POST /api/history`;
+  turned read-only, held-lock timeout, folder, damaged non-UTF-8, escaping-symlink, disk-full
+  and invalid-setting `.hst` faults into structured `keeps.failed` reports without tracebacks
+  or stopping saves or builds.
+- Updated `docs/reference.md`, `docs/design/colophon.md`, `TODO.md` and
+  `docs/generated/settings.md`. `pdfmd.py` stays at 799 lines (only `PDFMD_VERSION` bumped);
+  startup module count unchanged (195).
+- Tests: added `tests/test_serve_history_names.py` (40 tests, including concurrent terminal
+  and server writers, moved shared-backup projects, mixed `a.md`/`a.tex`/`a.b.md`/`data.csv.md`
+  projects and all reviewer edge cases, also run without Pandoc) and extended
+  `tests/test_serve_history_keep.py`; ran `test_serve_history`, `test_serve_history_keep`,
+  `test_serve_history_names`, `test_history`, `test_partial_history`, `test_backup_keep`,
+  `test_setup`, `test_docs_consistency`, `test_wrap_changelog`, `test_encoding_guard`,
+  `test_gen_reference`, `test_old_python_syntax` and `test_diagnostic_ids` (plus the history
+  modules with `PATH=/usr/bin:/bin`). `test_serve_jobs`, `test_serve`, `test_mdz_write` and
+  `test_packaging` pass too. A reviewer read it twice. Not run on Windows, where the lock is
+  another one: tried there only through a stand-in.
+
+## v3.36.93a — 2026-12-30 — Colophon 0.6.62
+
+Pre-edit state: commit `a6950f68`.
+
+**Colophon searches the text and the live view as one**, with a sheet chooser (`Both`,
+`Only the Text`, `Only the Live View`), conservative place pairing across both sheets,
+live-view marks and ticks, and a combined match list.
+
+- Added `gui/web/js/findpairs.js` (pure functions, no DOM): indexes each live-view block's
+  laid-out text by `pdffind.js`'s rules with `normalize("NFKC")`, case folding (`Aa`),
+  whole words (`W`), and exact back-mapping to the original DOM pieces (covering Kazakh
+  letters and decomposed `й`). Aligns matches within each block-to-lines pair in order by
+  `CONTEXT_LETTERS` (10, a named constant; no sensible user knob) letters before and after
+  without markup, skips matches strictly inside comments, link destinations, tags and
+  attributes, and keeps unpaired places in text order with live-only places after their
+  block. 5,000 paired matches across both sheets run in 99.4 ms under Node (73 ms warm).
+- Extended `gui/web/js/find.js`'s worker protocol with block search so regular expressions
+  (`.*`) on live-view blocks always run in a worker under the same `findSeconds` time
+  limit as the text search, never in the page.
+- Updated `gui/web/js/findbar.js`, `gui/web/js/app.js`, `gui/web/css/app.css`,
+  `gui/web/index.html` and `gui/web/words/en.json` (synced to `fixtures/fixtures.js`):
+  added the upward 176 px sheet-chooser menu (28 px rows, resets to `Both` on open or
+  when a second sheet returns, holds while open, hidden with one sheet), counts of paired
+  places (`"2 of 4, only in the text"` / `", only in the live view"` with the suffix in
+  `--dim`), `"Not here"` with `"N in the live view"` / `"N in the text"` (opening the
+  other sheet beside it when only one is shown), mirror marks (`--ed-mirror` / `--mirror`,
+  and scrolling to the next block without marking for a comment), Replace disabled at
+  live-only places and omitted in `Only the Live View` (with Replace All showing the text
+  count), combined match list, CSS Custom Highlight API marks with temporary-span
+  fallback, live-view ticks on `#previewBody`, and count holding while the live view
+  re-renders while text search never waits. With only the text shown, or on a file
+  without a live view or a stopped/failed live view, nothing is rendered for the search
+  and the bar behaves as in Part A. Output PDF search and the standalone reader stay as
+  they are.
+- Updated `docs/design/colophon.md`, `gui/web/README.md`, `TODO.md` and `gui/web/js/selftest.js`.
+- Repaired in the review: a render that starts clears the clock of the one that waited; Next and
+  Replace go by the new text while the live view still renders; a click into the text takes the
+  search back there; the live view's ticks follow a change of the window's size; a row of the
+  list without a note ended in the word "null".
+- Tests: `tests/test_web.py` (pairing, workers, 5,000 matches, Kazakh letters) and the page's own
+  checks in Edge at 1400 and 1280 px, looked at in the light and the dark look and at 640 px. Not
+  tried in Safari, Firefox and the apps' own windows.
+
+## v3.36.93 — 2026-12-30 — Colophon 0.6.61
+
+Pre-edit state: commit `f6deec65`.
+
+**Automatic and explicit `.backups/` versions in the studio server.** `pdfmd --serve` and
+`pdfmd --api` now keep byte-for-byte copies of served text files in `.backups/` before
+periodic saves, before builds and on demand, using pdfmd's single backup mechanism.
+
+- Pre-save (`PUT /api/file`) keeps a copy before overwriting when no version exists yet,
+  or when the newest version is older than `history-minutes` (default 15; 0 = none by
+  time; negative = at every save) and the file on disk differs. Conflicts (409) and binary
+  files (415) keep nothing, and the saved file is still written once.
+- Pre-build (`POST /api/build` over HTTP and `--api`) keeps a copy of the document and its
+  parts when `history-before-build` (default on) is set and the file differs from its
+  newest version. Both settings are read from the user's own config only and apply to the
+  studio server, not `pdfmd FILE` in a terminal; when `backup:` is also on during a studio
+  build, one build keeps one copy, not two.
+- `POST /api/history {"path": NAME}` keeps the file as it lies on disk now and returns the
+  version (`kept: false` with the newest version when nothing differs). `keeps` in
+  `GET /api/history` and `pdfmd --history FILE --json` now carries `minutes`,
+  `beforeBuild` and `failed` beside `copies`, `keep` and `git`.
+- **A limit for the automatic copies alone.** They have a name of their own
+  (`report.md.20261230-014500.auto.bak`, whatever `backup.format` says). The newest
+  `history-keep` (50; 0 = none are made, negative = all stay) of a text stay, and the oldest
+  goes with a new one. A copy that the person or an older pdfmd made is never cleared by it.
+  When `history-warn-percent` (20) of the limit is left, the save or build that gets there
+  says so once (`keeps.warning`), and Colophon shows it. `keeps.automatic` has the numbers.
+- **Git leaves them out** by a `.gitignore` in the backup folder with a rule for the automatic
+  copies alone; a `.gitignore` that exists stays.
+- **Only names that can be nothing else count.** How old the newest version is, and what is
+  cleared, goes by the automatic names and pdfmd's own dated ones; a date in the document's own
+  name (`20260101-100000 note.md`) says nothing about its copies, `data.csv.md` no longer counts
+  as a copy of `data.csv`, and in a shared backup folder two texts of one name are told apart by
+  eight letters in the name of the copy. Unclear names cost one copy more, never one less. This
+  also puts `backup.keep` right for documents with a date in their name.
+- A wrong `backup` setting (`keep: banana`) is reported in `keeps.failed`; it stops neither the
+  save nor the build nor the list of versions. A `backup.format` with more than two codes that
+  can stand for anything (`%c`) is no longer tried on every name in the folder (five of them took
+  16 seconds): such copies are listed, but `backup.keep` does not clear them.
+- Copies are written with the document's permissions and are private until they have them; a
+  disk without hard links is written to in the plain way, whatever error it gives.
+- Shared atomic exclusive snapshot writing (`lib/pdfmd_history/record.py`,
+  `lib/pdfmd_history/keep.py`, `lib/pdfmd_history/backups.py`) never overwrites an
+  existing version under concurrent requests or two servers on one folder, clamps the
+  timestamp when the system clock moves backwards (with monotonic fallback for
+  `history-minutes`), preserves non-UTF-8 and CRLF bytes, and clears nothing whenever the
+  list of versions cannot be read cleanly.
+- Copy failures (disk full, permission denied, `.backups` as a file, symlink outside the
+  project) never stop saves or builds and report `keeps.failed` (`{code, message}`, null
+  when it works again) in save, build and `GET /api/history` answers. Nothing is kept in
+  the PDF reader window, protected `.mdz` archives, paths outside the project, or unsaved
+  text folders; opened `.mdz` copies travel into ordinary archive saves and stay out of
+  shared copies.
+- Save latency for a 1 MB text with 500 versions beside it: 6.64 ms median before,
+  11.49 ms median within `history-minutes` (zero backup reads), 13.05 ms median when
+  writing a new 1 MB copy.
+- Tests: `tests/test_serve_history_keep.py`, `tests/test_serve_history.py`,
+  `tests/test_history.py`, `tests/test_backup_keep.py`, `tests/test_backup_pdfs.py`,
+  `tests/test_backup_summary.py`, `tests/test_setup.py`, `tests/test_setup_folder.py`.
+  Not tried on Windows; the page does not call `POST /api/history` yet and does not show
+  `keeps.failed`.
+
+## v3.36.92 — 2026-12-30 — Colophon 0.6.60
+
+Pre-edit state: commit `1a671de1`.
+
+**The PDF reader has a print window of its own** (a contributor's pull request 42, merged
+as it is, and two repairs). Print shows the sheets as they will come out and sends the
+same PDF to the printer or to Save PDF, with the marks that are not saved yet; the file
+itself is not touched.
+
+- Paper A4 or Letter; all pages, this one, those with marks, or numbers such as `1-3, 5`; own marks
+  on or off.
+- Normal, 2 or 4 pages on a sheet, Booklet (filled up with empty pages after the choice of
+  pages), Cut up (the same page 2, 3 or 4 times) and Poster (four sheets, 10 mm overlap),
+  laid out with pypdf in `lib/pdfmd_serve/reader_print.py`.
+- Windows: the printers, their paper and whether they turn it are asked from the system. A printer
+  that prints one side only gets a test sheet once, then the fronts, "Put the stack back", and the
+  backs. A browser keeps its own dialog.
+- The reader's words in English, Russian and Kazakh, changed without loading the PDF again.
+
+The repairs:
+
+- **A scan stored as JPEG 2000 came out blank**, in the preview and so on paper: the print window
+  opened its PDF without telling pdf.js where the decoder lies. Reader and print window now share
+  one list of options (`AppPdf.source()`).
+- **A PDF that pypdf cannot lay out could not be printed at all**: one with a password,
+  one locked by its owner with AES where the `cryptography` package is missing, one with a
+  broken end. The window now says that the system can print it as it is, and "System
+  print…" does that, on Windows too.
+
+Tests: `tests/test_pdf_reader.py`; the node scripts `tests/reader-sides.cjs`,
+`tests/reader-browser.cjs` and the new `tests/reader-print.cjs` run from
+`tests/test_reader_browser.py` where Playwright is installed. The two repairs fail there
+before and pass now. Marks on turned pages looked at in pictures. Not verified: any real
+printer, Windows by hand, the Russian and Kazakh words.
+
+## v3.36.91a — 2026-12-30
+
+Pre-edit state: commit `b4df57a5`.
+
+**Three faults of the tests, found by GitHub's run on pull request 42.** None of them is a fault of
+the program.
+
+- `tests/test_colophon_installer.py` did not import `isolation_support`, which every test
+  module does before pdfmd.
+- `docs/generated/install.md` named git's source for the computer that generated the page, so it was
+  right on a Mac only. The row now names all three systems, as the rows for PDF tools do.
+- `tests/test_serve_programs.py`: the made-up download is 153 bytes as a gzip (Linux), 16
+  KB as a zip (Mac and Windows), and two tests send its first 1,024 bytes and then stall:
+  on Linux that was the whole file. The gzip is now stored without compression. The room
+  check looked for "cache" in a path that has no such word on Windows; it now asks pdfmd
+  for the cache folder.
+
+Checked on a Mac, the download tests also with Linux's form of the archive. Not run on Linux and
+Windows: the next run on GitHub does that.
+
+## v3.36.91 — 2026-12-30
+
+Pre-edit state: commit `c39f3108`.
+
+**`pdfmd --history FILE --json`, and the history over the server.** The versions that are kept
+today (copies, git commits, builds in the `.hst`) can be read as JSON, for the History panel of
+Colophon to come. Nothing here writes.
+
+- `pdfmd --history FILE --json [--history-all]`, `GET /api/history?path=NAME[&limit=N][&before=ID]`
+  and `GET /api/history/text?path=NAME&id=ID`: `docs/reference.md`, "JSON reports" and the
+  server's part. A version has a lasting id, its time with the offset, where it comes from, its
+  build and one line on what changed (a heading added or deleted, the heading over the largest
+  change, the title). No absolute path and no author of a commit is in an answer.
+- `serve-history-page` (50): versions in one page. `history-git-timeout` (20 s): one call of git;
+  0 = no git, a negative number = no limit.
+- git is asked only where a repository is, without a prompt or a pager, never in a stranger's
+  `.mdz`, not on a Mac without Apple's tools (its `git` there opens a dialog), and a repository's
+  own settings start no program for it. All versions of a file come from one running git: the
+  first page of 80 commits took 477 starts and 4.5 s before that, now 12 and 0.2 s.
+- Copies made in the same second, or after the clock went back, stay in their order in the plain
+  `--history` list too. A `.hst` with an impossible time no longer ends it in a traceback.
+- Tests: `tests/test_serve_history.py`, `tests/test_history.py`, `tests/test_serve.py`. Not tried
+  on Windows; the page does not use it yet.
+
+## v3.36.90a — 2026-12-30 — Colophon 0.6.59
+
+Pre-edit state: commit `728ef39c`.
+
+**Colophon's search bar moves to the bottom row**, in place of the status bar,
+44 px high (78 px with Replace), across the window, and in focus mode as well.
+
+- Added `--found`, `--found-now`, `--found-tick` and `--found-tick-now` for light and dark
+  appearances (`gui/web/css/app.css`, `gui/web/css/reader.css`), keeping `--ed-mirror` for
+  mirrored blocks and always using the light match colours on a PDF's white page.
+- Moved `#find` from `#editorPane` to the bottom grid area `stat`, hiding `#status` while
+  open and restoring it on Esc or Close; in focus mode, the first Esc closes only the bar
+  and emergency build or save notices stay visible while the bar is open.
+- Added match ticks at the right edge of the text (capped to one per pixel row so 5,000
+  matches stay fast), moved the match list to open upwards over the sheets up to 30 % of
+  the window, hid arrows, Replace and List when nothing is found, folded List below 640 px
+  and Replace below 540 px, aligned Tab order with screen order, and moved search words
+  into `gui/web/words/en.json` (synced into `fixtures/fixtures.js`).
+- Verified with Node-backed tests in `tests/test_web.py` (variables, layout, words,
+  5,000-match ticks, Kazakh and Russian text, failing regex and worker timeout, focus-mode
+  Esc and emergency notices) plus `test_web_setup`, `test_command_table`,
+  `test_syntax_table`, `test_docs_consistency`, `test_wrap_changelog`,
+  `test_encoding_guard`, `test_gen_reference`, `test_old_python_syntax` and
+  `test_diagnostic_ids`, and with the page's own checks in headless Edge
+  (`tests/test_page_selftest.py`). They found that List and Replace never folded away in a
+  narrow window, which is repaired. Not verified by hand on screen.
+
+## v3.36.90 — 2026-12-30
+
+Pre-edit state: commit `905d145e`.
+
+**`--restore` gives back the lines that name a document's own files.** `preamble: x.tex`,
+`lua-filter: f.lua`, `yaml:` or `metadata: more.yaml` (flat or grouped under `metadata:`, with
+`+` too) and `embed:` in the `pdfmd-options` of a document were gone after `--attach-source` or
+`--keep-source` and `--restore`. The files came back, the lines did not, so a file that no build
+finds by itself was not used any more.
+
+- Cause: embedding takes the names out, as the files' content is in the assembled text then, and
+  nothing wrote them down. The manifest keeps them now (`own_options`,
+  `lib/pdfmd_attach/own_options.py`), only when every file a line names is in the source under that
+  name; a place outside the document's folder is still not stored.
+  Nor is a way through another folder and back (`folder/../x.tex`), as that folder does not
+  travel with the document, or an `embed:` with a word pdfmd does not know.
+- `--restore` puts a line back only when the files it names came back in the same run and as what
+  the line calls them: a manifest may come from somebody else, and a Lua filter is code.
+- With these lines back, the front matter comes back as it was written, spacing included, where it
+  was rewritten before.
+- A PDF or text made by an earlier version does not have them; restoring it works as before.
+- Tests: `tests/test_attach.py`, ten spellings with and without comments, and made-up manifests.
+  Tried with a PDF, a kept Markdown file and a report; the restored document builds with its
+  preamble and filter. Of a chapter after the first nothing changes: its header is kept whole.
+
 ## v3.36.89d — 2026-12-29
 
 Pre-edit state: commit `2300ddcf`.

@@ -62,7 +62,8 @@ def _archive_for(asset_name: str, body: bytes) -> bytes:
         return buf.getvalue()
     mode = "w:xz" if asset_name.endswith(".tar.xz") else "w:gz"
     member = "typst-x/typst" if "typst" in asset_name else ("tectonic" if "tectonic" in asset_name else "pandoc-3.15/bin/pandoc")
-    with tarfile.open(fileobj=buf, mode=mode) as tf:
+    # A gzip of the repeated filler is 153 bytes, less than the tests' first piece of a download: stored, as in the zip above.
+    with tarfile.open(fileobj=buf, mode=mode, **({"compresslevel": 0} if mode == "w:gz" else {})) as tf:
         ti = tarfile.TarInfo(member)
         ti.size = len(body)
         ti.mode = 0o755
@@ -410,9 +411,10 @@ class ServeProgramsRoutesTests(unittest.TestCase):
         self.assertEqual(ans["code"], "occupied")
 
         # 4. Separate-filesystem cache vs target room check: cache disk too small for archive -> 507
-        (self.root / "cache").mkdir(parents=True, exist_ok=True)
+        cache = pdfmd.cache_root()        # its path has no "cache" in it on Windows
+        cache.mkdir(parents=True, exist_ok=True)
         def fake_disk(path):
-            if "cache" in str(path):
+            if Path(path) == cache or cache in Path(path).parents:
                 return mock.Mock(total=100_000, used=99_000, free=1_000)
             return mock.Mock(total=10_000_000_000, used=1_000, free=9_000_000_000)
 

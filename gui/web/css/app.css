@@ -4,10 +4,13 @@
   color-scheme: light;
   --bg: #ffffff; --bg2: #eeeef0; --fg: #1d1d1f; --dim: #6a6a70; --line: #dedee2; --accent: #0a64d8; --accent-fg: #fff;
   --hover: rgba(0,0,0,.06); --active: rgba(10,100,216,.12); --warn: #b25e00; --bad: #c4261d; --good: #1b7f3a;
-  --add: #e6f6e9; --del: #fde8e6;
+  --add: #e6f6e9; --del: #fde8e6; --ribbon: #b8443b;
   --ed-bg: #ffffff; --ed-fg: #1d1d1f; --ed-dim: #8a8a90; --ed-line: rgba(0,0,0,.04); --ed-sel: rgba(10,100,216,.22);
   --ed-head: #0b4aa8; --ed-link: #0a64d8; --ed-code: #a1345b; --ed-mirror: rgba(255,196,0,.35); --ed-size: 13.5px; --chosen: rgba(0,0,0,.075); --raised: #ffffff;
   --pv-bg: var(--ed-bg); --pv-fg: #1d1d1f; --mirror: rgba(255,196,0,.28);
+  --found: #ffe98c; --found-now: #ffb266; --found-tick: #f0b400; --found-tick-now: #f07800;
+  --found-light: #ffe98c; --found-now-light: #ffb266; --found-tick-light: #f0b400; --found-tick-now-light: #f07800;
+  --found-tick-dark: #c79a1a; --found-tick-now-dark: #f08a2c;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --r: 7px; --sheet: 11px; --gap: 7px; --foot: 10px; --fade: 24px; --bar: 36px; --side: 240px; --split: 50%;
 }
@@ -15,10 +18,11 @@
   color-scheme: dark;
   --bg: #2a2a2a; --bg2: #1d1d1e; --fg: #e6e6e6; --dim: #a0a0a0; --line: #353537; --accent: #4c9aff; --accent-fg: #06101e;
   --hover: rgba(255,255,255,.07); --active: rgba(76,154,255,.18); --warn: #e8a24a; --bad: #ff6b60; --good: #5bd17a;
-  --add: #1d3324; --del: #3a2222;
+  --add: #1d3324; --del: #3a2222; --ribbon: #e28b82;
   --ed-bg: #2a2a2a; --ed-fg: #e6e6e8; --ed-dim: #7c7c84; --ed-line: rgba(255,255,255,.05); --ed-sel: rgba(76,154,255,.3);
   --ed-head: #7db4ff; --ed-link: #6fb0ff; --ed-code: #f08fb0; --ed-mirror: rgba(255,196,0,.28);
   --pv-fg: #e6e6e6; --mirror: rgba(255,196,0,.22); --chosen: rgba(255,255,255,.1); --raised: #4b4b4e;
+  --found: #6b5a1c; --found-now: #a85a10; --found-tick: #c79a1a; --found-tick-now: #f08a2c;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* a rule with its own display (#viewer) would show it again, empty but taking room */
@@ -90,11 +94,18 @@ body.first-tab:not([data-side=off]) #mdzBar { border-top-left-radius: 0; } body[
 .codeFiles { max-height: 40vh; margin-top: 8px; overflow: auto; } .codeFiles pre { margin: 4px 0 8px; padding: 6px 8px; background: var(--bg2); border-radius: var(--r); font: 11.5px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 #editorPane { grid-column: 1; } #splitWork { grid-column: 2; } #previewPane { grid-column: 3; } /* named, else what is left moves into the first column when another is hidden */
 #status { grid-area: stat; display: flex; gap: 14px; align-items: center; padding: 0 10px; background: var(--bg2); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+#app:has(#find:not([hidden])) { grid-template-rows: var(--bar) minmax(0, 1fr) auto; }
+#app:has(#find:not([hidden])) #status { display: none; }
 
 body[data-layout=editor] #work { grid-template-columns: minmax(0,1fr) 0 0; } body[data-layout=editor] #previewPane, body[data-layout=editor] #splitWork { display: none; }
 body[data-layout=preview] #work { grid-template-columns: 0 0 minmax(0,1fr); } body[data-layout=preview] #editorPane, body[data-layout=preview] #splitWork { display: none; }
 body[data-layout=focus] #work { grid-template-columns: minmax(0,1fr) 0 0; } body[data-layout=focus] #previewPane, body[data-layout=focus] #splitWork { display: none; }
 body[data-layout=focus] #app, body.preview-only #app { grid-template-columns: 0 0 minmax(0,1fr); grid-template-rows: 0 minmax(0,1fr) 0; } body.preview-only #app { grid-template-rows: var(--bar) minmax(0,1fr) 0; } body.preview-only #topbar, body.preview-only #workHead { grid-template-columns: minmax(0,1fr) !important; }
+body[data-layout=focus] #app:has(#find:not([hidden])) { grid-template-rows: 0 minmax(0, 1fr) auto; }
+body[data-layout=focus][data-focus-button=on] #app:has(#find:not([hidden])) #leaveFocus { bottom: 54px; }
+body[data-layout=focus][data-focus-button=on] #app:has(#find:not([hidden]) .replaceRow:not([hidden])) #leaveFocus { bottom: 88px; }
+body:has(#find:not([hidden])) #toast { bottom: 54px; }
+body:has(#find:not([hidden]) .replaceRow:not([hidden])) #toast { bottom: 88px; }
 body[data-layout=focus] #topbar, body[data-layout=focus] #sidebar, body[data-layout=focus] #status, body[data-layout=focus] #splitSide { display: none; }
 body[data-layout=focus] #work, body.preview-only #work { padding-right: 0; } body[data-layout=focus] #editorPane, body.preview-only #previewPane { border-radius: 0; } body.preview-only #workHead { padding-right: 0; }
 body[data-layout=focus] #editor { max-width: 760px; margin: 0 auto; width: 100%; }
@@ -141,18 +152,56 @@ body:not([data-layout=split]) #viewSeg .tab.on { align-self: center; height: 26p
 /* The Mac's window: the bar is its title bar (`appFrame` in app.js). It leaves room for the window's buttons and drags the window; in focus mode a strip of the text's colour is left for them. */
 body.framed #topbar { -webkit-user-select: none; user-select: none; } body.framed #sideHead { padding-left: max(8px, var(--frame-left, 0px)); } body.framed #resultHead { padding-right: max(1px, var(--frame-right, 0px) - var(--gap)); }
 body.framed[data-layout=focus] #app { grid-template-rows: var(--bar) minmax(0, 1fr) 0; }
+body.framed[data-layout=focus] #app:has(#find:not([hidden])) { grid-template-rows: var(--bar) minmax(0, 1fr) auto; }
 body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg); } body.framed[data-layout=focus] #topbar > * { visibility: hidden; }
-#find { container-type: inline-size; padding: 5px 8px; border-bottom: 1px solid var(--line); background: var(--bg2); }
-#find .row { position: static; margin: 0; padding: 0; cursor: default; background: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) 258px; gap: 4px 6px; align-items: start; } #find .row + .row { margin-top: 4px; } #find .frame { grid-column: 2; }
-#find .frame { display: flex; align-items: flex-start; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); } #find .frame:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; } #find .frame:has([aria-invalid=true]) { border-color: var(--bad); }
-#find textarea { flex: 1; min-width: 0; resize: none; border: 0; background: none; outline: none; font: 12.5px/18px var(--mono); padding: 3px 7px; white-space: pre; overflow: auto; scrollbar-width: none; }
-#find .keys { display: flex; align-items: center; } #findSays { flex: 1; min-width: 0; text-align: right; padding-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; } #find .row:has([aria-invalid=true]) #findSays { color: var(--bad); }
-#find button { flex: none; height: 26px; min-width: 26px; padding: 0 7px; } #findMore { min-width: 0; padding: 0; } #find .frame button { height: 20px; min-width: 24px; margin: 2px 2px 0 0; padding: 0 4px; border-radius: 4px; font: 12px var(--mono); color: var(--dim); } #find [aria-pressed=true] { background: var(--active); color: var(--accent); }
-@container (max-width: 470px) { #find .row { grid-template-columns: 22px minmax(0, 1fr); } #find .keys { grid-column: 2; flex-wrap: wrap; } #findSays { flex: 1 0 100%; text-align: left; min-height: 18px; } }      /* a narrow pane: the buttons stand under their field */
-#findRows { max-height: 30vh; overflow: auto; margin: 6px -8px -5px; border-top: 1px solid var(--line); background: var(--bg); } #findRows .hit { display: flex; gap: 10px; padding: 2px 10px; cursor: pointer; font: 12px/18px var(--mono); }
-#findRows .hit:hover { background: var(--hover); } #findRows .hit[aria-selected=true] { background: var(--active); } #findRows .no { flex: none; width: 4em; text-align: right; color: var(--dim); } #findRows .said { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-#findRows mark { background: var(--ed-mirror); color: inherit; border-radius: 2px; } #findRows .rest { padding: 4px 10px; }
-#editor { flex: 1; min-height: 0; overflow: hidden; background: var(--ed-bg); }
+#find { grid-area: stat; position: relative; z-index: 15; container-type: inline-size; padding: 8px var(--gap); background: var(--bg2); }
+#find .row { position: static; min-height: 0; margin: 0; padding: 0; border-radius: 0; cursor: default; background: none; display: flex; align-items: flex-start; gap: 9px; }
+#find .row:hover { background: none; }
+#find .row + .row { margin-top: 6px; }
+#find .frame { flex: 0 100 360px; width: 360px; min-width: 170px; min-height: 28px; display: flex; align-items: flex-start; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); }
+#find .frame:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#find .frame:has([aria-invalid=true]) { border-color: var(--bad); box-shadow: none; }
+#find .frame:focus-within:has([aria-invalid=true]) { box-shadow: inset 0 0 0 1px var(--bad); }
+#find .frame > .i { margin: 5px 0 0 7px; color: var(--dim); }
+#find textarea { display: block; flex: 1; min-width: 0; resize: none; border: 0; background: none; outline: none; font: 13px/20px var(--sans); padding: 3px 6px; white-space: pre; overflow: auto; scrollbar-width: none; }
+#find .frame button { flex: none; height: 20px; min-width: 24px; margin: 3px 2px 0 0; padding: 0 4px; border-radius: 4px; font: 12px var(--mono); color: var(--dim); }
+#find .frame button:last-child { margin-right: 3px; }
+#find .frame button[aria-pressed=true] { background: var(--active); color: var(--accent); }
+#find .scopeWrap { position: relative; flex: none; margin-left: -2px; }
+#findScope { flex: none; height: 28px; padding: 0 6px 0 8px; display: inline-flex; align-items: center; gap: 3px; border-radius: var(--r); font-size: 13px; white-space: nowrap; color: var(--fg); }
+#findScope .i { color: var(--dim); }
+#findScope[aria-expanded=true] { background: var(--chosen); }
+#findScopeMenu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; width: 176px; padding: 4px; border: 1px solid var(--line); border-radius: var(--sheet); background: var(--bg); box-shadow: 0 8px 28px color-mix(in srgb, var(--fg) 18%, transparent); }
+#findScopeMenu button { position: relative; width: 100%; height: 28px; padding: 0 10px 0 28px; display: flex; align-items: center; border-radius: var(--r); font-size: 13px; text-align: left; color: var(--fg); white-space: nowrap; }
+#findScopeMenu button:hover, #findScopeMenu button:focus-visible { background: var(--hover); }
+#findScopeMenu button .i-check { position: absolute; left: 7px; color: var(--fg); visibility: hidden; }
+#findScopeMenu button[aria-checked=true] .i-check { visibility: visible; }
+#find .statusWrap { flex: 1 .001 auto; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 9px; }
+#findSays { flex: 0 1 auto; min-width: 0; font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#findOther { flex: none; height: 28px; padding: 0 11px; white-space: nowrap; }
+#find .row:has([aria-invalid=true]) #findSays { color: var(--bad); }
+#find .keys, #find .actions { flex: none; display: flex; align-items: center; gap: 4px; }
+#find .keys button { flex: none; height: 28px; min-width: 26px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r); }
+#find .keys button.icon { width: 26px; padding: 0; }
+#find .keys button[aria-pressed=true] { background: var(--chosen); color: var(--fg); }
+#find .actions .btn { height: 28px; padding: 0 12px; white-space: nowrap; }
+/* measured inside the bar's edges, 14 less than the window: List goes below 640, Replace below 540 */
+@container (max-width: 625px) { #find #findList { display: none; } }
+@container (max-width: 525px) { #find #findMore { display: none; } #find .replaceRow { flex-wrap: wrap; } }
+#findRows { position: absolute; left: var(--gap); right: var(--gap); bottom: 100%; z-index: 15; max-height: 30vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--sheet); background: var(--bg); box-shadow: 0 -4px 20px color-mix(in srgb, var(--fg) 14%, transparent); }
+#findRows .hit { display: flex; gap: 10px; padding: 3px 10px; cursor: pointer; font: 12px/18px var(--mono); }
+#findRows .hit:hover { background: var(--hover); } #findRows .hit[aria-selected=true] { background: var(--active); } #findRows .no { flex: none; width: 4em; text-align: right; color: var(--dim); } #findRows .said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; } #findRows .where { flex: none; font: 12px/18px var(--sans); color: var(--dim); white-space: nowrap; }
+#findRows mark { background: var(--found); color: inherit; border-radius: 2px; } #findRows .hit[aria-selected=true] mark { background: var(--found-now); } #findRows .rest { padding: 4px 10px; }
+#editor { flex: 1; min-height: 0; overflow: hidden; background: var(--ed-bg); position: relative; }
+#editor .cm-found { background-color: var(--found); border-radius: 2px; }
+#editor .cm-found.cm-found-now { background-color: var(--found-now); box-shadow: none; }
+::highlight(colophon-found) { background-color: var(--found); }
+::highlight(colophon-found-now) { background-color: var(--found-now); }
+#live .liveFound { background: var(--found); color: inherit; border-radius: 2px; }
+#live .liveFound.now { background: var(--found-now); }
+.findTicks { position: absolute; top: 0; bottom: 0; right: 3px; width: 8px; pointer-events: none; z-index: 4; }
+.findTicks i { position: absolute; left: 0; width: 8px; height: 3px; border-radius: 1.5px; background: var(--found-tick); }
+.findTicks i.now { background: var(--found-tick-now); z-index: 1; }
 #editor textarea.plain { width: 100%; height: 100%; border: 0; border-radius: 0; resize: none; padding: 10px 14px; background: var(--ed-bg); color: var(--ed-fg); font: var(--ed-size)/1.55 var(--mono); tab-size: 4; }
 #editor textarea.plain:focus { outline: none; }
 #viewer { flex: 1; min-height: 0; overflow: auto; background: var(--ed-bg); display: flex; align-items: flex-start; justify-content: center; padding: 12px; }
@@ -167,7 +216,9 @@ body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg)
 @container pdf-box (max-width: 410px) { .pdfBar:not([data-tool]):has(.swatches button:enabled) .zoom { display: none; } }
 .pdfBar input.pageNo { width: 44px; height: 24px; padding: 0 4px; font-size: 12px; } .pdfFind { display: flex; flex: none; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--line); background: var(--bg2); } .pdfFind input { flex: 1; min-width: 60px; max-width: 320px; }
 .pdfFind span { min-width: 74px; margin: 0 4px; font-variant-numeric: tabular-nums; } .pdfFind button { min-width: 26px; height: 26px; padding: 0 7px; } .pdfFind button:last-child { margin-left: auto; }
-.pdfFound { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; } .pdfFound i { position: absolute; border-radius: 1px; background: rgba(255,205,0,.45); } .pdfFound i.now { background: rgba(255,130,0,.75); }
+.pdfFound { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+:root[data-look="dark"] .pdfFound, .reader.readerDark .pdfFound { --found: var(--found-light); --found-now: var(--found-now-light); }
+.pdfFound i { position: absolute; border-radius: 2px; background: var(--found); } .pdfFound i.now { background: var(--found-now); }
 #printFrame { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 .pdfSays { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--bg2); font-size: 12.5px; } .pdfSays span { flex: 1 1 240px; }
 .pdfBody { flex: 1; min-height: 0; position: relative; } .pdfPages { position: absolute; inset: 0; overflow: auto scroll; overflow-anchor: none; padding: 12px; background: var(--hover); outline: none; }
@@ -211,7 +262,7 @@ body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg)
 #live #title-block-header h1 { border: 0; }
 #live #title-block-header p { margin: .25em 0; }
 .project-start:not([hidden]) { flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 8px; padding: 16px; background: var(--ed-bg); color: var(--ed-fg); text-align: center; }
-.project-start:not([hidden]) ~ #noFile, .project-start:not([hidden]) ~ #editor, .project-start:not([hidden]) ~ #find, body[data-file=off] #editor { display: none; }
+.project-start:not([hidden]) ~ #noFile, .project-start:not([hidden]) ~ #editor, body[data-file=off] #editor, body[data-file=off] #find { display: none; }
 body[data-file=off] #status > :not(.grow, #stBuild, #stCore) { visibility: hidden; }
 #outsideNotice:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: .5em; padding: .5em; border-bottom: 1px solid var(--line); }
 #live code { font: .85em var(--mono); background: var(--bg2); padding: 1px 4px; border-radius: 3px; } #live pre { background: var(--bg2); padding: 10px 12px; border-radius: var(--r); overflow: auto; }

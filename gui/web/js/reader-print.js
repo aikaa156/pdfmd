@@ -1,6 +1,6 @@
 // The dialog owns one revision. Replacing it invalidates all outstanding renders.
 "use strict";
-window.readerPrint = function ({ el, viewer, store, download, current, t, close }) {
+window.readerPrint = function ({ el, viewer, store, download, current, t, close, original }) {
   const icons = {
     normal: '<svg viewBox="0 0 57 40" width="57" height="40" aria-hidden="true"><g transform="translate(16 2)"><rect width="25" height="34" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.1"/><path d="M5 4h15" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 8h15" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 12h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 16h15" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 20h15" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 24h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M5 28h15" stroke="currentColor" stroke-width=".9" opacity=".45"/></g></svg>',
     two: '<svg viewBox="0 0 57 40" width="57" height="40" aria-hidden="true"><rect x="7" y="5" width="43" height="29" rx="1.5" fill="#fff" stroke="currentColor" stroke-width="1.1"/><g transform="translate(11 9)"><rect width="15" height="21" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.1"/><path d="M3 4h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 8h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 12h5.3999999999999995" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 16h9" stroke="currentColor" stroke-width=".9" opacity=".45"/></g><g transform="translate(31 9)"><rect width="15" height="21" rx="1.2" fill="#fff" stroke="currentColor" stroke-width="1.1"/><path d="M3 4h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 8h9" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 12h5.3999999999999995" stroke="currentColor" stroke-width=".9" opacity=".45"/><path d="M3 16h9" stroke="currentColor" stroke-width=".9" opacity=".45"/></g></svg>',
@@ -64,7 +64,9 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
   marks.type = "checkbox"; marks.checked = true; toggle.append(marks);
   const message = el("div", "sheetError"); message.setAttribute("role", "alert");
   const footer = el("footer", ""), output = button(save, () => { download(snapshot); exit(); });
+  let unready = false;        // the server cannot lay this PDF out (a password, a broken end): the system prints it as it is
   const print = button(system, () => {
+    if (unready) { exit(); original(); return; }
     const frame = el("iframe", ""), url = URL.createObjectURL(snapshot);
     frame.hidden = true;
     frame.onload = () => frame.contentWindow.print();
@@ -93,7 +95,7 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
       const blob = await viewer.sheets({ layout, repeat:Number(repeat.value), paper: paper.value, marks: marks.checked, pages: selection });
       const data = await blob.arrayBuffer();
       if (id !== version) return;
-      task = window.pdfjs.getDocument({ data, isEvalSupported:false, useWasm:false });
+      task = window.pdfjs.getDocument(window.AppPdf.source(data));
       const pdf = await task.promise;
       if (id !== version) return;
       preview.replaceChildren();
@@ -134,12 +136,15 @@ window.readerPrint = function ({ el, viewer, store, download, current, t, close 
   }
   function fail(id, error) {
     if (id !== version || error.name === "RenderingCancelledException") return;
-    clear(); message.textContent = error.code === "pages" ?
+    clear();
+    unready = !["pages", "conflict", "print"].includes(error.code) || error.status === 422;
+    if (unready) print.hidden = print.disabled = false;
+    message.textContent = unready ? failure + " " + t("The system can print it as it is.") : error.code === "pages" ?
       t(error.message.startsWith("Choose pages") ? "Choose pages from 1 to {count}." : error.message, viewer.pages.length) :
       error.code === "conflict" ? t("The file changed. Reopen it to continue.") : failure;
   }
   function update() {
-    clear(); message.textContent = ""; preview.textContent = loading; preview.scrollTop = 0;
+    clear(); unready = false; print.hidden = !!device; message.textContent = ""; preview.textContent = loading; preview.scrollTop = 0;
     timer = setTimeout(render, mode === numbers ? 180 : 0, version);
   }
   range.oninput = marks.onchange = update;

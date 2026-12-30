@@ -455,6 +455,14 @@ Not built: repairs. Seen on 25 December 2026 while other faults were repaired; r
   what pdfmd wrote, by the build records, is no empty chapter folder for `-r`. `-i` counts in a batch. `doc#section --stop-at markdown` writes the section
   and not its whole part. A link that leads nowhere is named as one where a metadata file is looked for; a preamble or a `.pdfmd/config.yaml` that is
   such a link is passed over without a word, as before.
+- Repaired in 3.36.90: `preamble:`, `lua-filter:`, `yaml:` or `metadata:` and `embed:` in a document's own `pdfmd-options` were gone after `--attach-source` or `--keep-source` and
+  `--restore`. The manifest keeps them as `own_options` (`lib/pdfmd_attach/own_options.py`): only a line whose files are all in the source, and `--restore` puts back only one whose files
+  it has written itself. A file from outside the document's folder keeps its place under `NAME.unpacked/`, where a build finds it without the line.
+- Open, the same with and without 3.36.90: `embed: {lua: ref}` writes a filter's full path into the kept source; `embed: {lua: off}` with a named `lua-filter:` restores a document that
+  names a filter it did not carry, so it does not build; of two files with one name in two folders the second goes to `NAME.unpacked/` and its line stays lost.
+- Open, small: `embedded: 123` in an assembled file, a path setting with a NUL character, and a cyclic YAML value with `--verbose` end in a traceback; so may a document that is no
+  UTF-8 (`frontmatter_value()`, read in the code only). `title: !!int foo` in a metadata file goes into a shared copy although Pandoc refuses it. `--share` says "matches" when LaTeX
+  failed in both builds and Typst lost the same command in both. A failed build calls a kept file of the person's "from an earlier build".
 - `--attach-source` and a picture outside the document's folder: named in a note, not stored, so a restored copy lacks it.
   Data files of a sibling folder are stored. The files that a macro names are found since 3.35.226 through the engine's own
   list (lib/pdfmd_attach/opened.py: LaTeX's `-recorder`, Tectonic's `--makefile-rules`, Typst's `--deps`). Left: WeasyPrint,

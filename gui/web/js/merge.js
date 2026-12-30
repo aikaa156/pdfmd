@@ -151,5 +151,5 @@
     copy(M.key.length); taken(lines.length);
     return out;
   }
-  root.AppMerge = { merge };
+  root.AppMerge = { merge, same };
 })(typeof window === "undefined" ? globalThis : window);

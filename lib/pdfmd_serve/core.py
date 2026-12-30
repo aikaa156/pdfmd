@@ -363,7 +363,9 @@ class Core:
                  heading_ids: Optional[Callable] = None,
                  max_files: int | None = None, max_file_bytes: int | None = None, max_picture_bytes: int | None = None, picture_seconds: float | None = None,
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
-                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None):
+                 tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
+                 history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
+                 history_keep_failed: object = ...):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -405,6 +407,13 @@ class Core:
         self.opened_main: str | None = None     # the main document since the folder was opened
         self.opened_why = ""
         self.program_jobs = None                # background program download queue (programs.py)
+        self.history_page = history_page        # default page size for GET /api/history (None: all)
+        self.history_minutes = history_minutes  # default period (minutes) for pre-save versions (... reads user config)
+        self.history_before_build = history_before_build  # pre-build versions (... reads user config)
+        self.history_keep_failed = history_keep_failed    # failed builds kept in .hst (... reads user config)
+        self.history_cache = None               # in-memory history metadata/change cache (history.py)
+        self.history_failures: dict[str, dict[str, str]] = {}  # last copy failure per project file (keeps.failed)
+        self.history_last_mono: dict[str, float] = {}          # monotonic timestamp of last version kept per file
 
     # ---- dispatch ---------------------------------------------------------------------------------------------------------------
 
@@ -429,8 +438,9 @@ class Core:
                 if handler is None:
                     raise ApiError(405, "method", f"/api/job/ID answers {', '.join(sorted(JOB_METHODS))}, not {route[0]}")
             excerpt = EXCERPT_ROUTES.get(route)
-            if handler is None and excerpt is None:
-                known = {m for (m, p) in ROUTES.keys() | EXCERPT_ROUTES.keys() if p == route[1]}
+            history_action = HISTORY_ROUTES.get(route)
+            if handler is None and excerpt is None and history_action is None:
+                known = {m for (m, p) in ROUTES.keys() | EXCERPT_ROUTES.keys() | HISTORY_ROUTES.keys() if p == route[1]}
                 if known:
                     raise ApiError(405, "method", f"{route[1]} answers {', '.join(sorted(known))}, not {route[0]}")
                 raise ApiError(404, "no_route", f"no such endpoint: {route[0]} {route[1]}")
@@ -441,6 +451,11 @@ class Core:
             if excerpt is not None:
                 from pdfmd_excerpts.api import dispatch
                 status, answer = dispatch(self, excerpt, query, body or {}, range_header)
+                if not isinstance(answer, dict):
+                    return status, answer
+            elif history_action is not None:
+                from . import history
+                status, answer = getattr(history, history_action)(self, query, body or {})
                 if not isinstance(answer, dict):
                     return status, answer
             else:
@@ -726,10 +741,12 @@ class Core:
             else:
                 form = {"encoding": encoding or body.get("encoding"), "lineEnding": convert or body.get("lineEnding")}
                 data = file_bytes(text, form)            # its bytes say nothing about the text that takes their place
+            from . import history as serve_history
+            keeps = serve_history.keep_before_save(self, path, name, old)
             with writing(name):
                 self.write_bytes(path, data)
             return 200, {"path": name, "encoding": "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8", **line_ends(data),
-                         "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data)}
+                         "mtime": str(path.stat().st_mtime_ns), "hash": content_hash(data), "keeps": keeps}
 
     def create_file(self, query: dict, body: dict) -> tuple[int, dict]:
         path, name = self.resolve(body.get("path"))
@@ -839,8 +856,23 @@ class Core:
         if self.build_command is None:
             raise ApiError(501, "no_build", "this server cannot build")
         source, engine, export = self.build_request(body)
+        from . import history as serve_history
         from .jobs import Job
-        return self.start_job(lambda: Job(self.build_command(source, engine, **export), self.root, self._name_of))
+
+        def begin():
+            keeps, built_version = serve_history.prepare_build(self, source)
+            return Job(
+                self.build_command(source, engine, **export),
+                self.root,
+                self._name_of,
+                keeps=keeps,
+                on_end=lambda answer, elapsed: serve_history.record_failed_build(
+                    self, source, answer, elapsed=elapsed, engine=engine, version_id=built_version, keeps=keeps,
+                ),
+            )
+
+        status, answer = self.start_job(begin)
+        return status, {**answer, "keeps": self.job.keeps}
 
     def start_job(self, begin: Callable) -> tuple[int, dict]:
         """`begin()` starts the job, unless one runs. A copy for sharing has a code of its own: a page goes on with a build that runs, never with a copy."""
@@ -1260,6 +1292,13 @@ EXCERPT_ROUTES = {
     ("POST", "/api/excerpts/sources"): "add_source",
     ("GET", "/api/excerpts/check"): "check",
     ("GET", "/api/source"): "source",
+}
+
+HISTORY_ROUTES = {
+    ("GET", "/api/history"): "list_versions",
+    ("POST", "/api/history"): "keep_now",
+    ("PUT", "/api/history/name"): "name_version",
+    ("GET", "/api/history/text"): "version_text",
 }
 
 

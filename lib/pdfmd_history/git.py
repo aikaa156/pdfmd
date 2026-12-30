@@ -1,13 +1,34 @@
 """What a document's history needs from git, when it is in a repository (the repository may be a folder or three above
 the document): its commits, a file as it was at one, and where it stands now. Every function says "no" quietly --
-None or an empty list -- when git is missing, the file is not tracked, or anything else goes wrong."""
+None or an empty list -- when git is missing, the file is not tracked, or anything else goes wrong.
+
+Git is started only when a repository marker (`.git` or `GIT_DIR`) exists, never in a held `.mdz`, never on macOS
+when `/usr/bin/git` is an uninstalled Apple Command Line Tools stub, always with `--no-pager`, `stdin=DEVNULL`,
+prompting disabled and a configurable timeout (`history-git-timeout`)."""
 
 from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
+
+# Default of the setting `history-git-timeout` (seconds): 0 disables git in history; negative means no limit.
+GIT_TIMEOUT = 20
+
+_NO_PROMPT_ENV = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_PAGER": "cat",
+    "GIT_ASKPASS": "",
+    "SSH_ASKPASS": "",
+    "GCM_INTERACTIVE": "never",
+}
+
+
+# A repository's own settings may name a program (a signature checker for `log`, a file monitor). Reading a history starts none of them.
+_NO_PROGRAMS = ("-c", "log.showSignature=false", "-c", "core.fsmonitor=false")
+_TOOLS_THERE: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -28,24 +49,101 @@ def _held(folder: Path) -> bool:
     return asks_no_git(folder)
 
 
+def _has_repository_marker(folder: Path) -> bool:
+    """Fast filesystem check: True only when `.git` exists in `folder` or an ancestor, or `GIT_DIR` is set."""
+    if os.environ.get("GIT_DIR"):
+        return True
+    try:
+        current = folder.resolve()
+    except OSError:
+        current = folder
+    for candidate in (current, *current.parents):
+        try:
+            if os.path.lexists(candidate / ".git"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _git_timeout(timeout: int | float | None) -> tuple[bool, float | None]:
+    """Return `(allowed, timeout_seconds)` from `timeout` or the `history-git-timeout` setting."""
+    value = timeout
+    if value is None:
+        from pdfmd_base import bound, core
+
+        if bound() is not None:
+            raw = core.config_options().get("history-git-timeout")
+            parsed = core.option_flag_number(raw)
+            value = GIT_TIMEOUT if parsed is None else parsed
+        else:
+            value = GIT_TIMEOUT
+    if value == 0:
+        return False, None
+    if value < 0 or value == float("inf"):
+        return True, None
+    return True, float(value)
+
+
 def _find_git() -> str | None:
     from pdfmd_base import bound, core
+    from pdfmd_engines.tools import is_macos_clt_stub, macos_clt_installed, which
 
-    if bound() is not None:
-        return core.which("git")
-    from pdfmd_engines.tools import which
-    return which("git")
+    executable = core.which("git") if bound() is not None else which("git")
+    if executable is not None and executable not in _TOOLS_THERE and is_macos_clt_stub(executable):
+        if not macos_clt_installed():
+            return None
+        _TOOLS_THERE.add(executable)                 # only the yes is kept: the tools may be installed while a server runs
+    return executable
 
 
-def _git(folder: Path, *arguments: str, timeout: int = 20) -> subprocess.CompletedProcess | None:
-    executable = _find_git()
-    if executable is None or _held(folder):
+def _call(folder: Path, timeout: int | float | None) -> tuple[list[str], dict, float | None] | None:
+    """How git is started for `folder`: the command's beginning, the environment and the seconds one answer may take; None when it is not to be started."""
+    if _held(folder) or not _has_repository_marker(folder):
         return None
+    allowed, limit = _git_timeout(timeout)
+    executable = _find_git() if allowed else None
+    if executable is None:
+        return None
+    return [executable, "--no-pager", *_NO_PROGRAMS, "-C", str(folder)], {**os.environ, **_NO_PROMPT_ENV}, limit
+
+
+def _git(folder: Path, *arguments: str, timeout: int | float | None = None, text: bool = True) -> subprocess.CompletedProcess | None:
+    call = _call(folder, timeout)
+    if call is None:
+        return None
+    command, env, limit = call
+    kwargs: dict = {"text": True, "encoding": "utf-8", "errors": "replace"} if text else {}
     try:
-        return subprocess.run([executable, "-C", str(folder), *arguments], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=timeout)
+        return subprocess.run([*command, *arguments], capture_output=True, stdin=subprocess.DEVNULL, env=env, timeout=limit, **kwargs)
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def in_repository(folder: Path) -> bool:
+    """Whether `folder` sits inside a git work tree (never starts git when no `.git` marker exists or held)."""
+    if _held(folder) or not _has_repository_marker(folder):
+        return False
+    done = _git(folder, "rev-parse", "--is-inside-work-tree")
+    if done is not None:
+        return done.returncode == 0 and done.stdout.strip() == "true"
+    # Git is missing or disabled, so check for a plausible .git marker without spawning a stub.
+    try:
+        current = folder.resolve()
+    except OSError:
+        current = folder
+    for candidate in (current, *current.parents):
+        marker = candidate / ".git"
+        try:
+            if marker.is_dir() and (marker / "HEAD").is_file():
+                return True
+            if marker.is_file():
+                head = marker.read_bytes()[:64]
+                if head.startswith(b"gitdir:"):
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def tracked_name(path: Path) -> str | None:
@@ -78,20 +176,19 @@ def log(path: Path, limit: int = 0) -> list[Commit]:
     return commits
 
 
-def show(path: Path, revision: str) -> str | None:
-    """The text of `path` at `revision`."""
+def _names(path: Path) -> tuple[dict[str, str], str | None]:
+    """The name `path` had at every commit of its history, and its oldest one, in one walk."""
     name = tracked_name(path)
+    names: dict[str, str] = {}
     if name is None:
-        return None
-    # Walk the same followed history as the listing, updating the name only
-    # after the rename commit itself (where the new name already exists).
+        return names, None
+    # The same followed history as the listing: the name changes only after the rename commit itself, where the new one already exists.
     history = _git(path.parent, "log", "--follow", "--format=%H", "--name-status", "-z", "--", path.name)
     if history is not None and history.returncode == 0:
         fields = iter(history.stdout.split("\0"))
         for item in fields:
             if item and all(c in "0123456789abcdef" for c in item):
-                if item.startswith(revision.lower()):
-                    break
+                names[item] = name
             elif item.startswith("\nR"):
                 old = next(fields, "")
                 new = next(fields, "")
@@ -99,8 +196,105 @@ def show(path: Path, revision: str) -> str | None:
                     name = old
             elif item.startswith("\n"):
                 next(fields, None)
-    done = _git(path.parent, "show", f"{revision}:{name}")
+    return names, name
+
+
+def _name_at_revision(path: Path, revision: str) -> str | None:
+    names, oldest = _names(path)
+    return next((name for full, name in names.items() if full.startswith(revision.lower())), oldest)
+
+
+class Contents:
+    """What `path` held at many commits, from one `git cat-file --batch`: a page of the history would start git hundreds of times else. Every answer has
+    the time limit of one git call. Used as a context manager; git starts with the first question."""
+
+    def __init__(self) -> None:
+        self._process: subprocess.Popen | None = None
+        self._path: Path | None = None
+        self._names: dict[str, str] = {}
+        self._limit: float | None = None
+
+    def __enter__(self) -> "Contents":
+        return self
+
+    def __exit__(self, *error) -> None:
+        self._end()
+
+    def _end(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        process.kill()
+        for pipe in (process.stdin, process.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+        process.wait()
+
+    def _begin(self, path: Path) -> None:
+        self._end()
+        self._path, self._names = path, _names(path)[0]
+        call = _call(path.parent, None) if self._names else None
+        if call is None:
+            return
+        command, env, self._limit = call
+        try:
+            self._process = subprocess.Popen([*command, "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL, env=env)
+        except OSError:
+            self._process = None
+
+    def read(self, path: Path, commit: str) -> bytes | None:
+        """The bytes of `path` at `commit` (its full hash), or None."""
+        if path != self._path:
+            self._begin(path)
+        name = self._names.get(commit)
+        if name is None or "\n" in name:                     # one question is one line
+            return show_bytes(path, commit)
+        process = self._process
+        if process is None:
+            return None
+        clock = threading.Timer(self._limit, process.kill) if self._limit is not None else None
+        if clock is not None:
+            clock.daemon = True
+            clock.start()
+        try:
+            process.stdin.write(f"{commit}:{name}\n".encode("utf-8", "surrogateescape"))
+            process.stdin.flush()
+            head = process.stdout.readline().rsplit(b" ", 2)
+            if len(head) != 3 or head[1] != b"blob" and not head[2].strip().isdigit():
+                if head and head[-1].strip() in (b"missing", b"ambiguous"):
+                    return None                              # git goes on with the next question
+                raise OSError("no answer")
+            size = int(head[2])
+            data = process.stdout.read(size + 1)
+            if len(data) != size + 1:
+                raise OSError("cut off")
+            return data[:-1] if head[1] == b"blob" else None
+        except (OSError, ValueError):
+            self._end()                                      # stopped, or out of step: nothing more is asked in this run
+            return None
+        finally:
+            if clock is not None:
+                clock.cancel()
+
+
+def show_bytes(path: Path, revision: str) -> bytes | None:
+    """The raw bytes of `path` at `revision`, or None."""
+    name = _name_at_revision(path, revision)
+    if name is None:
+        return None
+    done = _git(path.parent, "show", f"{revision}:{name}", text=False)
     return done.stdout if done is not None and done.returncode == 0 else None
+
+
+def show(path: Path, revision: str) -> str | None:
+    """The text of `path` at `revision`."""
+    raw = show_bytes(path, revision)
+    if raw is None:
+        return None
+    return raw.decode("utf-8", errors="replace")
 
 
 def find_commit(path: Path, prefix: str) -> Commit | None:

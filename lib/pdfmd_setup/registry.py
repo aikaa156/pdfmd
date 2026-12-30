@@ -121,7 +121,7 @@ UNSET = {
     "options.no-auto": "nothing switched off", "options.auto.explicit-only": "none", "options.auto.on": "none",
     "options.dialect-detect": "basic", "options.flavour": "auto: obsidian in a vault, pdfmd elsewhere", "options.embed-px-to-pt": "0.75 (1 CSS pixel)", "options.embed-fit": "text-width", "options.embed-search": "vault", "options.single-newline": "the flavour's: a line break in obsidian (or as the vault says), a space elsewhere", "options.unclosed-comment": "hide in an Obsidian vault (the rest of the note, as Obsidian does), keep elsewhere",
     "options.page-numbers": "keep the writer's page numbering",
-    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed", "options.install-max-mb": "512 MB", "options.install-tree-max-mb": "512 MB", "options.install-tree-max-files": "10000", "options.install-probe-timeout": "60 s", "options.install-part-days": "7 days", "options.install-chunk-kib": "64 KiB", "options.install-read-timeout": "120 s",
+    "options.page-folder": "on", "options.report-build": "route", "options.report-titles": "chapters", "options.strict": "off", "options.exit-degraded": "off", "options.build-time": "on", "options.time-format": "auto", "options.build-log": "on", "options.build-log-keep": "5", "options.build-log-max-size": "512 KB", "options.max-asset-mb": "no limit", "options.max-output-mb": "no limit", "options.soffice-timeout": "300 seconds", "options.diagram-timeout": "120 seconds", "options.image-dpi": "192 embedded SVG; 300 exported page", "options.serve-max-request-mb": "100 MB", "options.serve-max-files": "5000", "options.serve-max-file-mb": "50 MB", "options.serve-settings-seconds": "2 s", "options.serve-picture-mb": "20 MB", "options.serve-picture-seconds": "15 s", "options.serve-history-page": "50", "options.history-git-timeout": "20 s", "options.download-retries": "5 extra tries", "options.download-tls-fallback": "on, once every verified source has failed", "options.install-max-mb": "512 MB", "options.install-tree-max-mb": "512 MB", "options.install-tree-max-files": "10000", "options.install-probe-timeout": "60 s", "options.install-part-days": "7 days", "options.install-chunk-kib": "64 KiB", "options.install-read-timeout": "120 s",
     "options.chatter": "normal", "options.mute": "none", "options.log": "none", "options.summary": "off",
     "options.check-ignore": "none",
     "options.html.standalone": "off (a page fragment)", "options.html.css": "none",
@@ -129,7 +129,7 @@ UNSET = {
     "options.office.reference-doc": "one beside the document, else Pandoc's",
     "options.keep-source": "off",
     "options.stamp.packages": "none", "options.stamp.include-output": "off", "options.stamp.pdf-metadata": "on", "options.stamp.partial": "off (a partial build leaves no entry)",
-    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)",
+    "options.backup.format": "typed (report.20260924-091500.md.bak)", "options.backup.keep": "all of them", "options.backup.pdfs": "none (only the source is kept)", "options.history-minutes": "15", "options.history-before-build": "on", "options.history-keep": "50", "options.history-keep-failed": "20", "options.history-lock-seconds": "5", "options.history-warn-percent": "20",
     "options.bundle-packages": "off", "options.cache.plots": "off", "options.cache.max-mb": "1000 (1 GB)",
     "options.csv.enabled": "on", "options.csv.rows": "10", "options.csv.cols": "7", "options.table-keep": "the filter's own (10)", "options.table-ascii": "repair", "options.cell-align": "on", "options.table-tag-brackets": "angle, amp", "options.table-align": "the column's own", "options.table-valign": "top (the baseline of the row)", "options.table-height-mode": "grow (the declared height is a minimum)", "options.md-macro": "on", "options.linebreak": "every spelling, inside table cells only", "options.table-captions": "note", "options.table-caption-label": "strip", "options.table-caption-need-label": "on", "options.table-caption-colon-words": "0 (off)", "options.table-caption-words": "the document language's word, and Table", "options.pager": "on",
     "options.table-height-shrink": "off", "options.table-height-shrink-min": "50% of the original size",
@@ -746,11 +746,39 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
         text("options.backup.format", "Backup file names",
              "typed, compact, dashed, stem, suffix, short, or a template with {name} {stem} {ext} and strftime codes.",
              "Backups"),
-        text("options.backup.keep", "Backups kept per document", "The newest n; 0 keeps none; a negative number requests every one (the default). The lowest global count wins. Project values only tighten by default.", "Backups",
+        text("options.backup.keep", "Backups kept per document", "The newest n; 0 keeps none; a negative number requests every one (the default). Named versions stay whatever the limit is and are not counted. The lowest global count wins. Project values only tighten by default.", "Backups",
              "config", "number"),
         text("options.backup.pdfs", "Built PDFs kept per document",
              "Copied into the backup folder after each PDF build (a rebuilt source cannot give an old PDF back). The newest n; "
              "0 keeps none (the default); a negative number requests every one. The lowest global count caps project requests by default.", "Backups", "config", "number"),
+        text("options.history-minutes", "Minutes between automatic versions in the studio",
+             "How many minutes must pass after the newest kept version before a save in `pdfmd --serve` keeps another copy in "
+             "`.backups/` when the file on disk differs (the first save of a file with no version keeps one too). Default 15. "
+             "0: no versions kept by time on save. A negative number (-1): keep a version on every save when the file differs. "
+             "Applies to the studio server only (not `pdfmd FILE` in a terminal). Read from this setup only.",
+             "Backups", "config", "number"),
+        choice("options.history-before-build", "Keep a version before each build in the studio", on_off, "",
+               "When on (the default), `pdfmd --serve` keeps a copy of the document and its parts in `.backups/` before a build "
+               "starts whenever a file differs from its newest version. Applies to the studio server only (not `pdfmd FILE` in a "
+               "terminal); when `backup:` is also on, one build keeps one copy, not two. Read from this setup only.",
+               "Backups"),
+        text("options.history-keep", "Automatic versions kept per document",
+             "How many of the copies that `pdfmd --serve` makes by itself stay (NAME.DATE-TIME.auto.bak in `.backups/`). Default 50: "
+             "with a new one the oldest goes. 0: none are made. A negative number (-1): all stay. Copies you made, named copies, "
+             "and those of `backup:` are never touched or counted by it. Read from this setup only.", "Backups", "config", "number"),
+        text("options.history-keep-failed", "Failed studio builds kept per document",
+             "How many failed builds of `pdfmd --serve` stay recorded in `.hst`. Default 20: older unnamed ones drop off as new "
+             "ones fail; named failed builds stay and are not counted. 0: none are recorded. A negative number (-1): all stay. "
+             "A build you stopped is not recorded; `pdfmd FILE` in a terminal is unchanged. Read from this setup only.",
+             "Backups", "config", "number"),
+        text("options.history-lock-seconds", "Seconds to wait for a locked history file",
+             "How long a writer waits when another process holds the lock on a `.hst` file. Default 5. 0: do not wait. "
+             "A negative number (-1): wait as long as it takes. When the time runs out nothing is written and the save or "
+             "build goes on. Read from this setup only.",
+             "Backups", "config", "number"),
+        text("options.history-warn-percent", "Say so when few automatic versions are left (percent)",
+             "Say once that the oldest versions will soon go, when this share of `history-keep` is left. Default 20 (at 40 of 50). "
+             "0 or a negative number: never. Read from this setup only.", "Backups", "config", "number"),
         # -- the source inside the PDF
         choice("options.attach-source", "Attach the source to the PDF",
                (*on_off, ("private", "keep excerpt markers and attach passages and notes")), "",
@@ -1178,6 +1206,14 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
              "The local server of the web UI reads `.pdfmd/` of the project's folders and your own config once for the requests of a burst, and again "
              "when they are older than this, so a change that another program makes there shows. Default 2. 0: read for every "
              "request. A negative number (-1): once, when the server starts. Read from this setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.serve-history-page", "Versions `GET /api/history` returns per page",
+             "How many versions one page of `GET /api/history` lists when the request does not pass `limit`. "
+             "Default 50. 0: none listed. A negative number (-1): all versions in one page. Read from this setup only.",
+             "Checks and limits", "config", "number"),
+        text("options.history-git-timeout", "Time limit of one git call for document history (seconds)",
+             "How long `pdfmd --history` and `GET /api/history` wait for each git call before giving up on git for that lookup. "
+             "Default 20. 0: git is not started for history. A negative number (-1): no limit. Read from this setup only.",
              "Checks and limits", "config", "number"),
         text("options.download-retries", "Extra tries of a font download from mirrors.ctan.org",
              "mirrors.ctan.org sends every request to a different CTAN mirror, and one mirror may fail (an incomplete certificate "

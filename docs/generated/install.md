@@ -21,7 +21,7 @@ Targets use portable placeholders (`<data>`, `<config>`, `<cache>`, `<home>`); r
 | `emoji` | about 11 MB | download: Noto colour emoji font (GitHub) | <data>/fonts | --uninstall fonts:emoji |
 | `math` | about 150 MB | pip: pymd2pdf, matplotlib (PyPI) | Python environment running pdfmd | pip uninstall pymd2pdf matplotlib |
 | `pandoc` | 31 to 47 MB download | download: jgm/pandoc GitHub release | <data>/bin | delete pandoc in tools folder (or pip uninstall pypandoc_binary for an older copy) |
-| `git` | 51 to 53 MB download (Windows); system on macOS/Linux | installer: Apple Command Line Tools (xcode-select --install) | system (installer chooses) | remove Apple Command Line Tools |
+| `git` | 51 to 53 MB download (Windows); system on macOS/Linux | macOS: xcode-select --install; Windows: MinGit (programs.json); Linux: the system's package manager | system (installer chooses) | remove with the system's own tools; on Windows pdfmd's folder |
 | `typst` | 14 to 22 MB download | download: typst/typst GitHub release | <data>/bin | delete typst in tools folder |
 | `full` | Pandoc 31 to 47 MB, Typst 14 to 22 MB and fonts 8 MB (about 53 to 77 MB download) | download: jgm/pandoc and typst/typst GitHub releases, and fonts:core | <data>/bin + <data>/fonts | delete pandoc and typst in tools folder (or pip uninstall pypandoc_binary for an older copy); --uninstall fonts:core |
 | `diagram` | about 22 MB: D2 17 MB, Graphviz 2 MB, resvg about 3 MB | download: D2/resvg GitHub releases, Graphviz npm; nodejs.org if needed | <data>/graphviz + <data>/bin | delete graphviz folder and its launchers, d2 and resvg in tools folder |

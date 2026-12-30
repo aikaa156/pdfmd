@@ -1,0 +1,43 @@
+"""Convert, the tab of Colophon's page that saves a project file in another format: the node scripts that lie beside this file.
+
+The choice of formats and names needs node only; the tab itself needs a browser, Playwright for node, Pandoc and a PDF engine."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation_support  # noqa: E402,F401
+import test_mdz_browser  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+
+
+@unittest.skipUnless(NODE, "needs node")
+class Convert(unittest.TestCase):
+    def script(self, name: str, *more: str, env: dict | None = None) -> None:
+        done = subprocess.run([NODE, str(ROOT / "tests" / name), *more], cwd=ROOT, env={**os.environ, **(env or {})}, timeout=300,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_formats_stars_and_names_that_are_taken(self):
+        self.script("convert.cjs")
+
+    def test_the_tab_in_a_browser(self):
+        if lacks := test_mdz_browser.missing(pandoc=True):
+            self.skipTest(lacks)
+        if not (shutil.which("xelatex") or shutil.which("lualatex") or shutil.which("typst")):
+            self.skipTest("needs a PDF engine")
+        if subprocess.run([NODE, "-e", "require('playwright')"], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode:
+            self.skipTest("needs Playwright (NODE_PATH names its folder)")
+        self.script("convert-browser.cjs", sys.executable, env={"EDGE_EXE": test_mdz_browser.browser()})
+
+
+if __name__ == "__main__":
+    unittest.main()

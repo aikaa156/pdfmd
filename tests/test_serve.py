@@ -2359,6 +2359,13 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("treeTruncated", ask("  serve-max-files: nonsense\n", "/api/project"), "the default is used")
         self.assertEqual(ask("  serve-max-file-mb: 0.002\n", "/api/file?path=n1.md")["code"], "file_too_large")
         self.assertEqual(ask("  serve-max-file-mb: -1\n", "/api/file?path=n1.md")["text"], "x" * 3000)
+        backups = self.folder / ".backups"
+        backups.mkdir()
+        for n in range(1, 5):
+            (backups / f"n1.2026100{n}-090000.md.bak").write_text(f"# Version {n}\n", encoding="utf-8")
+        paged = ask("  serve-history-page: 2\n", "/api/history?path=n1.md")
+        self.assertEqual((len(paged["versions"]), paged["more"]), (2, True))
+        self.assertEqual(len(ask("  serve-history-page: -1\n", "/api/history?path=n1.md")["versions"]), 4)
 
     def test_large_refused_upload_gets_413_through_the_launcher(self):
         config_home = self.folder / "config"

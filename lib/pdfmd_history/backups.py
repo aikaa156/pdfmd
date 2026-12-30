@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import filecmp
+import hashlib
 import io
 import json
 import os
@@ -170,6 +171,7 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
     compiles = history.merge(recorded, in_notes)
     result = []
     seen: set[Path] = set()
+    backup_digests: set[str] = set()
     for folder in backup_folders(document, options):
         try:
             found, _ = backup_snapshots(folder, document, template)
@@ -186,20 +188,22 @@ def document_versions(document: Path, metadata_files: list[Path], include_git: b
                 continue
             _, inside = notes_to_entries(text)
             digest = core.sha256_text(core.normalized_source(text))[:12]
+            backup_digests.add(digest)
             absorbed = [entry for entry in compiles if entry.kind == "compiled" and entry.meta_dict().get("sha") == digest]
             summary = ""
             newest = next((entry for entry in sorted(inside, key=lambda item: item.when, reverse=True)
                            if entry.kind == "compiled"), None) or next(iter(absorbed), None)
             if newest is not None:
                 summary = f"compiled {newest.text}"
-            result.append(versions.Version(core.backup_sort_key(path)[0], "backup", versions.timestamp_id(path.name),
+            result.append(versions.Version(core.backup_sort_key(path, document)[0], "backup", versions.timestamp_id(path.name),
                                            path.name, summary, path=path, document=document,
                                            lines=len(text.splitlines())))
     backup_times = [version.when for version in result]
-    backup_digests = {core.sha256_text(core.normalized_source(version.path.read_text(encoding="utf-8-sig", errors="replace")))[:12]
-                      for version in result if version.path is not None}
     for entry in compiles:
-        stamp = datetime.strptime(entry.when, "%Y-%m-%d %H:%M:%S").timestamp()
+        try:
+            stamp = datetime.strptime(entry.when, "%Y-%m-%d %H:%M:%S").timestamp()
+        except (ValueError, OSError, OverflowError):
+            continue
         if entry.kind == "compiled" and (entry.meta_dict().get("sha") in backup_digests
                                          or any(abs(stamp - when) <= 5 for when in backup_times)):
             continue                                       # a backup holds that compile and says so itself
@@ -275,7 +279,13 @@ def restore_version(document: Path, version, metadata_files: list[Path], note: b
         return 1
     core.atomic_write_text(document, result)
     if to_file:
-        history.add_entry(core.history_file(document, metadata_files), entry, document.name)
+        hst_mod = history.hst
+        try:
+            history.add_entry(core.history_file(document, metadata_files), entry, document.name, document=document)
+        except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+            reason = getattr(error, "strerror", None) or str(error)
+            emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot write history ({reason}); restore not recorded", file=sys.stderr)
+            to_file = False
     print(f"  BACKUP    {core.display_path(saved)}  (the file as it was a moment ago)")
     print(f"  RESTORED  {core.display_path(document)}" + ("  (a \"Restored\" entry is in its history)" if to_file or to_notes else ""))
     return 0
@@ -287,9 +297,14 @@ def history_documents(args) -> list[Path]:
         try:
             document = core.find_markdown(target)
         except FileNotFoundError as error:
+            if getattr(args, "json", False):
+                raise UsageError(str(error)) from None
             raise SystemExit(f"ERROR  {error}")
         with contextlib.redirect_stderr(io.StringIO()):
-            plan = core.plan_scaffold(document, [], args.no_auto, args.metadata_file)
+            try:
+                plan = core.plan_scaffold(document, [], args.no_auto, args.metadata_file)
+            except (OSError, UnicodeDecodeError):
+                plan = None
         for item in (plan.files if plan else [document]):
             if item not in documents:
                 documents.append(item)
@@ -297,7 +312,13 @@ def history_documents(args) -> list[Path]:
 
 
 def linked_metadata(document: Path, requested) -> list[Path]:
-    found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=document)
+    try:
+        found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=document)
+    except (OSError, UnicodeDecodeError):
+        try:
+            found = core.find_metadata(document.parent.resolve(), requested, document_stem=document.stem, document=None)
+        except (OSError, UnicodeDecodeError):
+            return []
     return [] if found is core.AUTO_METADATA_DISABLED or found is None else (found if isinstance(found, list) else [found])
 
 
@@ -309,6 +330,12 @@ def history_view_command(args) -> int:
         return 1
     documents = history_documents(args)
     reference = args.history_diff or args.history_restore
+    if not reference and getattr(args, "json", False):
+        from pdfmd_base import emit_json_report
+        from . import listing
+
+        emit_json_report(listing.cli_history_report(documents, args.metadata_file, history_all=args.history_all))
+        return 0
     all_versions: list = []
     for document in documents:
         all_versions += document_versions(document, linked_metadata(document, args.metadata_file))
@@ -375,7 +402,7 @@ def history_interactive(documents: list[Path], versions: list, shown: list, args
             print(history.versions.table(versions, len(documents) > 1))
             continue
         word, _, rest = answer.partition(" ")
-        action, target = ("diff", answer) if word.isdigit() else (
+        action, target = ("diff", answer) if (word.isascii() and word.isdigit()) else (
             {"d": "diff", "diff": "diff", "r": "restore", "restore": "restore"}.get(word.casefold(), ""), rest.strip())
         if not action:
             print("  a number, `d N`, `r N`, `a` or `q`")
@@ -476,10 +503,16 @@ def init_backups_command(args) -> int:
             document, linked_metadata(document, args.metadata_file), cli_directory=args.backup_folder)
         history = core.history_module()
         if history is not None:
-            history.add_entry(core.history_file(document, linked_metadata(document, args.metadata_file),
-                                                cli_directory=args.backup_folder),
-                              history.Entry(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "note",
-                                            "history kept from here (pdfmd --init-backups)"), document.name)
+            hst_mod = history.hst
+            try:
+                history.add_entry(core.history_file(document, linked_metadata(document, args.metadata_file),
+                                                    cli_directory=args.backup_folder),
+                                  history.Entry(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "note",
+                                                "history kept from here (pdfmd --init-backups)"),
+                                  document.name, document=document)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot write history ({reason}); initial entry not recorded", file=sys.stderr)
         print(f"{core.display_path(document)}:")
         print(f"  {'SET' if missing else 'ALREADY SET'}  backup + stamp (store: file) in {core.display_path(target)}"
               + (f"  ({', '.join(missing)} added; the old file is {core.display_path(saved)})" if saved else ""))
@@ -495,6 +528,7 @@ def history_command(args) -> int:
     if history is None:
         emit("error", "history-command-package", "ERROR  the history commands need the pdfmd_history package (a full install of pdfmd-cli).", file=sys.stderr)
         return 1
+    hst_mod = history.hst
     if args.merge_history:
         sources = [Path(item) for item in args.merge_history]
         missing = [str(item) for item in sources if not item.is_file()]
@@ -503,13 +537,25 @@ def history_command(args) -> int:
             return 1
         lists, other = [], []
         for source in sources:
-            entries, comments = history.read_file(source)
+            try:
+                entries, comments = hst_mod.read_file_strict(source)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(source)}: cannot read history ({reason})", file=sys.stderr)
+                return 1
             lists.append(entries)
             other += [line for line in comments if line not in other]
         name = sources[0].stem + ".md"
         merged = history.render(history.merge(*lists), name, other)
         if args.out:
-            history.write_file(args.out, history.merge(*lists), name, other)
+            try:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                with hst_mod.locked(args.out):
+                    history.write_file(args.out, history.merge(*lists), name, other)
+            except (OSError, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(args.out)}: cannot write history ({reason})", file=sys.stderr)
+                return 1
             print(f"WROTE  {core.display_path(args.out)}  ({sum(len(item) for item in lists)} entries in, "
                   f"{len(history.merge(*lists))} out)")
         else:
@@ -532,11 +578,20 @@ def history_command(args) -> int:
             if not entries:
                 print(f"{core.display_path(document)}: no pdfmd BUILD NOTES block to move")
                 continue
-            old, other = history.read_file(path)
+            seed = hst_mod.unpacked_history_file(document, path)
+            try:
+                hst_mod.check_hst_target(path, document=document, write=not args.dry_run)
+                existed, has_bom, preview_lines = hst_mod.read_raw_strict(path, document=document, seed=seed)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot read {core.display_path(path)} ({reason}); nothing moved", file=sys.stderr)
+                status = 1
+                continue
+            old, _ = history.parse(hst_mod._join_raw_lines(has_bom, preview_lines)) if existed else ([], [])
             known = {entry.text for entry in old if entry.meta_dict().get("block")}
-            entries = [entry for entry in entries if not (entry.meta_dict().get("block") and entry.text in known)]
-            merged = history.merge(old, entries)
-            print(f"{core.display_path(document)}: {len(entries)} compile{'s' if len(entries) != 1 else ''} -> "
+            pending_entries = [entry for entry in entries if not (entry.meta_dict().get("block") and entry.text in known)]
+            merged = history.merge(old, pending_entries)
+            print(f"{core.display_path(document)}: {len(pending_entries)} compile{'s' if len(pending_entries) != 1 else ''} -> "
                   f"{core.display_path(path)} ({len(merged)} entries there now)")
             if args.dry_run:
                 continue
@@ -544,12 +599,38 @@ def history_command(args) -> int:
                 emit("error", "history-note-backup", f"ERROR  {core.display_path(document)}: not changed, since its backup could not be made.", file=sys.stderr)
                 status = 1
                 continue
-            history.write_file(path, merged, document.name, other)       # the file first: nothing is lost if this stops
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with hst_mod.locked(path):
+                    hst_mod.check_hst_target(path, document=document, write=True)
+                    existed, has_bom, raw_lines = hst_mod.read_raw_strict(path, document=document, seed=hst_mod.unpacked_history_file(document, path))
+                    if not existed:
+                        raw_lines = [(hst_mod._header_line(document.name), "\n")]
+                    eol = hst_mod._default_eol(raw_lines)
+                    cur_entries, _ = history.parse(hst_mod._join_raw_lines(has_bom, raw_lines))
+                    cur_known = {entry.text for entry in cur_entries if entry.meta_dict().get("block")}
+                    to_add = [entry for entry in entries if not (entry.meta_dict().get("block") and entry.text in cur_known)]
+                    updated = raw_lines
+                    for item in to_add:
+                        updated, _ = hst_mod.insert_entry_lines(updated, item, default_eol=eol, refresh_reader=False)
+                    hst_mod.write_bytes_atomic(path, hst_mod._join_raw_lines(has_bom, updated).encode("utf-8"), document=document)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot write {core.display_path(path)} ({reason}); nothing moved", file=sys.stderr)
+                status = 1
+                continue
             core.atomic_write_text(document, stripped)
             core.backup_notice(path.parent, core.resolve_backup_options(document, linked, None))
         else:
-            entries, other = history.read_file(path)
-            other = [line for line in other if not line.startswith("# pdfmd history of")]
+            try:
+                hst_mod.check_hst_target(path, document=document, write=not args.dry_run)
+                existed, has_bom, preview_lines = hst_mod.read_raw_strict(path, document=document)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot read {core.display_path(path)} ({reason}); nothing moved", file=sys.stderr)
+                status = 1
+                continue
+            entries, _ = history.parse(hst_mod._join_raw_lines(has_bom, preview_lines)) if existed else ([], [])
             compiled = [entry for entry in entries if entry.kind == "compiled" or entry.meta_dict().get("block")]
             if not compiled:
                 print(f"{core.display_path(document)}: no compiles in {core.display_path(path)} to move")
@@ -559,16 +640,42 @@ def history_command(args) -> int:
                      if len(entries) != len(compiled) else ""))
             if args.dry_run:
                 continue
-            if core.backup_before_edit(document) is None:
-                emit("error", "history-file-backup", f"ERROR  {core.display_path(document)}: not changed, since its backup could not be made.", file=sys.stderr)
+            try:
+                with hst_mod.locked(path):
+                    hst_mod.check_hst_target(path, document=document, write=True)
+                    existed, has_bom, raw_lines = hst_mod.read_raw_strict(path, document=document)
+                    if not existed:
+                        continue
+                    cur_compiled: list = []
+                    remaining: list[tuple[str, str]] = []
+                    for content, eol in raw_lines:
+                        parsed = hst_mod._parse_entry_line(content)
+                        if parsed is not None and (parsed.kind == "compiled" or parsed.meta_dict().get("block")):
+                            cur_compiled.append(parsed)
+                        else:
+                            remaining.append((content, eol))
+                    if not cur_compiled:
+                        continue
+                    if core.backup_before_edit(document) is None:
+                        emit("error", "history-file-backup", f"ERROR  {core.display_path(document)}: not changed, since its backup could not be made.", file=sys.stderr)
+                        status = 1
+                        continue
+                    core.atomic_write_text(document, entries_to_notes(text, cur_compiled))
+                    has_content = any(
+                        content.strip() and not hst_mod._is_hst_header(content)
+                        for content, _ in remaining
+                    )
+                    if has_content:
+                        hst_mod.write_bytes_atomic(path, hst_mod._join_raw_lines(has_bom, remaining).encode("utf-8"), document=document)
+                    elif path.is_symlink():
+                        hst_mod.write_bytes_atomic(path, b"", document=document)
+                    else:
+                        path.unlink(missing_ok=True)
+            except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-write", f"WARN  {core.display_path(document)}: cannot update {core.display_path(path)} ({reason}); nothing moved", file=sys.stderr)
                 status = 1
                 continue
-            core.atomic_write_text(document, entries_to_notes(text, compiled))
-            left = [entry for entry in entries if entry not in compiled]
-            if left or other:
-                history.write_file(path, left, document.name, other)
-            else:
-                path.unlink(missing_ok=True)
     return status
 
 
@@ -598,13 +705,13 @@ BACKUP_FORMATS = {
 # strftime codes -> what they render as, for recognizing a format's own
 # output again (dedupe/pruning). Anything unlisted matches loosely.
 _STRFTIME_PATTERNS = {
-    "Y": r"\d{4}", "y": r"\d{2}", "m": r"\d{2}", "d": r"\d{2}", "H": r"\d{2}",
-    "I": r"\d{2}", "M": r"\d{2}", "S": r"\d{2}", "f": r"\d{6}", "j": r"\d{3}",
+    "Y": r"[0-9]{4}", "y": r"[0-9]{2}", "m": r"[0-9]{2}", "d": r"[0-9]{2}", "H": r"[0-9]{2}",
+    "I": r"[0-9]{2}", "M": r"[0-9]{2}", "S": r"[0-9]{2}", "f": r"[0-9]{6}", "j": r"[0-9]{3}",
     "p": r"[AP]M", "%": "%",
 }
 # Collision counter a snapshot name gets when its second (or minute, for a
 # coarse format) is already taken -- "-2", "-3", ...
-_COUNTER = r"(?:-\d+)?"
+_COUNTER = r"(?:-[0-9]{1,10})?"
 
 
 LEGACY_BACKUP_DIRS = ("backup", "backups", ".backup", "_backups")
@@ -653,14 +760,47 @@ def fill_backup_template(template: str, md_path: Path) -> str:
 
 def backup_tails(md_path: Path) -> tuple[str, ...]:
     """The endings a snapshot's name keeps behind a collision counter, the longest first."""
-    return (md_path.suffix + ".bak", md_path.suffix, ".bak")
+    return (md_path.suffix + ".bak", md_path.suffix, AUTOMATIC_TAIL, ".bak")
+
+
+# The copies that the studio's server makes by itself have a name of their own, whatever `backup.format` says: `history-keep` clears
+# only these, `backup.keep` never does, and git leaves them out by it.
+AUTOMATIC_TAIL = ".auto.bak"
+
+
+def automatic_tag(md_path: Path, backup_dir: Path) -> str:
+    """What tells two texts of one name apart in a backup folder that they share: nothing where the folder stands beside the document,
+    else eight letters made from the way from the folder to it (the same after the whole project has moved)."""
+    folder, home = os.path.realpath(backup_dir), os.path.realpath(md_path.parent)
+    if os.path.dirname(folder) == home:
+        return ""
+    try:
+        way = os.path.relpath(os.path.join(home, md_path.name), folder)
+    except ValueError:            # another drive of Windows
+        way = os.path.join(home, md_path.name)
+    return "." + hashlib.sha256(way.replace(os.sep, "/").encode("utf-8", "surrogatepass")).hexdigest()[:8]
+
+
+def automatic_format(md_path: Path, backup_dir: Path) -> str:
+    return "{name}" + automatic_tag(md_path, backup_dir) + ".%Y%m%d-%H%M%S" + AUTOMATIC_TAIL
+
+
+def automatic_name_regex(md_path: Path, backup_dir: Path) -> re.Pattern:
+    start = re.escape(md_path.name + automatic_tag(md_path, backup_dir))
+    return re.compile(rf"^{start}\.[0-9]{{8}}-[0-9]{{6}}{_COUNTER}{re.escape(AUTOMATIC_TAIL)}$")
 
 
 def backup_name_regex(template: str, md_path: Path) -> re.Pattern:
     """A regex matching every name `template` can produce for md_path,
     including a collision counter before the extension-like tail."""
     literal = fill_backup_template(template, md_path)
-    parts = re.split(r"(%.)", literal)
+    parts = [part for part in re.split(r"(%.)", literal) if part]
+    unknown = [len(part) == 2 and part[0] == "%" and part[1] not in _STRFTIME_PATTERNS for part in parts]
+    parts = [part for i, part in enumerate(parts) if not (unknown[i] and i and unknown[i - 1])]        # `.+?.+?` says no more than `.+?`
+    # A constant: every further "anything" makes one failing name some hundred times slower to refuse (five: 16 seconds), and the
+    # format may be a stranger's. Such names are still listed by the document's name in front; only `keep:` does not clear them.
+    if sum(len(part) == 2 and part[0] == "%" and part[1] not in _STRFTIME_PATTERNS for part in parts) > 2:
+        return re.compile(r"(?!)")
     body = "".join(_STRFTIME_PATTERNS.get(part[1], r".+?") if part.startswith("%") and len(part) == 2
                    else re.escape(part) for part in parts)
     # Counter goes where backup_target() puts it: before the source's own
@@ -679,36 +819,70 @@ def backup_name_regex(template: str, md_path: Path) -> re.Pattern:
 def _plain_backup_patterns(md_path: Path) -> list[re.Pattern]:
     name, stem, ext = map(re.escape, (md_path.name, md_path.stem, md_path.suffix))
     return [re.compile(pattern) for pattern in (
-        rf"^{stem}\.\d{{8}}-\d{{6}}{_COUNTER}{ext}\.bak$",               # typed
-        rf"^{name}\.bak\.\d{{8}}-?\d{{6}}{_COUNTER}$",                  # compact / dashed
-        rf"^{stem}_\d{{8}}-\d{{6}}{_COUNTER}{ext}$",                     # stem
-        rf"^{name}\.\d{{8}}-\d{{6}}{_COUNTER}\.bak$",                    # suffix
-        rf"^{name}\.\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}{_COUNTER}\.bak$",  # short
-        rf"^{name}\.bak-\d{{8}}[a-z]?$",                                 # pdfmd's own bak-YYYYMMDD[letter]
-        rf"^{name}\.\d{{2}}-\d{{2}}\.bak$",                              # prelab5.pdf.18-53.bak
+        rf"^{stem}\.[0-9]{{8}}-[0-9]{{6}}{_COUNTER}{ext}\.bak$",               # typed
+        rf"^{name}\.bak\.[0-9]{{8}}-?[0-9]{{6}}{_COUNTER}$",                   # compact / dashed
+        rf"^{stem}_[0-9]{{8}}-[0-9]{{6}}{_COUNTER}{ext}$",                     # stem
+        rf"^{name}\.[0-9]{{8}}-[0-9]{{6}}{_COUNTER}\.bak$",                    # suffix
+        rf"^{name}\.[0-9]{{2}}-[0-9]{{2}}_[0-9]{{2}}-[0-9]{{2}}-[0-9]{{2}}{_COUNTER}\.bak$",  # short
+        rf"^{name}\.bak-[0-9]{{8}}[a-z]?$",                                    # pdfmd's own bak-YYYYMMDD[letter]
+        rf"^{name}\.[0-9]{{2}}-[0-9]{{2}}\.bak$",                              # prelab5.pdf.18-53.bak
     )]
+
+
+def _belongs_to_sibling(name: str, md_path: Path) -> bool:
+    """True when `name` is a snapshot of another file in `md_path.parent` whose name extends `md_path.name` (e.g. `data.csv.md` beside `data.csv`)."""
+    prefix = md_path.name + "."
+    if not name.startswith(prefix):
+        return False
+    try:
+        siblings = [
+            Path(entry.path) for entry in os.scandir(md_path.parent)
+            if entry.name.startswith(prefix) and not entry.name.endswith(".bak") and entry.is_file()        # `a.md.bak` is a copy of the person's, no text of its own
+        ]
+    except OSError:
+        return False
+    for sib in siblings:
+        if name.startswith(sib.name + ".") or any(p.match(name) for p in _plain_backup_patterns(sib)):
+            return True
+    return False
 
 
 def backup_snapshots(backup_dir: Path, md_path: Path, template: str) -> tuple[list[Path], list[Path]]:
     """Every existing snapshot of md_path in backup_dir, in any recognized
     naming form, oldest first -- and the subset `keep:` may prune (plain
     timestamps only; see _plain_backup_patterns)."""
+    from . import hst
+
     own = backup_name_regex(template, md_path)
     plain = _plain_backup_patterns(md_path)
-    stem_form = re.compile(rf"^{re.escape(md_path.stem)}_\d{{8}}-\d{{6}}.*{re.escape(md_path.suffix)}$")
+    stem_form = re.compile(rf"^{re.escape(md_path.stem)}_[0-9]{{8}}-[0-9]{{6}}.*{re.escape(md_path.suffix)}$")
+    automatic = automatic_name_regex(md_path, backup_dir)
     every, prunable = [], []
-    for path in backup_dir.iterdir():
-        if not path.is_file():
-            continue
-        name = path.name
-        is_plain = bool(own.match(name)) or any(pattern.match(name) for pattern in plain)
-        if is_plain or name.startswith(md_path.name + ".") or stem_form.match(name):
-            every.append(path)
-            if is_plain:
-                prunable.append(path)
-    every.sort(key=core.backup_sort_key)
-    prunable.sort(key=core.backup_sort_key)
-    return every, prunable
+    with os.scandir(backup_dir) as entries:
+        for entry in entries:
+            try:
+                is_link = entry.is_symlink()
+                is_file = entry.is_file()
+            except OSError:
+                continue
+            if not is_file:
+                continue
+            name = entry.name
+            if name.endswith(hst.HST_SUFFIX):
+                continue
+            ours = bool(automatic.match(name))
+            if name.endswith(AUTOMATIC_TAIL) and not ours:        # of another text: one of this name elsewhere, or `data.csv.md` beside `data.csv`
+                continue
+            is_plain = not ours and (bool(own.match(name)) or any(pattern.match(name) for pattern in plain))
+            if is_plain or (name.startswith(md_path.name + ".") and not _belongs_to_sibling(name, md_path)) or stem_form.match(name):
+                path = Path(entry.path)
+                key = core.backup_sort_key(path, md_path)
+                every.append((key, path))
+                if is_plain and not is_link:
+                    prunable.append((key, path))
+    every.sort(key=lambda item: item[0])
+    prunable.sort(key=lambda item: item[0])
+    return [path for _, path in every], [path for _, path in prunable]
 
 
 # Lines a --stamp writes (the live "Compiled ... pdfmd vX" line, its demoted
@@ -748,7 +922,10 @@ def _prune_snapshots(snapshots, document, options, field, verbose):
         _, larger = alternative
         ordinary = max(0, len(snapshots) - larger) if larger >= 0 else 0
     for index, old in enumerate(snapshots[:-keep]):
-        old.unlink()
+        try:
+            old.unlink()
+        except FileNotFoundError:
+            continue
         if alternative is not None and index == ordinary:
             source = alternative[0] or core.config_path()
             emit("note", "backup-retention-pruned",
@@ -787,14 +964,34 @@ def backup_after_success(md_path: Path, metadata_files: list[Path], cli_enabled:
             emit("verbose", "BACKUP", f"AUTO BACKUP  {core.display_path(md_path)}: unchanged since "
                   f"{core.display_path(every[-1])}; skipped", shown=verbose)
             return
-        target = core.backup_target(backup_dir, template, md_path, options=options)
-        shutil.copy2(md_path, target)
+        from . import record as history_record
+
+        data = md_path.read_bytes()
+        target = history_record.write_snapshot(backup_dir, template, md_path, data, options=options,
+                                               format_cli=True)
         if collect is None:
             emit("normal", None, f"BACKUP  {core.display_path(target)}")
         else:
             collect.append(target)
         prunable.append(target)
-        _prune_snapshots(prunable, md_path, options, "keep", verbose)
+        # Named versions stay whatever `backup.keep` says and are not counted; if `.hst` cannot be read, skip pruning.
+        from . import hst, keep as history_keep
+
+        hst_path = backup_dir / f"{md_path.stem}.hst"
+        if not os.path.lexists(hst_path):
+            seed = hst.unpacked_history_file(md_path, hst_path)
+            if seed is not None:
+                hst_path = seed
+        doc_tag = automatic_tag(md_path, hst_path.parent).lstrip(".")
+        named_ids, hst_error = hst.read_names_checked(hst_path, doc_tag=doc_tag)
+        if hst_error is not None:
+            reason = getattr(hst_error, "strerror", None) or str(hst_error)
+            emit("warning", "history-read",
+                 f"WARN  {core.display_path(md_path)}: cannot read {core.display_path(hst_path)} ({reason}); skipping backup pruning so named versions stay",
+                 file=sys.stderr, source=md_path)
+        else:
+            prunable = [item for item in prunable if history_keep.copy_id(item, md_path) not in named_ids]
+            _prune_snapshots(prunable, md_path, options, "keep", verbose)
     except OSError as error:
         emit("warning", "backup-source-failed", f"WARN  {core.display_path(md_path)}: backup failed: {error}", file=sys.stderr, degraded="step-failed:backups")
 
@@ -802,7 +999,7 @@ def backup_after_success(md_path: Path, metadata_files: list[Path], cli_enabled:
 def backup_pdf_pattern(pdf: Path) -> re.Pattern:
     """The names the PDF copies of ``pdf`` have in the backup folder: `report_20261105-101500.pdf` (a collision counter after the stamp).
     A copy named otherwise (`report_submitted_...pdf`) is a milestone: never counted, never pruned."""
-    return re.compile(rf"^{re.escape(pdf.stem)}_\d{{8}}-\d{{6}}{_COUNTER}\.pdf$")
+    return re.compile(rf"^{re.escape(pdf.stem)}_[0-9]{{8}}-[0-9]{{6}}{_COUNTER}\.pdf$")
 
 
 @timed("backup (PDF)")

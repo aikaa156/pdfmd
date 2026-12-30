@@ -301,11 +301,67 @@ class AttachAndRestore(unittest.TestCase):
         self.assertEqual((back / "m.md").read_text(encoding="utf-8"), text)
 
     def test_front_matter_that_no_restore_would_use_is_not_stored_without_its_comments(self):
+        folder = self.root / "work"
+        folder.mkdir()
         (self.root / "elsewhere.tex").write_text("\\newcommand{\\x}{y}\n", encoding="utf-8")
-        document = self.root / "c.md"
-        document.write_text("---\ntitle:   'T'\npdfmd-options: {preamble: elsewhere.tex}\n---\n\nText.\n", encoding="utf-8")
-        manifest = self.manifest(self.attach(document, preamble=[self.root / "elsewhere.tex"]))
-        self.assertNotIn("front_matter_text", manifest)           # the source names the file no more: it holds it
+        named = self.root.as_posix() + "/elsewhere.tex"
+        document = folder / "c.md"
+        document.write_text(f"---\ntitle:   'T'\npdfmd-options: {{preamble: '{named}'}}\n---\n\nText.\n", encoding="utf-8")
+        pdf = self.attach(document, preamble=[self.root / "elsewhere.tex"])
+        manifest = self.manifest(pdf)
+        self.assertNotIn("front_matter_text", manifest)           # a place of this computer, which no restore writes to
+        self.assertNotIn("own_options", manifest)
+        self.assertNotIn(named, json.dumps(manifest))
+        self.assertNotIn("preamble:", (self.restore(pdf) / "c.md").read_text(encoding="utf-8"))
+
+    def test_the_lines_that_name_files_come_back_with_the_files(self):
+        for name, text in (("x.tex", "\\newcommand{\\x}{y}\n"), ("y.tex", "\\newcommand{\\z}{y}\n"), ("f.lua", "return {}\n"), ("more.yaml", "lang: en-GB\n")):
+            (self.root / name).write_text(text, encoding="utf-8")
+        tex, two, filters, more = (self.root / name for name in ("x.tex", "y.tex", "f.lua", "more.yaml"))
+        cases = {"one": ("preamble:   x.tex\n  toc: true", [], [tex]), "dotted": ("preamble: ./x.tex", [], [tex]),
+                 "two": ("preamble: [x.tex, y.tex]", [], [tex, two]), "plus": ("preamble+: x.tex", [], [tex]),
+                 "filter": ("lua-filter: f.lua\n  preamble: x.tex", [], [tex]), "yaml": ("yaml: more.yaml", [more], []),
+                 "flat": ("metadata: more.yaml", [more], []), "grouped": ("metadata: {yaml: more.yaml, preamble: x.tex, lua: f.lua}", [more], [tex]),
+                 "embed": ("embed: [preamble]\n  preamble: x.tex", [], [tex]), "off": ("preamble: false", [], [])}
+        for name, (options, metadata, preamble) in cases.items():
+            for strip in (None, False):
+                with self.subTest(name, strip=strip), patch.object(pdfmd, "STRIP_COMMENTS_CLI", strip):
+                    document = self.root / f"{name}.md"
+                    text = f"---\ntitle:   'T'\npdfmd-options:\n  {options}\n---\n\nText.\n"
+                    document.write_text(text, encoding="utf-8")
+                    back = self.restore(self.attach(document, metadata=metadata, preamble=preamble), f"{name}-{strip}")
+                    self.assertEqual((back / document.name).read_text(encoding="utf-8"), text)
+                    for item in [*metadata, *preamble]:
+                        self.assertEqual((back / item.name).read_text(encoding="utf-8").strip(), item.read_text(encoding="utf-8").strip())
+        self.assertTrue(filters.is_file())
+
+    def test_a_line_through_a_folder_that_does_not_travel_is_not_kept(self):
+        (self.root / "client").mkdir()
+        (self.root / "more.yaml").write_text("lang: en-GB\n", encoding="utf-8")
+        document = self.root / "d.md"
+        document.write_text("---\ntitle:   'T'\npdfmd-options: {yaml: client/../more.yaml}\n---\n\nText.\n", encoding="utf-8")
+        pdf = self.attach(document, metadata=[self.root / "more.yaml"])
+        self.assertNotIn("client", json.dumps(self.manifest(pdf)))
+        back = self.restore(pdf)                                   # the only metadata file beside it: a build finds it by itself
+        self.assertNotIn("yaml:", (back / "d.md").read_text(encoding="utf-8"))
+        self.assertTrue((back / "more.yaml").is_file())
+
+    def test_a_line_from_a_manifest_names_only_files_that_came_back(self):
+        from pdfmd_attach.own_options import checked, put_back
+
+        there = {"lua": {"f.lua", "sub/g.lua"}, "preamble": {"x.tex"}}
+        for given, left in (({"lua-filter": "f.lua"}, {"lua-filter": "f.lua"}), ({"lua-filter": "x.tex"}, {}), ({"lua-filter": ["f.lua", "other.lua"]}, {}),
+                            ({"lua-filter": "/tmp/f.lua"}, {}), ({"lua-filter": "../f.lua"}, {}), ({"lua-filter": "sub/../f.lua"}, {}), ({"lua-filter": "./f.lua"}, {"lua-filter": "./f.lua"}),
+                            ({"lua-filter": "sub/./g.lua"}, {"lua-filter": "sub/./g.lua"}), ({"embed": ["lua", "Name"]}, {}), ({"embed": "Name"}, {}), ({"embed": True}, {"embed": True}),
+                            ({"embed": {"lua": "ref", "preamble": False}}, {"embed": {"lua": "ref", "preamble": False}}), ({"embed": {"lua": "Name"}}, {}), ({"embed": [["lua"]]}, {}),
+                            ({"lua-filter": "..\\f.lua"}, {}), ({"lua-filter": ""}, {}), ({"lua-filter": {"a": 1}}, {}), ({"lua-filter": [1]}, {}), ({"preamble": False}, {"preamble": False}),
+                            ({"pandoc-args": ["--lua-filter=f.lua"], "typst-path": "x.tex", "kit": "x"}, {}), ({"metadata": {"lua": "f.lua", "kit": "x"}}, {"metadata": {"lua": "f.lua"}}),
+                            ({"embed": {"a": 1}}, {}), ("text", {}), (None, {})):
+            with self.subTest(given):
+                self.assertEqual(checked(given, "doc.md", there), left)
+        self.assertEqual(checked({"lua-filter": "../f.lua"}, "part/doc.md", there), {"lua-filter": "../f.lua"})
+        self.assertEqual(checked({"lua-filter": "../part/../f.lua"}, "part/doc.md", there), {})
+        self.assertEqual(put_back({"toc": True, "preamble": "a.tex"}, {"preamble": "x.tex", "embed": True}), {"toc": True, "preamble": "a.tex", "embed": True})
 
     def test_front_matter_that_was_edited_in_the_attachment_wins(self):
         from pdfmd_restore import restore_front_matter

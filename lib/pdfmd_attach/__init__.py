@@ -775,7 +775,7 @@ def attachment_manifest(md_path: Path, parts: list[Path], plan: "core.EmbedPlan 
                 metadata_texts[path_for(item)] = text
             except (OSError, UnicodeDecodeError):
                 pass
-    front_text = None                          # the document's own front matter as written, without its comments when those go
+    front_text, own = None, {}                 # the document's own front matter as written, without its comments when those go
     try:
         found_front = FRONT_MATTER_RE.match(md_path.read_text(encoding="utf-8-sig"))
         front_text = found_front.group(0) if found_front else None
@@ -788,9 +788,22 @@ def attachment_manifest(md_path: Path, parts: list[Path], plan: "core.EmbedPlan 
             front_text = rewrite(front_text, md_path, list(plan.metadata_files) if plan else [], excerpt_state)[0]
     except (OSError, UnicodeDecodeError):
         pass
+    if front_text:
+        from . import own_options
+        files: dict[str, set[str]] = {}
+        for entry in layout:
+            if not entry.get("global"):
+                files.setdefault(entry["kind"], set()).add(entry["path"])
+        said = core.front_matter_dict(merged)
+        options = said.get("pdfmd-options")
+        own = own_options.missing(own_options.checked(core.front_matter_dict(front_text).get("pdfmd-options"), core.relative_posix(base, md_path), files), options)
+        if own:
+            merged_front = {**said, "pdfmd-options": own_options.put_back(options if isinstance(options, dict) else {}, own)}
+        else:
+            merged_front = said
     if front_text and "metadata" in stripped:
         # only what a restore gives back: a name that the source no longer has is not stored beside it
-        if not core.deferred("pdfmd_restore", "holds_front_matter")(core.front_matter_dict(merged), core.front_matter_dict(front_text)):
+        if not core.deferred("pdfmd_restore", "holds_front_matter")(merged_front, core.front_matter_dict(front_text)):
             front_text = None
     return {"format": ATTACH_FORMAT_PLAIN, "pdfmd": core.PDFMD_VERSION, "kind": "source",
             "mode": "report" if report else "document",
@@ -804,6 +817,7 @@ def attachment_manifest(md_path: Path, parts: list[Path], plan: "core.EmbedPlan 
                                              core.parse_embedded_blocks(merged, kinds={"bibliography", "csl"})],
             "images": images.entries, **({"outside": sorted(outside)} if outside else {}),
             **({"metadata_texts": metadata_texts} if metadata_texts else {}),
+            **({"own_options": own} if own else {}),
             **({"front_matter_text": front_text} if front_text else {})}
 
 

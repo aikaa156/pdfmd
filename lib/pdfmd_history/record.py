@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shutil
+import stat
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -14,7 +16,7 @@ from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
 
-HISTORY_TIME_RE = re.compile(r"^(?P<text>.*?)\s+--\s+(?P<when>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*$")
+HISTORY_TIME_RE = re.compile(r"^(?P<text>.*?)\s+--\s+(?P<when>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\s*$")
 
 
 def history_module():
@@ -79,29 +81,46 @@ def record_history(md_path: Path, metadata_files: list[Path], line: str, output:
     if pending is not None:
         # Output provenance may embed this history before the final --strict result is known.
         # Keep it available there, but restore the previous bytes if the build ultimately fails.
-        try:
-            before = path.read_bytes() if path.exists() else None
-        except OSError as error:
-            emit("warning", "history-read", f"WARN  {core.display_path(md_path)}: cannot read {core.display_path(path)} ({error.strerror or error})", file=sys.stderr)
-            return True
-        if write_history(path, entry, md_path, metadata_files, verbose):
-            pending.append((path, entry, md_path, core.BUILD.get("history-reader", {}), before, path.read_bytes()))
+        snapshot: list[tuple[bytes | None, bytes]] = []
+        if write_history(path, entry, md_path, metadata_files, verbose, _capture=snapshot):
+            before, after = snapshot[0]
+            pending.append((path, entry, md_path, core.BUILD.get("history-reader", {}), before, after))
         return True
     write_history(path, entry, md_path, metadata_files, verbose)
     return True
 
 
-def write_history(path, entry, md_path, metadata_files, verbose) -> bool:
+def write_history(path, entry, md_path, metadata_files, verbose, *, _capture: list | None = None) -> bool:
     history = history_module()
+    hst_mod = history.hst
     try:
-        entries, other = history.read_file(path)
-        if entry.meta_dict().get("reader"):
-            # Prepend to break same-second ties; merging also refreshes a duplicate stamp's baseline.
-            history.write_file(path, [entry, *entries], md_path.name, other)
-        else:
-            history.add_entry(path, entry, md_path.name)
-    except OSError as error:
-        emit("warning", "history-write", f"WARN  {core.display_path(md_path)}: cannot write {core.display_path(path)} ({error.strerror or error})",
+        hst_mod.check_hst_target(path, document=md_path, write=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with hst_mod.locked(path):
+            hst_mod.check_hst_target(path, document=md_path, write=True)
+            target = hst_mod.resolve_write_target(path, document=md_path)
+            before = target.read_bytes() if target.exists() else None
+            seed = hst_mod.unpacked_history_file(md_path, path)
+            existed, has_bom, lines = hst_mod.read_raw_strict(path, document=md_path, seed=seed)
+            if not existed:
+                lines = [(hst_mod._header_line(md_path.name), "\n")]
+            eol = hst_mod._default_eol(lines)
+            updated, changed = hst_mod.insert_entry_lines(
+                lines,
+                entry,
+                default_eol=eol,
+                refresh_reader=bool(entry.meta_dict().get("reader")),
+            )
+            if changed:
+                after = hst_mod._join_raw_lines(has_bom, updated).encode("utf-8")
+                hst_mod.write_bytes_atomic(path, after, document=md_path)
+            else:
+                after = before if before is not None else b""
+            if _capture is not None:
+                _capture.append((before, after))
+    except (OSError, hst_mod.HstDamaged, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+        reason = getattr(error, "strerror", None) or str(error)
+        emit("warning", "history-write", f"WARN  {core.display_path(md_path)}: cannot write {core.display_path(path)} ({reason}); history not recorded",
              file=sys.stderr, source=md_path, degraded="step-failed:stamp")
         return False
     backup_notice(path.parent, core.resolve_backup_options(md_path, list(metadata_files), None))
@@ -158,19 +177,24 @@ def finish_history(success: bool) -> None:
     pending = core.BUILD.pop("history-pending", [])
     core.BUILD.pop("history-reader", None)
     if not success:
+        history = history_module()
+        hst_mod = history.hst if history is not None else None
         for path, _, md_path, _, before, after in reversed(pending):
             try:
-                # Do not overwrite a history another build or the author has changed meanwhile.
-                if path.read_bytes() != after:
+                if hst_mod is None:
                     continue
-                if before is None:
-                    path.unlink()
-                else:
-                    partial = path.with_name(path.name + ".part")
-                    partial.write_bytes(before)
-                    partial.replace(path)
-            except OSError as error:
-                emit("warning", "history-restore", f"WARN  {core.display_path(md_path)}: cannot restore {core.display_path(path)} ({error.strerror or error})", file=sys.stderr)
+                with hst_mod.locked(path):
+                    target = hst_mod.resolve_write_target(path, document=md_path)
+                    # Do not overwrite a history another build or the author has changed meanwhile.
+                    if not target.exists() or target.read_bytes() != after:
+                        continue
+                    if before is None:
+                        target.unlink()
+                    else:
+                        hst_mod.write_bytes_atomic(path, before, document=md_path)
+            except (OSError, hst_mod.HstLockTimeout, hst_mod.HstOutsideProject) as error:
+                reason = getattr(error, "strerror", None) or str(error)
+                emit("warning", "history-restore", f"WARN  {core.display_path(md_path)}: cannot restore {core.display_path(path)} ({reason})", file=sys.stderr)
 
 
 DEFAULT_BACKUP_OPTIONS = {
@@ -214,9 +238,9 @@ def backup_notice(backup_dir: Path, options: dict) -> None:
 
 
 def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=None,
-                  format_cli=True) -> Path:
+                  format_cli=True, now: datetime | None = None, start_counter: int = 1) -> Path:
     """First free snapshot path for `template` right now."""
-    now = datetime.now()
+    now = now or datetime.now()
     rendered = now.strftime(core.fill_backup_template(template, md_path))
     target = backup_dir / rendered
     origin = (options or {}).get("_project_backup_format")
@@ -229,45 +253,134 @@ def backup_target(backup_dir: Path, template: str, md_path: Path, *, options=Non
                               format_cli=format_cli)
             rendered = now.strftime(core.fill_backup_template(core.backup_template(DEFAULT_BACKUP_OPTIONS["format"]), md_path))
             target = backup_dir / rendered
-    counter = 2
-    while target.exists() or target.is_symlink():
-        head, tail = rendered, ""
-        for candidate in core.backup_tails(md_path):
-            if candidate and rendered.endswith(candidate):
-                head, tail = rendered[:-len(candidate)], candidate
-                break
+    head, tail = rendered, ""
+    for candidate in core.backup_tails(md_path):
+        if candidate and rendered.endswith(candidate):
+            head, tail = rendered[:-len(candidate)], candidate
+            break
+    counter = max(1, start_counter)
+    if counter > 1:
         target = backup_dir / f"{head}-{counter}{tail}"
+    while target.exists() or target.is_symlink():
         counter += 1
+        target = backup_dir / f"{head}-{counter}{tail}"
     return target
 
 
-def backup_sort_key(path: Path) -> tuple:
+def _write_exclusive(target: Path, data: bytes, mode: int = 0o666) -> None:
+    """Create `target` exclusively (never overwriting an existing file) and write `data`."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(target), flags, mode)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+    except BaseException:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _take_over(md_path: Path, target: Path, whole: bool) -> None:
+    """Gives a new copy the document's permissions, with `whole` also its times and what else `shutil.copy2` carries. Until then only the
+    person can read it. An automatic copy stays writable, so that it can be cleared on Windows too."""
+    try:
+        if whole:
+            shutil.copystat(md_path, target)
+        else:
+            os.chmod(target, stat.S_IMODE(md_path.stat().st_mode) | stat.S_IWUSR)
+    except OSError:
+        pass
+
+
+def write_snapshot(backup_dir: Path, template: str, md_path: Path, data: bytes, *, options=None,
+                   format_cli: bool = False, now: datetime | None = None,
+                   like_copy2: bool = True) -> Path:
+    """Write `data` byte-for-byte into a fresh snapshot in `backup_dir` without ever overwriting an existing copy.
+
+    Writes to a hidden temporary file in `backup_dir` first and atomically links it to the first free `backup_target`
+    name (retrying with the next collision counter on `FileExistsError`), falling back to `O_CREAT | O_EXCL` on
+    filesystems without hard links.
+    """
+    stamp_now = now or datetime.now()
+    resolved_dir = backup_dir.resolve()
+    tmp = backup_dir / f".pdfmd-snap-{os.getpid()}-{secrets.token_hex(6)}.tmp"
+    use_link, made = True, None
+    try:
+        _write_exclusive(tmp, data, 0o600)
+        counter = 1
+        while True:
+            target = backup_target(backup_dir, template, md_path, options=options, format_cli=format_cli,
+                                   now=stamp_now, start_counter=counter)
+            try:
+                target.resolve().relative_to(resolved_dir)
+            except (OSError, ValueError):
+                raise PermissionError(f"backup target escapes {backup_dir}") from None
+            if use_link:
+                try:
+                    os.link(tmp, target)
+                    made = target
+                    return target
+                except FileExistsError:
+                    counter += 1
+                    continue
+                except OSError:        # no hard links here (each system says it differently); a real fault shows again below
+                    use_link = False
+            try:
+                _write_exclusive(target, data, 0o600)
+                made = target
+                return target
+            except FileExistsError:
+                counter += 1
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        if made is not None:        # after the temporary name is gone: Windows removes no read-only file
+            _take_over(md_path, made, like_copy2)
+
+
+_FULL_STAMP_RE = re.compile(r"(?<![0-9])([0-9]{8})-?([0-9]{6})(?:-([0-9]{1,10}))?(?![0-9])")
+_SHORT_STAMP_RE = re.compile(r"(?<![0-9])([0-9]{2})-([0-9]{2})_([0-9]{2})-([0-9]{2})-([0-9]{2})(?:-([0-9]{1,10}))?(?![0-9])")
+
+
+def backup_sort_key_from_parts(name: str, mtime: float, document: Path | None = None) -> tuple:
+    """`backup_sort_key` when `mtime` is already known from `os.DirEntry.stat()`."""
+    if document is not None and name.startswith(document.stem):        # a date in the document's own name says nothing about the copy
+        name = name[len(document.stem):]
+    full = _FULL_STAMP_RE.search(name)
+    if full:
+        try:
+            d, t = full.group(1), full.group(2)
+            counter = int(full.group(3)) if full.group(3) else 1
+            return (datetime(int(d[:4]), int(d[4:6]), int(d[6:8]), int(t[:2]), int(t[2:4]), int(t[4:6])).timestamp(), counter, mtime)
+        except (ValueError, OSError, OverflowError):
+            pass
+    short = _SHORT_STAMP_RE.search(name)
+    if short:
+        try:
+            year = datetime.fromtimestamp(mtime).year
+            counter = int(short.group(6)) if short.group(6) else 1
+            return (datetime(year, *map(int, short.groups()[:5])).timestamp(), counter, mtime)
+        except (ValueError, OSError, OverflowError):
+            pass
+    return (mtime, 0, mtime)
+
+
+def backup_sort_key(path: Path, document: Path | None = None) -> tuple:
     """When a snapshot was taken: a full date+time in its name wins
     (20260924-091500 / 20260924091500 / 09-24_09-15-00 with the year from
     mtime), else its mtime. Mixed conventions in one folder still order
-    correctly this way. Second element breaks same-second ties."""
+    correctly this way. A collision counter (`-2`, `-3`, ...) and then mtime
+    break same-second ties even if the clock moved backwards."""
     try:
         mtime = path.stat().st_mtime
     except OSError:
         mtime = 0.0
-    # Same-second snapshots (a -2 collision counter) tie on the name; the
-    # later one is always a later edit of the source (an unchanged one is
-    # never written), so mtime -- copy2 keeps the source's -- breaks it.
-    tiebreak = mtime
-    full = re.search(r"(?<!\d)(\d{8})-?(\d{6})(?!\d)", path.name)
-    if full:
-        try:
-            return (datetime.strptime(full.group(1) + full.group(2), "%Y%m%d%H%M%S").timestamp(), tiebreak)
-        except ValueError:
-            pass
-    short = re.search(r"(?<!\d)(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?!\d)", path.name)
-    if short:
-        try:
-            year = datetime.fromtimestamp(mtime).year
-            return (datetime(year, *map(int, short.groups())).timestamp(), tiebreak)
-        except ValueError:
-            pass
-    return (mtime, tiebreak)
+    return backup_sort_key_from_parts(path.name, mtime, document)
 
 
 def backup_fields(value, implied_on: bool = True) -> dict:
@@ -325,7 +438,10 @@ def resolve_backup_options(md_path: Path, metadata_files: list[Path], cli_enable
     from pdfmd_config.limits import MISSING, option_value, resolve, trusted_roots, trusted_source
 
     merged, origins, user_folders = {}, {}, []
-    layers = option_layers(md_path, metadata_files)
+    try:
+        layers = option_layers(md_path, metadata_files)
+    except UnicodeDecodeError:
+        layers = option_layers(md_path, metadata_files, include_metadata=False)
     for where, source, own, user_layer in layers:                  # field by field since v3.27.1
         for name in ("backup", "backups"):                           # both spellings (v3.32.43); `backup` first where both are set
             if name in own:
@@ -396,10 +512,9 @@ def backup_before_edit(md_path: Path, metadata_files: list[Path] | None = None, 
     try:
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup_notice(backup_dir, options)
-        target = backup_target(backup_dir, core.backup_template(options["format"]), md_path, options=options,
-                               format_cli=False)
-        shutil.copy2(md_path, target)
-        return target
+        data = md_path.read_bytes()
+        return write_snapshot(backup_dir, core.backup_template(options["format"]), md_path, data,
+                              options=options, format_cli=False)
     except OSError as error:
         emit("warning", "backup-failed", f"WARN  {core.display_path(md_path)}: backup failed: {error}", file=sys.stderr)
         return None

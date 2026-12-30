@@ -7,7 +7,7 @@
       "-", "app.quit"]},
     {"id": "file", "title": "File", "items": [
       "file.new", "file.newTab", "file.open", "file.openFolder", "file.demo", "file.recent",
-      "-", "file.close", "file.closeTab", "file.closeWindow", "file.save", "file.saveAs", "file.revert", "-",
+      "-", "file.close", "file.closeTab", "file.closeWindow", "file.save", "file.saveAs", "file.revert", "file.history", "-",
       "file.convert", "file.export", "file.pack", "file.share", "file.print", "-", "file.build", "file.buildWhole", "file.pinMain"]},
     {"id": "edit", "title": "Edit", "items": [
       "edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste",
@@ -53,6 +53,7 @@
     "file.save": {"title": "Save", "mac": "⌘S"},
     "file.saveAs": {"title": "Save As…", "mac": "⇧⌘S"},
     "file.revert": {"title": "Revert to Saved", "in": ["text"]},
+    "file.history": {"title": "History…", "in": ["studio"]},
     "file.convert": {"title": "Convert", "in": ["studio"]},
     "file.export": {"title": "Export As", "in": ["text", "studio"]},
     "file.pack": {"title": "Save as .mdz…", "in": ["text", "studio"]},

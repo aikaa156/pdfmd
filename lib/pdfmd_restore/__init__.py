@@ -308,7 +308,7 @@ def read_source_manifest(pdf_path, attachments):
             items = manifest.get(key)
             if items is not None:
                 require(isinstance(items, list) and all(isinstance(item, str) for item in items), key)
-        for key in ("layers", "metadata_texts", "private_excerpts", "requirements"):
+        for key in ("layers", "metadata_texts", "own_options", "private_excerpts", "requirements"):
             if manifest.get(key) is not None:
                 require(isinstance(manifest[key], dict), key)
         if (layers := manifest.get("layers")) and layers.get("options") is not None:
@@ -588,11 +588,12 @@ def restore_from_markdown(path: Path, out_dir: Path | None, list_only: bool = Fa
     return restore_attachments(path, attachments, out_dir, list_only)
 
 
-def restore_front_matter(text: str, manifest: dict, parts_held: bool = False) -> str:
+def restore_front_matter(text: str, manifest: dict, parts_held: bool = False, own: dict | None = None) -> str:
     """The restored document's front matter without the bookkeeping embedding
     added to `pdfmd-options` (what was embedded, and the no-auto kinds that kept
     discovery from finding it again): the document's own no-auto, if it had one.
-    ``parts_held``: a restored metadata file says `pdfmd-options.parts` itself."""
+    ``parts_held``: a restored metadata file says `pdfmd-options.parts` itself. ``own``: the lines about its files that embedding
+    took out (pdfmd_attach.own_options), checked against the files that came back."""
     front = FRONT_MATTER_RE.match(text)
     if not front or yaml is None:
         return text
@@ -614,6 +615,9 @@ def restore_front_matter(text: str, manifest: dict, parts_held: bool = False) ->
             options.pop("no-auto")
         else:
             options["no-auto"] = original
+    if own:
+        from pdfmd_attach.own_options import put_back
+        options = data["pdfmd-options"] = put_back(options, own)
     if not options:
         data.pop("pdfmd-options")
     if not data:
@@ -814,6 +818,7 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
         unedited = core.sha256_text(merged) == manifest.get("sha256")
     extras: dict[str, str] = {}
     strays: list[tuple[str, str, dict | None]] = []
+    came_back: dict[str, set[str]] = {}
     global_label = origin.get("global")
     raw_global = origin_files.get(global_label) if isinstance(global_label, str) else None
     global_keys = list(raw_global) if isinstance(raw_global, list) else []
@@ -862,6 +867,8 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
             continue
         if match is not None and match["kind"] == "metadata":
             match["restored"] = str(where)
+        if match is not None and where is not None:
+            came_back.setdefault(match["kind"], set()).add(str(where))
         extras[str(where) if where else f"{unpacked_dir}/{name}"] = content
     own = [entry for entry in metadata_entries if entry.get("restored")]
     moved: list[str] = []
@@ -887,7 +894,11 @@ def layout_from_source(merged: str, manifest: dict, main_name: PurePosixPath,
     text = core.ASSEMBLED_COMMENT_RE.sub("", text)
     text = re.sub(r"^pdfmd-assembled:[ \t]*(?:true|yes|on)[ \t]*\n", "", text, count=1, flags=re.MULTILINE)
     held = any(text_holds_parts(extras[entry["restored"]]) for entry in own)
-    text = restore_front_matter(text.rstrip("\n") + "\n", manifest, held)
+    own_lines = manifest.get("own_options")
+    if own_lines:
+        from pdfmd_attach.own_options import checked
+        own_lines = checked(own_lines, str(main_name), came_back)
+    text = restore_front_matter(text.rstrip("\n") + "\n", manifest, held, own_lines)
     files: dict[str, str] = {}
     if len(chunks) > 1:
         front = FRONT_MATTER_RE.match(text)

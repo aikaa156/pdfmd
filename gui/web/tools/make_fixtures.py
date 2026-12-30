@@ -68,24 +68,24 @@ for s in json.loads(run("colophon", "settings", "list", "--json")):
         s.pop(k, None)
     schema.append(s)
 
-history = {
-    "note": "sample: git log of the folder and pdfmd's build record, two lanes (the real ones come from pdfmd, S1)",
-    "isRepo": True,
-    "edits": [
-        {"id": "a41c9d2", "when": "2026-11-04T09:41:00Z", "who": "A. Student", "title": "Results table and the slope", "files": ["report.md"], "plus": 14, "minus": 2},
-        {"id": "7be0f13", "when": "2026-11-03T17:05:00Z", "who": "A. Student", "title": "Method: reagents and procedure", "files": ["report.md"], "plus": 22, "minus": 0},
-        {"id": "03d77aa", "when": "2026-11-03T16:20:00Z", "who": "A. Student", "title": "Notes on the quench time", "files": ["notes.md"], "plus": 9, "minus": 0},
-        {"id": "e19b5c0", "when": "2026-11-02T12:00:00Z", "who": "A. Student", "title": "First draft, bibliography", "files": ["report.md", "refs.bib", "metadata.yaml"], "plus": 31, "minus": 0},
-    ],
-    "builds": [
-        {"id": "b-0042", "when": "2026-11-04T09:42:10Z", "title": "PDF, typst", "ok": True, "seconds": 1.4, "file": "report.md"},
-        {"id": "b-0041", "when": "2026-11-04T09:30:02Z", "title": "PDF, lualatex", "ok": True, "seconds": 9.8, "file": "report.md"},
-        {"id": "b-0040", "when": "2026-11-03T17:06:44Z", "title": "PDF, lualatex", "ok": False, "seconds": 3.1, "file": "report.md", "why": "Undefined control sequence, line 31"},
-    ],
-    "diff": {
-        "a41c9d2": "@@ -27,9 +27,21 @@\n # Results\n \n-| t / min | V(NaOH) / mL |\n-|--------:|-------------:|\n+| t / min | V(NaOH) / mL | ln(V∞ − Vt) |\n+|--------:|-------------:|------------:|\n+| 0       | 12.1         | 2.75        |\n+| 10      | 14.3         | 2.51        |\n+| 20      | 16.0         | 2.27        |\n+| 30      | 17.4         | 2.01        |\n \n-The slope is not fitted yet.\n+The slope of the fitted line is $-0.0247\\ \\mathrm{min^{-1}}$.\n",
-    },
-}
+# The versions of the sample's report, newest first; `ago`: minutes before now. Its text now is the newest one with more in it, so that there is something to compare.
+def sample_versions(now):
+    def without(text, start, end):
+        return text[:text.index(start)] + (text[text.index(end):] if end else "")
+
+    before = without(now, "# Discussion\n", "# References").replace("Each run was repeated three times.", "Each run was repeated twice, and the mean was taken.")
+    earlier = without(before, "## Reagents\n", "# Results").replace("Quench in ice", "Stop it with ice")
+    first = without(earlier, "# Results\n", "# References")
+    row = {"title": None, "text": True, "build": None}
+    return [
+        {**row, "id": "copy:4", "ago": 12, "source": "copy", "change": {"what": "added", "heading": "Reagents"}, "body": before, "build": {"ok": True, "engine": "typst", "pdf": "report.pdf"}},
+        {**row, "id": "copy:3", "ago": 41, "source": "copy", "change": {"what": "added", "heading": "Results"}, "body": earlier, "build": {"ok": False, "engine": "lualatex", "error": "Undefined control sequence", "line": 31}},
+        {**row, "id": "commit:2", "ago": 1500, "source": "commit", "title": "First draft", "change": {"what": "changed", "heading": "Method"}, "body": first},
+        {**row, "id": "copy:1", "ago": 1560, "source": "copy", "change": {"what": "first", "heading": None}, "body": first.replace("0.100 M NaOH", "0.1 M NaOH")},
+    ]
+
+
+history = {"versions": sample_versions(files["report.md"]["text"])}
 checks = {"note": "sample: `pdfmd --check` as JSON (S1)", "items": [
     {"level": "warn", "file": "report.md", "line": 14, "message": "a reference to [@laidler1987] resolves, but the key is not in the metadata's `nocite`"},
     {"level": "info", "file": "report.md", "line": 33, "message": "the table has no caption; add `Table: ...` below it"},

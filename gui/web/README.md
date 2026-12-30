@@ -33,10 +33,14 @@ A press on a line number selects its line; a drag, or a press with Shift, goes o
 The bracket beside the caret and its partner are marked, and so are the other places of a
 selected word on the screen (`js/pairs.js`; settings `markBrackets`, `markSameWords`,
 `pairMarkOpacity`, `bracketScanChars`).
-Find (Ctrl+F) and Find and Replace (Ctrl+H) open a bar over the text: case, whole words,
-regular expressions (`$1` in the replacement is the first group), a list of every match, and
-Replace All as one step for Undo. Alt+Enter puts a line end into a field (`js/find.js` has the
-rules, `js/findbar.js` the bar; settings `findSeconds`, `findListMost`).
+Find (Ctrl+F) and Find and Replace (Ctrl+H) open a bar in the bottom row in place of the
+status bar (also in focus mode): case, whole words, regular expressions (`$1` in the
+replacement is the first group), one search across the text and the live view (`Both`,
+`Only the Text`, `Only the Live View`), marks and ticks at the right edge of both sheets,
+a combined list of every match opening upwards over the sheets, and Replace All as one step
+for Undo. Alt+Enter puts a line end into a field (`js/find.js` has the text rules and
+worker, `js/findpairs.js` live-view indexing and pairing, `js/findbar.js` the bar,
+`words/en.json` its words; settings `findSeconds`, `findListMost`).
 Go to Line (Ctrl+L, or a click on the place in the status bar) takes a line's number, `120:5` for its fifth character or `-1` for the last line (`js/places.js`). Ctrl+=, Ctrl+-
 and Ctrl+0 with the cursor in the text change the size of its letters by `fontSizeStep` pixels
 until the page is closed (`fontSize` is the size it starts with); elsewhere they are the browser's.
@@ -57,7 +61,7 @@ line feeds. Opened from disk, in the Mac app's window, or with `#selftest` in th
 Build runs pdfmd on the file in front (with Shift: on the whole document) as a job of the server: every open file is saved first, the lines appear in the Log as they come, Build becomes
 Stop, a failure starts with "Go to line N" when pdfmd knows the place, and the PDF is shown when it is inside the project.
 Export As is such a job too: the dialog asks for the file's name, and a file that is there is replaced only after a second press.
-Everything else (history, checks, settings values) is still fixtures in either mode: those endpoints come in later slices.
+The History view reads and restores the server's versions (`/api/history`). Everything else (checks, settings values) is still fixtures in either mode: those endpoints come in later slices.
 In Colophon’s native editor, opening a symlink opens its target, a UTF-8 BOM survives
 saves and reverts, and caret movement and edits keep CRLF pairs together. Studio saves
 use the file endpoint above. The native editor’s separate preview pane stores each
@@ -116,7 +120,13 @@ The placeholder `APP` stands for the product name (undecided).
   the project. Pandoc 3.1.3’s internal page-title fallback stays out of the preview.
   The demo uses a stand-in renderer for edits (`api.js`).
 - **Settings** drawn from the schema (126 rows from the Mac app's table, plus the live view's), validated by a schema-driven validator; rows whose `platforms`
-  lack `browser` are hidden (the stored value is kept). **History**: two lanes (git edits with a coloured diff, builds). **Checks**: sample.
+  lack `browser` are hidden (the stored value is kept). **Checks**: sample.
+- **History** (`js/history.js`, `css/history.css`; the clock in the rail, File > History…) lies over the window: the versions by day, the chosen one with its changes marked against the text now, the
+  version before or any other, one change or the whole version brought back as one step of Undo (the text there was is kept as a version first), names, a copy. What differs is
+  `js/historydiff.js`'s, which knows neither page nor server (`tests/test_web_history.py`).
+- **Convert** (`js/convert.js`, `css/convert.css`, the icons in `convert/`; File > Convert, the right button on a file, or a file of the project dropped into the tab) saves one
+  file of the project in another format, beside it and never over a file that is there: `-2`, `-3` and so on. The row has the starred formats and the ones used most (setting
+  `convertMost`), More has them all. It uses the calls of Export As (`tests/test_web_convert.py`).
 - **Toggles, not repeats**: a template pressed again takes itself out (B, I, code, link, comment, math, footnote, citation, code block wrap and unwrap the selection; a table,
   div, calc block or image inserted twice at one place is inserted once). Symbol… in the Insert menu inserts the LaTeX equivalent (`$\alpha$`, plain ASCII, the default) or the Unicode
   character: a switch in the picker and the setting `symbolInsert`.
@@ -126,7 +136,7 @@ The placeholder `APP` stands for the product name (undecided).
 - **One syntax table** (`syntax/syntaxes.json`, v3.32.44; more rules, languages and file types in 3.32.45; italic and a role's `style` in 3.32.47): what is coloured (rules: a pattern and a role) and the roles with their colours, written once and read by this editor (`syntax/engine.js`, inside `codemirror.js`) and by the Mac app's. `syntax/cases.json` holds the expected colours; `tests/test_syntax_table.py` (a Python copy of the engine, and `engine.js` under node) and `pdfmdedit --smoke-syntax` run them, so the three engines (ICU, JavaScript, Python) cannot drift. The file's header lists the common subset of regular expressions.
 
 ## What is real and what is a stand-in
-Real: the export table, the settings schema, the pandoc render of the demo, `fixtures/report.pdf` (made by pdfmd). Stand-in (marked "sample"): the demo's build run and exports, the history,
+Real: the export table, the settings schema, the pandoc render of the demo, `fixtures/report.pdf` (made by pdfmd). Stand-in (marked "sample"): the demo's build run and exports, its versions,
 the checks, the live render of an edited text. Not here: files on disk, git, click in the PDF to the source (later), math and citations in the live view of an edited text.
 
 ## Files

@@ -202,6 +202,7 @@ def serve_core(folder: Path, *, archive=None):
     from pdfmd_filters.hidden import preview_heading_ids
     from pdfmd_result.api import build_command
     from .core import MAX_FILE_MB, MAX_FILES, PICTURE_MB, PICTURE_SECONDS, SETTINGS_SECONDS
+    from .history import HISTORY_PAGE
     from .unsaved import is_unsaved
     options = core.config_options()         # read before the folder becomes the working one: the setup's own settings, not a project's
 
@@ -250,7 +251,8 @@ def serve_core(folder: Path, *, archive=None):
                 build_command=build_command, document_of=serve_document_of, pdf_of=serve_pdf_of, pins=core.data_root() / "studio" / "main",
                 hints=core.data_root() / "studio" / "hints.json", tabs=core.data_root() / "studio" / "tabs",
                 unsaved=unsaved_place() if is_unsaved(unsaved_place(), folder) else None, archive=archive,
-                shares=core.data_root() / "studio" / "shared", read_settings=read_settings)
+                shares=core.data_root() / "studio" / "shared", read_settings=read_settings,
+                history_page=limit("serve-history-page", HISTORY_PAGE))
 
 
 def page_folder() -> Path:
@@ -295,12 +297,20 @@ def serve_command(args) -> int:
 
 def _build_answer(project, raw, profile):
     """The one-shot build of `--api`: it waits and answers with the record. Over HTTP the same request starts a job (core.start_build)."""
+    from . import history as serve_history
     from .core import ApiError, parse_body
     from pdfmd_result.api import build, failure
 
     try:
         source, engine, export = project.build_request(parse_body(raw or b""))
-        return build(source, engine, profile, **export)
+        keeps, built_version = serve_history.prepare_build(project, source)
+        started = time.monotonic()
+        answer = build(source, engine, profile, **export)
+        if not answer.get("ok"):
+            keeps = serve_history.record_failed_build(
+                project, source, answer, elapsed=time.monotonic() - started, engine=engine, version_id=built_version, keeps=keeps,
+            )
+        return {**answer, "keeps": keeps}
     except ApiError as error:
         return failure(error.code, error.message)
     except (OSError, RuntimeError, ValueError) as error:

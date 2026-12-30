@@ -61,12 +61,24 @@ function rules(root) {
   root.AppFind = { compile, all, put, changes, lines };
   return root.AppFind;
 }
-// The same rules in a worker: a search there leaves the page free, and one that does not end can be stopped. {id, q, text, by?} is asked; {id, error} or
-// {id, places: start and end of every match} or {id, changes} comes back. The worker is made from the text of the functions: it waits for no server.
+// The same rules in a worker: a search there leaves the page free, and one that does not end can be stopped. {id, q, text, by?} or
+// {id, q, blocks} is asked; {id, error} or {id, places: start and end of every match} or {id, livePlaces: block, start, end of every match} or
+// {id, changes} comes back. The worker is made from the text of the functions: it waits for no server.
 function answers(root) {
   root.onmessage = e => {
-    const { id, q, text, by } = e.data, F = root.AppFind, { error } = F.compile(q);
+    const { id, q, text, by, blocks } = e.data, F = root.AppFind;
+    const cq = blocks ? { ...q, text: q.regex ? q.text.normalize("NFKC") : q.text } : q;
+    const { error } = F.compile(cq);
     if (error) return root.postMessage({ id, error });
+    if (blocks) {
+      const out = [];
+      for (let i = 0; i < blocks.length; i++) {
+        const found = F.all(cq, blocks[i]);
+        for (let j = 0; j < found.length; j++) out.push(i, found[j][0], found[j][1]);
+      }
+      const livePlaces = new Uint32Array(out);
+      return root.postMessage({ id, livePlaces }, [livePlaces.buffer]);
+    }
     if (by !== undefined) return root.postMessage({ id, changes: F.changes(q, by, text) });
     const found = F.all(q, text), places = new Uint32Array(found.length * 2);
     found.forEach(([a, b], i) => { places[2 * i] = a; places[2 * i + 1] = b; });

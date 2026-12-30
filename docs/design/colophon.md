@@ -1,5 +1,5 @@
 # Design: Colophon, the GUI, its API and what is planned around it (draft 1, public-safe body)
-True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again).
+True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader, the print window and Convert as of Colophon 0.7.0 (2026-12-30).
 Marks: [exists] found in the checkout; [docs] documented (gui/mac/README.md, gui/web/README.md, gui/win/README.md, docs/reference.md).
 The name "Colophon" is probably going to be given up: another well-maintained project holds it, and the author would leave
 it to them. The app, the command (`colophon`) and the bundle id keep their names until a new one is chosen (Decisions
@@ -222,8 +222,7 @@ editor's preview pane already does. Nothing native is laid over the page.
   A button appears with the thing it opens. The first bar costs about 50 ms when a window opens, later ones about 35 ms
   (measured on a busy machine; it is AppKit's own work).
 - Formatting lives in the menus, the keys and the Insert button. The Log is reached from a failed build and from the menu.
-- Search, Checks and History have no button until they work (agreed for Checks and History, which are hidden since
-  Colophon 0.4.37; the page's Search works).
+- What does not work yet has no button (agreed for Checks, hidden since Colophon 0.4.37; Search and History work).
 - **Mac**: no menu row in the window (agreed); the unified toolbar.
 - **Tabs on the Mac** are the system's own window tabs. The tab bar appears with the second file. A click in the sidebar
   goes to the file's tab or opens one; Cmd-T, Cmd-1 to Cmd-8 and dragging a tab out work as they do today. The sidebar,
@@ -712,7 +711,7 @@ the older design for PDFKit on the Mac, from 2026-11-03; its facts about the for
 
 ### Studio connected to the core
 Partly built: Build is a job of the server (3.35.98: a file and an engine, a PDF), and so is an export (3.35.201: a file, a format and an
-output). The page's Checks, History and Settings values are fixtures.
+output). The page's Checks and Settings values are fixtures.
 - The export table is one file, `lib/pdfmd_serve/formats.json`, which `GET /api/formats` answers with. A request names a format, never pdfmd's
   words, so that a page cannot pass an option (a filter, a path of a program). The Mac app carries a copy of the
   file (`gui/mac/build.sh`) and makes its menu and `colophon export` from it (Colophon 0.5.62).
@@ -862,7 +861,45 @@ another format exports instead of saving the source, so that export is noticed. 
 popup with the common formats first, an engine popup under PDF, the pdfmd command shown) stays proposed, not chosen.
 
 ### History panel
-Not built, after the next release (2026-12-29): first the view over what is kept today (list, comparison, restore), then copies by themselves, then git.
+Partly built (2026-12-30): step 1 (read-only core and API), `.backups/` automatic version keeping, version names and
+failed studio builds in `.hst` are built —
+`pdfmd --history FILE --json`, `GET /api/history` (paged with `limit`/`before`, `serve-history-page`, in-memory
+metadata and `change` cache, deduplication of unchanged plain copies except named or built ones, causal ordering when
+clocks jump back or share a second), `GET /api/history/text`, safe git access (`history-git-timeout`, `--no-pager`, no
+prompts, macOS Command Line Tools check, never started outside a repository or in a stranger's `.mdz`), automatic
+`.backups/` copies on the studio server before saves (`history-minutes`, default 15; 0 = none by time; negative = at
+every save; first save keeps one too), before builds for the document and its parts (`history-before-build`, default
+on; one copy when `backup:` is also on), explicit `POST /api/history`, shared exclusive snapshot writing (never
+overwriting a version), non-blocking failure reporting (`keeps.failed`), a limit for the automatic copies alone
+(`history-keep` 50, told once when `history-warn-percent` 20 is left; they have a name of their own,
+`NAME.DATE-TIME.auto.bak`, so a copy of the person's is never cleared, and git leaves them out by a `.gitignore` in the
+backup folder), version naming (`PUT /api/history/name` for any copy, commit or build, `id: "now"` keeping disk first,
+empty name clearing it, one-line trimmed names in any script with control characters refused, stored as `# pdfmd-name`
+lines in `.hst` preserved by older pdfmd versions, preserving unrelated hand-written lines verbatim, following a link only
+to a `.hst` of the project or of the document's folder, seeding from `NAME.unpacked/NAME.hst` while leaving the unpacked file untouched, locked across all
+concurrent writers with `history-lock-seconds` — default 5, 0 = do not wait, negative = forever, user setup only — without
+holding `studio.lock` while waiting, exempting named versions from `history-keep` and `backup.keep` counting and pruning;
+stale names ignored; renaming or moving a document alone leaves old copies and `.hst` names behind while moving the whole
+project folder keeps relative copy IDs working including in shared backup folders), failed studio builds recorded in `.hst`
+(`# pdfmd-failed` lines scoped per document and filename with when, duration, first error sentence, engine, line and built
+version; unique IDs even for duplicate hand-written lines; stopped builds excluded; CLI `pdfmd FILE` unchanged;
+`history-keep-failed` default 20, 0 = none, negative = all, user setup only, with named failed builds kept, not counted, and
+keeping stable IDs), non-blocking `.hst` fault handling (read-only, held lock timeout, folder, damaged UTF-8 never
+overwritten by studio or terminal writers, a link that must not be followed, disk full). Known and left: with a shared backup folder the
+names of an unpacked document's own `.hst` go out of sight once the shared one begins, and compiles moved into the notes come
+back from `NAME.unpacked/NAME.hst` with the next stamped build. Also built:
+exclusions for the PDF reader window, protected `.mdz`, paths outside the project and unsaved text folders. The view in
+the page is built (`gui/web/js/history.js`, the comparison in `historydiff.js`): it lies over the window, opens on the
+newest version that differs, and compares with the text now, the version before or any other. One change, or the whole
+version, comes back as one step of Undo, and only when the comparison is with the text now. Before a whole version comes
+back the text of the window is kept, saved or not (`POST /api/history` with `text`); if that fails nothing is replaced
+unless the person says so. Constants, not settings: lines count as one changed line when half their words are the
+same, runs of fewer than three equal words between changes are joined, the list folds older days above 20
+versions. Still open: the old PDFs in the view, several files and pictures, changing the limit there, the
+`pdfmd/history` branch, permanent deletion, and `.tar.xz` PDF archives.
+The branch comes in a later 0.7.x (Convert opened 0.7, decided 2026-12-30); until then the copies are the history, also in a folder with git. 200 versions of a 60 KB text, measured: 12 MB as copies, 6.4 MB as loose objects of git, 0.3 MB packed.
+The notice that few are left names `history-keep` today; the window of the History gets the number itself to change, and with the
+branch the notice offers git as the other way (it keeps every version in a fraction of the space). Not built.
 The offer to use git stands under the list, also for somebody who left it out in the first window (colophon-setup.md). The author's wish of 26 December 2026, which goes before the older points below where they differ:
 - A version is kept by itself: every so many minutes when something changed (1, 15, 30 or any number), and before every build. Each of these is a setting.
 - The user can take a version, or a file, out of the history for good, and say what never enters it.
@@ -871,6 +908,8 @@ The offer to use git stands under the list, also for somebody who left it out in
   binaries stay out.
 - Built PDFs do not go in with the texts: they are kept only from builds, the newest N, older ones packed together as `.tar.xz` (gzip saves hardly anything, measured below).
 - The viewer is like the one in Google Docs: the versions by time at the side, the text with its changes marked, Restore This Version, names for the ones that matter.
+- A commit that Colophon made by itself is never amended, squashed or deleted for the number of them (agreed 2026-12-30: git keeps versions in
+  very little space); `history-keep` counts the plain copies alone. Only the person takes a version or a file out.
 - The versions live in a branch of the user's own repository (agreed; a separate store was refused as a nuisance), named `pdfmd/history` (agreed): beside the user's `main` and GitHub's `origin/main`. Git
   allows no branch of that name where one called `pdfmd` exists; another name is then taken and said. It takes every commit that
   pdfmd and Colophon make by themselves: every N minutes, before a build, before `-o` replaces a file, before anything that cannot be undone. The user commits to
@@ -880,8 +919,7 @@ The offer to use git stands under the list, also for somebody who left it out in
 - What goes in: the document, its parts and its settings files, not the whole folder; never what `.gitignore` names, nor binaries other than its pictures.
 - To know: `git push --all` and `--mirror` send this branch along, an ordinary `git push` does not. Taking a version out for good means writing the branch anew and
   clearing git's leftovers; a copy that was pushed stays where it went. The viewer has to say so.
-- What exists today: `backup:` in pdfmd (off by default; a copy of the source, and with `pdfs: N` of the PDF, after each good build). The page's History panel
-  is hidden and holds sample data.
+- What exists beside it: `backup:` in pdfmd (off by default; a copy of the source, and with `pdfs: N` of the PDF, after each good build).
 
 The older design:
 - One panel, two lanes: EDITS from git when the folder is a repository (log, diff, restore); BUILDS from `.hst` and the
@@ -1023,8 +1061,17 @@ against a real `pdfmd --serve`, and takes pictures; the job `page` of `test.yml`
 gating). Left: judge layout and look in each engine by the pictures (D160).
 
 ### Convert view
-Not built (decided: our own view, postponed with the Colophon work, N140). A "Convert" view in the web UI and Colophon,
-modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
+Partly built (Colophon 0.7.0): one file of the project, in a tab of its own (`gui/web/js/convert.js`). One press on a format saves
+the result beside the source; a name that is taken gets `-2`, `-3`; the row shows the starred formats and those used most
+(`convertMost`, 2), More all of them in groups with a search. It works through `GET /api/formats` and `POST /api/build`, as Export As
+does. Markdown gives every format, a Word file only a PDF. The first page of a PDF or a picture is the real one; that of Word and
+EPUB is an approximation from the source and says so. Next, in this order: many files with Stop; all formats with the result shown
+before it is saved; the program for each format, and the map of the ways between them. The server still needs calls for: a result that is
+not saved, the programs of each format, Undo, Word files into more than PDF, and files from outside the project (undecided: what such
+a file may read and run). Known: a Word export failed once on Windows with Cyrillic letters in the temporary folder's path
+("Office collect pass did not write its report"); the cause is not found.
+
+The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
   beside each source or into one folder, extra files and folders for pictures and includes;
 - option tabs (general, headings, media, citations, math, code, format-specific, template, metadata, filters, wrapping)
@@ -1105,7 +1152,7 @@ Partly built: the pickers in the status bar ("Typing like CotEditor").
 
 ### Windows shell: what is left
 Partly verified by hand (the settings panel, search, printing and marks in a PDF, selecting text; 26 December 2026). Left to try on screen: open a folder, edit, save, the
-close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` has never run on GitHub: it can be started by hand only once it is on `main`.
+close prompt, another program's changes, a non-Latin layout; snapping at the screen's edges, Windows 11, a display scaled in Windows. `gui-win.yml` passes on GitHub since 2026-12-29; it is started by hand.
 The window can be made 560 wide (0.6.39; 720 before), so that it takes half of a screen 1280 wide; the number is fixed in `MainWindow.xaml`.
 
 ### Diagrams in a dark live view
@@ -1155,13 +1202,16 @@ Partly built, agreed on 2026-12-29.
 - Not built: for a long text the live view shows the chapter with the cursor instead of asking (it replaces the question above), with Show All; from two chapters on, Split into Files… by `pdfmd --split`.
 
 ### Search in the live view
-Not built, agreed on 2026-12-29 as something for later. ⌘F searches the text, or the PDF when that is in front; the live view has no search of its own. Proposal: the same find bar over the live view when the caret is there or
-the result stands alone, with matches marked as in the PDF, and without replacing. The marks must survive the next render, which replaces the view's content.
-Since 2026-12-29 decided: one search looks in the text and in the live view, with its bar in the bottom row; what stands in both counts once and moves both, what stands in one counts too. The output PDF comes later.
+Partly built (Colophon 0.6.59 and 0.6.62). Agreed on 2026-12-29: one search looks in the text and in the live view, with its bar in the bottom row; what stands in both counts once and moves both, what stands in one counts too. The output PDF comes later.
+- Built (Colophon 0.6.59): `#find` sits in the bottom row (`grid-area: stat`, 44 px high, 78 px with Replace) in place of `#status`, also in focus mode (Esc closes the bar first and leaves focus mode on the next press); emergency build and save notices remain visible while it is open. Search marks and ticks use `--found`, `--found-now`, `--found-tick` and `--found-tick-now` for light and dark (light always on a PDF's white page), leaving `--ed-mirror` for mirrored blocks. Ticks stand at the right edge of the text at most once per pixel row; List opens upwards over the sheets up to 30 % of the window; in narrow windows the field gives way first, List hides below 640 px and then Replace; its words live under `find` in `gui/web/words/en.json`. With a PDF tab in front or in the standalone reader, existing behaviour stays unchanged.
+- Built (Colophon 0.6.62): searching the live view and pairing places with the text (`gui/web/js/findpairs.js`). Each block of the live view maps to its lines in the text; matches on both sides align in order by `CONTEXT_LETTERS` (10, a named constant: long enough to distinguish repeated occurrences in one paragraph while staying local across markup differences, with no sensible knob) letters before and after without markup, and unpaired places stay in text order with live-only places after their block. Live view text follows `pdffind.js`'s laid-out rules with `normalize("NFKC")`, case folding (`Aa`), whole words (`W`), and block-scoped expressions (`.*`) run in the worker with `findSeconds` timeout (tested on Kazakh letters and decomposed `й`). A chooser after the field (`Both`, `Only the Text`, `Only the Live View`) opens with `Both`, keeps the choice while the bar is open, resets on close or when a sheet returns, and hides when only one sheet is shown. Navigation moves both sheets regardless of Scroll Together, marks the front match orange in both, highlights the corresponding lines (`--ed-mirror`) or block (`--mirror`) when a place exists on one side only, and scrolls to the next block without marking for a comment. Live marks use the CSS Custom Highlight API when available and temporary spans otherwise, with ticks at the right edge of `#previewBody`. Replace edits the text only (disabled at live-only places, omitted in `Only the Live View`, Replace All showing the text count); when nothing matches the chosen sheet but the other has matches, the bar shows `Not here` and a button (`N in the live view` / `N in the text`) that opens both sheets at that place. While the live view re-renders, text search updates immediately and the count holds until both are ready; when only the text is shown, nothing is rendered for the search.
+- Open: a match in a footnote counts twice, because Pandoc gives the footnotes at the end of the live view no lines of the text (seen 2026-12-30).
+- Open: searching the output PDF in the result pane beside the text and pairing places with it (the standalone reader keeps its own search box).
 
 ### Colours as variables, and one strip
-Not built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
-- Missing: the marks of a search (`--found`, `--found-now` and their ticks), the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
+Partly built, agreed on 2026-12-29. No colour of the window stands in a rule or a script, only in a variable, so that a theme can change all of it.
+- Built (Colophon 0.6.59): the marks of a search (`--found`, `--found-now`, `--found-tick`, `--found-tick-now`, with light values on white PDF pages).
+- Open: the ground behind a PDF's pages, the veil behind a dialog, the strip. `--active`, `--ed-sel` and `--ed-link` repeat the blue as numbers and are
   made from `--accent` instead. The PDF reader sets its own light colours and is to take the page's; its rules have a file of their own (`css/reader.css`, Colophon 0.6.49).
 - The lines above a sheet (an opened `.mdz`, web pictures, the live view's notice) become one part: icon, one sentence, one or two buttons, one strip for a sheet. Its × folds it into its icon in the sheet's corner and never
   dismisses it for good; a strip about text that could be lost has no ×.
@@ -1238,7 +1288,6 @@ its settings apart from the real ones. Add a line here whenever a batch leaves a
 - Two plain-text windows as full-screen tiles: minimise or close the left one; the right one must not be left in a broken
   space (CotEditor has a bug there).
 - Colours on screen after `--smoke` on a 1 MB file (two colour checks once failed locally).
-- Run `gui.yml` from `main` once.
 
 ### Bounded ranking input
 Not built. Choosing the main file reads each candidate whole. Stream or bound that read, as long as ranking and the
@@ -1260,10 +1309,12 @@ Partly built (Windows and web in Colophon 0.6.1–0.6.9 / pdfmd 3.36.1–3.36.3;
   - **Mac parity and full acceptance:** standalone PDF opening/tabs/Save As in `gui/mac/`, plus cross-viewer interoperability checks (Edge, Acrobat, Preview), mixed page sizes/rotation, dark mode, high-DPI, stylus/touch and native Kazakh label review.
 
 ### Print preview and output (Checkpoint 3)
-Not built (proposal folded from the temporary reader supplement). Replaces browser-delegated printing with a shared cross-platform print window (`960 × 664` panel, live sheet preview on the left, settings on the right, English/Russian/Kazakh labels) over a non-destructive document snapshot (including pending marks by default, without saving or clearing dirty state):
+Partly built (3.36.92, Colophon 0.6.60, a contributor's work; `js/reader-print.js`, `js/reader-printer.js`, `js/reader-words.js`, `lib/pdfmd_serve/reader_print.py`, `MainWindow.Print.cs`). The PDF reader's print window (`960 × 664`, live sheets on the left, settings on the right, English/Russian/Kazakh) works on a copy in memory with the marks that are not saved yet; the file and its unsaved state stay as they are.
+Open: a try on real printers (quality, margins, the poster's overlap, the order of the stack, the backs, the test sheet, a drawer), a printer that goes away, pages of mixed direction (a landscape page in Normal turns on its long edge, a spread on its short one), the Mac, saving ink (black text has to stay black), the Kazakh and Russian words read by somebody else than their writer. Whether the binding edge gets a choice of its own is not decided.
+A PDF that pypdf cannot lay out (a password, AES without the `cryptography` package, a broken end) goes to the system's own print dialog as it is; the window says so. The preview opens its PDF as the reader does (`AppPdf.source()`), or a JPEG 2000 picture stays blank on paper too.
 - **Page selection:** all, current, marked pages, or 1-based ranges (e.g. `1-3, 5`), validated before output and applied before imposition.
-- **Imposition layouts:** Normal (1 per side), 2 or 4 per sheet, Booklet (pad to multiple of 4 with blanks, duplex, outer pages paired first: e.g. 8 pages → Sheet 1 front `8|1`, back `2|7`; Sheet 2 front `6|3`, back `4|5`), Cut up (2/3/4 copies per sheet with dashed cut lines), Poster (`2 × 2` tiling with 10 mm overlap and dashed guides). Generate one temporary imposed PDF for both preview and printing/Save PDF (avoiding double driver imposition) and clean up on finish/cancel/error.
-- **Device bridge & manual duplex:** query real printers, paper sizes and duplex support on Windows without the browser dialog (offer Save PDF when no printer exists); for manual duplex, calibrate orientation once per printer with a test sheet, print fronts, prompt for stack reinsertion, then print backs (cancel stops backs). Exclude GPL/AGPL dependencies from the reader distribution.
+- **Imposition layouts:** Normal (1 per side), 2 or 4 per sheet, Booklet (pad to multiple of 4 with blanks, duplex, outer pages paired first: e.g. 8 pages → Sheet 1 front `8|1`, back `2|7`; Sheet 2 front `6|3`, back `4|5`), Cut up (2/3/4 copies per sheet with dashed cut lines), Poster (`2 × 2` tiling with 10 mm overlap and dashed guides). One laid out PDF serves the preview, the printer and Save PDF.
+- **Device bridge & manual duplex:** Windows is asked for printers, paper sizes and duplex support, and gets one side at a time as a picture of 240 dpi (Save PDF when no printer exists; a browser keeps its own dialog); for manual duplex, calibrate orientation once per printer with a test sheet, print fronts, prompt for stack reinsertion, then print backs (cancel stops backs). No GPL/AGPL dependencies in the reader's distribution.
 
 ## 7. The three GUI plans that overlap
 Colophon (this file), irspec's `irspec gui` (decided: the SAME pattern, Python serving a local web UI with thin native

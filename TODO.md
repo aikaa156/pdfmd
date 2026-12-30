@@ -11,13 +11,18 @@ Read them before starting. `grep 'routes.md' TODO.md` lists everything open in o
 Items marked **decide** wait for an answer before any code, items marked **later** are not
 wanted yet, and the last section holds ideas that nobody has agreed to.
 
-## First, in this order (the queue paused on 2026-11-12)
+## First: the next release
+
+What the release waits for: the author's word, a try by hand on the Mac and on Windows, and
+a green run of the full tests on that state. Everything else on this page comes after it.
+
+## After it, from the queue of November
 
 - [ ] Colophon: installed at a good checkpoint, the author uses it beside CotEditor and Skim; what they find comes first. Of the redesign, text notes are left [colophon.md: The redesign]
 - [ ] 5b. Build Colophon's Source pane for excerpts, with hover cards, jumps, completion and the Excerpts sidebar [citations.md: Colophon's Source pane for excerpts; Jump from the built PDF back to a marker] [colophon.md: Colophon's Source pane for excerpts]
 - [ ] 5c. Before Colophon, finish Obsidian inter-note link cases, properties and community-plugin support, and decide when to build the Obsidian plugin [flavour.md: Inter-note link cases; Obsidian property semantics; Community plugins] [install.md: Obsidian plugin]
-- [ ] 6. Check Cmd-Q with an unsaved tab by hand and start `gui.yml` from `main` once, then the GUI decisions [colophon.md: Checks by hand; 8. Decisions pending]
-- [ ] Colophon on Windows (`gui/win/`): the rest of the try on screen, and run `gui-win.yml` once on GitHub when it is on `main` [colophon.md: Windows shell: what is left]
+- [ ] 6. Check Cmd-Q with an unsaved tab by hand, then the GUI decisions [colophon.md: Checks by hand; 8. Decisions pending]
+- [ ] Colophon on Windows (`gui/win/`): the rest of the try on screen [colophon.md: Windows shell: what is left]
 - [ ] Colophon: the Windows shell's own keys as rows beside the page's shortcuts; presets; a second look at the default keys once the author works in Colophon [colophon.md: Shortcuts as settings]
 
 ## Decide first
@@ -111,7 +116,7 @@ is low priority.
 - [ ] The README, the guides, `--help` and messages say "document", not "report", for what parts belong to, with examples of other kinds [docs-and-4.0.md: "Report" where any document is meant]
 - [ ] At `4.0.0rc1`, build the lean site (~12–15 topic guides + generated reference + executable doc tests); `docs/site/QUEUE.md` is paused until then [docs-and-4.0.md: Writing the knowledge base in `docs/site/`]
 - [ ] **decide** The site checker, before any old document moves onto the site: it waits for the author's go [docs-and-4.0.md: The site checker, and moving the old documents onto the site]
-- [ ] Narrow the 82 `except Exception` handlers, each read by itself [docs-and-4.0.md: Broad error handlers]
+- [ ] Narrow the 62 `except Exception` handlers that are left, each read by itself [docs-and-4.0.md: Broad error handlers]
 - [ ] A troubleshooting section in the recipes [docs-and-4.0.md: Troubleshooting in the recipes]
 - [ ] A small `pdfmd --doc` and an optional documentation pack (`pdfmd --install docs:NAME`); `CHANGELOG.md` becomes a devlog outside the wheel and a lean user-facing changelog replaces it around 4.0 [docs-and-4.0.md: A small `--doc` and a documentation pack; Changelog split: devlog and user changelog]
 - [ ] Complete event-log transcripts and layered summaries for standalone PDF export, split and check [agents.md: Transcripts for check, split and PDF export]
@@ -126,13 +131,14 @@ is low priority.
 
 - [ ] Fix: Obsidian comments, tags and links in a block between two rules at the top that is no YAML stay as typed [flavour.md: Known faults of reading]
 - [ ] Keep the old text that an output replaces in the history branch [routes.md: An output over a file of the project]
-- [ ] Fix: a restored copy lacks a picture from outside the document's folder; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
+- [ ] Fix: tracebacks on odd values, and two untrue messages of `--share` and a failed build [routes.md: Known faults of the cache, folders and names]
+- [ ] Fix: a restored copy lacks a picture from outside the document's folder, a filter with `embed: {lua: ref|off}` and the line of the second of two files with one name; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
 ## Colophon for Windows, before the next release, in this order
 
-- [ ] Colophon's first window [colophon-setup.md: The first window]
-- [ ] The Windows installer: try it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
+- [ ] Colophon's first window: a person tries it on Windows [colophon-setup.md: The first window]
+- [ ] The Windows installer: a person tries it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
 - [ ] **later**, after the release: TinyTeX, LibreOffice and the rest under More; removal, then the Mac; the live view without Pandoc [colophon-setup.md: The programs under More; Removal and the Mac; The live view without Pandoc]
 
 ## Colophon, agreed on 2026-11-16, in this order
@@ -155,9 +161,8 @@ is low priority.
 - [ ] Engine speed: XeLaTeX built a document ~4.7x faster than LuaLaTeX in an outside review; measure warm (font cache), then decide whether pdfmd prefers a faster engine that built a comparable document before [routes.md: Engine speed]
 - [ ] Extend Colophon’s local project Studio with live CLI-backed workflows and additional thin native shells when approved [colophon.md: Studio connected to the core; Studio window of panels]
 - [ ] Decide whether Colophon should offer an optional Chromium window with `--install chromium` and a `--setup` toggle [colophon.md: Optional Chromium window]
-- [ ] Connect Studio to checks, server settings schema and values, history and search. Keep Tauri postponed [colophon.md: Studio connected to the core; One settings schema and values file]
+- [ ] Connect Studio to checks, server settings schema and values. Keep Tauri postponed [colophon.md: Studio connected to the core; One settings schema and values file]
 - [ ] Colophon: a Format popup in the Save As panel, so the export is noticed (an Export panel stays proposed) [colophon.md: Format popup in Save As]
-- [ ] History: a branch in the user's repository for every version pdfmd and Colophon keep by themselves (every N minutes, before a build, before `-o` replaces a file), `.backups/` without one; then the viewer as in Google Docs, versions taken out for good, PDFs packed as `.tar.xz` [colophon.md: History panel]
 - [ ] Colophon's page: our own PDF viewer in the result pane [colophon.md: PDF viewing and markup]
 - [ ] Colophon: the live view reads CommonMark, a build reads Pandoc's Markdown, so citations, `: caption` lines and `\cref` show as typed; route (a) a line-preserving text pre-pass (caption to bold, citeproc text per cluster), route (b) a second reader aligned by block; postponed [colophon.md: Live view and render modes]
 - [ ] Colophon and pdfmd: language runners (R, Python): a settings table extension to command and mode (one-shot `Rscript`/`python3`, or a file sent to a live session), after the terminal window; plugins only if the table is not enough [colophon.md: Language runners]
@@ -179,12 +184,13 @@ is low priority.
 - [ ] Colophon: opt-in in-app Claude panel using the user's credentials; consider an MCP route [agents.md: In-app Claude panel]
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
 - [ ] Colophon: settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
-- [ ] Colophon: a Convert view for installed Pandoc with pdfmd features [colophon.md: Convert view]
+- [ ] Colophon, Convert after its first part: many files, all formats, the program for each format, and the server's calls for them; the Word export that failed on Windows under a Cyrillic temporary folder [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
-- [ ] Colophon: one search for the text and the live view [colophon.md: Search in the live view]
+- [ ] History, after it: the `pdfmd/history` branch (a later Colophon 0.7.x), the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]
+- [ ] Colophon: search the output PDF in the result pane beside the text and pair places with it; a match in a footnote counts once [colophon.md: Search in the live view]
 - [ ] Colophon: every colour a variable, and one strip that folds, for page and reader [colophon.md: Colours as variables, and one strip]
 - [ ] Colophon's PDF reader: try its new states on Windows by hand, bring them to the Mac, then the box of options [colophon.md: PDF reader: states, look and menu]
 - [ ] A kit that starts a program asks once before the first time [kits.md: First-use question for installed kits that start a program]
@@ -192,7 +198,7 @@ is low priority.
 - [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]
 - [ ] Colophon: the text and the pane beside it can change sides [colophon.md: Studio window of panels]
 - [ ] Colophon standalone PDF reader: optimise process/WebView-per-tab memory usage on Windows, stream large-PDF Save As, decouple `reader_text.py` from `pdfmd_inkmd` before 4.0, add Mac parity and finish acceptance checks [colophon.md: Standalone PDF reader (Checkpoints 1 and 2)]
-- [ ] Colophon print preview and output (Checkpoint 3): shared print panel, sheet imposition (Normal, 2/4-up, Booklet, Cut up, Poster), real printer bridge and manual duplex calibration [colophon.md: Print preview and output (Checkpoint 3)]
+- [ ] Colophon's print window: a try on real printers, pages of mixed direction, the binding edge, saving ink, the Mac [colophon.md: Print preview and output (Checkpoint 3)]
 - [ ] `.mdz`: a whole project in one file, a superset of MDZip's (reading, v1.2.2 fixtures, step 2 CLI trust prompt/memory, step 3a writing, step 3b save-for-sharing and step 5 core save-back backend are built), opened and saved by Colophon [mdz.md: Reading MDZip files as they are; Saving back into the file; Opening a foreign file safely; Order of the work]
 - [ ] Colophon as a superset of the MDZip project: what its programs can do and Colophon cannot, in the order the author picks [mdz.md: What MDZip's programs can do and Colophon cannot]
 - [ ] Colophon: a light ground under drawn diagrams in the dark live view, where their black lines are hard to see [colophon.md: Diagrams in a dark live view]

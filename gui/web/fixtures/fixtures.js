@@ -2908,86 +2908,69 @@ window.FIXTURES = {
   }
  ],
  "history": {
-  "note": "sample: git log of the folder and pdfmd's build record, two lanes (the real ones come from pdfmd, S1)",
-  "isRepo": true,
-  "edits": [
+  "versions": [
    {
-    "id": "a41c9d2",
-    "when": "2026-11-04T09:41:00Z",
-    "who": "A. Student",
-    "title": "Results table and the slope",
-    "files": [
-     "report.md"
-    ],
-    "plus": 14,
-    "minus": 2
+    "title": null,
+    "text": true,
+    "build": {
+     "ok": true,
+     "engine": "typst",
+     "pdf": "report.pdf"
+    },
+    "id": "copy:4",
+    "ago": 12,
+    "source": "copy",
+    "change": {
+     "what": "added",
+     "heading": "Reagents"
+    },
+    "body": "---\ntitle: \"Rates of an acid-catalysed hydrolysis\"\nauthor: \"A. Student\"\ndate: 2026-11-04\nbibliography: refs.bib\n---\n\n# Introduction\n\nEster hydrolysis in dilute acid follows pseudo-first-order kinetics when water is in large excess [@laidler1987]. The rate law is\n\n$$ -\\frac{d[\\mathrm{E}]}{dt} = k_\\mathrm{obs}\\,[\\mathrm{E}], \\qquad k_\\mathrm{obs} = k\\,[\\mathrm{H^+}] $$\n\nand the integrated form $\\ln [\\mathrm{E}]_t = \\ln [\\mathrm{E}]_0 - k_\\mathrm{obs} t$ gives a straight line.\n\n# Method\n\nSamples were titrated at fixed intervals with 0.100 M NaOH. Each run was repeated twice, and the mean was taken.\n\n## Reagents\n\n- ethyl acetate, 0.50 M\n- hydrochloric acid, 1.0 M\n- sodium hydroxide, 0.100 M (standardised)\n\n## Procedure\n\n1. Mix the ester and the acid in a thermostatted flask.\n2. Withdraw 5.00 mL every five minutes.\n3. Quench in ice and titrate.\n\n# Results\n\n| t / min | V(NaOH) / mL | ln(V∞ − Vt) |\n|--------:|-------------:|------------:|\n| 0       | 12.1         | 2.75        |\n| 10      | 14.3         | 2.51        |\n| 20      | 16.0         | 2.27        |\n| 30      | 17.4         | 2.01        |\n\nThe slope of the fitted line is $-0.0247\\ \\mathrm{min^{-1}}$, so $k_\\mathrm{obs} = 4.1\\times10^{-4}\\ \\mathrm{s^{-1}}$.\n\n# References\n"
    },
    {
-    "id": "7be0f13",
-    "when": "2026-11-03T17:05:00Z",
-    "who": "A. Student",
-    "title": "Method: reagents and procedure",
-    "files": [
-     "report.md"
-    ],
-    "plus": 22,
-    "minus": 0
+    "title": null,
+    "text": true,
+    "build": {
+     "ok": false,
+     "engine": "lualatex",
+     "error": "Undefined control sequence",
+     "line": 31
+    },
+    "id": "copy:3",
+    "ago": 41,
+    "source": "copy",
+    "change": {
+     "what": "added",
+     "heading": "Results"
+    },
+    "body": "---\ntitle: \"Rates of an acid-catalysed hydrolysis\"\nauthor: \"A. Student\"\ndate: 2026-11-04\nbibliography: refs.bib\n---\n\n# Introduction\n\nEster hydrolysis in dilute acid follows pseudo-first-order kinetics when water is in large excess [@laidler1987]. The rate law is\n\n$$ -\\frac{d[\\mathrm{E}]}{dt} = k_\\mathrm{obs}\\,[\\mathrm{E}], \\qquad k_\\mathrm{obs} = k\\,[\\mathrm{H^+}] $$\n\nand the integrated form $\\ln [\\mathrm{E}]_t = \\ln [\\mathrm{E}]_0 - k_\\mathrm{obs} t$ gives a straight line.\n\n# Method\n\nSamples were titrated at fixed intervals with 0.100 M NaOH. Each run was repeated twice, and the mean was taken.\n\n# Results\n\n| t / min | V(NaOH) / mL | ln(V∞ − Vt) |\n|--------:|-------------:|------------:|\n| 0       | 12.1         | 2.75        |\n| 10      | 14.3         | 2.51        |\n| 20      | 16.0         | 2.27        |\n| 30      | 17.4         | 2.01        |\n\nThe slope of the fitted line is $-0.0247\\ \\mathrm{min^{-1}}$, so $k_\\mathrm{obs} = 4.1\\times10^{-4}\\ \\mathrm{s^{-1}}$.\n\n# References\n"
    },
    {
-    "id": "03d77aa",
-    "when": "2026-11-03T16:20:00Z",
-    "who": "A. Student",
-    "title": "Notes on the quench time",
-    "files": [
-     "notes.md"
-    ],
-    "plus": 9,
-    "minus": 0
+    "title": "First draft",
+    "text": true,
+    "build": null,
+    "id": "commit:2",
+    "ago": 1500,
+    "source": "commit",
+    "change": {
+     "what": "changed",
+     "heading": "Method"
+    },
+    "body": "---\ntitle: \"Rates of an acid-catalysed hydrolysis\"\nauthor: \"A. Student\"\ndate: 2026-11-04\nbibliography: refs.bib\n---\n\n# Introduction\n\nEster hydrolysis in dilute acid follows pseudo-first-order kinetics when water is in large excess [@laidler1987]. The rate law is\n\n$$ -\\frac{d[\\mathrm{E}]}{dt} = k_\\mathrm{obs}\\,[\\mathrm{E}], \\qquad k_\\mathrm{obs} = k\\,[\\mathrm{H^+}] $$\n\nand the integrated form $\\ln [\\mathrm{E}]_t = \\ln [\\mathrm{E}]_0 - k_\\mathrm{obs} t$ gives a straight line.\n\n# Method\n\nSamples were titrated at fixed intervals with 0.100 M NaOH. Each run was repeated twice, and the mean was taken.\n\n# References\n"
    },
    {
-    "id": "e19b5c0",
-    "when": "2026-11-02T12:00:00Z",
-    "who": "A. Student",
-    "title": "First draft, bibliography",
-    "files": [
-     "report.md",
-     "refs.bib",
-     "metadata.yaml"
-    ],
-    "plus": 31,
-    "minus": 0
+    "title": null,
+    "text": true,
+    "build": null,
+    "id": "copy:1",
+    "ago": 1560,
+    "source": "copy",
+    "change": {
+     "what": "first",
+     "heading": null
+    },
+    "body": "---\ntitle: \"Rates of an acid-catalysed hydrolysis\"\nauthor: \"A. Student\"\ndate: 2026-11-04\nbibliography: refs.bib\n---\n\n# Introduction\n\nEster hydrolysis in dilute acid follows pseudo-first-order kinetics when water is in large excess [@laidler1987]. The rate law is\n\n$$ -\\frac{d[\\mathrm{E}]}{dt} = k_\\mathrm{obs}\\,[\\mathrm{E}], \\qquad k_\\mathrm{obs} = k\\,[\\mathrm{H^+}] $$\n\nand the integrated form $\\ln [\\mathrm{E}]_t = \\ln [\\mathrm{E}]_0 - k_\\mathrm{obs} t$ gives a straight line.\n\n# Method\n\nSamples were titrated at fixed intervals with 0.1 M NaOH. Each run was repeated twice, and the mean was taken.\n\n# References\n"
    }
-  ],
-  "builds": [
-   {
-    "id": "b-0042",
-    "when": "2026-11-04T09:42:10Z",
-    "title": "PDF, typst",
-    "ok": true,
-    "seconds": 1.4,
-    "file": "report.md"
-   },
-   {
-    "id": "b-0041",
-    "when": "2026-11-04T09:30:02Z",
-    "title": "PDF, lualatex",
-    "ok": true,
-    "seconds": 9.8,
-    "file": "report.md"
-   },
-   {
-    "id": "b-0040",
-    "when": "2026-11-03T17:06:44Z",
-    "title": "PDF, lualatex",
-    "ok": false,
-    "seconds": 3.1,
-    "file": "report.md",
-    "why": "Undefined control sequence, line 31"
-   }
-  ],
-  "diff": {
-   "a41c9d2": "@@ -27,9 +27,21 @@\n # Results\n \n-| t / min | V(NaOH) / mL |\n-|--------:|-------------:|\n+| t / min | V(NaOH) / mL | ln(V∞ − Vt) |\n+|--------:|-------------:|------------:|\n+| 0       | 12.1         | 2.75        |\n+| 10      | 14.3         | 2.51        |\n+| 20      | 16.0         | 2.27        |\n+| 30      | 17.4         | 2.01        |\n \n-The slope is not fitted yet.\n+The slope of the fitted line is $-0.0247\\ \\mathrm{min^{-1}}$.\n"
-  }
+  ]
  },
  "checks": {
   "note": "sample: `pdfmd --check` as JSON (S1)",
@@ -3488,6 +3471,7 @@ window.FIXTURES = {
      "file.save",
      "file.saveAs",
      "file.revert",
+     "file.history",
      "-",
      "file.convert",
      "file.export",
@@ -3729,6 +3713,12 @@ window.FIXTURES = {
     "title": "Revert to Saved",
     "in": [
      "text"
+    ]
+   },
+   "file.history": {
+    "title": "History…",
+    "in": [
+     "studio"
     ]
    },
    "file.convert": {
@@ -4931,6 +4921,128 @@ window.FIXTURES = {
     "git": "History and backups for your texts. Needed for some kits, too.",
     "typst": "Makes a PDF in about a second. Enough for most texts.",
     "tectonic": "A lightweight TeX. Downloads the parts that a text needs."
+   },
+   "find": {
+    "find": "Find",
+    "findOf": "{{at}} of {{all}}",
+    "findFound": "{{all}} found",
+    "findNone": "Not found",
+    "notHere": "Not here",
+    "onlyText": "only in the text",
+    "onlyLive": "only in the live view",
+    "inText": {
+     "one": "{{n}} in the text",
+     "other": "{{n}} in the text"
+    },
+    "inLive": {
+     "one": "{{n}} in the live view",
+     "other": "{{n}} in the live view"
+    },
+    "scope": "Where to search",
+    "inBoth": "Both",
+    "inTextOnly": "Only the Text",
+    "inLiveOnly": "Only the Live View",
+    "replaceWith": "Replace with",
+    "replace": "Replace",
+    "replaceAll": "Replace All",
+    "replaceIn": {
+     "one": "Replace {{n}} in the Text",
+     "other": "Replace All {{n}} in the Text"
+    },
+    "replaced": "{{n}} replaced",
+    "list": "List",
+    "matches": "Matches",
+    "firstOf": "The first {{shown}} of {{all}}",
+    "stopped": "Stopped after {{s}} s",
+    "case": "Match case",
+    "word": "Whole words",
+    "regex": "Regular expression",
+    "previous": "Previous match",
+    "next": "Next match",
+    "listTip": "List every match",
+    "replaceTip": "Replace this match and go to the next",
+    "replaceAllTip": "Replace every match in this file (one step for Undo)",
+    "close": "Close",
+    "closeTip": "Close (Esc)"
+   },
+   "history": {
+    "fewLeft": "{{n}} of {{all}} automatic versions of {{file}} are kept. Then the oldest goes with each new one. To keep more: history-keep in pdfmd --setup.",
+    "tip": "History",
+    "back": "Back",
+    "cancel": "Cancel",
+    "undo": "Undo",
+    "tryAgain": "Try Again",
+    "tab": "{{file}}, {{when}}",
+    "restore": "Restore This Version",
+    "restoreShort": "Restore",
+    "restoreOne": "Restore Only This",
+    "comparedWith": "Compared with",
+    "withNow": "now",
+    "withBefore": "the version before",
+    "withOther": "Another Version…",
+    "pick": "Click the version to compare with.",
+    "comesBack": "comes back",
+    "goesAway": "goes away",
+    "wasAdded": "added",
+    "wasRemoved": "removed",
+    "changeOf": "Change {{n}} of {{all}}",
+    "changeShort": "{{n}} of {{all}}",
+    "same": "Same as the text now",
+    "rowNow": "Now",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "todayAt": "today at {{time}}",
+    "yesterdayAt": "yesterday at {{time}}",
+    "added": "“{{part}}” added",
+    "deleted": "“{{part}}” deleted",
+    "changed": "“{{part}}” changed",
+    "titleChanged": "Title changed",
+    "firstText": "The first text",
+    "noChange": "Nothing new in the text",
+    "sameAs": "Same as {{name}}",
+    "pdf": "PDF",
+    "commit": "commit",
+    "all": "All versions",
+    "named": "Named",
+    "built": "Built",
+    "off": "No versions are kept.",
+    "partBack": "“{{part}}” is back in your text.",
+    "restored": "Your text is as it was {{when}}.",
+    "open": "History",
+    "name": "Name This Version…",
+    "nameHint": "Name of this version",
+    "copy": "Open a Copy",
+    "failed": "This build failed",
+    "gone": "The text of this version is gone",
+    "goneBuild": "Only the build was noted then, not the text.",
+    "nothing": "Nothing has been kept yet. The first version comes when you save or build.",
+    "keepNow": "Keep One Now",
+    "reading": "Reading the versions…",
+    "versionsOne": "{{n}} version",
+    "versionsOther": "{{n}} versions",
+    "goneWhy": "Its copy was moved or deleted.",
+    "lastWeek": "Last week",
+    "dayAt": "{{day}} at {{time}}",
+    "textChanged": "Text changed",
+    "partOut": "“{{part}}” is out of your text again.",
+    "placeBack": "This place is as it was.",
+    "changedMeanwhile": "The text was changed meanwhile. Look at it again.",
+    "notKeptNow": "The text you have now couldn’t be kept first: {{why}}",
+    "restoreAnyway": "Restore Anyway",
+    "notKept": "The last version couldn’t be kept: {{why}}",
+    "notRead": "The versions couldn’t be read",
+    "nothingOff": "Nothing has been kept yet.",
+    "keptTimeBuild": "A version is kept every {{n}} minutes while you write, and before each build.",
+    "keptTime": "A version is kept every {{n}} minutes while you write.",
+    "keptSaveBuild": "A version is kept with every save, and before each build.",
+    "keptSave": "A version is kept with every save.",
+    "keptBuild": "A version is kept before each build.",
+    "older": "Show Older Versions",
+    "menuOf": "More about {{name}}",
+    "previousChange": "Previous change",
+    "nextChange": "Next change",
+    "noText": "Open a text first: History shows its versions.",
+    "unsaved": "This text has no place yet. Save it first, then its versions are kept."
    }
   }
  }

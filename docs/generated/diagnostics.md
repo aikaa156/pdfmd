@@ -248,13 +248,13 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `history-merge-backup` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `history-note-backup` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `history-package` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
-| `history-read` | [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |
+| `history-read` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `history-restore` | [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |
 | `history-rollback` | [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |
 | `history-target` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `history-version-missing` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
 | `history-version-read` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py) |
-| `history-write` | [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |
+| `history-write` | [lib/pdfmd_history/backups.py](../../lib/pdfmd_history/backups.py), [lib/pdfmd_history/record.py](../../lib/pdfmd_history/record.py) |
 | `hybrid-attachment` | [lib/pdfmd_hybrid/__init__.py](../../lib/pdfmd_hybrid/__init__.py) |
 | `hybrid-conversion` | [lib/pdfmd_hybrid/__init__.py](../../lib/pdfmd_hybrid/__init__.py) |
 | `hybrid-pypdf` | [lib/pdfmd_hybrid/__init__.py](../../lib/pdfmd_hybrid/__init__.py) |

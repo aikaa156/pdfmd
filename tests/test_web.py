@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -859,3 +860,937 @@ vm.runInNewContext(fs.readFileSync(path.join(web, "js/api.js"), "utf8"), context
                                    str(ROOT / "scripts" / "pdfmd"), str(root)], env=env,
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+class FindBar(unittest.TestCase):
+    def test_search_colour_variables_and_pdf_white_page(self):
+        app_css = (WEB / "css" / "app.css").read_text(encoding="utf-8")
+        reader_css = (WEB / "css" / "reader.css").read_text(encoding="utf-8")
+        dark_at = app_css.index(':root[data-look="dark"]')
+        light_block, dark_block = app_css[:dark_at], app_css[dark_at:app_css.index("}", dark_at) + 1]
+        for name, light_val, dark_val in (
+            ("--found", "#ffe98c", "#6b5a1c"),
+            ("--found-now", "#ffb266", "#a85a10"),
+            ("--found-tick", "#f0b400", "#c79a1a"),
+            ("--found-tick-now", "#f07800", "#f08a2c"),
+        ):
+            self.assertRegex(light_block, rf"{re.escape(name)}:\s*{re.escape(light_val)}\b")
+            self.assertRegex(dark_block, rf"{re.escape(name)}:\s*{re.escape(dark_val)}\b")
+        # --ed-mirror stays what it is for blocks that belong together
+        self.assertIn("--ed-mirror: rgba(255,196,0,.35);", light_block)
+        self.assertIn("--ed-mirror: rgba(255,196,0,.28);", dark_block)
+        # text matches and PDF matches use --found and --found-now, never hardcoded yellow/orange
+        self.assertRegex(app_css, r"\.cm-found\s*\{[^}]*var\(--found\)")
+        self.assertRegex(app_css, r"\.cm-found(?:\.cm-found-now|-now)\s*\{[^}]*var\(--found-now\)")
+        self.assertRegex(app_css, r"\.pdfFound\s+i\s*\{[^}]*var\(--found\)")
+        self.assertRegex(app_css, r"\.pdfFound\s+i\.now\s*\{[^}]*var\(--found-now\)")
+        self.assertNotIn("rgba(255,205,0", app_css)
+        self.assertNotIn("rgba(255,130,0", app_css)
+        # PDF pages always use the light search colours even in dark mode
+        self.assertRegex(app_css, r":root\[data-look=\"dark\"\]\s+\.pdfFound[^{]*\{[^}]*--found:\s*var\(--found-light\)")
+        # reader ticks use --found-tick and --found-tick-now
+        self.assertIn("var(--found-tick)", reader_css)
+        self.assertIn("var(--found-tick-now)", reader_css)
+        self.assertNotIn("--match:", reader_css)
+        self.assertNotIn("--current:", reader_css)
+
+    def test_bar_lives_in_bottom_row_with_upward_list_and_narrow_rules(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        app_css = (WEB / "css" / "app.css").read_text(encoding="utf-8")
+        editor_pane = html[html.index('<section id="editorPane">'):html.index("</section>")]
+        self.assertNotIn('id="find"', editor_pane, "#find leaves #editorPane")
+        self.assertIn('<div id="find" hidden></div>', html)
+        self.assertLess(html.index("</main>"), html.index('<div id="find" hidden></div>'))
+        self.assertRegex(app_css, r"#find\s*\{[^}]*grid-area:\s*stat\b")
+        self.assertRegex(app_css, r"#app:has\(#find:not\(\[hidden\]\)\)\s+#status\s*\{[^}]*display:\s*none")
+        self.assertRegex(app_css, r"body\[data-layout=focus\]\s+#app:has\(#find:not\(\[hidden\]\)\)")
+        self.assertRegex(app_css, r"#findRows\s*\{[^}]*bottom:\s*100%")
+        self.assertRegex(app_css, r"#findRows\s*\{[^}]*max-height:\s*30vh")
+        self.assertRegex(app_css, r"@container\s*\(max-width:\s*625px\)[^{]*\{[^}]*#findList\s*\{\s*display:\s*none")
+        self.assertRegex(app_css, r"@container\s*\(max-width:\s*\d+px\)[^{]*\{[^}]*#findMore\s*\{\s*display:\s*none")
+
+    def test_find_words_are_in_words_file_and_fixtures(self):
+        words = json.loads((WEB / "words" / "en.json").read_text(encoding="utf-8"))
+        self.assertIn("find", words)
+        find_words = words["find"]
+        for key in ("find", "findOf", "findNone", "replaceWith", "replace", "replaceIn", "list"):
+            self.assertIn(key, find_words)
+        script = (WEB / "js" / "findbar.js").read_text(encoding="utf-8")
+        used = set(re.findall(r'\bword\("(\w+)"', script))
+        self.assertEqual(sorted(set(find_words) - used), [], "unused keys in words/en.json find section")
+        self.assertEqual(sorted(used - set(find_words)), [], "findbar.js asks for a missing word key")
+        fixtures_text = (WEB / "fixtures" / "fixtures.js").read_text(encoding="utf-8")
+        fixtures = json.loads(fixtures_text[fixtures_text.index("{"):-2])
+        self.assertEqual(fixtures["words"]["en"]["find"], find_words, "run python3 gui/web/tools/sync_syntax_fixture.py")
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_findbar_behaviour_ticks_5000_kazakh_and_long_failing_regex(self):
+        script = r'''
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const web = process.argv[1];
+const words = JSON.parse(fs.readFileSync(path.join(web, "words/en.json"), "utf8")).find;
+
+// Minimal DOM supporting attributes, hierarchy, classes, focus, events and queries
+class Elem {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {};
+    this.style = {}; this.hidden = false; this.disabled = false; this.value = ""; this.rows = 1;
+    this.parentNode = null; this.clientHeight = 600; this._className = "";
+    this.classList = {
+      add: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.add(x)); this._className = [...s].join(" "); },
+      remove: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.delete(x)); this._className = [...s].join(" "); },
+      contains: c => this._className.split(/\s+/).includes(c),
+      toggle: (c, on) => (on ? this.classList.add(c) : this.classList.remove(c)),
+    };
+  }
+  get className() { return this._className; }
+  set className(v) { this._className = v || ""; }
+  get isConnected() { let n = this; while (n) { if (n === doc.body) return true; n = n.parentNode; } return false; }
+  get textContent() { return this._text !== undefined ? this._text : this.children.map(c => typeof c === "string" ? c : c.textContent).join(""); }
+  set textContent(v) { this.children = []; this._text = String(v); }
+  append(...kids) {
+    delete this._text;
+    for (const k of kids) {
+      if (k === "" || k == null) continue;
+      if (typeof k === "string") this.children.push(k);
+      else { if (k.parentNode) k.parentNode.children = k.parentNode.children.filter(x => x !== k); k.parentNode = this; this.children.push(k); }
+    }
+  }
+  replaceChildren(...kids) { this.children = []; delete this._text; this.append(...kids); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === "id") this.id = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  dispatchEvent(ev) {
+    ev.target = ev.target || this; let cur = this, stopped = false;
+    ev.stopPropagation = () => { stopped = true; }; ev.preventDefault = () => { ev.defaultPrevented = true; };
+    while (cur && !stopped) {
+      for (const fn of cur.listeners[ev.type] || []) fn(ev);
+      cur = ev.bubbles ? cur.parentNode : null;
+    }
+  }
+  click() { if (!this.disabled && this.onclick) this.onclick({ target: this }); }
+  focus() { doc.activeElement = this; }
+  select() {}
+  scrollIntoView() {}
+  all(pred, out = []) {
+    for (const c of this.children) if (c instanceof Elem) { if (pred(c)) out.push(c); c.all(pred, out); }
+    return out;
+  }
+  byId(id) { return this.all(n => n.id === id)[0] || null; }
+}
+const doc = { body: new Elem("body"), activeElement: null, createElement: tag => new Elem(tag) };
+const ctx = { window: {}, document: doc, Uint32Array, Float64Array, Map, Set, Math, Promise, setTimeout, clearTimeout, Event: class { constructor(t) { this.type = t; this.bubbles = true; } }, Worker: undefined, ResizeObserver: class { observe() {} disconnect() {} } };
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/find.js"), "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/findbar.js"), "utf8"), ctx);
+
+// Fake editor with undo history and mark tracking
+let text = "One two one\ntwo ONE\nx one\n", sel = { from: 0, to: 0 }, shownFound = [], history = [], locked = false, focused = 0;
+const ed = {
+  getText: () => text,
+  lineCount: () => text.split("\n").length,
+  selection: () => ({ ...sel }),
+  setSelection(a, b) { sel = { from: a, to: b == null ? a : b }; },
+  slice: (a, b) => text.slice(a, b),
+  showFound(p) { shownFound = [...p]; },
+  change(changes) {
+    if (locked) return;
+    history.push(text);
+    let out = "", at = 0;
+    for (const c of changes) { out += text.slice(at, c.from) + c.insert; at = c.to; }
+    text = out + text.slice(at);
+  },
+  undo() { if (history.length) text = history.pop(); },
+  focus() { focused++; },
+};
+const box = new Elem("div"), ticksHost = new Elem("div");
+doc.body.append(ticksHost, box);
+const nums = { findSeconds: 2, findListMost: 1000, statusDelayMs: 10 };
+const bar = ctx.AppFindBar(box, { editor: () => ed, ticksHost: () => ticksHost, readable: () => true, locked: () => locked, num: k => nums[k], label: () => "F3", words: () => words });
+
+(async () => {
+  // Tab order matches screen order; with one sheet (no live view) the chooser and other-sheet button are hidden
+  const focusable = box.all(n => (n.tagName === "TEXTAREA" || n.tagName === "BUTTON") && !n.hidden && !n.parentNode?.hidden).map(n => n.id);
+  assert.deepEqual(focusable, ["findText", "findCase", "findWord", "findRegex", "findPrevious", "findNext", "findMore", "findList", "findClose", "findBy", "findReplace", "findReplaceAll"]);
+  assert.equal(box.byId("findSays").getAttribute("role"), "status");
+  assert.equal(box.byId("findScope").hidden, true, "single sheet hides chooser");
+  assert.equal(box.byId("findOther").hidden, true, "single sheet hides other-sheet button");
+
+  // Search, count, ticks, Replace All button wording
+  bar.open();
+  const what = box.byId("findText"), by = box.byId("findBy"), says = box.byId("findSays");
+  const prev = box.byId("findPrevious"), next = box.byId("findNext"), more = box.byId("findMore"), listBtn = box.byId("findList"), closeBtn = box.byId("findClose");
+  const repAll = box.byId("findReplaceAll");
+  what.value = "one"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 4");
+  assert.equal(shownFound.length, 8);
+  assert.equal(prev.hidden, false); assert.equal(next.hidden, false); assert.equal(more.hidden, false); assert.equal(listBtn.hidden, false);
+  const ticks = () => ticksHost.all(n => n.tagName === "I");
+  assert.equal(ticks().length, 3, "4 matches across 3 lines produce 3 ticks");
+  assert.equal(ticks().filter(t => t.classList.contains("now")).length, 1);
+
+  // Replace All wording: plural and singular
+  bar.open(true); await new Promise(r => setTimeout(r, 10));
+  assert.equal(repAll.textContent, "Replace All 4 in the Text");
+  what.value = "x"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(repAll.textContent, "Replace 1 in the Text");
+
+  // Nothing found hides arrows, Replace (when not open) and List, keeps Close
+  more.click(); // close Replace row
+  what.value = "camel"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "Not found");
+  assert.equal(prev.hidden, true); assert.equal(next.hidden, true); assert.equal(more.hidden, true); assert.equal(listBtn.hidden, true);
+  assert.equal(closeBtn.hidden, false);
+  assert.equal(ticks().length, 0);
+
+  // Locked text refuses replace
+  what.value = "one"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  bar.open(true); by.value = "TWO"; locked = true;
+  box.byId("findReplace").click(); await new Promise(r => setTimeout(r, 10));
+  assert.ok(text.includes("One"), "locked text is not replaced");
+  repAll.click(); await new Promise(r => setTimeout(r, 10));
+  assert.ok(text.includes("One"), "locked text is not replace-all'd");
+  locked = false;
+
+  // Replace All is one step of Undo
+  repAll.click(); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "4 replaced");
+  assert.ok(!text.toLowerCase().includes("one"));
+  ed.undo();
+  assert.equal(text, "One two one\ntwo ONE\nx one\n");
+
+  // 5,000 matches: fast, counted accurately, ticks capped at <= 1 per pixel row
+  text = Array.from({ length: 5000 }, (_, i) => "word " + i).join("\n") + "\n";
+  sel = { from: 0, to: 0 };
+  const t0 = Date.now();
+  what.value = "word"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 20));
+  const elapsed = Date.now() - t0;
+  assert.equal(says.textContent, "1 of 5,000");
+  assert.equal(repAll.textContent, "Replace All 5,000 in the Text");
+  assert.ok(ticks().length > 0 && ticks().length <= ticksHost.clientHeight, "at most one tick per pixel row: " + ticks().length);
+  assert.equal(ticks().filter(t => t.classList.contains("now")).length, 1);
+  assert.ok(elapsed < 2000, "5,000 matches stayed fast: " + elapsed + " ms");
+
+  // Kazakh and Russian letters (ә ғ қ ң ө ұ ү һ і, and й as two characters: what is found today is found after)
+  const nfd = "и\u0306", nfc = "\u0439";
+  text = "Ә Ғ Қ Ң Ө Ұ Ү Һ І ә ғ қ ң ө ұ ү һ і\nҚала қалалар ҚАЛА\nма" + nfd + " ма" + nfd + "лар май\nОтчёт отчёт\n";
+  sel = { from: 0, to: 0 };
+  what.value = "ә ғ қ ң ө ұ ү һ і"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Kazakh letters case-insensitive");
+  box.byId("findWord").click(); await new Promise(r => setTimeout(r, 10));
+  what.value = "қала"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Kazakh whole word skips қалалар");
+  what.value = "ма" + nfd; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 1", "decomposed й whole word skips маи\u0306лар");
+  box.byId("findWord").click(); // word off
+  what.value = nfc; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 1", "composed й matches composed й only, as today");
+  what.value = "ОТЧЁТ"; what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(says.textContent, "1 of 2", "Russian case-insensitive");
+
+  // Long failing expression: invalid syntax and worker timeout
+  box.byId("findRegex").click();
+  what.value = "(a+".repeat(20); what.dispatchEvent(new ctx.Event("input")); await new Promise(r => setTimeout(r, 10));
+  assert.equal(what.getAttribute("aria-invalid"), "true");
+  assert.ok(says.textContent && says.textContent !== "Not found");
+  assert.equal(ticks().length, 0);
+
+  // Worker timeout stops a long expression
+  let terminated = 0;
+  ctx.URL = { createObjectURL: () => "blob:x" }; ctx.Blob = class {};
+  ctx.Worker = class { postMessage() {} terminate() { terminated++; } };
+  const bar2 = ctx.AppFindBar(new Elem("div"), { editor: () => ed, readable: () => true, num: k => k === "findSeconds" ? 0.05 : nums[k], label: () => "", words: () => words });
+  bar2.open();
+  const w2 = bar2.isOpen && bar2; // keep reference
+  assert.ok(w2.isOpen());
+  const box2 = new Elem("div");
+  const bar3 = ctx.AppFindBar(box2, { editor: () => ed, readable: () => true, num: k => k === "findSeconds" ? 0.05 : nums[k], label: () => "", words: () => words });
+  bar3.open();
+  box2.byId("findRegex").click();
+  box2.byId("findText").value = "(a+)+b"; box2.byId("findText").dispatchEvent(new ctx.Event("input"));
+  await new Promise(r => setTimeout(r, 120));
+  assert.ok(terminated >= 1, "slow worker terminated");
+  assert.equal(box2.byId("findSays").textContent, "Stopped after 0.05 s");
+  bar2.close(); bar3.close();
+
+  // Esc closes bar, clears marks and ticks, returns focus to editor
+  const fBefore = focused;
+  const esc = { type: "keydown", key: "Escape", bubbles: true };
+  what.dispatchEvent(esc);
+  assert.equal(bar.isOpen(), false);
+  assert.equal(shownFound.length, 0);
+  assert.equal(ticks().length, 0);
+  assert.ok(focused > fBefore);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'''
+        done = subprocess.run([NODE, "-e", script, str(WEB)], env={**os.environ},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_focus_mode_escape_and_failed_build_while_find_is_open(self):
+        harness = (ROOT / "tests" / "web_app_harness.js").read_text(encoding="utf-8")
+        script = r'''
+(async () => {
+  let findOpen = true, closed = 0;
+  S.find = { isOpen: () => findOpen, close: () => { findOpen = false; closed++; } };
+  S.layout = "focus";
+  S.keys = pageKeys();
+  context.api.store = { set() {} };
+  const pressEsc = () => {
+    let prevented = 0;
+    onKey({ key: "Escape", code: "Escape", altKey: false, ctrlKey: false, shiftKey: false, metaKey: false,
+      target: { closest: () => null }, preventDefault() { prevented++; }, stopPropagation() {} });
+    return prevented;
+  };
+  assert.equal(pressEsc(), 1);
+  assert.equal(closed, 1, "first Esc closes the find bar");
+  assert.equal(S.layout, "focus", "and stays in focus mode");
+  pressEsc();
+  assert.equal(S.layout, "split", "second Esc leaves focus mode");
+
+  // Failed build in focus mode while find bar is open still reports the failure visibly
+  S.layout = "focus"; findOpen = true;
+  S.project = { main: "a.md", tree: [{ name: "a.md", kind: "markdown" }] };
+  S.tabs = ["a.md"]; S.cur = "a.md"; S.files["a.md"] = { text: "x", saved: "x" };
+  S.editor = { getText: () => "x", size: () => 1 };
+  context.api.stoppable = async () => true;
+  context.api.build = async () => ({ ok: false, failed: true, stopped: false, summary: "missing package", message: "missing package" });
+  await runBuild();
+  assert.match(document.querySelector("#toast").textContent, /missing package/);
+  const box = document.querySelector("#log").firstChild;
+  assert.ok(box && box.className === "outcome", "outcome banner stands over the build log too");
+  assert.ok(box.children.some(c => c.children[0] === "The PDF was not built."));
+  assert.ok(box.children.some(c => c.children[0] === "missing package"));
+  // A file that could not be saved still shows its notice while the find bar is open
+  S.files["a.md"].text = "edited"; S.files["a.md"].unsaved = "disk full";
+  renderNotice();
+  assert.equal(document.querySelector("#outsideNotice").hidden, false);
+  assert.match(document.querySelector("#outsideNotice").children[0].textContent, /not saved: disk full/);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'''
+        done = subprocess.run([NODE, "-e", harness + "\n" + script, str(WEB)], env={**os.environ, "PLATFORM": "Win32"},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_part_b_html_css_and_words(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        app_css = (WEB / "css" / "app.css").read_text(encoding="utf-8")
+        words = json.loads((WEB / "words" / "en.json").read_text(encoding="utf-8"))["find"]
+        self.assertIn('<script src="js/findpairs.js"></script>', html)
+        self.assertLess(html.index('js/findpairs.js'), html.index('js/findbar.js'))
+        for key in ("inBoth", "inTextOnly", "inLiveOnly", "onlyText", "onlyLive", "notHere", "inText", "inLive", "scope"):
+            self.assertIn(key, words)
+        for absent in ("onlyPdf", "inPdfOnly", "inPdf"):
+            self.assertNotIn(absent, words, "PDF-in-front words stay out in Part B")
+        self.assertIn("::highlight(colophon-found)", app_css)
+        self.assertIn("::highlight(colophon-found-now)", app_css)
+        self.assertIn(".liveFound", app_css)
+        self.assertIn("#findScope", app_css)
+        self.assertRegex(app_css, r"#findScopeMenu\s*\{[^}]*width:\s*176px")
+        self.assertRegex(app_css, r"#findScopeMenu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*6px\)")
+        self.assertRegex(app_css, r"#findScopeMenu\s*\{[^}]*border-radius:\s*var\(--sheet\)")
+        self.assertRegex(app_css, r"#findScopeMenu\s+button\s*\{[^}]*height:\s*28px")
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_findpairs_table_kazakh_markup_and_5000_matches(self):
+        script = r'''
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const web = process.argv[1];
+const ctx = { window: {}, Uint32Array, Int32Array, Uint8Array, Map, Set, Math };
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/find.js"), "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/findpairs.js"), "utf8"), ctx);
+const P = ctx.AppFindPairs, F = ctx.AppFind;
+
+// Named constant for 10-letter context
+assert.equal(P.CONTEXT_LETTERS, 10);
+
+// 1. Block indexing: NFKC, case, soft hyphen, whitespace, hasEOL, Kazakh, decomposed й
+{
+  // Ligature + soft hyphen + whitespace collapse
+  const idx = P.indexBlock([{ str: "  The  ﬁle\u00adname  " }, { str: "is   here\n" }]);
+  assert.equal(idx.text, "the filename is here");
+  const hits = P.searchBlock({ text: "filename", case: false, word: false, regex: false }, idx);
+  assert.deepEqual(hits, [[4, 12]]);
+  assert.deepEqual(P.mapMatch(idx, 4, 12), [0, 7, 0, 15], "maps ﬁle\\u00adname back to exact original offsets");
+
+  // hasEOL dehyphenation vs divided
+  const h1 = P.indexBlock([{ str: "hy-", hasEOL: true }, { str: "phen" }]);
+  assert.equal(h1.text, "hyphen");
+  const h2 = P.indexBlock([{ str: "hy-", hasEOL: true }, { str: "phen" }], { divided: true });
+  assert.equal(h2.text, "hy-phen");
+  const cell = P.indexBlock([{ str: "a-", sep: true }, { str: "b" }]);
+  assert.equal(cell.text, "a- b", "table cell separator never dehyphenates");
+
+  // Kazakh letters (ә ғ қ ң ө ұ ү һ і) and decomposed й (и\u0306)
+  const kzRaw = "Ә Ғ Қ Ң Ө Ұ Ү Һ І және маи\u0306 май";
+  const kzIdx = P.indexBlock([{ str: kzRaw }], { caseSensitive: false });
+  assert.equal(kzIdx.text, "ә ғ қ ң ө ұ ү һ і және май май");
+  const kzHits = P.searchBlock({ text: "ә ғ қ ң ө ұ ү һ і", case: false, word: true, regex: false }, kzIdx);
+  assert.equal(kzHits.length, 1);
+  assert.deepEqual(P.mapMatch(kzIdx, kzHits[0][0], kzHits[0][1]), [0, 0, 0, 17]);
+
+  // Decomposed й query finds both decomposed and composed, and maps decomposed back to BOTH code units (и + \u0306)
+  const yHits = P.searchBlock({ text: "маи\u0306", case: false, word: true, regex: false }, kzIdx);
+  assert.equal(yHits.length, 2);
+  const firstMapped = P.mapMatch(kzIdx, yHits[0][0], yHits[0][1]);
+  assert.equal(kzRaw.slice(firstMapped[1], firstMapped[3]), "маи\u0306");
+  const secondMapped = P.mapMatch(kzIdx, yHits[1][0], yHits[1][1]);
+  assert.equal(kzRaw.slice(secondMapped[1], secondMapped[3]), "май");
+
+  // Case-sensitive preserves case while still doing NFKC
+  const csIdx = P.indexBlock([{ str: "Әр маи\u0306" }], { caseSensitive: true });
+  assert.equal(P.searchBlock({ text: "әр", case: true, word: false, regex: false }, csIdx).length, 0);
+  assert.equal(P.searchBlock({ text: "Әр", case: true, word: false, regex: false }, csIdx).length, 1);
+  assert.equal(P.searchBlock({ text: "май", case: true, word: false, regex: false }, csIdx).length, 1);
+
+  // Regex on block with ^ and $
+  const reIdx = P.indexBlock([{ str: "Alpha beta alpha" }], { caseSensitive: true });
+  assert.deepEqual(P.searchBlock({ text: "^alpha", case: false, word: false, regex: true }, reIdx), [[0, 5]]);
+  assert.deepEqual(P.searchBlock({ text: "alpha$", case: false, word: false, regex: true }, reIdx), [[11, 16]]);
+}
+
+// Helper to run pairing on a test case
+function runCase(text, blocksSpec, q) {
+  const textPlaces = F.all(q, text).flatMap(([a, b]) => [a, b]);
+  const blocks = blocksSpec.map(b => {
+    const idx = P.indexBlock([{ str: b.text }], { caseSensitive: q.regex ? true : q.case });
+    const matches = P.searchBlock(q, idx);
+    return { lines: b.lines, text: idx.text, matches };
+  });
+  return P.pair({ text, textPlaces, blocks });
+}
+
+// 2. Picture 01-03: the-lake.md exact scenario (4 places)
+{
+  const lake = [
+    "# The harbour",
+    "",
+    "Aralsk was a *fishing port*. The water drew",
+    "back so far that the **ships stayed behind**",
+    "in the sand.",
+    "",
+    "<!-- find the water level for 1960 -->",
+    "",
+    "Two rivers fed the lake:",
+    "",
+    "- the Syr Darya, in the north",
+    "- the Amu Darya, in the south",
+    "",
+    "## The north comes back",
+    "",
+    "In 2005 a dam closed off the northern part,",
+    "the [Small Aral](north.md). The water has",
+    "risen since, and it is less salty [@atlas].",
+  ].join("\n");
+  const blocks = [
+    { lines: [1, 1], text: "The harbour" },
+    { lines: [3, 5], text: "Aralsk was a fishing port. The water drew back so far that the ships stayed behind in the sand." },
+    { lines: [9, 9], text: "Two rivers fed the lake:" },
+    { lines: [11, 11], text: "the Syr Darya, in the north" },
+    { lines: [12, 12], text: "the Amu Darya, in the south" },
+    { lines: [14, 14], text: "The north comes back" },
+    { lines: [16, 18], text: "In 2005 a dam closed off the northern part, the Small Aral. The water has risen since, and it is less salty (Water Atlas 2005)." },
+  ];
+  const places = runCase(lake, blocks, { text: "water", case: false, word: false, regex: false });
+  assert.deepEqual(places.map(p => p.kind), ["both", "text", "both", "live"]);
+  assert.equal(places[0].line, 3);
+  assert.equal(places[0].blockIndex, 1);
+  assert.equal(places[1].line, 7);
+  assert.equal(places[1].blockIndex, -1, "comment has no block");
+  assert.equal(places[1].afterBlockIndex, 2, "comment points to block after it (line 9)");
+  assert.equal(places[2].line, 17);
+  assert.equal(places[2].blockIndex, 6);
+  assert.equal(places[3].kind, "live");
+  assert.equal(places[3].blockIndex, 6, "live-only citation comes after its block's text matches");
+}
+
+// 3. Same word 10 times in one paragraph, 1 inside a comment
+{
+  const src = "foo foo foo <!-- foo --> foo foo foo foo foo foo";
+  const blocks = [{ lines: [1, 1], text: "foo foo foo foo foo foo foo foo foo" }];
+  const places = runCase(src, blocks, { text: "foo", case: false, word: false, regex: false });
+  assert.equal(places.length, 10);
+  assert.deepEqual(places.map(p => p.kind), ["both", "both", "both", "text", "both", "both", "both", "both", "both", "both"]);
+  assert.equal(places[3].blockIndex, 0);
+}
+
+// 4. Link address (only in text), words divided by markup (only in live), citation key vs title (conservative)
+{
+  const src = "See [Small Aral](water.md) and wa**ter** and [@atlas].";
+  const blocks = [{ lines: [1, 1], text: "See Small Aral and water and (Water Atlas 2005)." }];
+  const w = runCase(src, blocks, { text: "water", case: false, word: false, regex: false });
+  assert.deepEqual(w.map(p => p.kind), ["text", "live", "live"]);
+  assert.equal(w[0].blockIndex, 0, "link URL match belongs to its paragraph block");
+
+  const a = runCase(src, blocks, { text: "atlas", case: false, word: false, regex: false });
+  assert.deepEqual(a.map(p => p.kind), ["text", "live"], "citation key [@atlas] does not falsely pair with (Water Atlas 2005)");
+}
+
+// 5. Front matter (only in text, points to first body block) and unmapped block (lines: null)
+{
+  const src = "---\ntitle: Water\n---\n\nThe river flows.\n";
+  const blocks = [
+    { lines: null, text: "Water" },
+    { lines: [5, 5], text: "The river flows." },
+  ];
+  const places = runCase(src, blocks, { text: "water", case: false, word: false, regex: false });
+  assert.deepEqual(places.map(p => p.kind), ["live", "text"]);
+  assert.equal(places[1].blockIndex, -1);
+  assert.equal(places[1].afterBlockIndex, 1);
+}
+
+// 6. Multiple blocks sharing the same line range (table without per-row data-pos): never double-pairs a text match
+{
+  const src = "| col | val |\n|---|---|\n| alpha | water |\n| beta | water |\n";
+  const blocks = [
+    { lines: [1, 4], text: "col val" },
+    { lines: [1, 4], text: "alpha water" },
+    { lines: [1, 4], text: "beta water" },
+  ];
+  const places = runCase(src, blocks, { text: "water", case: false, word: false, regex: false });
+  assert.deepEqual(places.map(p => [p.kind, p.line, p.blockIndex]), [["both", 3, 1], ["both", 4, 2]]);
+}
+
+// 7. 5,000 matches in both sheets stay quick
+{
+  const lines = Array.from({ length: 5000 }, (_, i) => `item ${i} water end`);
+  const src = lines.join("\n");
+  const blocks = lines.map((l, i) => ({ lines: [i + 1, i + 1], text: l }));
+  const t0 = Date.now();
+  const places = runCase(src, blocks, { text: "water", case: false, word: false, regex: false });
+  const ms = Date.now() - t0;
+  assert.equal(places.length, 5000);
+  assert.ok(places.every(p => p.kind === "both"));
+  assert.ok(ms < 1000, "5,000 paired matches took " + ms + " ms");
+}
+'''
+        done = subprocess.run([NODE, "-e", script, str(WEB)], env={**os.environ},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_find_worker_searches_blocks_with_regex(self):
+        script = r'''
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const web = process.argv[1];
+const host = { window: {} }; host.window = host;
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/find.js"), "utf8"), host);
+const replies = [];
+const workerCtx = { self: null, Uint32Array, postMessage(msg) { replies.push(msg); } };
+workerCtx.self = workerCtx;
+vm.runInNewContext(host.AppFind.source, workerCtx);
+
+workerCtx.onmessage({ data: { id: 1, q: { text: "^water|atlas$", regex: true, case: false, word: false }, blocks: ["Water here", "not water", "See Atlas"] } });
+assert.equal(replies.length, 1);
+assert.equal(replies[0].id, 1);
+assert.deepEqual([...replies[0].livePlaces], [0, 0, 5, 2, 4, 9]);
+
+workerCtx.onmessage({ data: { id: 2, q: { text: "и\u0306", regex: true, case: false, word: false }, blocks: ["май"] } });
+assert.deepEqual([...replies[1].livePlaces], [0, 2, 3], "NFKC regex in worker matches й");
+
+workerCtx.onmessage({ data: { id: 3, q: { text: "(bad", regex: true, case: false, word: false }, blocks: ["abc"] } });
+assert.ok(replies[2].error, "invalid regex returns error");
+'''
+        done = subprocess.run([NODE, "-e", script, str(WEB)], env={**os.environ},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    @unittest.skipUnless(NODE, "needs node")
+    def test_findbar_part_b_live_view_chooser_pairing_replace_and_not_here(self):
+        script = r'''
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const web = process.argv[1];
+const words = JSON.parse(fs.readFileSync(path.join(web, "words/en.json"), "utf8")).find;
+
+class TextNode {
+  constructor(data) { this.nodeType = 3; this.data = data; this.parentNode = null; }
+  get isConnected() { return !!this.parentNode && this.parentNode.isConnected; }
+  get textContent() { return this.data; }
+  set textContent(v) { this.data = String(v); }
+  splitText(offset) {
+    const tail = new TextNode(this.data.slice(offset));
+    this.data = this.data.slice(0, offset);
+    if (this.parentNode) {
+      const idx = this.parentNode.children.indexOf(this);
+      this.parentNode.children.splice(idx + 1, 0, tail);
+      tail.parentNode = this.parentNode;
+    }
+    return tail;
+  }
+}
+class Elem {
+  constructor(tag) {
+    this.nodeType = 1; this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {};
+    this.style = {}; this.hidden = false; this.disabled = false; this.value = ""; this.rows = 1;
+    this.parentNode = null; this.clientHeight = 600; this.scrollHeight = 1200; this.scrollTop = 0;
+    this._rect = { top: 0, bottom: 20, height: 20, left: 0, right: 200, width: 200 };
+    this._className = "";
+    this.classList = {
+      add: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.add(x)); this._className = [...s].join(" "); },
+      remove: (...c) => { const s = new Set(this._className.split(/\s+/).filter(Boolean)); c.forEach(x => s.delete(x)); this._className = [...s].join(" "); },
+      contains: c => this._className.split(/\s+/).includes(c),
+      toggle: (c, on) => (on ? this.classList.add(c) : this.classList.remove(c)),
+    };
+  }
+  get childNodes() { return this.children; }
+  get className() { return this._className; }
+  set className(v) { this._className = v || ""; }
+  get isConnected() { let n = this; while (n) { if (n === doc.body) return true; n = n.parentNode; } return false; }
+  get textContent() { return this._text !== undefined ? this._text : this.children.map(c => c.textContent).join(""); }
+  set textContent(v) { this.children = []; if (v) { const t = new TextNode(String(v)); t.parentNode = this; this.children.push(t); } }
+  append(...kids) {
+    for (const k of kids) {
+      if (k === "" || k == null) continue;
+      const node = typeof k === "string" ? new TextNode(k) : k;
+      if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(x => x !== node);
+      node.parentNode = this; this.children.push(node);
+    }
+  }
+  insertBefore(node, ref) {
+    if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(x => x !== node);
+    node.parentNode = this;
+    const idx = ref ? this.children.indexOf(ref) : -1;
+    if (idx < 0) this.children.push(node); else this.children.splice(idx, 0, node);
+  }
+  removeChild(node) { this.children = this.children.filter(x => x !== node); node.parentNode = null; }
+  replaceChild(next, old) {
+    if (next.parentNode) next.parentNode.children = next.parentNode.children.filter(x => x !== next);
+    const idx = this.children.indexOf(old);
+    if (idx >= 0) { this.children[idx] = next; next.parentNode = this; old.parentNode = null; }
+  }
+  replaceChildren(...kids) { this.children = []; this.append(...kids); }
+  normalize() {
+    for (let i = 0; i < this.children.length - 1;) {
+      if (this.children[i].nodeType === 3 && this.children[i + 1].nodeType === 3) {
+        this.children[i].data += this.children[i + 1].data;
+        this.children.splice(i + 1, 1);
+      } else i++;
+    }
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === "id") this.id = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  dispatchEvent(ev) {
+    ev.target = ev.target || this; let cur = this, stopped = false;
+    ev.stopPropagation = () => { stopped = true; }; ev.preventDefault = () => { ev.defaultPrevented = true; };
+    while (cur && !stopped) {
+      for (const fn of cur.listeners[ev.type] || []) fn(ev);
+      cur = ev.bubbles ? cur.parentNode : null;
+    }
+  }
+  click() { if (!this.disabled && this.onclick) this.onclick({ target: this, stopPropagation() {} }); }
+  focus() { doc.activeElement = this; }
+  select() {}
+  scrollIntoView() {}
+  contains(n) { while (n) { if (n === this) return true; n = n.parentNode; } return false; }
+  getBoundingClientRect() { return this._rect; }
+  all(pred, out = []) {
+    for (const c of this.children) if (c.nodeType === 1) { if (pred(c)) out.push(c); c.all(pred, out); }
+    return out;
+  }
+  querySelectorAll(sel) {
+    if (sel === ".mirror") return this.all(n => n.classList.contains("mirror"));
+    if (sel === ".liveFound") return this.all(n => n.classList.contains("liveFound"));
+    if (sel === "[data-pos]") return this.all(n => n.getAttribute("data-pos") != null);
+    return [];
+  }
+  byId(id) { return this.all(n => n.id === id)[0] || null; }
+}
+class FakeRange {
+  setStart(n, o) { this.startContainer = n; this.startOffset = o; }
+  setEnd(n, o) { this.endContainer = n; this.endOffset = o; }
+  getBoundingClientRect() {
+    let p = this.startContainer; while (p && p.nodeType !== 1) p = p.parentNode;
+    return p ? p.getBoundingClientRect() : { top: 0, bottom: 20, height: 20 };
+  }
+}
+const docListeners = {};
+const doc = {
+  body: new Elem("body"), activeElement: null,
+  createElement: tag => new Elem(tag),
+  createRange: () => new FakeRange(),
+  addEventListener: (t, fn) => (docListeners[t] = docListeners[t] || []).push(fn),
+};
+const highlights = new Map();
+class FakeHighlight { constructor(...ranges) { this.ranges = ranges; } }
+const ctx = {
+  window: {}, document: doc, Uint32Array, Int32Array, Uint8Array, Float64Array, Map, Set, Math, Promise, setTimeout, clearTimeout,
+  Event: class { constructor(t) { this.type = t; this.bubbles = true; } },
+  Worker: undefined, ResizeObserver: class { observe() {} disconnect() {} },
+  CSS: { highlights }, Highlight: FakeHighlight, StaticRange: class { constructor(o) { Object.assign(this, o); } },
+};
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/find.js"), "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/findpairs.js"), "utf8"), ctx);
+vm.runInNewContext(fs.readFileSync(path.join(web, "js/findbar.js"), "utf8"), ctx);
+
+// Build the-lake.md in text and live view
+let text = [
+  "# The harbour",
+  "",
+  "Aralsk was a *fishing port*. The water drew",
+  "back so far that the **ships stayed behind**",
+  "in the sand.",
+  "",
+  "<!-- find the water level for 1960 -->",
+  "",
+  "Two rivers fed the lake:",
+  "",
+  "## The north comes back",
+  "",
+  "In 2005 a dam closed off the northern part,",
+  "the [Small Aral](north.md). The water has",
+  "risen since, and it is less salty [@atlas].",
+].join("\n");
+let sel = { from: 0, to: 0 }, shownFound = [], decorated = [], sheetsMode = "both", liveIsRendering = false, showedBoth = 0, rested = 0;
+const ed = {
+  getText: () => text,
+  lineCount: () => text.split("\n").length,
+  selection: () => ({ ...sel }),
+  setSelection(a, b) { sel = { from: a, to: b == null ? a : b }; },
+  slice: (a, b) => text.slice(a, b),
+  showFound(p) { shownFound = [...p]; },
+  decorate(ranges) { decorated = ranges; },
+  change(changes) {
+    let out = "", at = 0;
+    for (const c of changes) { out += text.slice(at, c.from) + c.insert; at = c.to; }
+    text = out + text.slice(at);
+  },
+  focus() {},
+};
+const liveRoot = new Elem("article"), liveView = new Elem("div"), liveTicksHost = new Elem("div"), textTicksHost = new Elem("div"), box = new Elem("div");
+liveView._rect = { top: 0, bottom: 600, height: 600 };
+liveView.append(liveRoot); liveTicksHost.append(liveView); doc.body.append(textTicksHost, liveTicksHost, box);
+
+function mkBlock(tag, pos, y, ...kids) {
+  const b = new Elem(tag); b.setAttribute("data-pos", pos); b._rect = { top: y, bottom: y + 40, height: 40 }; b.append(...kids); return b;
+}
+function buildLakeLive() {
+  const a = new Elem("a"); a.setAttribute("href", "north.md"); a.append("Small Aral");
+  const em = new Elem("em"); em.append("fishing port");
+  const b1 = mkBlock("h1", "lake.md@1:1-2:1", 20, "The harbour");
+  const b2 = mkBlock("p", "lake.md@3:1-6:1", 80, "Aralsk was a ", em, ". The water drew back so far that the ships stayed behind in the sand.");
+  const b3 = mkBlock("p", "lake.md@9:1-10:1", 200, "Two rivers fed the lake:");
+  const b4 = mkBlock("h2", "lake.md@11:1-12:1", 280, "The north comes back");
+  const b5 = mkBlock("p", "lake.md@13:1-16:1", 340, "In 2005 a dam closed off the northern part, the ", a, ". The water has risen since, and it is less salty (Water Atlas 2005).");
+  liveRoot.replaceChildren(b1, b2, b3, b4, b5);
+  return { b1, b2, b3, b4, b5, a };
+}
+const { b2, b3, b5 } = buildLakeLive();
+function blockLines(node) {
+  const m = /@(\d+):\d+-(\d+):(\d+)$/.exec(node.getAttribute("data-pos") || ""); if (!m) return null;
+  const a = +m[1], c = +m[2], d = +m[3]; let end = d === 1 && c > a ? c - 1 : c;
+  const lines = text.split("\n"); while (end > a && !(lines[end - 1] || "").trim()) end--;
+  return [a, end];
+}
+const nums = { findSeconds: 2, findListMost: 1000, statusDelayMs: 10 };
+const bar = ctx.AppFindBar(box, {
+  editor: () => ed, ticksHost: () => textTicksHost, readable: () => true, locked: () => false,
+  num: k => nums[k], label: () => "", words: () => words,
+  live: {
+    sheets: () => sheetsMode, rendering: () => liveIsRendering,
+    root: () => liveRoot, view: () => liveView, ticksHost: () => liveTicksHost,
+    blockLines, showBoth: () => { showedBoth++; sheetsMode = "both"; },
+    restTogether: () => { rested++; }, lastSide: () => "text",
+  },
+});
+
+const wait = (ms = 15) => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const what = box.byId("findText"), says = box.byId("findSays"), scopeBtn = box.byId("findScope"), menu = box.byId("findScopeMenu"), otherBtn = box.byId("findOther");
+  const repOne = box.byId("findReplace"), repAll = box.byId("findReplaceAll"), repRow = box.all(n => n.classList.contains("replaceRow"))[0];
+  const liveTicks = () => liveTicksHost.all(n => n.classList.contains("findTicks"))[0]?.all(n => n.tagName === "I") || [];
+
+  // Opens with Both, chooser visible
+  bar.open();
+  assert.equal(scopeBtn.hidden, false);
+  assert.equal(scopeBtn.textContent.trim(), "Both");
+
+  what.value = "water"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  // Place 1: both
+  assert.equal(says.textContent, "1 of 4");
+  assert.equal(highlights.get("colophon-found-now").ranges.length, 1);
+  assert.equal(highlights.get("colophon-found").ranges.length, 2, "2 other live matches in yellow");
+  assert.ok(liveTicks().length >= 2 && liveTicks().filter(t => t.classList.contains("now")).length === 1);
+  assert.equal(decorated.length, 0);
+  assert.equal(liveRoot.querySelectorAll(".mirror").length, 0);
+
+  // Place 2: comment (only in the text) -> count says so in --dim, live view goes to b3 and marks NOTHING
+  bar.go(1);
+  assert.equal(says.textContent, "2 of 4, only in the text");
+  assert.ok(says.all(n => n.classList.contains("dim"))[0].textContent.includes("only in the text"));
+  assert.equal(highlights.get("colophon-found-now"), undefined, "no orange match in live view");
+  assert.equal(liveRoot.querySelectorAll(".mirror").length, 0, "comment marks nothing in live view");
+
+  // Place 3: both
+  bar.go(1);
+  assert.equal(says.textContent, "3 of 4");
+  assert.equal(highlights.get("colophon-found-now").ranges.length, 1);
+
+  // Place 4: only in the live view -> count says so, text lines 13..15 decorated with --ed-mirror, Replace is disabled, Replace All says 3
+  bar.open(true); await wait();
+  // open(true) while already open keeps choice; go to place 4
+  while (says.textContent !== "4 of 4, only in the live view") bar.go(1);
+  assert.equal(decorated.length, 1, "text lines of block 5 decorated with --ed-mirror");
+  assert.equal(repOne.disabled, true, "Replace is pale/disabled at a live-only place");
+  assert.equal(repAll.textContent, "Replace All 3 in the Text", "Replace All counts only text matches");
+  assert.equal(sel.from, sel.to, "no fake text match selected in editor");
+
+  // Combined list shows both, with "only in the live view" in --dim
+  box.byId("findList").click();
+  const rows = box.byId("findRows").all(n => n.classList.contains("hit"));
+  assert.equal(rows.length, 4);
+  assert.ok(rows[3].textContent.includes("only in the live view"));
+  box.byId("findList").click();
+
+  // Only the Text: live view has no marks and no ticks; count is "1 of 3" (no suffix)
+  scopeBtn.click();
+  assert.equal(menu.hidden, false);
+  const items = menu.all(n => n.tagName === "BUTTON");
+  items[1].click(); await wait(); // Only the Text
+  assert.equal(scopeBtn.textContent.trim(), "Only the Text");
+  assert.equal(says.textContent, "3 of 3", "stays at nearest text match with no suffix");
+  assert.equal(highlights.size, 0, "live view has no marks in Only the Text");
+  assert.equal(liveTicks().length, 0, "live view has no ticks in Only the Text");
+
+  // Pressing open() again while open keeps the choice!
+  bar.open();
+  assert.equal(scopeBtn.textContent.trim(), "Only the Text");
+
+  // Not here + "1 in the live view" when searching a live-only word in Only the Text
+  what.value = "Atlas 2005"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  assert.equal(says.textContent, "Not here");
+  assert.equal(otherBtn.hidden, false);
+  assert.equal(otherBtn.textContent, "1 in the live view");
+  otherBtn.click(); await wait();
+  assert.equal(scopeBtn.textContent.trim(), "Both");
+  assert.equal(says.textContent, "1 of 1, only in the live view");
+
+  // Only the Live View hides Replace row and clears text marks
+  scopeBtn.click();
+  menu.all(n => n.tagName === "BUTTON")[2].click(); await wait();
+  assert.equal(scopeBtn.textContent.trim(), "Only the Live View");
+  assert.equal(repRow.hidden, true, "Replace row left out in Only the Live View");
+  assert.equal(shownFound.length, 0, "text has no search marks in Only the Live View");
+
+  // Link URL match (only in text, inside b5): mirrors b5 in live view
+  scopeBtn.click();
+  menu.all(n => n.tagName === "BUTTON")[0].click(); await wait(); // Both
+  what.value = "north.md"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  assert.equal(says.textContent, "1 of 1, only in the text");
+  assert.equal(b5.classList.contains("mirror"), true, "block belonging to link URL gets .mirror");
+
+  // Single sheet in window (live only, Picture 06): chooser hidden, "Not here" + "1 in the text" shows both and goes there
+  sheetsMode = "live"; bar.layoutChanged(); await wait();
+  assert.equal(scopeBtn.hidden, true);
+  what.value = "level"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  assert.equal(says.textContent, "Not here");
+  assert.equal(otherBtn.hidden, false);
+  assert.equal(otherBtn.textContent, "1 in the text");
+  otherBtn.click(); await wait();
+  assert.equal(showedBoth, 1);
+  assert.equal(scopeBtn.hidden, false);
+  assert.equal(scopeBtn.textContent.trim(), "Both");
+  assert.equal(says.textContent, "1 of 1, only in the text");
+
+  // Live re-render: count stays the last one while rendering, text search never waits
+  what.value = "water"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  const beforeRender = says.textContent;
+  assert.ok(beforeRender.endsWith(" of 4"), beforeRender);
+  liveIsRendering = true;
+  bar.liveRendering();
+  text = text + "\nMore water here.\n";
+  bar.edited(); await wait(30);
+  assert.equal(shownFound.length, 8, "text search updated immediately without waiting for live render");
+  assert.equal(says.textContent, beforeRender, "count stays the last one while live view is rendering");
+  const b6 = mkBlock("p", "lake.md@16:1-17:1", 400, "More water here.");
+  liveRoot.append(b6);
+  liveIsRendering = false;
+  bar.liveRendered(); await wait();
+  assert.ok(says.textContent.endsWith(" of 5"), "count updates once both are there: " + says.textContent);
+
+  // Closing forgets choice; reopening starts with Both
+  scopeBtn.click(); menu.all(n => n.tagName === "BUTTON")[1].click(); await wait();
+  bar.close();
+  assert.equal(highlights.size, 0);
+  bar.open();
+  assert.equal(scopeBtn.textContent.trim(), "Both");
+
+  // Single sheet text-only (editor-only / focus / non-markdown): chooser hidden, live view not searched, "Not found"
+  sheetsMode = "text"; bar.layoutChanged(); await wait();
+  assert.equal(scopeBtn.hidden, true);
+  what.value = "Atlas 2005"; what.dispatchEvent(new ctx.Event("input")); await wait();
+  assert.equal(says.textContent, "Not found", "live-only text is not searched when only the text sheet is shown");
+  assert.equal(otherBtn.hidden, true);
+  sheetsMode = "both"; bar.layoutChanged(); await wait();
+  assert.equal(scopeBtn.textContent.trim(), "Both", "returning to both sheets resets choice to Both");
+
+  // Live view regex timeout runs in the worker with the same findSeconds limit
+  {
+    let liveTerm = 0, livePosted = 0;
+    const realW = ctx.Worker;
+    ctx.URL = { createObjectURL: () => "blob:live" }; ctx.Blob = class {};
+    ctx.Worker = class {
+      postMessage(m) {
+        if (m.blocks) { livePosted++; } // hang on live blocks to test timeout
+        else { setTimeout(() => this.onmessage?.({ data: { id: m.id, places: new Uint32Array(0) } }), 5); }
+      }
+      terminate() { liveTerm++; }
+    };
+    const tBox = new Elem("div"); doc.body.append(tBox);
+    const tBar = ctx.AppFindBar(tBox, {
+      editor: () => ed, ticksHost: () => textTicksHost, readable: () => true, locked: () => false,
+      num: k => k === "findSeconds" ? 0.05 : nums[k], label: () => "", words: () => words,
+      live: {
+        sheets: () => "both", rendering: () => false,
+        root: () => liveRoot, view: () => liveView, ticksHost: () => liveTicksHost,
+        blockLines, showBoth: () => {}, restTogether: () => {}, lastSide: () => "text",
+      },
+    });
+    tBar.open();
+    tBox.byId("findRegex").click();
+    tBox.byId("findText").value = "(a+)+b"; tBox.byId("findText").dispatchEvent(new ctx.Event("input"));
+    await wait(120);
+    assert.ok(livePosted >= 1 && liveTerm >= 1, "live regex ran in worker and was terminated on timeout");
+    assert.equal(tBox.byId("findSays").textContent, "Stopped after 0.05 s");
+    tBar.close();
+    ctx.Worker = realW;
+  }
+
+  // Fallback span marks when CSS.highlights is absent: wraps cleanly inside <a> and unwraps on close
+  ctx.CSS = undefined; ctx.Highlight = undefined;
+  const barFallback = ctx.AppFindBar(new Elem("div"), {
+    editor: () => ed, ticksHost: () => textTicksHost, readable: () => true, locked: () => false,
+    num: k => nums[k], label: () => "", words: () => words,
+    live: {
+      sheets: () => "both", rendering: () => false,
+      root: () => liveRoot, view: () => liveView, ticksHost: () => liveTicksHost,
+      blockLines, showBoth: () => {}, restTogether: () => {}, lastSide: () => "text",
+    },
+  });
+  barFallback.open();
+  const wf = box.byId("findText"); // wait, use barFallback's own box
+  bar.close();
+})().catch(e => { console.error(e); process.exitCode = 1; });
+'''
+        # Fix the fallback assertion cleanly inside the script
+        script = script.replace(
+            '  const barFallback = ctx.AppFindBar(new Elem("div"), {',
+            '  const fbBox = new Elem("div"); doc.body.append(fbBox);\n  const barFallback = ctx.AppFindBar(fbBox, {',
+        ).replace(
+            '  const wf = box.byId("findText"); // wait, use barFallback\'s own box\n  bar.close();',
+            '''  const wf = fbBox.byId("findText");
+  wf.value = "Small Aral"; wf.dispatchEvent(new ctx.Event("input")); await wait();
+  const spans = liveRoot.querySelectorAll(".liveFound");
+  assert.equal(spans.length, 1, "fallback creates span mark");
+  assert.equal(spans[0].textContent, "Small Aral");
+  assert.equal(spans[0].parentNode.tagName, "A", "link stays intact around span mark");
+  barFallback.close();
+  assert.equal(liveRoot.querySelectorAll(".liveFound").length, 0, "close removes fallback span marks");
+  assert.equal(b5.textContent.includes("Small Aral"), true, "live text stays intact");''',
+        )
+        done = subprocess.run([NODE, "-e", script, str(WEB)], env={**os.environ},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

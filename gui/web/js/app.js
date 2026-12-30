@@ -20,7 +20,7 @@
   const PLATFORM = "browser";    // the platform this page runs as: rows whose `platforms` lack it are hidden. "browser" in the apps too: a row for the Mac alone belongs to the Mac's own Settings window, and would do nothing here
 
   const S = { project: null, files: {}, tabs: [], cur: null, panel: "files", layout: "split", view: "html", settings: {}, schema: [], exports: [],
-              engine: "", editor: null, renderTimer: 0, renderedFor: "", building: false, historyLane: "edits", sideTab: "General", searchQ: "",
+              engine: "", editor: null, renderTimer: 0, renderedFor: "", liveStatus: "idle", lastSide: "text", building: false, sideTab: "General", searchQ: "",
               left: Object.create(null), edits: 0, pdf: null, notes: Object.create(null), heads: Object.create(null), asks: {} };      // where the caret was in the files that were closed
 
   // ---------- small helpers ----------------------------------------------------------------------------------------------------
@@ -96,7 +96,25 @@
     S.editor.onSelection(onSelection);
     S.editor.onScroll(() => S.together?.textScrolled());
     setIndent(); sizeText(); spaceText(); setPairs(); S.editor.setReadOnly?.(!!S.mdz?.readOnly());
-    if (!S.find) S.find = AppFindBar($("#find"), { editor: () => S.editor, readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(), num, label: keyLabel });
+    if (!S.find) S.find = AppFindBar($("#find"), {
+      editor: () => S.editor, ticksHost: () => $("#editor"), readable: () => !!file() && !file().view, locked: () => !!S.mdz?.refuse(),
+      num, label: keyLabel, words: () => S.words?.find || {},
+      live: {
+        sheets: () => {
+          if (!file() || file().view) return "none";
+          const hasLive = kindOf(S.cur) === "markdown" && S.liveStatus !== "failed" && S.liveStatus !== "stopped";
+          if (S.layout === "split" && S.view === "html" && hasLive) return "both";
+          if (S.layout === "preview" && S.view === "html" && hasLive) return "live";
+          return "text";
+        },
+        rendering: () => S.liveStatus === "rendering" || !!S.renderTimer,
+        root: () => $("#live"), view: () => $("#liveView"), ticksHost: () => $("#previewBody"),
+        blockLines,
+        showBoth: () => { if (S.layout !== "split") setLayout("split"); if (S.view !== "html") setView("html"); },
+        restTogether: () => S.together?.rest(),
+        lastSide: () => S.lastSide,
+      },
+    });
     S.editor.outside?.onChange(() => { if (waiting() !== drawTabs.waiting) renderTabs(); else { renderNotice(); reportState(); } saveSoon(); });
     applySyntax(S.cur);
   }
@@ -268,7 +286,7 @@
     S.editor.forgetDocument(path);
     delete S.files[path];                         // the next open reads it again
     S.tabs = S.tabs.filter(p => p !== path);
-    if (S.cur === path) { S.cur = null; if (S.tabs.length) openFile(S.tabs[S.tabs.length - 1]); else { S.editor.setText("", null); renderTabs(); refreshAll(); renderSide(); $("#live").textContent = ""; banner(""); } }
+    if (S.cur === path) { S.cur = null; if (S.tabs.length) openFile(S.tabs[S.tabs.length - 1]); else { S.editor.setText("", null); S.find?.shown(); renderTabs(); refreshAll(); renderSide(); $("#live").textContent = ""; banner(""); } }
     else renderTabs();
   }
   // What the pause in the typing would save is saved, and what is left is asked about. Nothing is dropped before the last answer: until then the tab may stay.
@@ -291,7 +309,7 @@
   function tabsBeyond() { const box = $("#tabs"); box.classList.toggle("before", box.scrollLeft > 1); box.classList.toggle("after", box.scrollWidth - box.clientWidth - box.scrollLeft > 1); }
   function renderTabs() {
     if (!held?.moved) drawTabs();      // a tab that is being dragged is not taken from under the hand: they are drawn when it is let go
-    renderNotice();
+    renderNotice(); historyFollows();
     reportState();
     showEnds();
     keepTabs();
@@ -519,7 +537,11 @@
     renderTabs(); saveSoon(); S.find?.edited();
     countText();
     const mode = effectiveMode();
-    if (mode === "instant") { clearTimeout(S.renderTimer); S.renderTimer = setTimeout(() => renderLive(), num("renderDelayMs")); }
+    if (mode === "instant") {
+      clearTimeout(S.renderTimer);
+      if (S.layout === "split" || S.layout === "preview") S.find?.liveRendering?.();
+      S.renderTimer = setTimeout(() => renderLive(), num("renderDelayMs"));
+    }
     else banner(mode === "watch" ? "Live view follows the saved text (render: watch). Save to update it." : "Live view is older than the text (render: manual). " + keyLabel("view.reload") + " renders it.");
   }
   // The numbers in the status bar, of the text and of what is selected. Like the Mac's: a text of up to `statusSliceChars` characters is counted at once, a longer
@@ -621,18 +643,20 @@
   }
   let asked = 0, drawn = 0;                       // live views asked for, and the newest that is on the screen
   async function renderLive(fromSave, force = false) {
+    clearTimeout(S.renderTimer); S.renderTimer = 0;        // this one takes the place of one that waits
     const f = file(); if (!f) return;
     if (f.view) {
       const live = $("#live"); $("#liveWait").hidden = true; banner(""); live.replaceChildren(el("p", { className: "dim" }, "The live view shows a document. Open one, and it appears here.")); webStrip();
-      liveBlocks = null; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
+      liveBlocks = null; S.liveStatus = "none"; S.renderedFor = ""; S.lastHtml = live.innerHTML; if (S.channel) S.channel.postMessage({ html: S.lastHtml });
       return;
     }
     const text = S.editor.getText();
-    if (kindOf(S.cur) !== "markdown") { renderOther(text); return; }
+    if (kindOf(S.cur) !== "markdown") { S.liveStatus = "none"; renderOther(text); S.find?.liveFailed?.(); return; }
     const unchanged = text === f.original, path = S.cur, turn = ++asked;
     const late = () => S.cur !== path || turn < drawn;      // another file is in front meanwhile, or a newer text of this one was quicker
+    S.liveStatus = "rendering"; S.find?.liveRendering?.();
     let html;
-    try { html = await api.renderLive(path, text, unchanged, force); } catch (e) { if (!late()) { $("#liveWait").hidden = true; banner("The live view could not render: " + e.message + " (it shows the last render)"); } return; }
+    try { html = await api.renderLive(path, text, unchanged, force); } catch (e) { if (!late()) { $("#liveWait").hidden = true; S.liveStatus = "failed"; banner("The live view could not render: " + e.message + " (it shows the last render)"); S.find?.liveFailed?.(); } return; }
     if (late()) return;
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
@@ -640,10 +664,12 @@
     const made = harmless(html); webPictures(made.content); if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); webStrip(); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
+    S.liveStatus = st.stopped || st.limit ? "stopped" : "ready";
     if (says.length) banner(says[0] + (says.length > 1 ? ` (and ${says.length - 1} more)` : ""), says.join("\n"));
     else banner(unchanged || st.live ? "" : `${st.kept} blocks are pandoc's own, ${st.rendered} edited block${st.rendered === 1 ? "" : "s"} from the stand-in renderer (the core renders those through pandoc too; math and citations show as typed here)`);
     S.renderedFor = S.cur; S.lastHtml = html;
     if (S.channel) S.channel.postMessage({ html });
+    if (S.liveStatus === "stopped") S.find?.liveFailed?.(); else S.find?.liveRendered?.();
     mirror(S.editor.selection());
     if (another) S.together?.followText();              // while one types the view stays where it is
   }
@@ -654,8 +680,16 @@
   let split = { text: null, lines: [] };          // the lines of the text, worked out once per text: a long one has hundreds of blocks
   const linesOf = text => { if (split.text !== text) split = { text, lines: text.split("\n") }; return split.lines; };
   function blockLines(node) {
-    const m = /@(\d+):\d+-(\d+):(\d+)$/.exec(node.getAttribute("data-pos") || ""); if (!m) return null;
-    const a = +m[1], c = +m[2], d = +m[3];
+    const raw = node.getAttribute("data-pos") || "", at = raw.indexOf("@");
+    if (at < 0) return null;
+    let a = Infinity, c = 0, d = 1;
+    for (const part of raw.slice(at + 1).split(";")) {
+      const m = /^(\d+):\d+-(\d+):(\d+)$/.exec(part); if (!m) return null;
+      const sa = +m[1], ec = +m[2], ed = +m[3];
+      if (sa < a) a = sa;
+      if (ec > c || (ec === c && ed > d)) { c = ec; d = ed; }
+    }
+    if (!Number.isFinite(a)) return null;
     let end = d === 1 && c > a ? c - 1 : c;
     const next = node.nextElementSibling && /@(\d+):/.exec(node.nextElementSibling.getAttribute("data-pos") || "");
     if (next) end = Math.min(end, +next[1] - 1);
@@ -666,10 +700,12 @@
   function onSelection(sel) {
     $("#stPos").textContent = sel.line + ":" + (AppCounts.count(S.editor.slice(sel.start, sel.at)).characters + 1);
     countSelection(); S.find?.selected();
+    if (S.find?.ownsMirror?.()) return;
     S.together?.caretMoved(); mirror(sel);
   }
   // The blocks of the view that the selected lines belong to are marked.
   function mirror(sel) {
+    if (S.find?.ownsMirror?.()) return;
     $$("#live .mirror").forEach(n => n.classList.remove("mirror"));
     if (!flag("mirrorSource") || sel.from === sel.to) return;
     const starts = lineStarts(S.editor.getText());
@@ -691,7 +727,7 @@
     moving = setTimeout(() => { moving = 0; const at = pointer && document.elementFromPoint(...pointer); if (at) markUnder(at); }, num("mirrorRestMs"));
   }, { passive: true });
   function markUnder(at) {
-    if (!flag("mirrorSource") || !S.editor) return;
+    if (!flag("mirrorSource") || !S.editor || S.find?.ownsMirror?.()) return;
     const n = at.closest && at.closest("#live [data-pos]");
     if (!n) { S.editor.decorate([]); return; }
     const r = blockLines(n); if (!r) return;
@@ -834,7 +870,7 @@
     } }, line => { lines.push(line); logLine(line); });
     busy(false); button.textContent = "Build"; buildHint(); showEmpty();
     if (!begun) return r;
-    if (!r.ok) { $("#stBuild").textContent = r.stopped ? "export stopped" : "export failed"; showLog(); outcome(r, r.stopped ? "The export was stopped." : output + " was not made."); return null; }
+    if (!r.ok) { $("#stBuild").textContent = r.stopped ? "export stopped" : "export failed"; showLog(); outcome(r, r.stopped ? "The export was stopped." : output + " was not made."); if (!r.stopped && !resultShown()) toast(r.summary || output + " was not made.", 6000); return null; }
     const made = r.outputs || [], folder = made.length > 1 ? made[0].replace(/[^/]*$/, "") : "", what = folder ? folder + " (" + made.length + " pictures)" : made[0] || output;
     $("#stBuild").textContent = "exported " + what + " in " + r.seconds.toFixed(1) + " s"; toast("Exported " + what + (r.summary ? ". " + r.summary : ""));
     S.project = await api.project().catch(() => S.project); if (S.panel === "files") renderSide();
@@ -933,7 +969,9 @@
     busy(false); $("#buildBtn").textContent = "Build"; buildHint(); showEmpty();
     if (!r.ok) {
       $("#stBuild").textContent = r.stopped ? "build stopped" : r.failed ? "build failed" : "no build here yet";
-      outcome(r, r.stopped ? "The build was stopped." : "The PDF was not built."); return;
+      outcome(r, r.stopped ? "The build was stopped." : "The PDF was not built.");
+      if (!r.stopped && !resultShown()) toast(r.summary || "The PDF was not built.", 6000);
+      return;
     }
     $("#stBuild").textContent = "built " + r.output + " in " + r.seconds.toFixed(1) + " s";
     if (!whole) hint("part-only", target);
@@ -1018,12 +1056,6 @@
     } else if (S.panel === "checks") {
       const c = await api.checks(); panel.append(el("h3", {}, "Checks"), el("div", { className: "dim small", style: "padding:0 12px 6px" }, c.note));
       for (const it of c.items) panel.append(el("div", { className: "item", onclick: () => openFile(it.file, it.line) }, el("div", { className: "t" }, el("span", { className: "lvl " + it.level }, it.level.toUpperCase()), it.file + ":" + it.line), el("div", { className: "s" }, it.message)));
-    } else if (S.panel === "history") {
-      const h = await api.history(); panel.append(el("h3", {}, "History"), el("div", { className: "dim small", style: "padding:0 12px 6px" }, h.note));
-      const lanes = el("div", { className: "lanes" }, el("div", { className: "seg" }, ...["edits", "builds"].map(l => el("button", { className: S.historyLane === l ? "on" : "", textContent: l === "edits" ? "Edits (git)" : "Builds (.hst)", onclick: () => { S.historyLane = l; renderSide(); } }))));
-      panel.append(lanes);
-      if (S.historyLane === "edits") for (const e of h.edits) panel.append(el("div", { className: "item", onclick: () => diffDialog(e, h) }, el("div", { className: "t" }, e.title), el("div", { className: "s" }, `${e.id} · ${e.when.slice(0, 16).replace("T", " ")} · ${e.files.join(", ")} · +${e.plus} −${e.minus}`)));
-      else for (const b of h.builds) panel.append(el("div", { className: "item", onclick: () => { setView("log"); toast("Build record " + b.id + (b.ok ? "" : ": " + b.why)); } }, el("div", { className: "t" }, el("span", { className: b.ok ? "ok" : "bad" }, b.ok ? "✓ " : "✗ "), b.title), el("div", { className: "s" }, `${b.id} · ${b.when.slice(0, 16).replace("T", " ")} · ${b.seconds} s` + (b.why ? " · " + b.why : ""))));
     } else if (S.panel === "settings") {
       settingsPanel(panel);
     }
@@ -1218,21 +1250,38 @@
     if (key === "focusLeaveButton") document.body.dataset.focusButton = flag("focusLeaveButton") ? "on" : "off";
     if (key === "renderAutoMaxLines" || key === "renderDelayMs") toast(key + " = " + setting(key));
   }
-  function diffDialog(e, h) {
-    const d = $("#dialog"); d.textContent = ""; const diff = h.diff[e.id];
-    d.append(el("h2", {}, e.title), el("div", { className: "dim small", style: "margin-bottom:8px" }, `${e.id} · ${e.files.join(", ")} · +${e.plus} −${e.minus}`));
-    if (diff) { const pre = el("pre", { className: "diff" }); diff.split("\n").forEach(l => pre.append(el("div", { className: l[0] === "+" ? "a" : l[0] === "-" ? "d" : l[0] === "@" ? "h" : "" }, l || " "))); d.append(pre); }
-    else d.append(el("div", { className: "dim" }, "This sample has no diff stored for this edit. The real one is `git diff` of the folder, drawn here."));
-    d.append(el("div", { className: "buttons" }, el("button", { className: "btn", disabled: true, title: "needs the core (git restore)", textContent: "Restore this version" }), el("button", { className: "btn primary", textContent: "Close", onclick: () => d.close() })));
-    d.showModal();
-  }
-
   // ---------- chrome: menus, layouts, views, splitters ---------------------------------------------------------------------------
+  // ---------- History (js/history.js): it lies over the window, which can do nothing meanwhile -------------------------------------
+  function historyNote(note) {                 // the line over the text after a version was restored: {when, path, was, after}; it goes with the next change of the text and with another file
+    const box = $("#historyNote"); box.hidden = !note; box.replaceChildren(); S.restored = note; if (!note) return;
+    const says = el("span", {}, S.words.history.restored.replace("{{when}}", () => note.when)); says.setAttribute("role", "status");
+    const undo = () => { const there = noteHolds(); historyNote(null); if (there) undoTo(note.was); };
+    box.append(says, ...[["undo", undo], ["open", () => S.history.open()]].map(([word, run]) => el("button", { type: "button", className: "btn", textContent: S.words.history[word], onclick: run })));
+  }
+  const noteHolds = () => S.cur === S.restored.path && !file()?.view && S.editor.getText() === S.restored.after;
+  // A file came in front, or its text changed: the line over the text and an open History view hold only for the one they were made for.
+  function historyFollows() { if (S.restored && !noteHolds()) historyNote(null); if (S.history?.isOpen() && S.history.state().path !== S.cur) S.history.close(); }
+  function undoTo(was) {                       // the editor's own step back; where it has none (a plain box after a change without the focus), the text is put back
+    S.editor.undo(); const now = S.editor.getText(); if (now !== was) S.editor.change([{ from: 0, to: now.length, insert: was }]);
+  }
+  function startHistory() {
+    const behind = ["#topbar", "#sidebar", "#splitSide", "#work", "#status", "#find", "#leaveFocus"];
+    const through = run => { behind.forEach(s => ($(s).inert = false)); try { run(); } finally { if (view.isOpen()) behind.forEach(s => ($(s).inert = true)); } };      // an editor that takes no focus keeps no Undo
+    const view = AppHistory.start({ box: $("#history"), api, words: () => S.words.history, path: () => (file() && !file().view ? S.cur : null), now: () => S.editor.getText(), locked: () => !!S.mdz?.readOnly(),
+      apply: edits => through(() => S.editor.change(edits)), undo: was => through(() => undoTo(was)), headings: AppOutline.headings, menu: showAt, toast, note: historyNote,
+      left: () => { behind.forEach(s => ($(s).inert = false)); document.body.classList.remove("in-history"); S.editor.focus(); },
+      copy: async text => { const [, stem, end] = /^(.*?)(\.[^./]*)?$/.exec(S.cur); let n = 2; while (S.project.tree.some(t => t.name === stem + "-" + n + (end || ""))) n++;
+        const name = stem + "-" + n + (end || ""); await api.createFile(name, text); S.project = await api.project(); await openFile(name); } });
+    S.history = { ...view, open: () => {
+      if (view.isOpen()) return view.close(); if (!file() || file().view) { toast(S.words.history.noText); return; }
+      if (S.project.unsaved) { toast(S.words.history.unsaved, 5000); return; }
+      if (S.find?.isOpen()) S.find.close(); historyNote(null); behind.forEach(s => ($(s).inert = true)); document.body.classList.add("in-history"); return view.open(); } };
+  }
   function setLayout(l) {
     if (l === "tab" && window.NATIVE) return;
     if (l === "tab") { window.open(location.pathname + "#preview", "app-preview"); toast("Preview opened in a browser tab; it follows this page"); return; }
     if (l === "focus" && S.layout !== "focus" && flag("focusHint")) toast("Focus mode: press Esc to leave it", 4500);
-    S.layout = l; document.body.dataset.layout = l; $("#resultBtn").setAttribute("aria-pressed", String(resultShown())); api.store.set("layout", l); reportState(); S.together?.followText();
+    S.layout = l; document.body.dataset.layout = l; $("#resultBtn").setAttribute("aria-pressed", String(resultShown())); api.store.set("layout", l); reportState(); S.together?.followText(); S.find?.layoutChanged?.();
   }
   const resultShown = () => S.layout === "split" || S.layout === "preview";
   const stacked = () => S.layout === "split" && matchMedia("(max-width: 700px)").matches;       // a narrow window: the result stands under the text (app.css)
@@ -1244,7 +1293,7 @@
     $("#pdfEmpty span").textContent = S.building && !S.exporting ? "The PDF is being made…" : "No PDF yet."; $("#buildFirst").hidden = S.building;
     $("#logEmpty").hidden = !!$("#log").textContent; $("#logEmpty").textContent = S.exporting ? "The file is being made…" : S.building ? "The PDF is being made…" : "Nothing has been built yet."; showAge();
   }
-  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); }
+  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
   // A menu of commands.json, with the commands that this page has and can do where it runs. What the Mac keeps in the Colophon menu stands at the end
   // of another one here (`noAppMenu`).
   function menuItems(id) {
@@ -1288,7 +1337,7 @@
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),
     "file.closeTab": () => (S.tabs.length < 2 && ownWindow() ? COMMANDS["file.closeWindow"]() : S.cur && closeTab(S.cur)),      // the last tab takes the window with it, which asks as it does by its red button
-    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
+    "file.closeWindow": () => window.NATIVE.post({ type: "command", command: "closeWindow" }), "file.save": save, "file.history": () => S.history.open(), "file.share": () => shareCopy().catch(e => toast(e.message, 4500)), "file.pack": () => shareCopy(true).catch(e => toast(e.message, 4500)), "file.build": () => runBuild(), "file.buildWhole": () => runBuild(true), "file.pinMain": () => pinMain(), "file.print": () => printPdf().catch(e => toast(e.message, 4500)),
     "edit.undo": () => (pdfHere() || S.editor).undo(), "edit.redo": () => (pdfHere() || S.editor).redo(), "edit.goToLine": () => (pdfHere() ? pdfHere().askPage() : goToLine()), "edit.findAll": () => setPanel("search"),
     "edit.find": () => (pdfHere() ? pdfHere().find() : S.find.open()), "edit.replace": () => (pdfHere() ? pdfHere().find() : S.find.open(true)), "edit.findNext": () => (pdfHere() ? pdfHere().next(1) : S.find.go(1)), "edit.findPrevious": () => (pdfHere() ? pdfHere().next(-1) : S.find.go(-1)),
     "edit.findSelection": () => (pdfHere() ? pdfHere().find(String(getSelection())) : S.find.useSelection()),
@@ -1317,7 +1366,7 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",
@@ -1335,7 +1384,16 @@
     if (document.body.inert || e.target.closest?.(".cvPicker, .cvDialog")) return;
     if (S.waiting) { e.preventDefault(); e.stopPropagation(); S.waiting(e); return; }          // a new shortcut is being pressed (settings)
     if (pops.length && menuKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.key === "Escape" && S.layout === "focus") setLayout("split");
+    if (S.history?.isOpen()) {                        // the keys are its own; the window's commands wait, but for its own one, closing the window and Undo
+      const id = S.keys.get(AppKeys.pressed(e)), typed = e.target.closest?.("input");
+      if (S.history.key(e) || (id && !typed)) { e.preventDefault(); e.stopPropagation(); }
+      if (id === "file.history" || id === "file.closeWindow") COMMANDS[id](); else if (AppKeys.pressed(e) === keyOf("edit.undo") && !typed) { e.preventDefault(); S.history.undo(); }
+      return;
+    }
+    if (e.key === "Escape" && S.layout === "focus") {
+      if (S.find?.isOpen()) { e.preventDefault(); e.stopPropagation(); S.find.close(); return; }
+      setLayout("split");
+    }
     const key = AppKeys.pressed(e), id = S.keys.get(key) || tabOf(key) || (/[=+]$/.test(key) && S.keys.get(key.replace("shift+", "").replace(/\+$/, "=")));      // the + of Zoom In is the = key with Shift, or a key of its own
     if (!id && pdfHere() && key === keyOf("edit.undo") && !e.target.closest?.("input, textarea")) { e.preventDefault(); e.stopPropagation(); COMMANDS["edit.undo"](); return; }      // no editor has it here
     if (!id || ((puts(id) || zooms(id)) && !(e.target.closest && (e.target.closest("#editor") || ((zooms(id) || S.commands.commands[id].shift) && pdfHere() && !e.target.closest("input, textarea")))))) return;      // a template goes into the text, not into a search field; outside of the text the zoom is the browser's
@@ -1382,7 +1440,7 @@
   for (let n = 1; n <= 8; n++) COMMANDS["tab" + n] = () => { const p = S.tabs[n - 1]; if (p) openFile(p); };
   COMMANDS.tabLast = () => { const p = S.tabs[S.tabs.length - 1]; if (p) openFile(p); };   // command-9: the last tab, whatever their number
   // The native window opens a file of the project in a tab (the file it was editing); false when there is no such file.
-  window.appOpen = async path => { try { await openFile(path); return true; } catch (e) { toast("Could not open " + path + ": " + (e.message || e)); return false; } };
+  window.appOpen = async path => { S.history?.close(); try { await openFile(path); return true; } catch (e) { toast("Could not open " + path + ": " + (e.message || e)); return false; } };
   // The cross of a tab (true = it is closed), and a tab put in another place, counted from 0 among the others.
   window.appCloseTab = async path => { if (!S.tabs.includes(path)) return false; await closeTab(path); return !S.tabs.includes(path); };
   window.appMoveTab = (path, index) => {
@@ -1491,7 +1549,7 @@
   // The text beside its marks: what the page shows of it is made anew.
   function textTaken(path) {
     if (path !== S.cur) return;
-    countText();
+    historyFollows(); countText();
     if (S.panel === "files") renderSide();       // the outline
     renderLive(false, true);
   }
@@ -1607,7 +1665,11 @@
   }
   window.addEventListener("focus", () => { if (S.project) { checkDisk(); findPdf(); } });
   COMMANDS.checkDisk = () => checkDisk();
-  window.appCommand = name => { const c = COMMANDS[NAMES[name] || name]; if (!c) return false; c(); return true; };
+  window.appCommand = name => {
+    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c) return false;
+    if (S.history?.isOpen()) { if (id === "edit.undo") { S.history.undo(); return true; } if (!/^(file\.(history|closeWindow)|app\.)/.test(id)) S.history.close(); }      // a menu outside the page: the view gives way first
+    c(); return true;
+  };
   window.appHas = name => (NAMES[name] || name) in COMMANDS;
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
   function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
@@ -1688,9 +1750,14 @@
       ch.onmessage = e => { $("#live").innerHTML = e.data.html; }; ch.postMessage({ hello: true }); return;
     }
     if (location.hash === "#result") return startResult();
+    const told = new Set();        // a build says the same with every look at it
+    window.addEventListener("colophon-keeps", e => {
+      const { file: name, count, limit } = e.detail, key = name + "\n" + count; if (told.has(key) || !S.words) return; told.add(key);
+      toast(S.words.history.fewLeft.replace("{{n}}", count).replace("{{all}}", limit).replace("{{file}}", () => name), 8000);
+    });
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
-    [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands()]);
+    [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
@@ -1699,9 +1766,12 @@
     S.asks = { "insert.image": asks.image, "insert.table": asks.table };
     S.together = AppTogether.start({ view: $("#liveView"), text: $("#editor"), scroller: () => $("#editor .cm-scroller") || $("#editor textarea"), editor: () => S.editor, blocks: blocksNow,
       on: () => flag("scrollTogether") && S.layout === "split" && S.view === "html" && S.renderedFor === S.cur && !!file() && !file().view });
+    $("#editor").addEventListener("pointerdown", () => { S.lastSide = "text"; }, { capture: true, passive: true });
+    $("#liveView").addEventListener("pointerdown", () => { S.lastSide = "live"; }, { capture: true, passive: true });
     S.hintsSeen = await api.hints().catch(() => null);                          // null: an older server, which cannot remember it
     window.appColours = colourText; colourText(window.__colophonColours);
     mountEditor(""); openArchive(S.project.mdz); markLook(); if (window.__colophonFrame) window.appFrame(window.__colophonFrame);
+    startHistory(); $("#historyBtn").onclick = () => COMMANDS["file.history"]();
     $("#createFirstFile").onclick = () => newFile().catch(e => toast(e.message));
     $("#chooseMain").onclick = chooseMain;
     $("#liveMore").onclick = () => showAt($("#liveMore"), ["view.scrollTogether", "view.markSource"].map(c => ({ label: titleOf(c), check: CHECKED[c](), run: COMMANDS[c] })));

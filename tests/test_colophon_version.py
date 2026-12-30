@@ -26,7 +26,7 @@ class OneVersion(unittest.TestCase):
     def test_the_page_names_one_version_of_the_colophon_family(self):
         found = PAGE_LINE.findall(PAGE.read_text(encoding="utf-8"))
         self.assertEqual(len(found), 1, "gui/web/index.html has one line with colophon-version")
-        self.assertTrue(found[0].startswith("0.6."), found)
+        self.assertTrue(found[0].startswith("0.7."), found)
 
     def test_nothing_else_carries_the_number(self):
         for name in ("gui/mac/Sources/Settings/Settings.swift", "gui/mac/build.sh", "gui/mac/Resources/Info.plist", "gui/mac/Preview/Info.plist",

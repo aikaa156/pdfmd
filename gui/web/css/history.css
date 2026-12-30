@@ -1,0 +1,43 @@
+/* THE HISTORY VIEW (js/history.js): over the window, with the window's own bar, ground and sheet. The colours are app.css's variables. */
+#history { grid-area: 1 / 1 / -1 / -1; z-index: 12; display: grid; grid-template: var(--bar) minmax(0, 1fr) 24px / 248px minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--bg2); }
+#app:has(#history:not([hidden])) { position: relative; } #history:not([hidden]) { position: absolute; inset: 0; }
+#history .hvBar { grid-column: 1 / 3; display: grid; grid-template-columns: 248px minmax(0, 1fr); -webkit-user-select: none; user-select: none; }
+#history .hvLeft { display: flex; align-items: center; padding-left: max(8px, var(--frame-left, 0px)); }
+#history .hvBack { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 9px 0 2px; border-radius: 8px; } #history .hvBack:hover { background: var(--hover); }
+#history .hvHead { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: max(var(--gap), var(--frame-right, 0px)); }
+#history .hvHead .tab.on { flex: 0 1 auto; min-width: 0; gap: 7px; padding-right: 15px; cursor: default; } #history .hvHead .tab.on::before { display: none; } #history .hvHead .tab .i { color: var(--dim); } #history .hvHead .btn { flex: none; }
+#history .hvTabMore { display: none; }
+
+#history .hvList { overflow: auto; padding-bottom: 10px; }
+#history .hvDay { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 7px 17px 0; font-size: 11.5px; line-height: 16px; font-weight: 600; color: var(--dim); }
+#history .hvOnly { display: flex; align-items: center; margin: 0 -8px 0 0; padding: 0; font-size: 11.5px; line-height: 16px; font-weight: 400; color: var(--dim); } #history .hvOnly:hover { color: var(--fg); }
+#history .hvRow { position: relative; height: 42px; margin: 0 7px; padding: 4px 10px 0; border: 1.5px solid transparent; border-width: 0; border-radius: 7px; cursor: pointer; } #history .hvRow:hover { background: var(--hover); }
+#history .hvRow.on { background: var(--active); } #history .hvRow.with { box-shadow: inset 0 0 0 1.5px var(--accent); } #history .hvRow:focus-visible, #history .hvText:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } #history.pick .hvRow { cursor: crosshair; }
+#history .hvRow .t { display: flex; align-items: center; gap: 6px; height: 17px; font-weight: 600; line-height: 17px; } #history .hvRow .n { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#history .hvRow .s { overflow: hidden; font-size: 11.5px; line-height: 16px; color: var(--dim); white-space: nowrap; text-overflow: ellipsis; }
+#history .hvRow .m { display: flex; flex: none; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 400; color: var(--dim); } #history .hvRow .m .i-ribbon { color: var(--ribbon); } #history .hvRow .m.bad { color: var(--bad); text-decoration: line-through; }
+#history .hvRow input { width: 100%; height: 20px; margin: -2px 0 0 -5px; padding: 0 4px; font-weight: 600; background: var(--bg); }
+#history .hvMore { display: flex; flex: none; margin-right: -4px; padding: 0 2px; border-radius: 5px; color: var(--dim); } #history .hvMore:hover { background: var(--hover); color: var(--fg); }
+#history .hvFold { display: flex; align-items: center; gap: 4px; width: calc(100% - 14px); height: 28px; margin: 4px 7px 0; padding: 0 6px 0 10px; border-radius: 7px; text-align: left; } #history .hvFold:hover { background: var(--hover); }
+#history .hvFold .w { flex: 1; } #history .hvFold .c { font-size: 11.5px; color: var(--dim); } #history .hvFold .i { color: var(--dim); } #history .hvFold[aria-expanded=true] .w { font-size: 11.5px; font-weight: 600; color: var(--dim); }
+#history .hvOlder { margin: 10px 17px 0; }
+
+#history .hvSheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-right: var(--gap); overflow: hidden; border-radius: 0 var(--sheet) var(--sheet) var(--sheet); background: var(--ed-bg); color: var(--ed-fg); }
+#history .hvStrip { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); font-size: 12.5px; } #history .hvStrip .btn { flex: none; padding: 3px 10px; font-size: 12px; line-height: 17px; }
+#history .hvAgainst { display: flex; align-items: center; gap: 3px; max-width: 220px; padding-right: 5px !important; overflow: hidden; white-space: nowrap; } #history .hvWith, #history .hvCount { white-space: nowrap; }
+#history .hvKey { display: flex; gap: 8px; margin-left: 4px; font-size: 12px; } #history .hvKey > * { padding: 0 5px; white-space: nowrap; }
+#history .hvGo { display: flex; flex: none; padding: 3px; border-radius: 6px; } #history .hvGo:hover { background: var(--hover); } #history .hvSaid { min-width: 0; overflow: hidden; text-overflow: ellipsis; } #history .hvSaid.bad { color: var(--bad); } #history .good { display: flex; color: var(--good); }
+#history .hvText { position: relative; flex: 1; min-height: 0; overflow: auto; } #history .hvPage { max-width: 942px; padding: 16px 166px 40px 6px; font: var(--ed-size)/1.55 var(--mono); }
+#history .hvLine { min-height: 1.55em; padding-left: 16px; border-left: 2px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; } #history .hvLine[data-change] { border-left-color: var(--line); } #history .hvLine.on { border-left-color: var(--accent); } #history .hvLine.h { color: var(--ed-head); font-weight: 700; }
+#history ins { background: var(--add); text-decoration: underline; text-decoration-color: var(--good); text-decoration-thickness: 1px; text-underline-offset: 4px; } #history del { background: var(--del); color: var(--dim); text-decoration: line-through; text-decoration-color: var(--bad); } #history del + ins { margin-left: 4px; }
+#history .hvOne { position: absolute; right: 16px; padding: 3px 10px; font: 12px/17px var(--sans); }
+#history .hvSays { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 520px; padding: 18px 24px; } #history .hvSays b { font-size: 14px; } #history .hvSays span { color: var(--dim); }
+#history .hvFoot { grid-column: 1 / 3; display: flex; align-items: center; gap: 5px; padding: 0 17px; font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; } #history .hvFoot .warn, #history .hvFoot .i-warn { color: var(--warn); } #history .hvFoot .link { padding: 0 4px; border: 0; background: none; color: var(--accent); }
+/* the line over the text after a version was restored */
+#historyNote:not([hidden]) { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(var(--active) 0 0), var(--ed-bg); font-size: 12.5px; } #historyNote span { flex: 1; }
+
+@media (max-width: 700px) {      /* no list beside the text: the tab opens it over the sheet, and Restore Only This stands in the strip */
+  #history { grid-template-columns: 0 minmax(0, 1fr); } #history .hvBar { grid-template-columns: auto minmax(0, 1fr); } #history .hvBack span, #history .hvWith, #history .hvKey { display: none; } #history .hvTabMore { display: flex; } #history .hvHead .tab.on { cursor: pointer; }
+  #history .hvList { display: none; } #history.list .hvList { display: block; grid-area: 2 / 2; z-index: 2; width: min(300px, 100% - 20px); max-height: 100%; margin: 4px 0 0 6px; align-self: start; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
+  #history .hvSheet { grid-area: 2 / 2; margin-left: var(--gap); border-radius: var(--sheet); } #history .hvStrip { padding-left: 10px; } #history .hvPage { padding-right: 16px; }
+}

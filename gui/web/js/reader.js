@@ -321,10 +321,20 @@ window.openReader = async function (path) {
     }
   });
   const end = el("div", "readerActions");
+  let printUrl;
+  // The PDF as it is, with its marks, in the system's own print dialog.
+  const printOriginal = () => viewer.copy(blob => {
+    if (printUrl) URL.revokeObjectURL(printUrl);
+    printUrl = blob ? URL.createObjectURL(blob) : null;
+    document.querySelector("#readerPrint")?.remove();
+    const frame = el("iframe", ""); frame.id = "readerPrint"; frame.hidden = true;
+    frame.onload = () => frame.contentWindow.print();
+    frame.src = printUrl || url + "&v=" + Date.now(); body.append(frame);
+  });
   function print() {
     if (printing || transfer || !viewer.pages.length || !notes.finish()) return;
     printing = true;
-    readerPrint({ el, viewer, store, download, current: reading + 1, t,
+    readerPrint({ el, viewer, store, download, current: reading + 1, t, original: printOriginal,
       close() { printing = false; viewer.resumeAutosave(); } });
   }
   const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
