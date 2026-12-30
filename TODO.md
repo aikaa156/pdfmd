@@ -184,7 +184,7 @@ is low priority.
 - [ ] Colophon: opt-in in-app Claude panel using the user's credentials; consider an MCP route [agents.md: In-app Claude panel]
 - [ ] Colophon's page: judge layout and look in Firefox, Safari and Chrome by the pictures of the `page` job [colophon.md: Web studio on three engines]
 - [ ] Colophon: settle CotEditor `.cotsyntax` compatibility [colophon.md: File icons and CotEditor compatibility]
-- [ ] Colophon, Convert after its first part: many files, all formats, the program for each format, and the server's calls for them [colophon.md: Convert view]
+- [ ] Colophon, Convert: all formats with the result shown before it is saved, the program for each format, and the server's calls for them [colophon.md: Convert view]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
 - [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder" [mdz.md: Follow-ups agreed on 2026-12-29]

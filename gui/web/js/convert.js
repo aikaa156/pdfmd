@@ -152,7 +152,7 @@
       try {
         if (files.length > 1) { await runMany(f); return; }
         const result = await make(source, f, ctx.build);
-        if (!result.ok) throw Error(result.message || result.summary || w.failed);
+        if (!result.ok) throw Error(result.summary || result.message || w.failed);
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
@@ -347,7 +347,10 @@
       paper.setAttribute("aria-pressed", chosen.has(file));
       const item = items.get(file);
       item.replaceChildren(paper, el("div", "cvCaption", result?.ok ? "✓ " : "", link(path)));
-      if (result && !result.ok) item.append(el("small", "cvError", result.message || result.summary || w.failed));
+      if (result && !result.ok) {
+        const said = el("small", "cvError", result.summary || result.message || w.failed);       // the short sentence; the whole message under the pointer
+        said.title = result.message || ""; item.append(said);
+      }
       if (result?.renamed) item.append(el("small", "dim", w.taken.replace("{name}", name(result.original))));
       preview(paper, path, ctx, result?.ok && file);
     }

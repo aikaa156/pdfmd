@@ -560,6 +560,12 @@
         check("Convert opens as a tab with the first page of the file and the starred formats", document.body.classList.contains("converting") && $$(".cvPage").length === 1 && starred().length === 5 && $("#tabs .tab.on .name").textContent === "Convert", starred().map(b => b.textContent).join());
         const line = $(".cvStatus"), kept = [...line.childNodes], word = document.createElement("span"), link = document.createElement("button"), inner = r => { const range = document.createRange(); range.selectNodeContents(r); return range; };
         word.textContent = link.textContent = "a.pdf"; link.className = "cvName"; line.replaceChildren(word, link); check("... the name in its top line stands level with the words", Math.abs(top(inner(word)) - top(inner(link))) <= 1, top(inner(word)) + " " + top(inner(link))); line.replaceChildren(...kept);
+        { const build = window.api.build, press = (q, words) => $$(q).find(b => b.textContent === words).click(), asked = [];
+          press(".cvHead .cvAction", "Project files…"); const boxes = $$(".cvFiles input").slice(0, 2); $$(".cvFiles input").forEach(i => { if (i.checked !== boxes.includes(i)) i.click(); }); press(".cvDialog button", "Apply");
+          check("several files stand side by side, each with its first page", $$(".cvItem .cvPaper").length === 2 && line.textContent === "2 files", line.textContent);
+          window.api.build = async o => { asked.push(o.file); return asked.length === 1 ? { ok: false, message: "one line\nand forty more", summary: "the short sentence" } : { ok: true, outputs: [o.output] }; };
+          press(".cvStrip .cvFormat", "Plain text"); for (let i = 0; i < 100 && !/failed/.test(line.textContent); i++) await sleep(20); window.api.build = build;
+          check("one that fails says why in a sentence, and the next is made", line.textContent === "1 saved beside the originals · 1 failed" && $$(".cvError").map(e => e.textContent + "|" + e.title).join() === "the short sentence|one line\nand forty more" && asked.length === 2, line.textContent + " / " + $$(".cvError").map(e => e.textContent).join()); }
         $("#tabs .tab.on .x").click(); for (let i = 0; i < 100 && $(".convertTab"); i++) await sleep(20); await window.appOpen(was); check("... and leaves the text as it was", !document.body.classList.contains("converting") && !$(".convertTab") && S.cur === was && S.files[was].text === text); }
       check("... and beside the rows no menu at all", right($("#side")) && !$(".popover")); }
 
@@ -807,7 +813,7 @@
         window.appCommand("view.split"); await sleep(60);
         check("in focus mode the bar still opens and Esc closes only the bar", opened && stayed, opened + " " + stayed); }
       window.appCommand("edit.findNext"); await calm(); check("Find Next without the bar opens it with the last words", !bar.hidden && what.value === "two", what.value);
-      window.appCommand("view.plainBox"); await sleep(60); await put("one two one"); await type(what, "one"); const plainly = says(); window.appCommand("edit.replace"); await sleep(40); by.value = "1"; $("#findReplaceAll").click(); await calm();
+      await put("one two one"); await calm(); window.appCommand("view.plainBox"); await sleep(60); await type(what, "one"); const plainly = says(); window.appCommand("edit.replace"); await sleep(40); by.value = "1"; $("#findReplaceAll").click(); await calm();
       check("the plain text box is searched and changed too", plainly === "1 of 2" && text() === "1 two 1", plainly + JSON.stringify(text()));
       if (!$("#find .replaceRow").hidden) $("#findMore").click();
       await hit(what, "Escape"); window.appCommand("view.codeMirror"); await sleep(60); await put(before); await type(what, ""); by.value = "";

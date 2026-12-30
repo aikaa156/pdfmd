@@ -1,5 +1,5 @@
 # Design: Colophon, the GUI, its API and what is planned around it (draft 1, public-safe body)
-True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader, the print window and Convert as of Colophon 0.7.0 (2026-12-30).
+True as of pdfmd 3.35.212 and Colophon 0.5.94 (2026-12-26: read as a whole against the work since 3.35.92; the parts nobody touched since were not tried again); the sections on search, History, the PDF reader, the print window and Convert as of Colophon 0.7.1 (2026-12-30).
 Marks: [exists] found in the checkout; [docs] documented (gui/mac/README.md, gui/web/README.md, gui/win/README.md, docs/reference.md).
 The name "Colophon" is probably going to be given up: another well-maintained project holds it, and the author would leave
 it to them. The app, the command (`colophon`) and the bundle id keep their names until a new one is chosen (Decisions
@@ -1061,12 +1061,14 @@ against a real `pdfmd --serve`, and takes pictures; the job `page` of `test.yml`
 gating). Left: judge layout and look in each engine by the pictures (D160).
 
 ### Convert view
-Partly built (Colophon 0.7.0): one file of the project, in a tab of its own (`gui/web/js/convert.js`). One press on a format saves
+Partly built (Colophon 0.7.1): files of the project, in a tab of their own (`gui/web/js/convert.js`). One press on a format saves
 the result beside the source; a name that is taken gets `-2`, `-3`; the row shows the starred formats and those used most
 (`convertMost`, 2), More all of them in groups with a search. It works through `GET /api/formats` and `POST /api/build`, as Export As
 does. Markdown gives every format, a Word file only a PDF. The first page of a PDF or a picture is the real one; that of Word and
-EPUB is an approximation from the source and says so. Next, in this order: many files with Stop; all formats with the result shown
-before it is saved; the program for each format, and the map of the ways between them. The server still needs calls for: a result that is
+EPUB is an approximation from the source and says so. Several files (Project files…, or dropped from the list) are made one after the
+other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
+why under its page and the next goes on. Next, in this order: all formats with the result shown before it is saved; the program for
+each format, and the map of the ways between them. The server still needs calls for: a result that is
 not saved, the programs of each format, Undo, Word files into more than PDF, and files from outside the project (undecided: what such
 a file may read and run).
 

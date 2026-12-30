@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.97a — 2026-12-30 — Colophon 0.7.1
+
+Pre-edit state: commit `ed1a0d23`.
+
+**[Colophon] Convert takes several files.**
+
+- Pull request 44: Project files… or a drop adds files, folder names tell equal names apart,
+  all or the chosen ones are made one after the other, Stop lets the one being made finish,
+  and a result takes the place of its source's page.
+- On top of it: a file that fails says pdfmd's short sentence, with the whole message under
+  the pointer. It showed the first words of the long message, cut off, or forty lines about
+  engines that were never tried. The line at the end reads "3 saved beside the originals · 1
+  failed".
+- The page's self-test covers two files, one of which fails. Tried in Edge with a real server:
+  a broken header, equal names, names that were taken, unsaved text, Stop, closing the tab
+  during a file. Not tried: the Mac's and Windows' own window, dark mode, very many files.
+- One check of the search in the plain text box ("1 of 2") depended on where the caret stood
+  before, and failed now and then, for the contributor too. It sets the caret first.
+
 ## v3.36.97 — 2026-12-30
 
 Pre-edit state: commit `296b8596`.
