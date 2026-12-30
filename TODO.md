@@ -160,6 +160,8 @@ is low priority.
 - [ ] Window checks: the result pane’s width on a small screen, Save As forcing an extension and the scroll place after a reload [colophon.md: Checks by hand]
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
 - [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
+- [ ] Convert: more than eight files from outside at once, whose first downloads are gone [colophon.md: Convert: files from outside the project]
+- [ ] The Mac's `--smoke-web`: two checks of the find bar count without the live view, and the page's self-test stops after Build in the hidden window [colophon.md: Checks by hand]
 - [ ] "Convert with Colophon" in the right-click menu of Finder and Explorer [colophon.md: Convert with Colophon in the right-click menu]
 - [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]

@@ -1215,6 +1215,8 @@ On the page:
 - Download is a link to the server. A browser and the Windows window save it their own way; the Mac window asks for the place in a save panel (`Sources/Web/Downloads.swift`, Colophon 0.7.12) and
   refuses every other link to the server, as before.
 - Adding another file keeps the earlier downloads within the server's limit for results. Reloading the page restores the sources only.
+- Not built: more files at once than the server keeps results (8). The first Download links are dead then, and nothing says so. Either the page converts such a file again when its link is pressed, or the
+  results of one run count as one.
 - Choose Files and dropping, on the whole tab; a folder that is dropped gives its Markdown and Word files, and of its pictures those beside or below the text. The names of
   pictures are relative to the text's folder. A picture that is dropped alone goes to the text that misses it.
 - An outside file in the list says so, and has a way to take it off (`DELETE /api/outside`).
