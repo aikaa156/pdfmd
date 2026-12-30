@@ -321,6 +321,10 @@ Not built: `windows-latex` runs the whole suite (MiKTeX, Pandoc from Chocolatey)
   report success after installing nothing, so check for the executable; failures in an install step before any test
   (MiKTeX, Poppler) have been runner or package-feed outages: re-run them.
 - A green workflow run says nothing about this job (`continue-on-error`): read it.
+- Pandoc from Chocolatey is a small program that starts the real one. A test that hung on it kept three runs of December 2026 waiting for up to
+  an hour; since 3.36.130h the runner ends a module after `--module-limit` seconds (1800) and says where it stood.
+- A repair is looked at with a run of this job alone: `gh workflow run test.yml --ref main -f only=windows-latex -f modules="test_outside"`
+  (`only` takes several names with commas, `modules` patterns with spaces). A release runs everything.
 
 ### Portable stand-ins for POSIX-only tests
 Not built. About 154 test mechanisms (count of 2026-12-13) work on POSIX only: shell stand-ins for pandoc, node, soffice

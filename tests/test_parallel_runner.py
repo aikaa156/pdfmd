@@ -110,6 +110,41 @@ class State(unittest.TestCase):
             self.assertIn("FAILED MODULE test_probe", retry_failed.stdout)
 
 
+class Limit(unittest.TestCase):
+    def test_a_module_that_hangs_is_ended_and_says_where(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tests").mkdir()
+            survived = root / "survived"
+            left = f"import pathlib, time; time.sleep(12); pathlib.Path({str(survived)!r}).touch(); time.sleep(60)"
+            (root / "tests" / "test_hangs.py").write_text(
+                "import subprocess, sys, unittest\nclass Hangs(unittest.TestCase):\n def test_that_waits(self):\n"
+                f"  subprocess.run([sys.executable, '-c', {left!r}])\n", encoding="utf-8")
+            start = time.monotonic()
+            with patch.object(test_parallel, "ROOT", root):
+                result = test_parallel.run_module("test_hangs", dict(os.environ), 2)
+            self.assertLess(time.monotonic() - start, 11 + STOP_WITHIN)
+            self.assertEqual((result["status"], result["tests"]), ("FAIL", 0))
+            self.assertIn("in test_that_waits", result["output"])
+            self.assertIn("not done after 2 s", result["output"])
+            time.sleep(max(0, 14 - (time.monotonic() - start)))
+            self.assertFalse(survived.exists(), "what the module started works on")
+
+    def test_a_program_that_is_left_behind_holds_nothing_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tests").mkdir()
+            (root / "tests" / "test_leaves.py").write_text(
+                "import subprocess, sys, unittest\nclass Leaves(unittest.TestCase):\n def test_it(self):\n"
+                "  subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(15)'], cwd=sys.prefix)\n  print('\\u043f done')\n", encoding="utf-8")
+            start = time.monotonic()
+            with patch.object(test_parallel, "ROOT", root):
+                result = test_parallel.run_module("test_leaves", {**os.environ, "PYTHONUTF8": "1"}, 60)
+            self.assertLess(time.monotonic() - start, 14)
+            self.assertEqual((result["status"], result["tests"]), ("ok", 1), result["output"])
+            self.assertIn("\u043f done", result["output"])
+
+
 class Environment(unittest.TestCase):
     def test_worker_folders_are_private(self):
         import tempfile

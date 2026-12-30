@@ -91,6 +91,16 @@ class PyprojectTests(unittest.TestCase):
         math = next(step for step in native["steps"] if step.get("name", "").startswith("With md2pdf and math"))
         self.assertEqual(math["if"], "matrix.python == '3.13'")
 
+    def test_a_run_by_hand_can_ask_for_some_jobs_and_a_release_runs_all(self):
+        from pdfmd_yaml_support import yaml
+        workflow = yaml.safe_load((ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"))
+        release = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8"))
+        for name, job in workflow["jobs"].items():
+            self.assertEqual(job["if"], "${{ !inputs.only || contains(format(',{0},', inputs.only), '," + name + ",') }}")
+        self.assertLessEqual({"only", "modules"}, set(workflow[True]["workflow_dispatch"]["inputs"]))
+        self.assertEqual(set(workflow[True]["workflow_call"]["inputs"]), {"without-macs"}, "a release could leave tests out")
+        self.assertEqual(set(release["jobs"]["test"]["with"]), {"without-macs"})
+
     def test_a_release_waits_for_no_mac_machine_and_another_run_asks_for_three(self):
         # a job that gets no machine is cancelled, and a cancelled job stops a release
         from pdfmd_yaml_support import yaml

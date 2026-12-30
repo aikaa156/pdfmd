@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run pdfmd's test modules in parallel worker processes (unittest has no parallel mode of its own).
 
-    python3 scripts/test_parallel.py [-j N] [--failed-only] [--keep] [--quiet] [PATTERN ...]
+    python3 scripts/test_parallel.py [-j N] [--failed-only] [--module-limit SECONDS] [--keep] [--quiet] [PATTERN ...]
 
 Each module of tests/ runs as `python3 -m unittest discover -s tests -p test_x.py` from the repository root, the way a serial
 discovery would load it, in one of N worker processes (`-j`, default: the number of CPUs). PATTERN is a module name (`test_tables`),
@@ -16,6 +16,8 @@ before and after the run, and the runner says whether anything in them changed.
 Slowest modules start first: each checkout keeps its own timings file under the system temporary folder.
 A module without a timing counts by its file size. The modules in SERIAL run alone, after the parallel phase.
 `--failed-only` runs again the modules that failed in this checkout. Exit status 1 when any module failed.
+A module that is not done after `--module-limit` seconds (1800; 0 = no limit) says where each of its threads stands, is ended with everything
+it started, and counts as failed. What a failed module printed appears at once, so that a run that is stopped has shown it.
 """
 
 from __future__ import annotations
@@ -65,10 +67,15 @@ STOPPED = threading.Event()            # set when the run is interrupted: queued
 
 
 def stop_children() -> None:
-    """End workers and their descendants, including tools in separate sessions."""
+    """End every worker; none is started after this."""
     STOPPED.set()
     with CHILDREN_LOCK:
         running = [child for child in CHILDREN if child.poll() is None]
+    end(running)
+
+
+def end(running: list) -> None:
+    """End workers and their descendants, including tools in separate sessions."""
     if os.name == "nt":
         for child in running:
             try:
@@ -182,28 +189,42 @@ def worker_env(base: Path, slot: str, own_tex: bool, name: str = "") -> dict[str
     return env
 
 
-def run_module(name: str, env: dict[str, str]) -> dict:
-    """Run one module alone; its counts, status, duration and output."""
+# `python -m unittest` that writes where every thread stands when the time is up (the runner ends it a little later).
+WORKER = ("import faulthandler, sys, unittest; limit = float(sys.argv.pop(1)); limit and faulthandler.dump_traceback_later(limit); "
+          "unittest.main(module=None, argv=['unittest', *sys.argv[1:]])")
+TIME_TO_TELL = 5                       # seconds between the two: writing a few lines takes no longer
+
+
+def run_module(name: str, env: dict[str, str], limit: float = 0) -> dict:
+    """Run one module alone, for at most `limit` seconds (0: as long as it takes); its counts, status, duration and output."""
     start = time.monotonic()
     if STOPPED.is_set():
         return {"name": name, "status": "FAIL", "seconds": 0.0, "output": "not run: interrupted", "code": 1, "tests": 0,
                 "failures": 0, "errors": 0, "skipped": 0}
+    late = ""
     try:
-        # A session of its own: the whole process group (LaTeX, Pandoc, ...) can be ended when the runner is stopped.
-        with CHILDREN_LOCK:
-            if STOPPED.is_set():
-                return {"name": name, "status": "FAIL", "seconds": 0.0, "output": "not run: interrupted", "code": 1, "tests": 0,
-                        "failures": 0, "errors": 0, "skipped": 0}
-            child = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", f"{name}.py"], cwd=ROOT, env=env,
-                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                     errors="replace", start_new_session=True)
-            CHILDREN.add(child)
-        try:
-            output = child.communicate()[0]
-        finally:
+        # Into a file, not a pipe: a program that a test left behind would hold a pipe open, and the runner would wait for it.
+        with tempfile.TemporaryFile() as said:
+            # A session of its own: the whole process group (LaTeX, Pandoc, ...) can be ended when the runner is stopped.
             with CHILDREN_LOCK:
-                CHILDREN.discard(child)
-        code = child.returncode
+                if STOPPED.is_set():
+                    return {"name": name, "status": "FAIL", "seconds": 0.0, "output": "not run: interrupted", "code": 1, "tests": 0,
+                            "failures": 0, "errors": 0, "skipped": 0}
+                child = subprocess.Popen([sys.executable, "-c", WORKER, str(limit), "discover", "-s", "tests", "-p", f"{name}.py"], cwd=ROOT, env=env,
+                                         stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, start_new_session=True)
+                CHILDREN.add(child)
+            try:
+                child.wait(limit + TIME_TO_TELL if limit else None)
+            except subprocess.TimeoutExpired:
+                late = f"\nnot done after {limit:g} s (--module-limit): ended. Above is where each thread stood.\n"
+                end([child])
+                child.wait()
+            finally:
+                with CHILDREN_LOCK:
+                    CHILDREN.discard(child)
+            said.seek(0)
+            output = said.read().decode("utf-8", errors="replace").replace("\r\n", "\n") + late
+        code = child.returncode or (1 if late else 0)
     except OSError as error:
         output, code = f"could not start: {error}", 1
     counts = parse(output)
@@ -264,12 +285,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("patterns", nargs="*", help="module names, file names or shell patterns (default: all of tests/test_*.py)")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1, help="worker processes (default: the number of CPUs)")
     ap.add_argument("--failed-only", action="store_true", help="run only the modules that failed in the last run")
+    ap.add_argument("--module-limit", type=float, default=1800, metavar="SECONDS", help="end a module that takes longer, and say where it stood (default: 1800; 0 = no limit)")
     ap.add_argument("--own-tex-cache", action="store_true", help="give each worker its own TEXMFVAR (slow: fonts are indexed again)")
     ap.add_argument("--keep", action="store_true", help="keep the temporary folder of the workers")
     ap.add_argument("--quiet", action="store_true", help="print only failures and the totals")
     args = ap.parse_args(argv)
     if args.jobs < 1:
         ap.error("-j must be at least 1")
+    if not 0 <= args.module_limit < float("inf"):
+        ap.error("--module-limit must be 0 or more")
 
     state = load_state()
     names = modules(args.patterns)
@@ -294,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
             if not args.quiet or result["status"] != "ok":
                 print(f"{result['status']:4}  {result['name']:{width}}  {result['tests']:5} tests  {result['skipped']:3} skipped  {result['seconds']:7.1f} s"
                       f"  [{len(results)}/{len(names)}]", flush=True)
+            if result["status"] != "ok":
+                print(f"{'=' * 70}\nFAILED MODULE {result['name']} (exit {result['code']}, {result['tests']} tests)\n{'=' * 70}\n"
+                      f"{result['output'].rstrip()}\n{'=' * 70}", flush=True)
 
     slots: list[str] = []
     slot_lock = threading.Lock()
@@ -305,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         with slot_lock:
             slot = slots.pop() if slots else f"w{next(counter)}"
         try:
-            report(run_module(name, worker_env(base, slot, args.own_tex_cache, name)))
+            report(run_module(name, worker_env(base, slot, args.own_tex_cache, name), args.module_limit))
         finally:
             with slot_lock:
                 slots.append(slot)
@@ -321,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
                 stop_children()
                 raise
         for name in serial:
-            report(run_module(name, worker_env(base, "serial", args.own_tex_cache, name)))
+            report(run_module(name, worker_env(base, "serial", args.own_tex_cache, name), args.module_limit))
     except KeyboardInterrupt:
         stop_children()
         print("interrupted: the workers were ended", file=sys.stderr)
@@ -338,8 +365,8 @@ def main(argv: list[str] | None = None) -> int:
     failed = sorted((r for r in results if r["status"] != "ok"), key=lambda r: r["name"])
     total = {key: sum(r[key] for r in results) for key in ("tests", "failures", "errors", "skipped")}
 
-    for r in failed:
-        print(f"\n{'=' * 70}\nFAILED MODULE {r['name']} (exit {r['code']}, {r['tests']} tests)\n{'=' * 70}\n{r['output'].rstrip()}")
+    if failed:
+        print("\nfailed (what each printed is above): " + ", ".join(r["name"] for r in failed))
     print(f"\n{total['tests']} tests in {len(results)} modules: {total['failures']} failures, {total['errors']} errors, "
           f"{total['skipped']} skipped; {len(failed)} modules failed; wall time {wall:.1f} s with -j {args.jobs}")
     if touched:

@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.130h — 2026-12-31
+
+Pre-edit state: commit `b041980d`.
+
+A test that hangs no longer keeps a run waiting for hours, and takes no messages with it.
+GitHub's Windows job with LaTeX stood still for 55 minutes in a test that waited for ever, and
+when it was stopped, what three failed modules had printed was lost: the runner showed that at
+its end only.
+
+- `scripts/test_parallel.py` ends a module after `--module-limit` seconds (1800; 0 = no limit)
+  with everything it started, and shows where each of its threads stood.
+- What a failed module printed appears at once; the end names the failed ones.
+- A worker writes into a file, not a pipe, so a program that a test leaves behind holds nothing
+  up.
+- `test.yml` by hand takes `only` (names of jobs) and `modules` (test modules for `linux-pandoc`
+  and `windows-latex`), to look at a repair without the whole run. A release passes neither.
+
+Tests: tests/test_parallel_runner.py (a module that hangs, a program left behind),
+tests/test_packaging.py. Not verified on Windows before the next run there.
+
 ## v3.36.130g — 2026-12-30
 
 Pre-edit state: commit `8361990d`.
