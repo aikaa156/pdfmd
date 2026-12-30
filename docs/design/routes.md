@@ -297,8 +297,11 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
   The contents decide, never the name, since LibreOffice goes by the contents too.
 - Built (3.36.103): what an office file only links to is left out of every format and named (`office-links-left-out`); `--include-linked`, the person's own
   `options.include-linked` or Include in Colophon takes it in. Decided 2026-12-30: opt-out with one press, so that a person who meant it is not stuck. `lib/pdfmd_routing/linked.py`
-  gives LibreOffice a scratch copy without the links and a profile that refuses them; `linked_in.py` puts the pictures into a scratch copy for Pandoc, whose readers drop linked ones.
-  A file without such links is given as it is. Tried with LibreOffice 26.2 on 45 small files made for it (`.docx`, `.odt`, `.rtf`, `.doc`, `.pptx`, `.ods`, SVG and web pages inside and
+  gives LibreOffice a scratch copy without the links and a profile that refuses them, and on a Mac starts it where it reads nothing of the person's but fonts
+  and that copy, and reaches no network (`walled()`, `sandbox-exec`; Linux and Windows have only the copy and the profile); `linked_in.py` puts the pictures into a scratch copy for Pandoc, whose readers drop linked ones.
+  Since 3.36.105 the contents decide everywhere, also inside a file: a drawing in base64, packed, or under a picture's name is looked into, a relationship counts by who
+  uses it and not by its kind, contents of no known kind are not opened, and `--hybrid`'s copy goes the same way. A `.doc` or `.rtf` is a web page for LibreOffice only
+  when `<` is its first sign (measured with 26.2). A file without such links is given as it is. Tried with LibreOffice 26.2 on 45 small files made for it (`.docx`, `.odt`, `.rtf`, `.doc`, `.pptx`, `.ods`, SVG and web pages inside and
   under an office name). Not tried: files by Word and PowerPoint themselves, Windows, linked sound and film. Not built: LibreOffice's route does not say which picture it did not find.
 - Not built, agreed and not urgent (2026-12-30): slides and sheets into every format. Tried with small files made for it (LibreOffice, Pandoc 3.13):
   - `.ppt`, `.odp` to `.pptx`: what Pandoc reads of a `.pptx`. Slides become headings; text, lists, tables and pictures come, bold and links are lost (their text stays), and a picture's caption stands as a paragraph. A line of the run says what is lost.

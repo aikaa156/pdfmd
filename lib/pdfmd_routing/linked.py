@@ -3,16 +3,19 @@
 They are left out of a result, and the run says which (`office-links-left-out`), because a file from somebody else could name any
 picture of this computer. `--include-linked`, or `include-linked: on` in the person's own setup, takes them in.
 
-LibreOffice gets a scratch copy without them (`closed()`) when there are any, and a profile that refuses links (`BLOCK`). The profile
-alone is not enough: with LibreOffice 26.2 it does not cover the fields of a Rich Text file, the fill of a shape, the background of
-a slide or a paragraph, a web page inside a Word file and an SVG picture that names another. The copy alone is not either: nothing
-here rewrites the old binary formats. LibreOffice goes by the contents of a file, not by its name, and so does this.
-Pandoc loads none by itself (`office_input.lua`).
+LibreOffice gets a scratch copy without them (`closed()`) and a profile that refuses links (`BLOCK`), and on a Mac it runs where it
+can read neither the person's folders nor the web (`walled()`). The profile alone is not enough: with LibreOffice 26.2 it does not
+cover fields and SVG pictures in a Rich Text file, the fill of a shape, backgrounds, web pages, and any SVG picture that names another.
+LibreOffice goes by the contents of a file or a picture, never by its name or label, and so does this; what is not known is refused.
+Pandoc loads none by itself; its SVG pictures are closed after it (`pictures_closed()`).
 The core seam reads `display_path`.
 """
 
 from __future__ import annotations
 
+import base64
+import functools
+import gzip
 import html
 import io
 import os
@@ -20,9 +23,10 @@ import posixpath
 import re
 import sys
 import zipfile
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_to_bytes
 from xml.parsers import expat
 from xml.sax.saxutils import quoteattr
 
@@ -30,6 +34,7 @@ from pdfmd_base import core
 from pdfmd_log import emit
 
 WANTED = "PDFMD_INCLUDE_LINKED"             # for the worker processes
+UNPACKED = 256 * 1024 * 1024                 # bytes of one packed drawing (a constant: a guard against a bomb, not a choice)
 DEPTH = 3                                   # a file in a file in a file: what lies deeper is emptied (a constant: nobody makes that)
 SHOWN = 5                                   # names in the message; the rest is a number (a constant: one line of the terminal)
 
@@ -48,13 +53,26 @@ RTF_FIELDS = frozenset("""
 """.split())
 # What may stand before a field's name. Anything else could hide a word from LibreOffice that stands here, or the reverse.
 RTF_HEAD = re.compile(rb"""(?:[\s{}]|\\(?:rtlch|ltrch|loch|hich|dbch|insrsid|rsid|charrsid|alang|langfenp|langfe|langnp|lang|noproof
-                           |fcs|afs|af|cs|fs|f|cf|cb|b|i|ulnone|ul|lochf|plain|expnd|expndtw|kerning)-?\d*(?![a-z0-9]))*
+                           |fcs|afs|af|ai|ab|cs|fs|f|cf|cb|b|i|cgrid|strike|scaps|caps|ulnone|ul|lochf|plain|expnd|expndtw|kerning)-?\d*(?![a-z0-9]))*
                            ([A-Za-z]+)(?=[\s{}\\"]|$)""", re.VERBOSE)
-PICTURE = r"[^\"\x00-\x1f]*?\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf|webp)"
+PICTURE = r"[^\"\x00-\x1f]{0,1024}?\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf|webp)"
 
 
+SANDBOX = "/usr/bin/sandbox-exec"
 ZIP, OLE2 = b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+OLD = (b"\x09\x00", b"\x09\x02", b"\x09\x04", b"\x09\x08", b"\xdb\xa5", b"\x9b\xa5", b"\x31\xbe")      # Excel and Word before 1997
 LOADS = frozenset({"href", "src", "image-data", "data", "background"})      # attributes whose value LibreOffice may load
+RASTER = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\0", b"MM\0*")
+SVG = re.compile(rb"(?i)<(?:[\w.-]+:)?svg[\s>/]|<!doctype\s+svg")
+MARK = re.compile(rb"(?i)<(?:[a-z!?/])")
+LOADING = re.compile(rb"(?i)src|background|url|import|data|file:|link|code|://|object|embed|frame|\\\\")      # a page without any of these loads nothing
+WRITTEN = frozenset({".doc", ".docm", ".docx", ".odt", ".ott", ".rtf"})     # LibreOffice reads these as a page only when `<` comes first
+FIRST = re.compile(rb"[\x00-\x20\x7f\xa0\xef\xbb\xbf\xff\xfe]*<")
+ROOTS = frozenset({"svg", "document", "document-content", "document-styles", "worddocument", "workbook"})
+BINARY = frozenset({"binary-data", "binaryData", "binData"})
+FOLLOWED = frozenset({"hyperlink", "hlinkClick", "hlinkHover", "hlinkMouseOver"})       # what a reader follows, which loads nothing
+PICT_GROUPS = re.compile(rb"\{\s*\\\*\s*\\(?:picprop|blipuid)(?![a-zA-Z])")
+RTF_TOKEN = re.compile(rb"[{}]|\\bin(\d*)\x20?|\\[a-zA-Z]+-?\d*\x20?|\\[^a-zA-Z]")
 TAG = re.compile(rb"<(?:[^>\"']|\"[^\"]*\"|'[^']*')*>")
 
 
@@ -81,19 +99,72 @@ def _plain(data: bytes) -> str:
     return re.sub(r"\\[a-zA-Z]+-?\d* ?|\\[^a-zA-Z]|[{}\r\n]", "", text).replace("\0", "\\")
 
 
+def _word(data: bytes, name: bytes) -> list[int]:
+    """Where the control word stands, not the text of an escaped backslash before such letters."""
+    found = []
+    for match in re.finditer(rb"\\" + name + rb"(?![a-zA-Z])", data):
+        before = data[max(0, match.start() - 64):match.start()]
+        if (len(before) - len(before.rstrip(b"\\"))) % 2 == 0:
+            found.append(match.start())
+    return found
+
+
+def _pict_known(data: bytes, at: int) -> bool:
+    """Whether the picture that begins at `at` is one that loads nothing. Only the form that word processors write is taken."""
+    pieces, depth, last, end = [], 0, at, None
+    place = at
+    while (token := RTF_TOKEN.search(data, place)) is not None:
+        if not depth:
+            pieces.append(data[last:token.start()])
+        place = token.end()
+        text = token[0]
+        if text == b"{":
+            if not depth and not PICT_GROUPS.match(data, token.start()):
+                return False
+            depth += 1
+        elif text == b"}":
+            if not depth:
+                end = token.start()
+                break
+            depth -= 1
+        elif token[1] is not None:
+            size = int(token[1] or 0)
+            if not depth:
+                pieces = [data[place:place + size].hex().encode("ascii")] if not b"".join(pieces).strip() else [b"-"]
+            place += size
+        elif not depth and not re.match(rb"\\[a-zA-Z]", text):
+            return False
+        last = place
+    if end is None:
+        return False
+    digits = b"".join(b"".join(pieces).split())
+    if not re.fullmatch(rb"[0-9a-fA-F]*", digits):
+        return False
+    held = bytes.fromhex(digits[:len(digits) // 2 * 2].decode("ascii"))
+    return _content(held)[0] == held
+
+
 def fields_off(data: bytes) -> tuple[bytes, list[str]]:
-    """The Rich Text without the fields that may load a file, and the pictures those named. A renamed field is skipped; its last result stays."""
-    first, *fields = re.split(rb"\\fldinst(?![a-zA-Z])", data)
-    made, left = [first], []
-    for field in fields:
+    """The Rich Text without the fields and pictures that may load a file, and the pictures those named. What is renamed is skipped; the
+    last result of a field stays."""
+    left, cuts = [], []
+    places = _word(data, rb"fldinst")
+    for number, at in enumerate(places):
+        field = data[at + 8:places[number + 1] if number + 1 < len(places) else len(data)]
         text = _plain(field.split(b"\\fldrslt")[0])
         head = RTF_HEAD.match(field)
-        if head and head[1].decode("ascii").upper() in RTF_FIELDS and "INCLUDE" not in text.upper():
-            made.append(b"\\fldinst" + field)
-        else:
-            made.append(b"\\*\\pdfmdoff" + field)
-            left += re.findall(rf"(?i)INCLUDEPICTURE\s+\"?({PICTURE})", text)
-    return b"".join(made), left
+        if not (head and head[1].decode("ascii").upper() in RTF_FIELDS and "INCLUDE" not in text.upper()):
+            cuts.append((at, 8))
+            left += re.findall(rf"(?i)INCLUDEPICTURE\s{{1,64}}\"?({PICTURE})", text)
+    for at in _word(data, rb"pict"):
+        if not _pict_known(data, at + 5):
+            cuts.append((at, 5))
+            left.append("a drawing")
+    made, place = [], 0
+    for at, length in sorted(cuts):
+        made += [data[place:at], b"\\*\\pdfmdoff"]
+        place = at + length
+    return b"".join([*made, data[place:]]), left
 
 
 def _utf8(data: bytes) -> bytes:
@@ -105,22 +176,37 @@ def _utf8(data: bytes) -> bytes:
     return re.sub(r"^\s*<\?xml.*?\?>", "", data.decode(name), count=1, flags=re.DOTALL).encode("utf-8")
 
 
-def _tags(data: bytes, change) -> bytes:
-    """The XML with the start tags that `change(name, attributes)` gives anew; every other byte stays."""
-    data, cuts = _utf8(data), []
+def _tags(data: bytes, change, held=None) -> bytes:
+    """The XML with the start tags that `change(name, attributes)` gives anew, and with what `held(bytes)` makes of a file that stands in
+    the text as base64. Every other byte stays."""
+    data, cuts, inside = _utf8(data), [], []
     parser = expat.ParserCreate()
+    parser.buffer_text = True
 
     def start(name, attributes):
+        at = parser.CurrentByteIndex
+        end = None
         if (new := change(name.split(":")[-1], attributes)) is not None:
-            at = parser.CurrentByteIndex
             end = TAG.match(data, at).end()     # a tag out of an entity is not here: that fails, and the file is refused
             tail = b"/>" if data[end - 2:end] == b"/>" else b">"
             cuts.append((at, end, f"<{name}{''.join(f' {key}={quoteattr(value)}' for key, value in new.items())}".encode("utf-8") + tail))
+        if held is not None and name.split(":")[-1] in BINARY:
+            inside[:] = [end or TAG.match(data, at).end(), []]
+            parser.CharacterDataHandler = inside[1].append
 
-    parser.StartElementHandler = start
+    def stop(name):
+        if inside and name.split(":")[-1] in BINARY:
+            begin, text = inside
+            inside.clear()
+            parser.CharacterDataHandler = None
+            before = base64.b64decode("".join(text))
+            if (after := held(before)) != before:
+                cuts.append((begin, parser.CurrentByteIndex, base64.b64encode(after)))
+
+    parser.StartElementHandler, parser.EndElementHandler = start, stop
     parser.Parse(data, True)
     made, place = [], 0
-    for at, end, text in cuts:
+    for at, end, text in sorted(cuts):
         made += [data[place:at], text]
         place = end
     return b"".join([*made, data[place:]])
@@ -133,8 +219,9 @@ class _Page(HTMLParser):
     SILENT = frozenset({"script", "style"})
     KEPT = frozenset("align valign width height colspan rowspan border cellpadding cellspacing color face size start type dir lang id class name".split())
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, depth: int = 0):
         super().__init__(convert_charrefs=True)
+        self.depth = depth
         self.made, self.left, self.silent = [], [], ""
         self.feed(text)
         self.close()
@@ -150,8 +237,9 @@ class _Page(HTMLParser):
         if tag in self.SILENT:
             self.silent = tag
         if tag == "img":
-            if not re.match(r"(?i)data:image/(?:png|jpeg|gif);base64,", source):
-                self.left.append(source)
+            if (source := _data(source, self.depth, self.left) if source.strip().lower().startswith("data:") else "") == "":
+                if not given.get("src", "").strip().lower().startswith("data:"):
+                    self.left.append(given.get("src", ""))
                 self.made.append(html.escape(given.get("alt", "")))
                 return
             kept["src"] = source
@@ -167,23 +255,41 @@ class _Page(HTMLParser):
     def handle_data(self, data):
         if not self.silent:
             self.made.append(html.escape(data, quote=False))
+        elif self.silent == "style":
+            sheet = re.sub(r"\A\s*<!--|-->\s*\Z", "", data)
+            if not re.search(r"(?i)[<\\]|url|import|image|expression|src", sheet):       # a style sheet that names nothing stays
+                self.made.append(f"<style>{sheet}</style>")
 
 
-def page_closed(data: bytes) -> tuple[bytes, list[str]]:
+def _data(name: str, depth: int, left: list[str]) -> str:
+    """A `data:` name with what it holds closed; empty when that cannot be read."""
+    head, _, body = name.strip().partition(",")
+    try:
+        before = base64.b64decode(unquote(body)) if head.lower().endswith(";base64") else unquote_to_bytes(body)
+        after, more = _content(before, depth + 1)
+    except ValueError:
+        return ""
+    left += more
+    return name if after == before else f"{head.split(';')[0]};base64,{base64.b64encode(after).decode('ascii')}"
+
+
+def page_closed(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
+    if not LOADING.search(data.replace(b"\0", b"")) and not re.search(rb"(?i)utf-?7", data):
+        return data, []
     declared = re.search(rb"(?i)charset\s*=\s*[\"']?\s*([\w.:-]+)", data[:4096])
     name = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig" if data[:3] == b"\xef\xbb\xbf" else declared[1].decode("ascii") if declared else "utf-8"
     try:
         text = data.decode(name)
     except (LookupError, UnicodeDecodeError):
         text = data.decode("cp1252", "replace")
-    page = _Page(text)
+    page = _Page(text, depth)
     return ('<meta http-equiv="Content-Type" content="text/html; charset=utf-8">' + "".join(page.made)).encode("utf-8"), page.left
 
 
 def _inside(name: str, members: frozenset = frozenset(), folder: str = "") -> bool:
-    """Whether a name in a part of the package is a member of it, a place in the text, or holds the picture itself."""
+    """Whether a name in a part of the package is a member of it, or a place in the text."""
     name = unquote(name).strip()
-    if not name or name.startswith("#") or name.lower().startswith("data:"):
+    if not name or name.startswith("#") or name.lower().startswith("wordml:"):      # wordml: a picture that the same file holds
         return True
     if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|[/\\]", name) or "\\" in name:
         return False
@@ -191,19 +297,72 @@ def _inside(name: str, members: frozenset = frozenset(), folder: str = "") -> bo
     return full in members or any(member.startswith(full + "/") for member in members)
 
 
-def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "") -> tuple[bytes, list[str]]:
+def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0) -> tuple[bytes, list[str]]:
     """OpenDocument's XML or an SVG picture without the names of files outside. The target of a link that a reader follows stays."""
     left = []
 
     def drawn(name, attributes):
-        out = [key for key, value in attributes.items() if key.split(":")[-1] in LOADS and not _inside(value, members, folder)]
-        if name == "a" or not out:
-            return None
-        if name not in ("script", "event-listener"):
-            left.extend(attributes[key] for key in out)
-        return {key: value for key, value in attributes.items() if key not in out}
+        new = dict(attributes)
+        for key, value in attributes.items():
+            if name == "a" or key.split(":")[-1] not in LOADS:
+                continue
+            if value.strip().lower().startswith("data:"):
+                new[key] = _data(value, depth, left)
+            elif not _inside(value, members, folder):
+                del new[key]
+                if name not in ("script", "event-listener"):
+                    left.append(value)
+        return None if new == attributes else new
 
-    return _tags(data, drawn), left
+    def held(inner):
+        after, more = _content(inner, depth + 1)
+        left.extend(more)
+        return after
+
+    return _tags(data, drawn, held), left
+
+
+def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
+    """A picture or a document inside another file, by what it is and not by what it is called: closed, or empty when it cannot be read."""
+    if data.startswith(RASTER) or data[40:44] == b" EMF":
+        return data, []
+    if depth > DEPTH:
+        return b"", []
+    if data[:2] == b"\x1f\x8b":                 # .svgz, and also .emz and .wmz, which Word writes
+        try:
+            unpacker = zlib.decompressobj(31)
+            inner = unpacker.decompress(data, UNPACKED)
+        except zlib.error:
+            return b"", []
+        if unpacker.unconsumed_tail:
+            return b"", []
+        after, left = _content(inner, depth + 1)
+        return (data if after == inner else gzip.compress(after)), left
+    if data[:4] == ZIP:
+        made = io.BytesIO()
+        changed, left = _package(io.BytesIO(data), made, depth + 1)
+        return (made.getvalue() if changed else data), left
+    if rich_text(data):
+        return fields_off(data)
+    if SVG.search(data.replace(b"\0", b"")):
+        try:
+            return markup_closed(data, depth=depth)
+        except (expat.ExpatError, AttributeError, ValueError, LookupError):
+            return b"", ["a drawing"]
+    return data, []
+
+
+def _used(part: bytes) -> set[str]:
+    """Every value in a part that something other than a link for the reader has: LibreOffice loads a picture by its id, whatever
+    the kind of the relationship is called."""
+    values = set()
+
+    def note(name, attributes):
+        if name not in FOLLOWED:
+            values.update(attributes.values())
+
+    _tags(part, note)
+    return values
 
 
 def _package(data, made, depth: int = 0) -> tuple[bool, list[str]]:
@@ -218,7 +377,8 @@ def _package(data, made, depth: int = 0) -> tuple[bool, list[str]]:
             if kind == "aFChunk":
                 pages.add(posixpath.normpath(target[1:] if target.startswith("/") else posixpath.join(base, target)).casefold())
             return None
-        if kind in ("hyperlink", "externalLinkPath"):       # LibreOffice reads no other sheet without being told to
+        if (kind == "hyperlink" or (kind == "externalLinkPath" and "externallinks/" in entry.filename.casefold())) and (
+                attributes.get("Id") not in used()):        # LibreOffice reads no other sheet without being told to
             return None
         if kind != "attachedTemplate":
             left.append(target)
@@ -230,6 +390,9 @@ def _package(data, made, depth: int = 0) -> tuple[bool, list[str]]:
         for number, entry in enumerate(entries):            # these first: they name the web pages
             if entry.filename.lower().endswith(".rels"):
                 base = posixpath.dirname(posixpath.dirname(entry.filename))
+                part = posixpath.join(base, posixpath.basename(entry.filename)[:-5]).casefold()
+                used = functools.cache(lambda part=part: {value for item in entries if item.filename.casefold() == part
+                                                          for value in _used(package.read(item))})
                 before = package.read(entry)
                 if (after := _tags(before, relation)) != before:
                     changed[number] = after
@@ -238,16 +401,13 @@ def _package(data, made, depth: int = 0) -> tuple[bool, list[str]]:
             if name.endswith((".rels", "/")):
                 continue
             before = package.read(entry)
-            head = before[:4096].replace(b"\0", b"")
             after, more = before, []
-            if name in pages or name.endswith((".html", ".htm", ".xhtml", ".mht", ".mhtml")):
-                after, more = _part(before, depth)
-            elif before[:4] == ZIP:
-                after, more = _part(before, depth)
-            elif before[:2] == b"\x1f\x8b":                 # a packed SVG picture
-                after = b""
-            elif name.endswith(".svg") or b"<svg" in head or posixpath.basename(name) in ("content.xml", "styles.xml"):
-                after, more = markup_closed(before, members, posixpath.dirname(entry.filename))
+            if posixpath.basename(name) in ("content.xml", "styles.xml") or (name.endswith(".xml") and SVG.search(before)):
+                after, more = markup_closed(before, members, posixpath.dirname(entry.filename), depth)
+            elif name in pages or name.endswith((".html", ".htm", ".xhtml", ".mht", ".mhtml")):
+                after, more = _content(before, depth) if before[:4] == ZIP or rich_text(before) else page_closed(before, depth)
+            elif not name.endswith((".xml", "mimetype")):
+                after, more = _content(before, depth)
             left += more
             if after != before:
                 changed[number] = after
@@ -259,17 +419,14 @@ def _package(data, made, depth: int = 0) -> tuple[bool, list[str]]:
     return bool(changed), left
 
 
-def _part(data: bytes, depth: int) -> tuple[bytes, list[str]]:
-    """A document inside another one."""
-    if rich_text(data):
-        return fields_off(data)
-    if data[:4] != ZIP:
-        return page_closed(data)
-    if depth >= DEPTH:
-        return b"", []
-    made = io.BytesIO()
-    changed, left = _package(io.BytesIO(data), made, depth + 1)
-    return made.getvalue() if changed else data, left
+def _root(data: bytes) -> str | None:
+    """The name of the first element, in small letters, when the whole is XML."""
+    names = []
+    try:
+        _tags(data, lambda name, attributes: names.append(name.lower()) if not names else None)
+    except (expat.ExpatError, ValueError, LookupError):
+        return None
+    return names[0] if names else None
 
 
 def closed(source: Path, directory: Path) -> tuple[Path, list[str]]:
@@ -279,22 +436,53 @@ def closed(source: Path, directory: Path) -> tuple[Path, list[str]]:
         changed, left = _package(source, made)
         return made if changed else source, list(dict.fromkeys(left))
     if data.startswith(OLE2):
+        if SVG.search(data) or re.search(rb"(?i)<image[\s>]|xlink:href", data):       # nothing here can rewrite these files
+            raise ValueError("it holds a drawing that may name another file")
         return source, _binary_names(data)
-    head = data[:65536].replace(b"\0", b"")
+    bare = data.replace(b"\0", b"")
     if rich_text(data):
         after, left = fields_off(data)
-    elif re.search(rb"(?i)<(?:[a-z]+:)?(?:svg|document|worddocument|\?xml)\b", head) and not re.search(rb"(?i)<html\b", head):
+    elif (root := _root(data)) in ROOTS:
         after, left = markup_closed(data)
-    elif re.search(rb"(?i)<(?:!doctype|html|head|body|table|img|link|p|div|meta)\b", head):
+    elif root is not None and re.match(rb"\s*(?:\xef\xbb\xbf)?\s*<\?xml", bare) and root != "html":
+        raise ValueError(f"it holds {root}, which is no office document")
+    elif MARK.search(bare) and (source.suffix.lower() not in WRITTEN or FIRST.match(bare)):
         after, left = page_closed(data)
-    elif data[:2] == b"\x1f\x8b":
-        raise ValueError("it is packed")
+        if SVG.search(bare) and after == data:
+            raise ValueError("it holds a drawing that cannot be read")
+    elif b"\0" in data and data[:2] not in (b"\xff\xfe", b"\xfe\xff") and data[:2] not in OLD:
+        raise ValueError("its contents are of no known kind")
     else:
         return source, []
     if after == data:
         return source, []
     made.write_bytes(after)
     return made, list(dict.fromkeys(left))
+
+
+def pictures_closed(folder: Path) -> None:
+    """The pictures that Pandoc took out of an office file: an SVG among them names no other file for the program that draws it next."""
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and not path.is_symlink():
+            before = path.read_bytes()
+            if (after := _content(before)[0]) != before:
+                path.write_bytes(after)
+
+
+def walled(command: list[str], scratch: Path) -> list[str]:
+    """On a Mac: the command where it reads nothing of the person's outside `scratch` but the fonts, and reaches no network."""
+    if sys.platform != "darwin" or not os.access(SANDBOX, os.X_OK):
+        return command
+    def quoted(path) -> str:
+        return '(subpath "' + str(path).replace("\\", "\\\\").replace('"', '\\"') + '")'
+
+    home, own = Path.home().resolve(), scratch.resolve()
+    program = Path(command[0]).resolve()
+    app = next((folder for folder in program.parents if folder.suffix == ".app"), program.parent)
+    shut = " ".join(quoted(path) for path in dict.fromkeys((home, "/Users", "/Volumes", "/private/tmp", "/private/var/folders", "/private/var/tmp")))
+    opened = " ".join(quoted(path) for path in (own, home / "Library" / "Fonts", app))
+    rules = f"(version 1)(allow default)(deny network-outbound (remote ip))(deny file-read-data {shut})(allow file-read-data {opened})"
+    return ["/usr/bin/env", f"TMPDIR={own}/", SANDBOX, "-p", rules, *command]
 
 
 def _binary_names(data: bytes) -> list[str]:

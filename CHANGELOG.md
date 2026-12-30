@@ -1,5 +1,36 @@
 # Changelog — pdfmd.py
 
+## v3.36.105 — 2026-12-30 — Colophon 0.7.7
+
+Pre-edit state: commit `24baabc2`.
+
+**Links of office files stay closed in the places that 3.36.103 missed, and ordinary files keep
+their packed pictures.**
+
+- A review with files made for it found ways in which LibreOffice still loaded a picture that
+  a file only names: a link called a hyperlink that a picture uses; a drawing inside a
+  drawing, in Rich Text, in OpenDocument's base64 text, or under the name of a `.png`; a web
+  page that began in an unusual way; the editable copy of `--hybrid`; and a second LibreOffice
+  step after Pandoc. `lib/pdfmd_routing/linked.py` now goes by the contents everywhere, the
+  editable copy takes the same road as the PDF, and what Pandoc takes out of a file is closed
+  as well.
+- On a Mac LibreOffice now runs, for such a file, where it can read neither the person's
+  folders (fonts excepted) nor reach the network. Linux and Windows have no such second wall.
+- Pictures that Word packs itself (`.emz`, `.wmz`) were lost without a word, an empty `.svg`
+  member stopped the whole file, and an inserted plain text lost its line breaks. All three
+  come through. A text called `.doc` is no longer taken for a web page because of one `<`,
+  and a web page keeps a style sheet that names no file.
+- A Rich Text file with many unfinished fields took minutes; the time now grows with the
+  length (3 MB: 3.4 s).
+- Contents of no known kind (a PDF called `.doc`, say) are not given to LibreOffice.
+- Colophon: Include, pressed for one file in Formats and followed by Save, took in the linked
+  pictures of all the other files too. Those are now asked about on their own.
+- Tests: seven in `test_office_input`; six fail on the old code, the seventh is about time.
+  104 files made for this were converted to PDF with the copy alone and with the Mac's wall:
+  none loads a named picture. About 300 ordinary office files on one Mac pass unchanged,
+  except where they hold links or a field that shows a file name. Not tried: Windows and
+  Linux, and Colophon's change with a press in the browser.
+
 ## v3.36.104a — 2026-12-30
 
 Pre-edit state: commit `1778df9a`.

@@ -555,7 +555,7 @@
           if (files.length > 1) {
             closeCatalogue();
             chooseFiles.hidden = bar.inert = true;
-            try { await runMany(f, saved, withLinked); }
+            try { await runMany(f, saved); }      // the other files are asked about on their own
             finally { chooseFiles.hidden = bar.inert = false; await ctx.refresh(); }
             return;
           }

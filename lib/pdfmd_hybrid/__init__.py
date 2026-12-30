@@ -52,15 +52,9 @@ def odf_source_for(path: Path, metadata_files: list[Path], variables: list[str],
         if family is not None:
             if path.suffix.lower() == f".{family}":
                 return path.read_bytes(), family
-            binary = core.resolve_soffice()
-            if binary is None:
-                return None
-            command = [binary, "--headless", "--norestore", f"-env:UserInstallation={(scratch_dir / 'profile').as_uri()}",
-                       "--convert-to", family, "--outdir", str(scratch_dir), str(path)]
-            core.log_cmd(command, path.parent, verbose)
-            core.run_soffice(command, cwd=path.parent)
             made = scratch_dir / f"{path.stem}.{family}"
-            return (made.read_bytes(), family) if made.is_file() else None
+            ok, _ = core.run_soffice_convert(path, made, verbose, family, left_out=[])      # the PDF's own step says what is left out
+            return (made.read_bytes(), family) if ok else None
         target = scratch_dir / f"{path.stem}.odt"
         command = core.office_pdfmd_command(path, metadata_files, variables, no_auto, "-o", str(target), "--no-hybrid",
                                        "--no-attach-source")

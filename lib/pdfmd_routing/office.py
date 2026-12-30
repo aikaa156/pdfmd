@@ -324,6 +324,10 @@ def office_to_markdown(source: Path, directory: Path, *, verbose: bool = False) 
             raise SystemExit(f"{core.display_path(source)}: Pandoc could not read it ({detail}).")
 
     _enforce_media_containment(directory)
+    if os.environ.get("PDFMD_INCLUDE_LINKED") != "1":
+        from .linked import pictures_closed
+
+        pictures_closed(directory / "media")
     return markdown
 
 

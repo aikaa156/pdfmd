@@ -56,13 +56,13 @@ class OfficeHybridFolder(unittest.TestCase):
                     f"options: {{hybrid: {str(outer_on).lower()}}}\n", encoding="utf-8")
                 document = project / "input.odt"
                 document.write_bytes(b"PK-editable-office-document")
-                blank = folder / "blank.pdf"
+                binary = folder / "bin"
+                binary.mkdir()
+                blank = binary / "blank.pdf"        # beside the program: on a Mac it can read nothing else of the person's
                 writer = pdfmd.pypdf.PdfWriter()
                 writer.add_blank_page(200, 200)
                 with blank.open("wb") as handle:
                     writer.write(handle)
-                binary = folder / "bin"
-                binary.mkdir()
                 tool = binary / "soffice"
                 tool.write_text(f"#!{sys.executable}\n" +
                                 "import os, sys, shutil\nfrom pathlib import Path\n"

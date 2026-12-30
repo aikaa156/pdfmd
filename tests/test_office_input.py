@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import gzip
 import html
 import json
 import os
@@ -15,6 +17,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
 import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
@@ -708,6 +711,119 @@ class OfficeInputConversions(unittest.TestCase):
         (self.folder / "entity.odt").write_text('<!DOCTYPE svg [<!ENTITY x "<image href=\'file:///a.png\'/>">]><svg>&x;</svg>', encoding="utf-8")
         with self.assertRaises(Exception):  # noqa: B017  (whatever the reason, it is not opened)
             self.closed(self.folder / "entity.odt")
+
+    SVG = b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink"><image x:href="file:///secret.png"/></svg>'
+
+    def test_a_link_called_a_hyperlink_that_a_picture_uses_is_taken_out(self):
+        kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+        path = self.linked_package("a.docx", rels=f'''
+            <Relationship Id="p" Type="{kind}hyperlink" Target="file:///secret.png" TargetMode="External"/>
+            <Relationship Id="h" Type="{kind}hyperlink" Target="https://example.org/" TargetMode="External"/>''',
+            body='<blip xmlns:r="r" r:link="p"/><hyperlink xmlns:r="r" r:id="h"/>')
+        made, left = self.closed(path)
+        self.assertEqual(left, ["file:///secret.png"])
+        with zipfile.ZipFile(made) as package:
+            relations = package.read("word/_rels/document.xml.rels")
+        self.assertNotIn(b"secret", relations)
+        self.assertIn(b"https://example.org/", relations)
+
+    def test_a_drawing_is_known_by_its_contents_wherever_it_stands(self):
+        from pdfmd_routing.linked import _content, fields_off, page_closed
+
+        packed = base64.b64encode(self.SVG).decode("ascii")
+        nested = self.SVG.replace(b"file:///secret.png", f"data:image/svg+xml;base64,{packed}".encode("ascii"))
+        padded = b"<!DOCTYPE svg><!--" + b"x" * 70000 + b"-->" + self.SVG
+        twice = gzip.compress(gzip.compress(self.SVG))
+        for name, data in (("plain", self.SVG), ("nested", nested), ("padded", padded), ("packed", gzip.compress(self.SVG)), ("twice", twice),
+                           ("utf-16", self.SVG.decode("ascii").encode("utf-16"))):
+            with self.subTest(name):
+                made, left = _content(data)
+                self.assertEqual(left, ["file:///secret.png"])
+                self.assertEqual(_content(made), (made, []))
+                path = self.linked_package("a.docx", members={"word/media/a.png": data})
+                self.assertEqual(self.closed(path)[1], ["file:///secret.png"])
+                made, _ = fields_off(b"{\\rtf1{\\pict\\pngblip " + data.hex().encode("ascii") + b"}}")
+                self.assertNotIn(b"\\pict", made)
+                made, left = page_closed(b'<p>words<img src="data:image/png;base64,' + base64.b64encode(data) + b'"></p>')
+                self.assertEqual(left, ["file:///secret.png"])
+        path = self.folder / "a.odt"
+        with zipfile.ZipFile(path, "w") as package:
+            package.writestr("content.xml", f'<o xmlns:f="f"><f:binary-data>{packed[:40]}\n{packed[40:]}</f:binary-data></o>')
+        made, left = self.closed(path)
+        self.assertEqual(left, ["file:///secret.png"])
+        with zipfile.ZipFile(made) as package:
+            self.assertNotIn(b"secret", base64.b64decode(re.search(rb"data>(.*)</f", package.read("content.xml"), re.S)[1]))
+
+    def test_pictures_and_text_that_name_nothing_stay_as_they_are(self):
+        """Word packs its own drawings (.emz), and a text named .doc is no web page because of one sign."""
+        from pdfmd_routing.linked import fields_off, page_closed
+
+        drawing = gzip.compress(b"\1\0\0\0" + bytes(36) + b" EMF" + bytes(60))
+        path = self.linked_package("own.docx", members={"word/media/a.emz": drawing, "word/media/a.png": PNG, "word/words.txt": "one\ntwo"},
+                                   rels='<Relationship Id="e" Type="x/aFChunk" Target="words.txt"/>')
+        self.assertEqual(self.closed(path), (path, []))
+        for data in (b"{\\rtf1{\\pict\\pngblip\\picw1\n" + PNG.hex().encode("ascii") + b"}}",
+                     b"{\\rtf1{\\pict{\\*\\picprop{\\sp{\\sn a}{\\sv 1}}}\\pngblip\\bin%d " % len(PNG) + PNG + b"}}"):
+            self.assertEqual(fields_off(data), (data, []))
+        for name in ("notes.doc", "notes.rtf"):
+            (self.folder / name).write_text("% url <a@b.c> if a <b then src\n", encoding="utf-8")
+            self.assertEqual(self.closed(self.folder / name), (self.folder / name, []))
+        sheet = b"<style>p { color: red }</style>"
+        self.assertIn(sheet, page_closed(b"<html><link>" + sheet + b"<p>x</p></html>")[0])
+        self.assertNotIn(b"secret", page_closed(b"<html><style>p { background: url(secret.png) }</style><p>x</p></html>")[0])
+        path = self.linked_package("empty.docx", members={"word/media/a.svg": b""})
+        self.assertEqual(self.closed(path)[1], [])
+
+    def test_a_web_page_is_known_by_its_first_sign(self):
+        page = "<title>Words</title>" + " " * 70000 + '<body background="file:///secret.png"><p>x</p></body>'
+        for name, before in (("a.doc", ""), ("b.rtf", " \n"), ("c.xls", "words first ")):
+            (self.folder / name).write_text(before + page, encoding="utf-8")
+            made, _ = self.closed(self.folder / name)
+            self.assertNotIn(b"secret", made.read_bytes(), name)
+
+    def test_hostile_fields_take_no_long_time(self):
+        from pdfmd_routing.linked import _binary_names, fields_off
+
+        began = time.monotonic()
+        fields_off(b"{\\rtf1{\\field{\\*\\fldinst " + b"INCLUDEPICTURE x " * 20000 + b"}}}")
+        _binary_names(b"INCLUDEPICTURE x " * 20000)
+        fields_off(b"{\\rtf1" + b"{\\pict\\pngblip " * 20000 + b"}")
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_pictures_that_pandoc_took_out_name_no_file(self):
+        from pdfmd_routing.linked import pictures_closed
+
+        (self.folder / "media").mkdir()
+        (self.folder / "media" / "a.svg").write_bytes(self.SVG)
+        (self.folder / "media" / "own.png").write_bytes(PNG)
+        pictures_closed(self.folder / "media")
+        self.assertNotIn(b"secret", (self.folder / "media" / "a.svg").read_bytes())
+        self.assertEqual((self.folder / "media" / "own.png").read_bytes(), PNG)
+
+    def test_every_run_of_libreoffice_on_a_persons_file_gets_the_closed_copy(self):
+        """The editable copy in a PDF too; on a Mac LibreOffice is started where it cannot read the person's folders."""
+        from pdfmd_hybrid import odf_source_for
+
+        rtf = self.folder / "a.rtf"
+        rtf.write_bytes(b'{\\rtf1{\\field{\\*\\fldinst INCLUDEPICTURE "file:///secret.png"}{\\fldrslt x}}}')
+        seen = []
+
+        def soffice(command, cwd=None):
+            given = Path(command[-1])
+            seen.append((command, given.read_bytes(), Path(cwd)))
+            (Path(command[command.index("--outdir") + 1]) / "a.odt").write_bytes(b"made")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(pdfmd, "run_soffice", side_effect=soffice), mock.patch.object(pdfmd, "resolve_soffice", return_value="soffice"), \
+                mock.patch.dict(os.environ, {"PDFMD_INCLUDE_LINKED": "0"}):
+            self.assertEqual(odf_source_for(rtf, [], [], None, False), (b"made", "odt"))
+        (command, given, cwd), = seen
+        self.assertNotIn(b"\\fldinst", given)
+        self.assertNotEqual(cwd.resolve(), self.folder.resolve())
+        if sys.platform == "darwin" and os.access("/usr/bin/sandbox-exec", os.X_OK):
+            rules = command[command.index("-p") + 1]
+            self.assertIn("(deny network-outbound (remote ip))", rules)
+            self.assertIn(f'(subpath "{Path.home().resolve()}")', rules)
 
     def linked_docx(self, name: str, target: str) -> Path:
         """A Word file, made by Pandoc, whose picture is a link to `target`."""
