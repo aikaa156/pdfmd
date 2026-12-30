@@ -1,5 +1,14 @@
 # Changelog — pdfmd.py
 
+## v3.36.120c — 2026-12-30
+
+Pre-edit state: commit `ec3ddab2`.
+
+**Colophon for the Mac before a release:** a run of the GitHub job `gui` that is started by
+hand keeps the built app for 14 days, for people who want to try it. A pull request's app is
+not kept. gui/mac/README.md says how to install it, and how to build it oneself. Not run on GitHub
+yet.
+
 ## v3.36.120b — 2026-12-30 — Colophon 0.7.14
 
 Pre-edit state: commit `daab28d0`.

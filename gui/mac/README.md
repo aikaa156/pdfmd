@@ -23,6 +23,14 @@ pane beside the text (all below). Finder shows Markdown, Colophon Documents and 
     ./build.sh --install    # also copies the app to ~/Applications
     build.noindex/Colophon.app/Contents/MacOS/pdfmdedit FILE.md   # blocks until its windows are closed
 
+### Before a release
+
+The app calls the pdfmd that is installed, so take one of the same state: `pipx install --force "git+https://github.com/aliperdehan/pdfmd@main"`. Then either
+
+- build it from a clone with `gui/mac/build.sh --install` (the best way: macOS asks nothing about an app that was built on the same Mac), or
+- take the built app, for a Mac with an Apple processor: sign in to GitHub, open Actions, gui, the newest green run on `main`, and take **Colophon-Mac** under Artifacts (kept 14 days). Unpack it,
+  move Colophon to Applications and open it. macOS refuses the first time, as the app is not notarised: allow it under System Settings, Privacy & Security, "Open Anyway".
+
 `pdfmd --editor` should be able to point at that last command (the process lives until its windows close);
 this is **not tested yet** in this alpha.
 
