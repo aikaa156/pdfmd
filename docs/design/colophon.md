@@ -1076,8 +1076,10 @@ and converts the other selected files in turn. A changed source refreshes the pr
 ODT and PowerPoint, All Formats shows text from the result, without trying to reproduce its pagination. HTML contributes inert
 text and pictures are drawn as images. A waiting choice is dropped on leaving the view.
 
-Next: the program for each format and the map of the ways between them. Then files from
-outside the project ("Convert: files from outside the project").
+Map connects selected project files to the programs and output formats listed by the server.
+Select a program to filter the outputs. Select an output to preview it. Dashed lines mark unavailable programs.
+
+Next: files from outside the project ("Convert: files from outside the project").
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
 - a file list from several folders (drop or pick), paste text, From and To from the extensions, an output name, output
@@ -1134,7 +1136,7 @@ Names of calls and fields are a proposal; the rules are not.
 Tests hold each rule with a real server and scratch folders. The bin is replaced by a stand-in there, so that no test fills a real one.
 
 ### Convert: the program for each format
-Not built; designed 2026-12-30. It comes after the results.
+Built for the studio. Use “Made by” on a result or right-click a format to choose its program.
 - `GET /api/formats` gives each row its `programs`: `{name, title, found}`, pdfmd's own first choice first. The names come from pdfmd's
   tables (`lib/pdfmd_bridge/converters.py`, for PDF the engines), never from a list in the page or a second one in the server. Looking
   whether a program is there does not start it.
