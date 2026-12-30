@@ -118,6 +118,7 @@
     { key: "tableGridRows", kind: "number", default: "8", tab: "Editor", help: "how many boxes Insert Table shows below each other, with the head; the table can have more" },
     { key: "tableAskCells", kind: "number", default: "10000", tab: "Editor", help: "Insert Table asks before it puts in more cells than this (0 = never)" },
     { key: "fileIcons", kind: "choice", choices: ["colour", "plain", "page", "simple"], default: "colour", tab: "Editor", help: "the icons of the file list: colour = a mark for each type of file, in the colour of its group (color.fileText and so on); plain = the same marks in grey; page = the mark on a small sheet; simple = a sheet for most files" },
+    { key: "convertLayout", kind: "choice", choices: ["names", "cards"], default: "names", tab: "Editor", help: "show the formats in Convert as names or cards" },
     { key: "convertMost", kind: "number", default: "2", tab: "Editor", help: "how many frequently used formats follow the stars in Convert (0 hides them)" },
     { key: "tabNameMin", kind: "number", default: "10", tab: "Editor", help: "when the tabs do not fit, the long names of those behind are cut, down to about this many characters, before the row is scrolled (0 = names are never cut); the tab in front keeps its whole name" },
     { key: "reopenTabs", kind: "flag", default: "1", tab: "Editor", help: "1 = a folder opens with the tabs it had the last time (0 = with its main document)" },
@@ -257,14 +258,14 @@
       const t0 = performance.now();
       return (async () => {
         try {
-          job = call("POST", "/api/build", opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace } : { file: opts.file, engine: opts.engine || "" }).then(a => a.job, e => {
+          job = call("POST", "/api/build", opts.keep === false ? { file: opts.file, format: opts.format, keep: false } : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace } : { file: opts.file, engine: opts.engine || "" }).then(a => a.job, e => {
             if (opts.format || e.code !== "build_running" || !e.answer.job) throw e;             // the page was loaded again, or another window builds
             onLine("A build was already running: these are its lines. Build again for what changed since.");
             return e.answer.job;
           });
           const id = await job; if (opts.started) opts.started();
           const r = await follow(id, onLine), output = r.pdf || ((r.result && r.result.outputs || [])[0] || {}).path || "";
-          return { ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
+          return { undo: r.undo, ...(opts.keep === false ? { result: r.result } : {}), ok: r.ok, failed: !r.ok, stopped: !!r.stopped, message: r.error ? r.error.message : "", summary: r.error ? r.error.summary || "" : (r.result && r.result.notice || {}).summary || "", place: r.place || null, engine: ((r.result && r.result.engine) || {}).used || "", instead: !r.error && ((r.result && r.result.notice) || {}).id === "engine-fallback", output, outputs: r.outputs || [], shown: !!r.pdf,
                    seconds: (r.result && r.result.timings && r.result.timings.total_s) || (performance.now() - t0) / 1000 };
         } catch (e) { return { ok: false, failed: true, message: e.message, summary: e.message, place: null, output: "", seconds: 0, code: e.code, exists: e.answer && e.answer.exists }; }
         finally { job = null; }
@@ -358,6 +359,17 @@
     standIn: (n, t) => standIn(n, t),
     validate: fixture.validate,
     pdfUrl: async p => ((await probe) ? "/api/raw?path=" + encodeURIComponent(p) + "&v=" + Date.now() : fixture.pdfUrl()),   // a PDF of the project, else the demo's
+    resultText: id => call("GET", "/api/result?text=1&id=" + encodeURIComponent(id)),
+    resultBytes: async (id, file) => {
+      const query = new URLSearchParams({ id });
+      if (file) query.set("file", file);
+      const response = await fetch("/api/result?" + query, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(response.statusText);
+      return response.arrayBuffer();
+    },
+    undoExports: ids => call("POST", "/api/undo", { ids }),
+    saveResult: (id, output) => call("POST", "/api/result", { id, output }),
+    discardResult: id => call("DELETE", "/api/result?id=" + encodeURIComponent(id)),
     rawUrl: async p => (await probe) ? "/api/raw?path=" + encodeURIComponent(p) : null,   // GET /api/raw: a picture or a PDF of the project, as it is (null: the demo has none)
     stoppable: () => probe,                                             // the build runs in the core, which can end it
     live: () => probe,                                                  // true when the core answers

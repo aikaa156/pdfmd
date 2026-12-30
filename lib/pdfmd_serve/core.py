@@ -365,7 +365,7 @@ class Core:
                  build_command: Optional[Callable] = None, document_of: Optional[Callable] = None, pdf_of: Optional[Callable] = None, pins: Path | None = None, hints: Path | None = None,
                  tabs: Path | None = None, unsaved: Path | None = None, archive=None, shares: Path | None = None, read_settings: Optional[Callable] = None,
                  history_page: object = ..., history_minutes: object = ..., history_before_build: object = ...,
-                 history_keep_failed: object = ...):
+                 history_keep_failed: object = ..., result_limit: int = 8):
         self.root = Path(root).resolve()
         self.reader_file = None
         self.pick_main = pick_main or (lambda root: (None, "not asked"))
@@ -401,6 +401,12 @@ class Core:
         self.archive_closed = False
         self.archive_links: str | None = None   # what the person wants done with its symbolic links
         self.shares = shares                    # where a copy for sharing waits until the window has it (share.py)
+        self.result_limit = result_limit
+        self.results = {}
+        self.receipts = {}
+        if shares is not None and not shares.resolve().is_relative_to(self.root):
+            from . import share
+            share._tidy(self)
         self.shared = None                      # the job that made the last one
         self.share_folders: list[Path] = []     # the folders this server made for them
         self.share_home = None                  # the folder that they lie in, and its lock
@@ -820,8 +826,10 @@ class Core:
     def build_request(self, body: dict) -> tuple[Path, str, dict]:
         """The source, the engine and, for an export, its words and its output, all checked: what a request may ask of pdfmd is the name of an
         engine or of a format, never an option. An export writes no file that is there already unless `replace` says so, and never its source."""
-        if not isinstance(body, dict) or body.keys() - {"file", "engine", "format", "output", "replace"}:
+        if not isinstance(body, dict) or body.keys() - {"file", "engine", "format", "output", "replace", "keep"}:
             raise ApiError(400, "body", "a build takes `file` and an optional `engine`, or `format`, `output` and an optional `replace`")
+        if "keep" in body and (body["keep"] is not False or "format" not in body or "output" in body or "replace" in body):
+            raise ApiError(400, "body", "a preview takes a format and keep: false, without output or replace")
         source, name = self.resolve(body.get("file"))
         engine = body.get("engine", "")
         if not isinstance(engine, str) or not re.fullmatch(r"(?:[A-Za-z0-9][\w.+-]*)?", engine):      # a path would run a program of the folder
@@ -839,6 +847,8 @@ class Core:
             raise ApiError(400, "body", "a `format` names its engine itself (`pdf:typst`)")
         if not isinstance(body.get("replace", False), bool):
             raise ApiError(400, "body", "`replace` is true or false")
+        if "keep" in body:
+            return source, "", {"preview": row}
         output, shown = self.resolve(body.get("output"))
         if output == source or output.exists() and output.samefile(source):
             raise ApiError(400, "output_is_source", f"{shown} is the document itself: choose another name")
@@ -860,8 +870,15 @@ class Core:
         from .jobs import Job
 
         def begin():
+            if "preview" in export:
+                from . import results
+                return results.begin(self, source, export["preview"])
             keeps, built_version = serve_history.prepare_build(self, source)
-            return Job(
+            job = Job
+            if export:
+                from . import undo
+                job = undo.export_job(self, export["output"], body.get("replace"))
+            return job(
                 self.build_command(source, engine, **export),
                 self.root,
                 self._name_of,
@@ -885,6 +902,22 @@ class Core:
                 raise ApiError(409, "build_running", "a build is running: wait for it or stop it", job=self.job.id)
             self.job = begin()
             return 202, {"job": self.job.id}
+
+    def result_fetch(self, query, body):
+        from . import results
+        return results.fetch(self, query)
+
+    def undo(self, query, body):
+        from . import undo
+        return undo.take_back(self, body)
+
+    def result_save(self, query, body):
+        from . import results
+        return results.save(self, body)
+
+    def result_delete(self, query, body):
+        from . import results
+        return results.discard(self, query)
 
     def share_plan(self, query: dict, body: dict) -> tuple[int, dict]:
         from . import share
@@ -975,6 +1008,8 @@ class Core:
             if self.job is not None:
                 self.job.stop()
             program_jobs = self.program_jobs
+            self.results.clear()
+            self.receipts.clear()
             if self.share_home is not None:
                 from .share import end
                 end(self)
@@ -1263,6 +1298,10 @@ ROUTES: dict = {
     ("PUT", "/api/hints"): Core.see_hint,
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,
+    ("GET", "/api/result"): Core.result_fetch,
+    ("POST", "/api/result"): Core.result_save,
+    ("POST", "/api/undo"): Core.undo,
+    ("DELETE", "/api/result"): Core.result_delete,
     ("GET", "/api/programs"): Core.programs_list,
     ("GET", "/api/programs/found"): Core.programs_found,
     ("GET", "/api/programs/queue"): Core.programs_queue,

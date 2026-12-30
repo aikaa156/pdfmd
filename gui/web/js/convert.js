@@ -90,14 +90,14 @@
     }
     return article;
   }
-  async function preview(box, path, ctx, source) {
+  async function preview(box, path, ctx, source, bytes) {
     try {
       if (binary(path)) {
         if (source && !word(source)) await sample(box, source, ctx);
         else box.replaceChildren(el("span", "dim", ctx.words.noPreview));
       } else if (/\.pdf$/i.test(path)) {
         const pdf = await AppPdf.load();
-        const task = pdf.getDocument(await ctx.api.rawUrl(path));
+        const task = pdf.getDocument(bytes ? { data: new Uint8Array(bytes), isEvalSupported: false } : await ctx.api.rawUrl(path));
         try {
           const page = await (await task.promise).getPage(1);
           const canvas = el("canvas", ""), viewport = page.getViewport({ scale: 756 / page.getViewport({ scale: 1 }).width });
@@ -107,11 +107,12 @@
         } finally { await task.destroy(); }
       } else if (/\.(png|jpe?g|svg)$/i.test(path)) {
         const image = new Image();
-        image.src = await ctx.api.rawUrl(path);
-        await image.decode();
+        const type = /[.]svg$/i.test(path) ? "image/svg+xml" : /[.]png$/i.test(path) ? "image/png" : "image/jpeg";
+        image.src = bytes ? URL.createObjectURL(new Blob([bytes], { type })) : await ctx.api.rawUrl(path);
+        try { await image.decode(); } finally { if (bytes) URL.revokeObjectURL(image.src); }
         box.replaceChildren(image);
       } else {
-        const text = ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
+        const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : ctx.text(path) ?? (await ctx.api.peekFile(path)).text;
         if (/\.html?$/i.test(path)) {
           const article = articleText(text);
           if (article.childElementCount) { box.replaceChildren(article); return; }
@@ -148,15 +149,40 @@
       preview(paper, path, ctx, result && source);
       return page;
     }
+    let receipts = [];
+    const undo = button("cvAction", w.undo, async () => {
+      if (running || building) return;
+      running = true; undo.disabled = bar.inert = chooseFiles.disabled = true;
+      try {
+        const { moved, left } = await api.undoExports(receipts);
+        const message = [w.undone.replace("{n}", moved.length), ...left.map(r => r.file + " — " + (w.reasons[r.why] || w.left))].join(" · ");
+        status.textContent = status.title = message;
+        if (files.length === 1 && moved.length) pages.replaceChildren(card(source));
+        for (const [file, result] of results) if (moved.includes(result.path)) {
+          results.delete(file); paint(file, files.indexOf(file));
+        }
+        folders();
+        offerUndo([]);
+        await ctx.refresh();
+      } catch (e) { status.textContent = e.message; }
+      finally { running = false; undo.disabled = bar.inert = chooseFiles.disabled = false; }
+    });
+    function offerUndo(ids) {
+      receipts = ids.filter(Boolean);
+      undo.hidden = !receipts.length;
+    }
+    offerUndo([]);
     async function run(f) {
-      if (running) return;
+      if (running || building) return;
       running = true;
+      offerUndo([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
         if (files.length > 1) { await runMany(f); return; }
         const result = await make(source, f, ctx.build);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
+        offerUndo([result.undo]);
         remember(f);
         pages.replaceChildren(card(source), card(result.path, result));
         status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
@@ -164,6 +190,62 @@
       finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
+    let cancelHold;
+    function formatButton(f) {
+      let timer, comparison, suppress = false;
+      const b = button("cvFormat", title(f), e => {
+        if (suppress && e.detail) { suppress = false; return; }
+        run(f);
+      });
+      b.title = w.hold;
+      function begin() {
+        if (running || catalogue || building) return;
+        cancelHold?.();
+        suppress = false;
+        cancelHold = end;
+        timer = setTimeout(() => {
+          const file = targets(files, chosen)[0];
+          const paper = el("div", "cvPaper"), label = el("span", "", title(f));
+          comparison = el("div", "cvHold", card(file), el("div", "cvPage", paper, label));
+          tab.insertBefore(comparison, bar);
+          tab.classList.add("cvHolding");
+          head.append(el("div", "cvReturn", w.release));
+          requestPreview(file, f, paper, r => { label.textContent = r.name; });
+          suppress = true;
+        }, 410);
+      }
+      function end() {
+        clearTimeout(timer);
+        if (cancelHold === end) cancelHold = null;
+        if (!comparison) return;
+        comparison.remove(); comparison = null;
+        if (building) bar.inert = true;
+        tab.classList.remove("cvHolding");
+        head.querySelector(".cvReturn")?.remove();
+        clearPreview();
+      }
+      b.onpointerdown = e => {
+        if (e.button || !e.isPrimary) return;
+        b.setPointerCapture(e.pointerId);
+        begin();
+      };
+      b.onpointerup = e => {
+        if (!b.contains(document.elementFromPoint(e.clientX, e.clientY))) suppress = true;
+        end();
+      };
+      b.onpointercancel = b.onlostpointercapture = b.onblur = end;
+      b.oncontextmenu = e => { if (comparison) e.preventDefault(); };
+      b.onkeydown = e => {
+        if (e.key === " ") { e.preventDefault(); if (!e.repeat) begin(); }
+        if (e.key === "Escape") end();
+      };
+      b.onkeyup = e => {
+        if (e.key !== " " || cancelHold !== end) return;
+        e.preventDefault(); end();
+        if (!suppress) run(f);
+      };
+      return b;
+    }
     function draw() {
       const strip = el("div", "cvStrip");
       (formats.length === 1 ? [[formats[0].id]] : row(formats, stars, counts, ctx.limit())).forEach((ids, i) => {
@@ -172,7 +254,7 @@
         if (formats.length > 1) group.append(el("small", "", i ? w.used : "★ " + w.starred));
         for (const id of ids) {
           const f = formats.find(item => item.id === id);
-          const b = button("cvFormat", title(f), () => run(f));
+          const b = formatButton(f);
           const icon = new Image();
           icon.alt = "";
           icon.src = "convert/" + id.replace("+", "-plus-").replace(":", "-") + ".svg";
@@ -213,6 +295,20 @@
       observer.observe(strip);
     }
 
+    function group(f) {
+      if (["pdf", "pdf-cropped", "ps"].includes(f.id)) return 0;
+      if (f.id === "docx" || f.menu[1] === "Documents") return 1;
+      if (f.menu[1] === "Slides") return 2;
+      if (f.id === "html" || f.menu[1] === "Web") return 3;
+      if (f.menu[1] === "E-books") return 4;
+      if (f.id === "md" || f.menu[1] === "Plain text and Markdown") return 5;
+      if (/wiki|jira|bbcode|muse/.test(f.id)) return 6;
+      if (["latex", "typst", "context", "texinfo", "ms"].includes(f.id)) return 7;
+      if (f.menu[1] === "Markup") return 8;
+      if (f.menu[1] === "Pictures" || f.menu[0] === "Cropped") return 10;
+      return 9;
+    }
+
     function pick(anchor) {
       const input = el("input", "cvSearch"), groups = el("div", "cvGroups"), list = el("div", "cvList");
       const d = el("dialog", "cvPicker", input, groups, list);
@@ -221,19 +317,6 @@
       input.setAttribute("aria-label", input.placeholder);
       d.setAttribute("aria-label", w.more);
       let current = stars.length ? -1 : 0;
-      function group(f) {
-        if (["pdf", "pdf-cropped", "ps"].includes(f.id)) return 0;
-        if (f.id === "docx" || f.menu[1] === "Documents") return 1;
-        if (f.menu[1] === "Slides") return 2;
-        if (f.id === "html" || f.menu[1] === "Web") return 3;
-        if (f.menu[1] === "E-books") return 4;
-        if (f.id === "md" || f.menu[1] === "Plain text and Markdown") return 5;
-        if (/wiki|jira|bbcode|muse/.test(f.id)) return 6;
-        if (["latex", "typst", "context", "texinfo", "ms"].includes(f.id)) return 7;
-        if (f.menu[1] === "Markup") return 8;
-        if (f.menu[1] === "Pictures" || f.menu[0] === "Cropped") return 10;
-        return 9;
-      }
       const members = i => formats.filter(f => i === -1 ? stars.includes(f.id) : group(f) === i);
       function categories() {
         groups.replaceChildren();
@@ -295,11 +378,180 @@
       stop.disabled = true;
       stop.textContent = w.stopping;
     });
-    const head = el("div", "cvHead", status, all, chooseFiles, stop);
+    const head = el("div", "cvHead", status, undo, all, chooseFiles, stop);
+    const filesView = button("", w.files, () => leave());
+    const formatsView = button("", w.formats, () => enter());
+    const views = el("div", "cvViews", filesView, formatsView);
+    filesView.setAttribute("aria-pressed", true);
+    formatsView.setAttribute("aria-pressed", false);
+    head.insertBefore(views, undo);
     tab.prepend(head);
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
     const chosen = new Set(), items = new Map(), results = new Map();
+
+    let catalogue, active, waiting, building = false;
+    const release = result => { if (result) api.discardResult(result.id).catch(() => {}); };
+
+    // A choice replaces any waiting choice. A running build finishes, even if the tab has gone.
+    async function requestPreview(file, format, box, ready) {
+      release(active?.result);
+      active = waiting = { file, format, box, ready };
+      box.textContent = w.running;
+      if (building) return;
+      building = true; bar.inert = !cancelHold;
+      try {
+        while (waiting) {
+          const choice = waiting;
+          waiting = null;
+          try {
+            const answer = await ctx.build({ file: choice.file, format: choice.format.id, keep: false });
+            if (choice !== active) { release(answer.result); continue; }
+            if (!answer.ok || !answer.result) throw Error(answer.summary || answer.message || w.failed);
+            const r = choice.result = answer.result;
+            if (/[.](docx|epub|pptx|odt)$/i.test(r.name)) {
+              const { paragraphs } = await api.resultText(r.id);
+              if (choice !== active) continue;
+              const article = el("div", "cvSample");
+              for (const [tag, text] of paragraphs) article.append(el(/^h[1-4]$/.test(tag) ? tag : "p", "", text));
+              choice.box.replaceChildren(paragraphs.length ? article : w.noPreview);
+            } else {
+              const bytes = await api.resultBytes(r.id, r.files?.[0]);
+              if (choice !== active) continue;
+              await preview(choice.box, r.name, ctx, choice.file, bytes);
+            }
+            if (choice === active) choice.ready(r);
+          } catch (e) {
+            if (choice === active) choice.box.textContent = e.message;
+          }
+        }
+      } finally { building = false; if (!running) bar.inert = false; }
+    }
+    function clearPreview() {
+      release(active?.result);
+      active = waiting = null;
+    }
+    function leave() {
+      if (running || !catalogue) return;
+      closeCatalogue();
+    }
+    function closeCatalogue() {
+      clearPreview();
+      catalogue.remove(); catalogue = null;
+      tab.classList.remove("cvBrowsing");
+      filesView.setAttribute("aria-pressed", true);
+      formatsView.setAttribute("aria-pressed", false);
+      chooseFiles.hidden = false; all.hidden = !chosen.size;
+    }
+    function enter() {
+      if (running || catalogue || !files.length) return;
+      cancelHold?.();
+      const paths = targets(files, chosen), file = paths[0];
+      const cards = ctx.cards(), thumbnails = new Map();
+      const list = el("div", cards ? "cvCards" : "cvNames"), search = el("input", "cvSearch");
+      const page = el("div", "cvResult", w.selectFormat), caption = el("strong", "", name(file));
+      const save = button("cvSave", paths.length > 1 ? w.saveAll.replace("{n}", paths.length) : w.save, saveChosen);
+      save.disabled = true;
+      search.type = "search";
+      search.placeholder = w.search.replace("{count}", formats.length);
+      search.setAttribute("aria-label", search.placeholder);
+      catalogue = el("div", "cvCatalogue", el("div", "cvBrowse", list, search),
+        el("div", "cvInspect", el("div", "cvTools", caption, save), page));
+      if (cards) catalogue.classList.add("cvCardView");
+      tab.append(catalogue);
+      tab.classList.add("cvBrowsing");
+      chooseFiles.hidden = all.hidden = true;
+      filesView.setAttribute("aria-pressed", false);
+      formatsView.setAttribute("aria-pressed", true);
+      let selectedFormat;
+      function choose(f) {
+        if (running) return;
+        selectedFormat = f;
+        for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.format === f.id);
+        caption.textContent = title(f);
+        save.disabled = true;
+        catalogue.classList.add("cvInspecting");
+        requestPreview(file, f, page, result => {
+          caption.textContent = result.name;
+          save.disabled = false;
+          if (!cards) return;
+          const node = page.firstElementChild;
+          if (!node) return;
+          const copy = node.cloneNode(true);
+          if (node.tagName === "CANVAS") copy.getContext("2d").drawImage(node, 0, 0);
+          thumbnails.set(f.id, copy);
+          if (thumbnails.size > 8) thumbnails.delete(thumbnails.keys().next().value);
+          populate();
+        });
+      }
+      function populate() {
+        const q = search.value.trim().toLowerCase();
+        list.replaceChildren();
+        w.groups.forEach((label, index) => {
+          const members = formats.filter(f => group(f) === index && [title(f), f.id, "." + f.extension].some(s => s.toLowerCase().includes(q)));
+          if (!members.length) return;
+          list.append(el("h3", "", label));
+          for (const f of members) {
+            const b = button("", el("span", "", title(f)), () => choose(f));
+            if (cards) {
+              const icon = new Image();
+              icon.alt = "";
+              icon.src = "convert/" + f.id.replace("+", "-plus-").replace(":", "-") + ".svg";
+              b.prepend(el("div", "cvThumb", thumbnails.get(f.id) || icon));
+            }
+            b.dataset.format = f.id;
+            b.title = title(f);
+            b.setAttribute("aria-pressed", selectedFormat === f);
+            if (stars.includes(f.id)) b.classList.add("cvFavourite");
+            b.append(el("small", "", "." + f.extension));
+            list.append(b);
+          }
+        });
+        if (!list.childElementCount) list.append(el("p", "dim", w.empty));
+      }
+      async function saveChosen() {
+        if (running || !active?.result) return;
+        const result = active.result, f = selectedFormat;
+        running = true; save.disabled = filesView.disabled = true;
+        offerUndo([]);
+        try {
+          const left = await ctx.unsaved();
+          if (left) throw Error(left);
+          const saved = await make(file, f, async ({ output }) => {
+            try {
+              const receipt = await api.saveResult(result.id, output);
+              return { ok: true, outputs: [receipt.file], undo: receipt.undo };
+            } catch (e) {
+              if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
+              throw e;
+            }
+          });
+          if (files.length > 1) {
+            closeCatalogue();
+            chooseFiles.hidden = bar.inert = true;
+            try { await runMany(f, saved); }
+            finally { chooseFiles.hidden = bar.inert = false; await ctx.refresh(); }
+            return;
+          }
+          offerUndo([saved.undo]);
+          status.replaceChildren("✓ ", link(saved.path), el("span", "cvSaved", " " + w.saved));
+          remember(f);
+          await ctx.refresh();
+        } catch (e) {
+          if (e.code === "source_changed" || e.status === 404) {
+            status.textContent = w.changed;
+            running = false; choose(f);
+          } else { status.textContent = e.message; save.disabled = false; }
+        } finally { running = filesView.disabled = false; }
+      }
+      search.oninput = populate;
+      catalogue.onkeydown = e => {
+        if (e.key === "Escape") { e.preventDefault(); leave(); formatsView.focus(); }
+        if (e.target === search && e.key === "Enter") list.querySelector("button")?.click();
+        if (e.target === search && e.key === "ArrowDown") list.querySelector("button")?.focus();
+      };
+      populate(); search.focus();
+    }
 
     function pickFiles() {
       const list = el("div", "cvFiles");
@@ -377,6 +629,8 @@
     }
 
     function showFiles(paths) {
+      cancelHold?.(); leave(); views.hidden = false;
+      offerUndo([]); status.title = "";
       files = paths;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); results.clear(); chosen.clear();
@@ -406,16 +660,18 @@
       draw();
     }
 
-    async function runMany(f) {
+    async function runMany(f, first) {
       const paths = targets(files, chosen);
       stopping = false;
       stop.hidden = stop.disabled = false;
       stop.textContent = w.stop;
       all.hidden = true;
       pages.inert = true;
+      const ids = [];
       let done = 0;
       try {
-        const summary = await batch(paths, f, ctx.build, () => stopping, (file, result) => {
+        const build = request => first && request.file === paths[0] ? first : ctx.build(request);
+        const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
           if (!result) {
@@ -423,6 +679,7 @@
             return;
           }
           done++;
+          if (result.undo) ids.push(result.undo);
           results.set(file, result);
           paint(file, files.indexOf(file));
           folders();
@@ -430,6 +687,7 @@
         const parts = [summary.remaining ? w.stopped : "", w.made.replace("{n}", summary.made)];
         if (summary.failed) parts.push(w.errors.replace("{n}", summary.failed));
         status.textContent = parts.filter(Boolean).join(" · ");
+        offerUndo(ids);
         if (summary.made) remember(f);
       } finally {
         pages.inert = false;
@@ -446,7 +704,12 @@
       if (!files.includes(dragged)) showFiles([...files, dragged]);
       dragged = null;
     };
-    tab.dispose = () => { stopping = true; observer?.disconnect(); tab.remove(); };
+    views.hidden = true;
+    tab.pausePreview = () => {
+      cancelHold?.();
+      if (waiting || building) leave();
+    };
+    tab.dispose = () => { stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove(); };
     tab.choose = (path, tree) => {
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path]);

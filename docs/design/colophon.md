@@ -1061,15 +1061,22 @@ against a real `pdfmd --serve`, and takes pictures; the job `page` of `test.yml`
 gating). Left: judge layout and look in each engine by the pictures (D160).
 
 ### Convert view
-Partly built (Colophon 0.7.1): files of the project, in a tab of their own (`gui/web/js/convert.js`). One press on a format saves
+Files of the project, in a tab of their own (`gui/web/js/convert.js`). One press on a format saves
 the result beside the source; a name that is taken gets `-2`, `-3`; the row shows the starred formats and those used most
 (`convertMost`, 2), More all of them in groups with a search. It works through `GET /api/formats` and `POST /api/build`, as Export As
 does. Markdown gives every format; Word, OpenDocument and Rich Text files too, except slides as a PDF and what they are already.
 Several files are offered what fits them all. The first page of a PDF or a picture is the real one; that of Word and
 EPUB is an approximation from the source and says so. Several files (Project files…, or dropped from the list) are made one after the
 other in the order of the list, all or the chosen ones (Shift for a range). Stop lets the file being made finish; one that fails says
-why under its page and the next goes on. Next, in this order: all formats with the result shown before it is saved; the program for
-each format, and the map of the ways between them. The server still needs calls for the first two (the next two sections). Then files from
+why under its page and the next goes on.
+
+Hold a format (pointer or Space) for a comparison until released. All Formats has names or cards (`convertLayout`). A card
+shows its format icon until chosen. The page builds only the chosen format, for the first selected file. Save All saves this result
+and converts the other selected files in turn. A changed source refreshes the preview and waits for another Save. For Word, EPUB,
+ODT and PowerPoint, All Formats shows text from the result, without trying to reproduce its pagination. HTML contributes inert
+text and pictures are drawn as images. A waiting choice is dropped on leaving the view.
+
+Next: the program for each format and the map of the ways between them. Then files from
 outside the project ("Convert: files from outside the project").
 
 The older idea, of which the rest is open: a view modelled on the layout of pandoc.org's browser app but on the INSTALLED Pandoc through pdfmd's routes:
@@ -1083,7 +1090,8 @@ Rejected: vendoring pandoc.wasm and its app (GPL code in a permissive project, t
 to track, no batchocr or LaTeX routes). pandoc.wasm may come later as a compatibility path, fetched only when asked.
 
 ### Convert: a result before it is saved, and Undo
-Not built; designed 2026-12-30. The view of all formats shows a real result, and nothing is written into the project before Save.
+The server keeps results in the same locked home as copies for sharing. `serve-results` defaults to eight. Undo uses the Windows
+Shell's recycle operation. On other systems the file stays and the answer says why. The view of all formats shows a result before Save.
 Names of calls and fields are a proposal; the rules are not.
 
 **The calls**

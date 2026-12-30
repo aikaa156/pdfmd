@@ -151,6 +151,7 @@
   // A picture or a PDF is shown, not edited: the viewer takes the editor's place (the editor keeps the text of the tab it was on).
   async function showViewer(path, kind) {
     const v = $("#viewer"), editor = $("#editor");
+    if (kind !== "convert") v.querySelector(".convertTab")?.pausePreview();
     v.hidden = !path; editor.hidden = !!path;
     if (!path) return;
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
@@ -1101,16 +1102,18 @@
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"),
+      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
+      unsaved,
+      async refresh() { S.project = await api.project().catch(() => S.project); renderSide(); },
       async build(request) {
         if (S.building) throw Error(words.busy);
         S.exporting = true; busy(true);
         try {
           const left = await unsaved(); if (left) throw Error(left);
           const result = await api.build(request, logLine);
-          if (result.ok) { S.project = await api.project().catch(() => S.project); renderSide(); }
+          if (result.ok && request.keep !== false) { S.project = await api.project().catch(() => S.project); renderSide(); }
           return result;
         } finally { busy(false); buildHint(); }
       }

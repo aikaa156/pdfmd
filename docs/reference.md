@@ -6826,6 +6826,16 @@ pdfmd --api GET '/api/source?key=glass'                # the excerpt source PDF,
 # DELETE /api/programs?id=typst                        # stops one, waiting or running; what has arrived stays in the cache
 ```
 
+In the studio, `POST /api/build` with `{"file":"report.md","format":"txt","keep":false}` and no output makes a private preview.
+The job returns a result with an id, suggested name, extension and size in bytes. `GET /api/result?id=ID` gives its bytes, or the list
+of page pictures (add `&file=NAME` for one). `POST /api/result` with `{"id":"ID","output":"report.txt"}` saves without replacing a file.
+A changed source needs another preview. This checks the main file only, not its includes. `DELETE /api/result?id=ID` releases a preview.
+The setup setting `serve-results` keeps the last eight results by default, oldest out first, at least one. Closing the server clears them.
+
+A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
+Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin. An edited file, a replacement or
+a file without a bin stays. The answer lists `moved` names and `left` entries with `file` and `why`. A replace request gets no id.
+
 Over HTTP (`--serve`) a build is a job: `POST /api/build` with the same body answers 202 and `{"job": ID}` at once, `GET /api/job/ID/events` streams
 pdfmd's lines as server-sent events (`line`) and ends with one `end` event, `GET /api/job/ID` gives the same as one object, and `DELETE /api/job/ID` stops
 the build with everything it started. The `end` event holds `ok`, `result` (the build receipt), `error`, `pdf` (the PDF's name in the project, for

@@ -156,6 +156,249 @@ class Jobs(unittest.TestCase):
         self.assertEqual((status, kind), (200, "text/event-stream; charset=utf-8"))
         return parse_events(text)
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_private_result(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        (self.root / "report.md").write_text("Rain falls.\n", encoding="utf-8")
+        events = self.events(self.start("report.md", format="txt", keep=False))
+        end = events[-1][2]
+        self.assertTrue(end["ok"], events)
+        self.assertNotIn("shared", str(events))
+        result = end["result"]
+        self.assertEqual((result["name"], result["extension"]), ("report.txt", "txt"))
+        self.assertFalse((self.root / "report.txt").exists())
+        url = "/api/result?id=" + result["id"]
+        status, text, kind = self.ask("GET", url)
+        self.assertEqual((status, text.strip(), kind), (200, "Rain falls.", "application/octet-stream"))
+        self.assertEqual(result["size"], len(text.encode()))
+        self.assertEqual(self.ask("GET", "/api/result?id=../report.md")[0], 404)
+        self.assertEqual(self.ask("DELETE", url)[0], 200)
+        self.assertEqual(self.ask("GET", url)[0], 404)
+        self.assertFalse(list(self.core.shares.rglob("report.txt")))
+
+    def sample_result(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(b'sample'); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        return self.events(self.start("report.md", format="txt", keep=False))[-1][2]["result"]
+
+    def test_save_private_result(self):
+        from unittest.mock import patch
+        result = self.sample_result()
+        url = "/api/result"
+        body = {"id": result["id"], "output": "report.txt"}
+        target = self.root / "report.txt"
+        self.assertEqual(self.ask("POST", url, {**body, "id": "../other"})[0], 404)
+        self.assertEqual(self.ask("POST", url, {**body, "output": "report.md"})[1]["code"], "output_is_source")
+        self.assertIn(self.ask("POST", url, {**body, "output": "../other"})[0], (400, 403))
+        link = self.root / "link.txt"
+        try:
+            link.symlink_to("absent.txt")
+        except OSError:
+            # Windows without permission to make links: stand in for the directory entry.
+            is_link = Path.is_symlink
+            with patch.object(Path, "is_symlink", lambda p: p == link or is_link(p)):
+                self.assertEqual(self.ask("POST", url, {**body, "output": link.name})[0], 409)
+        else:
+            self.assertEqual(self.ask("POST", url, {**body, "output": link.name})[0], 409)
+            self.assertFalse((self.root / "absent.txt").exists())
+        before = set(self.root.iterdir())
+        with patch("pdfmd_serve.results.shutil.copyfileobj", side_effect=OSError("disk full")):
+            self.assertGreaterEqual(self.ask("POST", url, body)[0], 400)
+        self.assertEqual(set(self.root.iterdir()), before)
+
+        def race(*args):
+            target.write_bytes(b"another")
+            raise FileExistsError()
+
+        with patch("pdfmd_serve.results.publish", side_effect=race):
+            status, answer, _ = self.ask("POST", url, body)
+        self.assertEqual((status, answer["code"], answer["exists"]), (409, "exists", "report.txt"))
+        self.assertEqual(target.read_bytes(), b"another")
+        self.assertEqual(self.ask("POST", url, body)[0], 409)
+        body["output"] = "sub/saved.txt"
+        self.assertEqual(self.ask("POST", url, body)[0], 200)
+        self.assertEqual((self.root / "sub/saved.txt").read_bytes(), b"sample")
+        (self.root / "report.md").write_bytes(b"edit")
+        body["output"] = "later.txt"
+        status, answer, _ = self.ask("POST", url, body)
+        self.assertEqual((status, answer["code"]), (409, "source_changed"))
+        self.assertFalse((self.root / "later.txt").exists())
+
+    def test_preview_needs_a_server(self):
+        from pdfmd_serve.commands import _build_answer
+        request = {"file": "report.md", "format": "txt", "keep": False}
+        answer = _build_answer(self.core, json.dumps(request).encode(), None)
+        self.assertEqual(answer["error"]["id"], "needs_server")
+
+    def test_read_only_text_from_a_private_document(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys, zipfile; z=zipfile.ZipFile(sys.argv[1], 'w'); "
+                  "z.writestr('word/document.xml','<doc><p>Only in the <t>result</t></p></doc>'); "
+                  "z.writestr('secret.xml','<p>Omit me</p>'); z.close(); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        result = self.events(self.start("report.md", format="docx", keep=False))[-1][2]["result"]
+        status, answer = self.core.handle("GET", "/api/result?text=1&id=" + result["id"])
+        if not isinstance(answer, dict):
+            answer.file.close()
+        self.assertIsInstance(answer, dict)
+        self.assertEqual(status, 200)
+        self.assertEqual(answer["paragraphs"], [["p", "Only in the result"]])
+
+    def test_preview_setting(self):
+        from unittest.mock import patch
+        from pdfmd_serve import commands
+        self.addCleanup(os.chdir, Path.cwd())
+        import pdfmd
+        with patch.object(pdfmd, "config_options", return_value={"serve-results": 3}):
+            studio = commands.serve_core(self.root)
+            self.addCleanup(studio.close)
+            self.assertEqual(studio.result_limit, 3)
+
+    def test_oldest_result_expires(self):
+        self.core.result_limit = 2
+        first, second, third = [self.sample_result()["id"] for _ in range(3)]
+        for ident, status in [(first, 404), (second, 200), (third, 200)]:
+            self.assertEqual(self.ask("GET", "/api/result?id=" + ident)[0], status)
+        self.assertEqual(len(list(self.core.shares.rglob("report.txt"))), 2)
+
+    def picture_result(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]).with_suffix(''); p.mkdir(); "
+                  "(p/'001.png').write_bytes(b'one'); (p/'002.png').write_bytes(b'two'); "
+                  "print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        end = self.events(self.start("report.md", format="png", keep=False))[-1][2]
+        self.assertTrue(end["ok"], end)
+        result = end["result"]
+        url = "/api/result?id=" + result["id"]
+        self.assertEqual(self.ask("GET", url)[1]["files"], ["001.png", "002.png"])
+        self.assertEqual(self.ask("GET", url + "&file=../report.md")[0], 404)
+        self.assertEqual(self.ask("GET", url + "&file=002.png")[1], "two")
+        self.assertEqual(result["size"], 6)
+        body = {"id": result["id"], "output": "report.png"}
+        status, saved, _ = self.ask("POST", "/api/result", body)
+        self.assertEqual(status, 200)
+        self.assertEqual((self.root / "report/001.png").read_bytes(), b"one")
+        self.assertEqual(self.ask("POST", "/api/result", body)[0], 409)
+
+        return saved
+
+    def test_picture_result(self):
+        self.picture_result()
+
+    @unittest.skipUnless(os.name == "nt", "Windows Shell")
+    def test_windows_bin_binding_without_moving_a_file(self):
+        from pdfmd_serve import windows_bin
+        path = self.root / "report.md"
+        seen = []
+        def stand_in(handler, item, bin_folder):
+            seen.append(bool(handler and item and bin_folder))
+            return False
+        self.assertFalse(windows_bin.move(path, operation=stand_in))
+        self.assertEqual(seen, [True])
+        self.assertTrue(path.exists())
+
+    def test_undo_results(self):
+        from unittest.mock import patch
+        result = self.sample_result()
+        names = ["-a 'note' файл.txt", "edited.txt", "replaced.txt", "offline.txt", "gone.txt"]
+        ids = []
+        for name in names:
+            status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": name})
+            self.assertEqual(status, 200, answer)
+            self.assertIn("undo", answer)
+            ids.append(answer["undo"])
+        (self.root / names[1]).write_bytes(b"change")  # the same length
+        (self.root / names[2]).rename(self.root / "old")
+        (self.root / names[2]).write_bytes(b"sample")
+        (self.root / names[4]).rename(self.root / "away")
+        attempted = []
+
+        def bin_item(path):
+            attempted.append(path.name)
+            if path.name == names[3]:
+                return False
+            path.rename(self.root.parent / path.name)
+            return True
+
+        with patch("pdfmd_serve.undo.recycle", bin_item):
+            self.assertEqual(self.ask("POST", "/api/undo", {"ids": [ids[0], "report.md"]})[0], 404)
+            status, answer, _ = self.ask("POST", "/api/undo", {"ids": ids})
+            self.assertEqual(status, 200, answer)
+            self.assertEqual(answer["moved"], names[:1])
+            self.assertEqual([item["file"] for item in answer["left"]], names[1:])
+            self.assertTrue(all(item["why"] for item in answer["left"]))
+            self.assertEqual(attempted, [names[0], names[3]])
+            self.assertEqual(self.ask("POST", "/api/undo", {"ids": ids})[0], 404)
+        self.assertEqual((self.root / "report.md").read_text(), "# A\n")
+        self.assertEqual((self.root / names[3]).read_bytes(), b"sample")
+
+    def test_undo_direct_export(self):
+        from unittest.mock import patch
+        script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_bytes(b'new'); "
+                  "print(json.dumps(dict(error=None, outputs=[dict(path=str(p), format='txt')])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        def export(**more):
+            return self.events(self.start("report.md", format="txt", output="report.txt", **more))[-1][2]
+        answer = export()
+        self.assertIn("undo", answer)
+        self.assertNotIn("undo", export(replace=True))
+        with patch("pdfmd_serve.undo.recycle") as move:
+            reply = self.ask("POST", "/api/undo", {"ids": [answer["undo"]]})[1]
+            self.assertEqual(reply["moved"], [])
+            move.assert_not_called()
+
+    def test_undo_direct_picture_export(self):
+        from unittest.mock import patch
+        script = ("import json, sys; from pathlib import Path; folder=Path(sys.argv[1]).with_suffix(''); folder.mkdir(); "
+                  "pages=[folder/'001.png',folder/'002.png']; [p.write_bytes(b'page') for p in pages]; "
+                  "print(json.dumps(dict(error=None, outputs=[dict(path=str(p), format='png') for p in pages])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        end = self.events(self.start("report.md", format="png", output="report.png"))[-1][2]
+        self.assertIn("undo", end)
+        with patch("pdfmd_serve.undo.recycle", return_value=True) as move:
+            answer = self.ask("POST", "/api/undo", {"ids": [end["undo"]]})[1]
+            self.assertEqual(answer["moved"], ["report"])
+            move.assert_called_once_with(self.root / "report")
+
+    def test_undo_folder(self):
+        from unittest.mock import patch
+        saved = self.picture_result()
+        self.assertIn("undo", saved)
+        (self.root / "report/extra.txt").write_bytes(b"keep")
+        with patch("pdfmd_serve.undo.recycle") as move:
+            reply = self.ask("POST", "/api/undo", {"ids": [saved["undo"]]})[1]
+            self.assertEqual(reply["left"][0]["file"], "report")
+            move.assert_not_called()
+
+    def test_preview_in_protected_archive(self):
+        from types import SimpleNamespace
+        self.core.archive = SimpleNamespace(protected=True, archive=Path("test.mdz"))
+        try:
+            request = {"file": "report.md", "format": "txt", "keep": False}
+            for route in ("build", "result", "undo"):
+                self.assertEqual(self.ask("POST", "/api/" + route, request)[0], 403)
+            self.assertFalse(self.asked)
+        finally:
+            self.core.archive = None
+
+    def test_result_belongs_only_to_its_server(self):
+        result = self.sample_result()
+        shared = self.core.shares
+        url = "/api/result?id=" + result["id"]
+        other = Core(self.root, shares=shared)
+        self.addCleanup(other.close)
+        self.assertEqual(other.handle("GET", url)[0], 404)
+        self.assertEqual(self.ask("GET", url)[1], "sample")
+        self.core.close()
+        self.assertFalse(list(shared.rglob("report.txt")))
+        self.assertEqual(self.ask("DELETE", url)[0], 404)
+
     def test_the_lines_come_first_and_the_record_ends_the_stream(self):
         job = self.start("report.md", engine="typst")
         found = self.events(job)
