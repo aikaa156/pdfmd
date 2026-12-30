@@ -598,6 +598,17 @@ class Jobs(unittest.TestCase):
         self.assertEqual(end["result"].get("engine"), {"used": "pandoc"})
         self.assertFalse((self.root / "report.txt").exists())
 
+    @unittest.skipUnless(shutil.which("pandoc"), "needs Pandoc")
+    def test_auto_writer_uses_the_completed_route(self):
+        self.core.shares = Path(self.tmp.name) / "shared"
+        self.core.build_command = lambda source, engine, words, output: [
+            sys.executable, str(ROOT / "pdfmd.py"), "--json", *words, "--out=" + str(output), str(source)]
+        end = self.events(self.start("report.md", format="txt", output="report.txt"))[-1][2]
+        self.assertTrue(end["ok"], end)
+        self.assertEqual(end["result"]["engine"]["used"], "pandoc", end["result"]["routes"])
+        preview = self.events(self.start("report.md", format="txt", keep=False))[-1][2]
+        self.assertEqual(preview["result"]["engine"]["used"], "pandoc")
+
     def test_select_program(self):
         self.core.which = lambda name: "installed"
         self.events(self.start("report.md", format="epub", output="out.epub", program="pandoc"))
