@@ -51,7 +51,17 @@ class Helper(unittest.TestCase):
         pdfmd.atomic_write_text(fresh, "made\n")
         self.assertEqual(fresh.read_text(encoding="utf-8"), "made\n")
 
-    def refused(self, times, *, windows=True, wait="2"):
+    def test_the_history_file_and_a_save_wait_as_well(self):
+        from pdfmd_history import hst
+        from pdfmd_serve import Core
+
+        for name, write in (("history", hst.write_bytes_atomic), ("save", Core._write_bytes)):
+            with self.subTest(name):
+                self.assertEqual(self.refused(3, write=lambda: write(self.file, b"new\n")), (None, 4))
+                self.assertEqual(self.file.read_bytes(), b"new\n")
+                self.only_the_file()
+
+    def refused(self, times, *, windows=True, wait="2", write=None):
         """The error, if any, of a write whose rename is refused that many times, and how often the rename was tried."""
         import pdfmd_base
 
@@ -66,7 +76,7 @@ class Helper(unittest.TestCase):
         with mock.patch.object(pdfmd_base.os, "replace", replace), mock.patch.object(pdfmd_base, "_keeps_open_files", lambda: windows), \
                 mock.patch.dict(os.environ, {"PDFMD_REPLACE_WAIT": wait}):
             try:
-                pdfmd.atomic_write_text(self.file, "new\n")
+                (write or (lambda: pdfmd.atomic_write_text(self.file, "new\n")))()
             except PermissionError as error:
                 return error, len(tried)
         return None, len(tried)

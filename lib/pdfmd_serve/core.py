@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 from .contain import contained
 
-from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, pandoc_run
+from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, pandoc_run, replace_file
 from pdfmd_base.markdown import front_line_count
 from pdfmd_log import emit
 
@@ -1305,7 +1305,7 @@ class Core:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, path)
+            replace_file(temporary, path)
         finally:
             if temporary.exists():
                 temporary.unlink()

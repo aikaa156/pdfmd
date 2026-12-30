@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.116 — 2026-12-30
+
+Pre-edit state: commit `a5ebf2b0`.
+
+**Windows: the history file and a Save in Colophon wait for a file that is open for a moment.**
+Windows refuses to replace a file while another program reads it. pdfmd tries again for two
+seconds (`PDFMD_REPLACE_WAIT`), but the history file (`.hst`) and Colophon's own saving
+replaced theirs once and gave up: "you may not write it". Seen on GitHub with two Colophons
+naming versions of one document; a virus scanner or a sync program does the same. Nothing
+was lost, the second write was refused.
+
+Both use `pdfmd_base.replace_file()` now. Tests: tests/test_atomic.py (the refusal is
+imitated on every system). Not verified on Windows itself until the next run on GitHub.
+
 ## v3.36.115 — 2026-12-30
 
 Pre-edit state: commit `6a31bab7`.

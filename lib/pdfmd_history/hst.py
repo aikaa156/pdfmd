@@ -846,7 +846,9 @@ def write_bytes_atomic(
         elif os.name != "nt":
             with contextlib.suppress(OSError):
                 os.chmod(partial, 0o644)
-        os.replace(partial, target)
+        from pdfmd_base import replace_file
+
+        replace_file(partial, target)
     except BaseException:
         with contextlib.suppress(OSError):
             partial.unlink()
