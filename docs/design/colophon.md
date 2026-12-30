@@ -1177,10 +1177,12 @@ Partly built; agreed 2026-12-30: Convert takes files from anywhere, as any conve
 How the server keeps the rule that nothing else is read (3.36.108):
 - What a text can name is a different list for each program (TeX, Typst, a browser, a bibliography), so nothing is searched for and blocked. Pandoc reads the file
   once with `--sandbox`, the document is made anew from the kinds of nodes that are known, and the build reads that tree, as for a Word file (`office_tree()`).
-- Raw HTML and LaTeX are read into the same nodes, again with `--sandbox`. A formula passes when Pandoc's own reader takes it as mathematics; it knows no command that
-  reads a file. Signs that would hide a command from it (`^^`, a comment, `\char`) do not pass.
-- Measured 2026-12-30 with 65 ways to name another file and 15 formats and programs, by the files' access times: before, 26 of 130 builds for HTML and Typst read one;
-  after, none of 975.
+- Raw HTML and LaTeX are read into the same nodes, again with `--sandbox`. A formula passes when every command and environment in it is in the list of
+  `lib/pdfmd_routing/formula_names.py` and Pandoc's own reader takes it as mathematics. The second alone is not enough: that reader passes over a tag, a label, an array's
+  columns and the body of a definition, where TeX runs a command. Signs that write a command in another way (`^^`, a comment) do not pass; a straight quote becomes a curly one.
+- A drawing (SVG) loses the styles, base addresses and style sheets that name another file; one that takes a part from another file is left out.
+- Measured 2026-12-30, by the files' access times: 65 ways to name another file, before: 26 of 130 builds for HTML and Typst read one. With the repairs of 3.36.109: none of
+  390 (LaTeX, LuaLaTeX, XeLaTeX, the usual program, HTML, Word), none of 260 with Pandoc 3.1.3 (LaTeX, Typst, HTML, the usual program), and none of 56 with 8 drawings in 7 formats.
 - Not kept: pdfmd's own syntax in such a file (`calc`, `csv`, diagrams, embeds, citations). It stands as written.
 
 What the page needs (not built):

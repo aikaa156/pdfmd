@@ -68,8 +68,6 @@ Options without a mention in hand-written documentation and keys without a menti
 - `key-test ranking.classes`
 - `key-test ranking.ladder`
 - `key-test rewrite_name`
-- `key-test serve-outside-files`
-- `key-test serve-outside-mb`
 - `key-test smiles.bond-length`
 - `key-test smiles.cell-height`
 - `key-test smiles.cell-width`

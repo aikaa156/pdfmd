@@ -64,6 +64,8 @@ OLD = (b"\x09\x00", b"\x09\x02", b"\x09\x04", b"\x09\x08", b"\xdb\xa5", b"\x9b\x
 LOADS = frozenset({"href", "src", "image-data", "data", "background"})      # attributes whose value LibreOffice may load
 RASTER = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\0", b"MM\0*")
 SVG = re.compile(rb"(?i)<(?:[\w.-]+:)?svg[\s>/]|<!doctype\s+svg")
+OWN_PART = re.compile(r"""(?i)url\(\s*(?:"#[^"()\\]*"|'#[^'()\\]*'|#[^"'()\\\s]*)\s*\)""")
+LOADING_STYLE = re.compile(r"(?i)\b(?:url|src|image|image-set)\s*\(|@import|\\[0-9a-f]")       # a backslash writes a letter of these in another way
 MARK = re.compile(rb"(?i)<(?:[a-z!?/])")
 LOADING = re.compile(rb"(?i)src|background|url|import|data|file:|link|code|://|object|embed|frame|\\\\")      # a page without any of these loads nothing
 WRITTEN = frozenset({".doc", ".docm", ".docx", ".odt", ".ott", ".rtf"})     # LibreOffice reads these as a page only when `<` comes first
@@ -176,9 +178,10 @@ def _utf8(data: bytes) -> bytes:
     return re.sub(r"^\s*<\?xml.*?\?>", "", data.decode(name), count=1, flags=re.DOTALL).encode("utf-8")
 
 
-def _tags(data: bytes, change, held=None) -> bytes:
+def _tags(data: bytes, change, held=None, sheet=None) -> bytes:
     """The XML with the start tags that `change(name, attributes)` gives anew, and with what `held(bytes)` makes of a file that stands in
-    the text as base64. Every other byte stays."""
+    the text as base64. With `sheet` it is a picture: a style element whose text `sheet` refuses is emptied, and what names a style sheet
+    or a part of the picture outside the elements is gone or refused. Every other byte stays."""
     data, cuts, inside = _utf8(data), [], []
     parser = expat.ParserCreate()
     parser.buffer_text = True
@@ -193,6 +196,10 @@ def _tags(data: bytes, change, held=None) -> bytes:
         if held is not None and name.split(":")[-1] in BINARY:
             inside[:] = [end or TAG.match(data, at).end(), []]
             parser.CharacterDataHandler = inside[1].append
+        if sheet is not None and name.split(":")[-1].lower() == "style":
+            if not styles:
+                parser.CharacterDataHandler = words.append
+            styles.append(end or TAG.match(data, at).end())
 
     def stop(name):
         if inside and name.split(":")[-1] in BINARY:
@@ -202,7 +209,27 @@ def _tags(data: bytes, change, held=None) -> bytes:
             before = base64.b64decode("".join(text))
             if (after := held(before)) != before:
                 cuts.append((begin, parser.CurrentByteIndex, base64.b64encode(after)))
+        if styles and name.split(":")[-1].lower() == "style":
+            begin = styles.pop()
+            if not styles:
+                parser.CharacterDataHandler = None
+                if not sheet("".join(words)) and begin <= parser.CurrentByteIndex:
+                    cuts[:] = [cut for cut in cuts if cut[0] < begin]
+                    cuts.append((begin, parser.CurrentByteIndex, b""))
+                words.clear()
 
+    def instruction(name, _):
+        if name.lower() == "xml-stylesheet":
+            at = parser.CurrentByteIndex
+            cuts.append((at, data.index(b"?>", at) + 2, b""))
+
+    def entity(name, parameter, value, base, system, public, notation):
+        if value is None:
+            raise ValueError(f"the picture takes {name} from another file")
+
+    styles, words = [], []
+    if sheet is not None:
+        parser.ProcessingInstructionHandler, parser.EntityDeclHandler = instruction, entity
     parser.StartElementHandler, parser.EndElementHandler = start, stop
     parser.Parse(data, True)
     made, place = [], 0
@@ -298,12 +325,17 @@ def _inside(name: str, members: frozenset = frozenset(), folder: str = "") -> bo
 
 
 def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0) -> tuple[bytes, list[str]]:
-    """OpenDocument's XML or an SVG picture without the names of files outside. The target of a link that a reader follows stays."""
-    left = []
+    """OpenDocument's XML or an SVG picture without the names of files outside, in its style sheets too. The target of a link that a reader
+    follows stays."""
+    left, picture = [], SVG.search(data.replace(b"\0", b"")) is not None
 
     def drawn(name, attributes):
         new = dict(attributes)
         for key, value in attributes.items():
+            if picture and (key == "xml:base" or not quiet(value)):
+                del new[key]
+                left.append("a style")
+                continue
             if name == "a" or key.split(":")[-1] not in LOADS:
                 continue
             if value.strip().lower().startswith("data:"):
@@ -319,7 +351,17 @@ def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "
         left.extend(more)
         return after
 
-    return _tags(data, drawn, held), left
+    def quiet(text):
+        """Whether a style names nothing but parts of the same picture."""
+        return not LOADING_STYLE.search(OWN_PART.sub("", text))
+
+    def sheet(text):
+        if quiet(text) and "\\" not in text:
+            return True
+        left.append("a style")
+        return False
+
+    return _tags(data, drawn, held, sheet if picture else None), left
 
 
 def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:

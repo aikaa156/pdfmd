@@ -178,18 +178,21 @@ def paragraphs(path):
     return lines
 
 
-def packed(result) -> Path:
-    """The result and the pictures beside it in one ZIP, for a browser, which saves one file."""
+def packed(result):
+    """The result and the pictures beside it in one ZIP, for a browser, which saves one file: an open file without a name, so that a
+    second download does not write into the one that is still on its way."""
+    import tempfile
     import zipfile
 
     home = result.output.parent
-    target = home / ".result.zip"
+    target = tempfile.TemporaryFile(dir=home)
     names = [result.output] if not result.files else [result.member(name) for name in result.files]
     media = home / "media"
     names += [path for path in sorted(media.rglob("*")) if path.is_file() and not path.is_symlink()] if media.is_dir() and not media.is_symlink() else []
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in names:
             archive.write(path, path.relative_to(home).as_posix())
+    target.seek(0)
     return target
 
 
@@ -197,7 +200,7 @@ def fetch(studio, query):
     with studio.lock:
         result = find(studio, query)
         if query.get("zip") == "1":
-            file = packed(result).open("rb")
+            file = packed(result)
             size = os.fstat(file.fileno()).st_size
             return 200, Download(file, 0, size, size, False, name=result.output.stem + ".zip")
         if result.files and "file" not in query:

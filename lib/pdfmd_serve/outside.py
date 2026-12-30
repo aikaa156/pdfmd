@@ -94,6 +94,8 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
                 raise ApiError(400, "picture", f"{item.path.name} holds its pictures itself.")
             if suffix not in pictures:
                 raise ApiError(415, "kind", f"{name} is no picture that Convert knows.")
+            if any(other.startswith(name + "/") or name.startswith(other + "/") for other in item.pictures):
+                raise ApiError(400, "name", f"{name} cannot be both a picture and a folder with one.")
             before = item.pictures.pop(name, None)          # the same picture again takes the place of the first
             try:
                 _room(studio, len(data))

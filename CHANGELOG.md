@@ -1,5 +1,40 @@
 # Changelog — pdfmd.py
 
+## v3.36.109 — 2026-12-30
+
+Pre-edit state: commit `2bddab2d`.
+
+**Files from outside the project: what a review found.** The server's part of 3.36.108 was
+read by a second pair of eyes before any page used it. These are its findings, repaired.
+
+- **A formula could still read a file.** Pandoc's reader of mathematics passes over what
+  stands in a tag, a label, an array's columns and the body of a definition; TeX runs a
+  command there. Now every command and environment of a formula has to be in a list
+  (`lib/pdfmd_routing/formula_names.py`: the symbols of unicode-math and the AMS packages
+  and what builds formulas of them), and Pandoc has to read it as before. A straight quote
+  in a formula becomes a curly one: Pandoc 3.1.3 wrote it into Typst's text unescaped,
+  where it ended the text and what followed ran as code.
+- **A drawing could load a file through its styles** (`@font-face`, `@import`, `url(...)`,
+  `xml:base`, a style sheet named at its top). `linked.py` takes these out, for the
+  drawings in office files too. One that takes a part from another file is left out.
+- **`\cite` in a text ended the run** with a traceback; the command now stands as written.
+- **Words in an HTML table were lost** where they stood as plain text between the tags, and
+  so was what followed the table. Tables inside tables are kept as well.
+- An address with a control character in it, which a browser leaves out, is no link.
+  `&amp;` in an HTML link is read as `&`.
+- `title: 12:30` or `author: No` in the front matter stays as it is written.
+- 4,000 tags that nobody closes took 45 seconds, now one or two. A text that is nested too
+  deep to be read is refused with a sentence.
+- Raw HTML that is no tag is named in the list of what was left out.
+- `p.png` and `p.png/q.png` as two pictures of one text: answered with 400, not 500.
+- Two downloads of one ZIP at the same time do not write into the same file.
+
+Tests: tests/test_outside.py (27, eleven of them new). The probe of 3.36.108 (65 ways to name
+another file, seen by the files' access times): none of 390 builds in six formats and none
+of 260 with Pandoc 3.1.3 in four; none of 56 with 8 drawings in 7 formats. The module now
+keeps to scratch folders for the cache. Not verified: Windows and Linux; Prince, Paged.js,
+wkhtmltopdf and Calibre. Found and left: a text without any content fails with XeLaTeX.
+
 ## v3.36.108 — 2026-12-30 — Colophon 0.7.9
 
 Pre-edit state: commit `b2bbcf27`.

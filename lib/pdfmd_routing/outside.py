@@ -4,7 +4,7 @@ Which files a text can name is a different list for every program that makes a r
 `<iframe>`, a bibliography, a style. So nothing is searched for and blocked. Pandoc reads the text once, shut off from the disk
 (`--sandbox`), and the document is made anew out of the kinds of nodes that are known here (`_Maker`); the build reads that tree, as it
 does for a Word file (`office.py`). Raw HTML and LaTeX are read into the same nodes, a formula goes on only when Pandoc itself
-reads it as mathematics, and a picture only when it came with the file.
+reads it as mathematics and every command in it is a known one (`formula_names.py`), and a picture only when it came with the file.
 
 `PDFMD_OUTSIDE` names the file for the list of what was left out (`LEFT`), as JSON; its presence is what makes a run one of these.
 The core seam reads `DISPLAY_ALIAS`, `PANDOC_MISSING`, `block_comment_source`, `display_path`, `log_cmd`, `promote_bare_title`,
@@ -23,6 +23,8 @@ import re
 import shutil
 import sys
 import unicodedata
+from bisect import bisect_left
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import mkdtemp
@@ -30,6 +32,8 @@ from urllib.parse import unquote
 
 from pdfmd_base import UsageError, core, pandoc_run
 from pdfmd_log import emit
+
+from .formula_names import COMMANDS, ENVIRONMENTS
 
 OUTSIDE = "PDFMD_OUTSIDE"
 MARKDOWN = frozenset({".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn"})
@@ -43,8 +47,8 @@ SETTINGS = {"lang": r"[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*", "papersize": r"[A-Za-z
 CLASSES = frozenset({"unnumbered", "unlisted", "underline", "mark", "smallcaps", "note", "tip", "important", "warning", "caution", "title", "task-list"})
 LEFT = ("missing", "web", "latex", "html", "formulas", "citations", "settings")
 
-# A formula: signs that hide a command from the reader that judges it, or that it reads as something else than TeX does.
-HIDDEN = re.compile(r"\^\^|(?<!\\)%|\\char(?![a-zA-Z])")
+# A formula: signs that write a letter of a command in another way, or hide what follows; \" is an accent, and no sign for Typst.
+HIDDEN = re.compile(r"\^\^|(?<!\\)%|\\\"")
 CHEMISTRY = re.compile(r"\\(?:ce|pu)\s*\{((?:[^\\{}]|\{[^\\{}]*\})*)\}")           # mhchem without a command inside
 EQUATION = re.compile(r"\s*\\begin\{(equation|align|alignat|gather|multline|eqnarray|flalign|math|displaymath)(\*?)\}(.*)\\end\{\1\2\}\s*", re.S)
 BREAKS = frozenset({"\\newpage", "\\pagebreak", "\\clearpage"})
@@ -163,10 +167,25 @@ def _pieces(texts: list[str], reader: str, folder: Path) -> dict[str, list]:
     return {**_pieces(texts[:half], reader, folder), **_pieces(texts[half:], reader, folder)}
 
 
+def _known_names(formula: str) -> bool:
+    """Whether every command and environment in a formula, wherever it stands, is one of `formula_names.py`."""
+    if HIDDEN.search(formula):
+        return False
+    for found in re.finditer(r"\\(?:([A-Za-z]+)|.|$)", formula, re.S):         # in turn, so that `\\\\input` is a new line and a word
+        name = found[1]
+        if name in ("begin", "end"):
+            if (said := re.compile(r"\s*\{([A-Za-z]+\*?)\}").match(formula, found.end())) is None or said[1] not in ENVIRONMENTS:
+                return False
+        elif name is not None and name not in COMMANDS:
+            return False
+    return True
+
+
 def _mathematics(formulas: list[str], folder: Path) -> set[str]:
-    """The formulas that Pandoc reads as mathematics. It knows no command that reads a file, and an unknown command ends its reading, so what passes
-    names none. Signs that would hide one from it do not pass."""
-    asked = [text for text in dict.fromkeys(formulas) if not HIDDEN.search(text)]
+    """The formulas that go on: every command in them is a known one, and Pandoc reads them as mathematics.
+
+    The second alone is not enough: Pandoc passes over what stands in a tag, a label, the columns of an array and the body of a definition."""
+    asked = [text for text in dict.fromkeys(formulas) if _known_names(text)]
     if not asked:
         return set()
     source, made = folder / "formulas.json", folder / "formulas.html"
@@ -195,6 +214,105 @@ def _equation(text: str) -> str | None:
     return f"\\begin{{{inside}}}{inner}\\end{{{inside}}}"
 
 
+class _Cells(HTMLParser):
+    """An HTML table that Pandoc's Markdown gives in pieces: tags as raw blocks, and between them what the cells hold. Every sign of the pieces goes
+    somewhere: into a cell, into the caption, before the table or after it."""
+
+    ROWS = frozenset({"thead", "tbody", "tfoot", "colgroup", "col"})
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.depth, self.rows, self.caption, self.before, self.after = 0, [], [], [], []
+        self.into, self.words = self.before, []
+
+    def take(self, node) -> None:
+        if node["t"] == "RawBlock" and node["c"][0].startswith("html"):
+            self.feed(node["c"][1])
+            self.close()                    # what was open at its end is text
+            self.reset()
+        else:
+            self.turn(self.into).append(node)
+
+    def turn(self, into: list) -> list:
+        """The words so far end here, and what follows goes to `into`."""
+        if "".join(self.words).strip():
+            self.into.append({"t": "RawBlock", "c": ["html", "".join(self.words)]})
+        self.words, self.into = [], into
+        return into
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self.depth += 1
+            if self.depth == 1:
+                self.turn(self.caption)
+                return
+        if self.depth != 1:
+            self.words.append(self.get_starttag_text())
+        elif tag == "tr":
+            self.turn(self.caption)
+            self.rows.append([])
+        elif tag in ("td", "th"):
+            cell = []
+            given = {name: value or "" for name, value in attrs}
+            span = {name: min(max(int(given[name].strip()), 1), 1000) for name in ("colspan", "rowspan") if re.fullmatch(r"\s*[0-9]{1,4}\s*", given.get(name, ""))}
+            self.rows = self.rows or [[]]
+            self.rows[-1].append([tag, span, self.turn(cell)])
+        elif tag == "caption":
+            self.turn(self.caption)
+        elif tag not in self.ROWS:
+            self.words.append(self.get_starttag_text())
+
+    def handle_startendtag(self, tag, attrs):
+        self.words.append(self.get_starttag_text())
+
+    def handle_endtag(self, tag):
+        if tag == "table" and self.depth:
+            self.depth -= 1
+            if not self.depth:
+                self.turn(self.after)
+                return
+        if self.depth == 1 and tag in ("td", "th", "tr", "caption"):
+            self.turn(self.caption)
+        elif self.depth != 1 or tag not in self.ROWS:
+            self.words.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.words.append(data)
+
+    def handle_entityref(self, name):
+        self.words.append(f"&{name};")
+
+    def handle_charref(self, name):
+        self.words.append(f"&#{name};")
+
+
+def _joined(value):
+    """The tree with each table that lies in pieces as one node: `Pieces`, with its rows and its caption."""
+    if isinstance(value, dict):
+        return {key: _joined(item) for key, item in value.items()}
+    if not isinstance(value, list):
+        return value
+    made, at = [], 0
+    while at < len(value):
+        node = value[at]
+        at += 1
+        if isinstance(node, dict) and node.get("t") == "RawBlock" and node["c"][0].startswith("html") and "<table" in node["c"][1].lower():
+            cells = _Cells()
+            cells.take(node)
+            end = at
+            while cells.depth and end < len(value):
+                cells.take(value[end])
+                end += 1
+            if end > at and not cells.depth:
+                cells.turn(cells.after)
+                rows = [[[tag, span, _joined(inner)] for tag, span, inner in row] for row in cells.rows]
+                made += [*_joined(cells.before), {"t": "Pieces", "c": [rows, _joined(cells.caption)]}, *_joined(cells.after)]
+                at = end
+                continue
+        made.append(_joined(node))
+    return made
+
+
 class _Maker:
     """The document made anew from the nodes that are known here. A node, a class or an attribute that is not does not get into it."""
 
@@ -207,6 +325,7 @@ class _Maker:
         self.good: set[str] = set()
         self.left = {name: [] for name in LEFT}
         self.names: dict[str, str] = {}
+        self.inside = False                         # in what a piece of raw text was read into
 
     def note(self, what: str, said: str) -> None:
         if said not in self.left[what]:
@@ -224,6 +343,8 @@ class _Maker:
     @staticmethod
     def address(target: str) -> str | None:
         """Where a link may lead: the web, mail, a place in the text, or a file beside it. Following it is the reader's own act."""
+        if re.search(r"[\x00-\x1f\x7f]", target) or target != target.strip():        # a browser leaves these out, and then reads another address
+            return None
         if target.startswith("#"):
             return target if re.fullmatch(r"#[\w.-]+", target) else None
         if re.match(r"(?i)(https?|mailto):", target):
@@ -232,6 +353,8 @@ class _Maker:
 
     def picture(self, target: str) -> str | None:
         """The name of a picture in the folder that the build reads, when it came with the file."""
+        from .linked import _content
+
         if target in self.names:
             return self.names[target]
         data = name = None
@@ -258,6 +381,10 @@ class _Maker:
             else:
                 self.note("missing", unquote(target))
                 return None
+        data = _content(data)[0]                    # a drawing names no other file for the program that draws it next
+        if not data:
+            self.note("missing", "data:" if target.lower().startswith("data:") else unquote(target))
+            return None
         path = Path(name)
         stem = re.sub(r"[^A-Za-z0-9_-]", "", path.stem)[:40] or "picture"
         kept = f"{stem}-{hashlib.sha256(data).hexdigest()[:10]}{path.suffix.lower()}"
@@ -285,37 +412,14 @@ class _Maker:
     # ---- nodes -----------------------------------------------------------------------------------------------------------
 
     def blocks(self, nodes) -> list:
-        made, at, nodes = [], 0, list(nodes)
-        while at < len(nodes):
-            node = nodes[at]
-            at += 1
-            if node["t"] == "RawBlock" and node["c"][0].startswith("html") and re.match(r"(?i)\s*<table\b", node["c"][1]) and "</table" not in node["c"][1].lower():
-                end = next((i for i in range(at, len(nodes)) if nodes[i]["t"] == "RawBlock" and re.search(r"(?i)</table\s*>", nodes[i]["c"][1])), None)
-                if end is not None:
-                    made.extend(self.table(nodes[at - 1:end + 1]))
-                    at = end + 1
-                    continue
-            made.extend(self.block(node))
+        made = []
+        for node in nodes:
+            made.extend(self.table(node) if node["t"] == "Pieces" else self.block(node))
         return made
 
-    def table(self, nodes) -> list:
-        """An HTML table that Pandoc's Markdown gives in pieces: tags as raw blocks, and between them what the cells hold."""
-        rows, caption, into = [], [], None
-        for node in nodes:
-            if node["t"] != "RawBlock":
-                (caption if into is None else into).append(node)
-                continue
-            for tag, given in re.findall(r"(?i)<(/?(?:tr|td|th|caption))\b([^>]*)>", node["c"][1]):
-                tag = tag.lower()
-                if tag == "tr":
-                    rows.append([])
-                elif tag in ("td", "th"):
-                    into = []
-                    span = {name.lower(): min(max(int(number), 1), 1000) for name, number in re.findall(r"(?i)\b(colspan|rowspan)\s*=\s*[\"']?(\d{1,4})", given)}
-                    rows = rows or [[]]
-                    rows[-1].append((tag, span, into))
-                else:
-                    into = None
+    def table(self, node) -> list:
+        """A table that `_joined` put together."""
+        rows, caption = node["c"]
         rows = [row for row in rows if row]
         if not rows:
             return self.blocks(caption)
@@ -397,7 +501,14 @@ class _Maker:
         kind = {"tex": "latex", "latex": "latex", "html": "html", "html4": "html", "html5": "html"}.get(form)
         if kind == "html" and re.fullmatch(r"\s*(<!--.*?-->\s*)*", text, re.S):
             return []                               # a comment
-        inner = [] if kind is None else self.blocks(node for node in self.raw.get((kind, text), ()) if node["t"] != "RawBlock")
+        if self.inside:                             # raw text that its own reader gives back again
+            self.note("html" if kind == "html" else "latex", _first(text))
+            return []
+        self.inside = True
+        try:
+            inner = [] if kind is None else self.blocks(self.raw.get((kind, text), ()))
+        finally:
+            self.inside = False
         if kind == "html":
             if _Html(text).lost:
                 self.note("html", _first(text))
@@ -407,6 +518,10 @@ class _Maker:
 
     def inlines(self, nodes) -> list:
         made, at, nodes = [], 0, list(nodes)
+        ends: dict[str, list[int]] = {}             # where each tag is closed: looked up, not searched for with every tag
+        for place, node in enumerate(nodes):
+            if node["t"] == "RawInline" and (said := re.fullmatch(r"</\s*([a-zA-Z][a-zA-Z0-9]*)\s*>", node["c"][1])):
+                ends.setdefault(said[1].lower(), []).append(place)
         while at < len(nodes):
             node = nodes[at]
             kind, c = node["t"], node.get("c")
@@ -414,7 +529,8 @@ class _Maker:
             if kind == "RawInline" and c[0].startswith("html"):
                 tag = re.fullmatch(r"<\s*([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>", c[1], re.S)
                 name = tag[1].lower() if tag else ""
-                end = next((i for i in range(at, len(nodes)) if nodes[i]["t"] == "RawInline" and re.fullmatch(rf"(?i)</\s*{name}\s*>", nodes[i]["c"][1])), None) if name else None
+                closers = ends.get(name, [])
+                end = closers[place] if (place := bisect_left(closers, at)) < len(closers) else None
                 if name in _Html.GONE:
                     self.note("html", _first(c[1]))
                     at = at if end is None else end + 1
@@ -425,13 +541,15 @@ class _Maker:
                         made.append({"t": self.PAIRS[name], "c": inner})
                     else:
                         found = re.search(r"""(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", c[1])
-                        to = self.address(next((part for part in found.groups() if part is not None), "")) if found else None
+                        to = self.address(unescape(next((part for part in found.groups() if part is not None), ""))) if found else None
                         made.extend([{"t": "Link", "c": [["", [], []], inner, [to, ""]]}] if to else inner)
                 elif name == "br":
                     made.append({"t": "LineBreak"})
                 elif name == "img":
                     for block in self.read("html", c[1]):
                         made.extend(block["c"] if block["t"] in ("Plain", "Para") else ())
+                elif not re.match(r"\s*<[a-zA-Z/!?]", c[1]) and c[1].strip():
+                    self.note("html", _first(c[1]))
                 continue
             made.extend(self.inline(kind, c))
         return made
@@ -451,10 +569,13 @@ class _Maker:
             return [{"t": kind, "c": self.blocks(c)}]
         if kind == "Cite":
             self.note("citations", " ".join(item["citationId"] for item in c[0]))
+            if any(node["t"] == "RawInline" for node in c[1]):              # `\\cite{key}`: Pandoc gives the command itself
+                return [{"t": "Str", "c": "".join(node["c"][1] for node in c[1] if node["t"] == "RawInline")}]
             return self.inlines(c[1])
         if kind == "Math":
             if c[1] in self.good:
-                return [{"t": kind, "c": c}]
+                # TeX prints a straight quote as this one; an old Pandoc writes it into Typst's text unescaped, where it ends that
+                return [{"t": kind, "c": [c[0], c[1].replace('"', "\u201d")]}]
             self.note("formulas", _first(c[1]))
             return [{"t": "Code", "c": [["", [], []], c[1]]}]
         if kind == "Link":
@@ -526,7 +647,7 @@ def _own_front_matter(text: str) -> str:
     if not count or core.yaml is None:
         return text
     try:
-        found = core.yaml.safe_load("\n".join(lines[1:count - 1]))
+        found = core.yaml.load("\n".join(lines[1:count - 1]), Loader=core.yaml.BaseLoader)       # every value as it is written: 12:30 is no number
     except Exception:                               # Pandoc says what is wrong with it
         return text
     if not isinstance(found, dict):
@@ -542,7 +663,6 @@ def cleaned(source: Path, folder: Path, *, verbose: bool = False) -> tuple[Path,
     from pdfmd_reader import lua_reader_parts
     from pdfmd_tables.prepass import table_source
 
-    from .linked import pictures_closed
     from .office import office_tree
 
     if not core.which("pandoc"):
@@ -568,6 +688,8 @@ def cleaned(source: Path, folder: Path, *, verbose: bool = False) -> tuple[Path,
         raise SystemExit(f"{shown}: Pandoc could not read it ({said.replace(str(work) + os.sep, '')}).")
     document = json.loads(first.read_text(encoding="utf-8"))
 
+    document["blocks"] = _joined(document["blocks"])
+
     maker = _Maker(source.resolve().parent, folder / "media")
     texts: dict[str, dict[str, None]] = {"latex": {}, "html": {}}
     for node in _walk([document["meta"], document["blocks"]]):
@@ -589,8 +711,6 @@ def cleaned(source: Path, folder: Path, *, verbose: bool = False) -> tuple[Path,
     markdown = folder / (source.stem + ".md")
     tree = {"pandoc-api-version": document["pandoc-api-version"], "meta": maker.meta(document["meta"]), "blocks": maker.blocks(document["blocks"])}
     office_tree(markdown).write_text(json.dumps(tree, ensure_ascii=False), encoding="utf-8")
-    if maker.media.is_dir():
-        pictures_closed(maker.media)
     command = ["pandoc", "--sandbox", str(office_tree(markdown)), "-f", "json", "-s", "-t", "markdown", "--wrap=none", "-o", str(markdown),
                "--lua-filter", str(shipped_filter("office_markdown"))]
     if pandoc_run(command, capture_output=True, encoding="utf-8", errors="replace", cwd=folder).returncode != 0:
@@ -605,7 +725,10 @@ def take_in(source: Path, *, verbose: bool = False) -> Path:
         raise UsageError(f"{core.display_path(source)}: a file from outside the project is Markdown, Word, OpenDocument or Rich Text.")
     scratch = Path(mkdtemp(prefix="pdfmd-outside-")).resolve()
     atexit.register(shutil.rmtree, scratch, ignore_errors=True)
-    markdown, left = cleaned(source, scratch, verbose=verbose)
+    try:
+        markdown, left = cleaned(source, scratch, verbose=verbose)
+    except RecursionError:
+        raise SystemExit(f"{core.display_path(source)}: its lists, quotations or HTML lie too deep inside one another to be converted.") from None
     core.DISPLAY_ALIAS[markdown] = core.DISPLAY_ALIAS[markdown.resolve()] = source
     Path(os.environ[OUTSIDE]).write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
     if left:

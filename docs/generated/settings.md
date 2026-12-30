@@ -671,8 +671,8 @@ Rows from `--setup` and keys from the `pdfmd-options` inventory.
 | `serve-max-file-mb` | `options.serve-max-file-mb` | 50 MB | [docs/reference.md](../../docs/reference.md), [colophon.md](../../docs/design/colophon.md), [`--setup`](settings.md), [test_serve.py](../../tests/test_serve.py) |
 | `serve-max-files` | `options.serve-max-files` | 5000 | [docs/reference.md](../../docs/reference.md), [colophon.md](../../docs/design/colophon.md), [`--setup`](settings.md), [test_serve.py](../../tests/test_serve.py) |
 | `serve-max-request-mb` | `options.serve-max-request-mb` | 100 MB | [docs/reference.md](../../docs/reference.md), [security.md](../../docs/design/security.md), [`--setup`](settings.md), [test_serve.py](../../tests/test_serve.py) |
-| `serve-outside-files` | `options.serve-outside-files` | 500 | [docs/reference.md](../../docs/reference.md), [`--setup`](settings.md) |
-| `serve-outside-mb` | `options.serve-outside-mb` | 500 MB | [docs/reference.md](../../docs/reference.md), [`--setup`](settings.md) |
+| `serve-outside-files` | `options.serve-outside-files` | 500 | [docs/reference.md](../../docs/reference.md), [`--setup`](settings.md), [test_outside.py](../../tests/test_outside.py) |
+| `serve-outside-mb` | `options.serve-outside-mb` | 500 MB | [docs/reference.md](../../docs/reference.md), [`--setup`](settings.md), [test_outside.py](../../tests/test_outside.py) |
 | `serve-picture-mb` | `options.serve-picture-mb` | 20 MB | [docs/reference.md](../../docs/reference.md), [colophon.md](../../docs/design/colophon.md), [`--setup`](settings.md), [test_web_picture.py](../../tests/test_web_picture.py) |
 | `serve-picture-seconds` | `options.serve-picture-seconds` | 15 s | [docs/reference.md](../../docs/reference.md), [colophon.md](../../docs/design/colophon.md), [`--setup`](settings.md), [test_web_picture.py](../../tests/test_web_picture.py) |
 | `serve-results` | `options.serve-results` | 8 | [docs/reference.md](../../docs/reference.md), [colophon.md](../../docs/design/colophon.md), [`--setup`](settings.md), [test_serve_jobs.py](../../tests/test_serve_jobs.py) |

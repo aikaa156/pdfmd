@@ -18,7 +18,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "lib")]
+sys.path[:0] = [str(ROOT), str(ROOT / "lib"), str(ROOT / "tests")]
+import isolation_support  # noqa: E402,F401  (the run's own cache, config and data folders: never the real ones)
 
 from pdfmd_routing.outside import _equation, _Html, _Maker
 from pdfmd_serve import Core
@@ -116,6 +117,107 @@ end
                 self.assertNotIn("#read(", made if target == "typst" else "")
                 for kind in ("missing", "formulas", "citations", "settings", "latex", "html"):
                     self.assertIn(kind, left)
+
+    @PANDOC
+    def test_formulas_hide_no_command(self):
+        """Pandoc passes over a tag, a label, an array's columns and a definition: TeX does not."""
+        (self.top / "s.tex").write_text(SECRET, encoding="utf-8")
+        at = (self.top / "s.tex").as_posix()
+        for formula in (rf"x\tag{{\input {at} }}", rf"x\label{{\input{{{at}}}}}", rf"\begin{{array}}{{>{{\input{{{at}}}}}l}}a\end{{array}}",
+                        r"\begin{array}{m{\directlua{x}}}a\end{array}", rf"\newcommand{{\q}}{{\input{{{at}}}}}x", r"\def\q{y}x", r"x\csname input\endcsname",
+                        r"\begin{filecontents}{q}x\end{filecontents}", rf"\text{{\input{{{at}}}}}", rf"x\\\input{{{at}}}"):
+            with self.subTest(formula):
+                made, left = self.build(f"A $$ {formula} $$ b\n", "latex")
+                self.assertIn("formulas", left)
+                self.assertNotRegex(made, r"\\(input|directlua|csname|begin\{filecontents)")
+        made, left = self.build(rf"\begin{{equation}}x\tag{{\input {at} }}\end{{equation}}" + "\n", "latex")
+        self.assertNotIn("\\input", made)
+        self.assertTrue(left)
+
+    @PANDOC
+    def test_a_quote_ends_no_text_of_typst(self):
+        made, left = self.build('A $\\text{a" #read("s.txt") "b}$ b\n', "typst")
+        self.assertNotIn('"s.txt"', made)
+        self.assertEqual(left, {})
+
+    @PANDOC
+    def test_formulas_that_stay(self):
+        text = "\n\n".join(f"$${formula}$$" for formula in (
+            r"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \tag{1}", r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}", r"\left\langle \psi \middle| \hat{H} \right\rangle",
+            r"\begin{cases} 1 & \text{if } x > 0 \\ 0 & \text{otherwise} \end{cases}", r"\mathcal{L} = \bigoplus_{i\in I} \mathbb{R}^{n_i}", r"\xrightarrow{\Delta} \operatorname{tr} A",
+            r"\ce{2H2 + O2 -> 2H2O}", r"\begin{array}{r|cc} a & b & c \\ \hline d & e & f \end{array}", r"\underbrace{a+\cdots+a}_{n} \le \lVert x \rVert", r"50\%\ \text{of } \alpha"))
+        made, left = self.build(text + "\n", "latex")
+        self.assertEqual(left, {})
+
+    @PANDOC
+    def test_a_citation_command_is_named(self):
+        for text in (r"A \cite{k} b", r"A \citep[p. 3]{k} b", r"A \footnote{\cite{k}} b"):
+            with self.subTest(text):
+                made, left = self.build(text + "\n")
+                self.assertTrue({"citations", "latex"} & set(left), left)
+                self.assertIn("k", made)
+
+    @PANDOC
+    def test_html_table_keeps_its_words(self):
+        made, left = self.build("""<table><caption>Top <b>bold</b></caption>
+<tr><th>Name</th><th>Two &amp; three</th></tr>
+<tr><td>plain words</td><td>
+
+*marked* words
+
+</td></tr>
+<tr><td><pre>code kept</pre></td><td><table><tr><td>inner one</td></tr></table></td></tr>
+</table>
+after the table
+
+end
+""")
+        for words in ("Top", "bold", "Name", "Two &amp; three", "plain words", "<em>marked</em> words", "code", "kept", "inner one", "after the table", "end"):
+            self.assertIn(words, made)
+
+    @PANDOC
+    def test_no_address_in_disguise(self):
+        made, _ = self.build('<a href="java&#9;script:alert(1)">one</a> <a href="&#1;javascript:alert(1)">two</a> <a href="https://a.example/?b=1&amp;c=2">three</a>\n')
+        self.assertNotIn("script:", made)
+        self.assertIn('href="https://a.example/?b=1&amp;c=2"', made)
+
+    @PANDOC
+    def test_front_matter_as_written(self):
+        made, _ = self.build("---\ntitle: 12:30\nauthor: No\ndate: 010\n---\n\ntext\n", "latex")
+        for said in ("12:30", "No", "010"):
+            self.assertIn(said, made)
+
+    @PANDOC
+    def test_deep_and_many(self):
+        self.build("a <b>" * 4000 + "\n")
+        home, left = self.top / "in", self.top / "made" / "left.json"
+        (home / "doc.md").write_text(">" * 900 + " a\n", encoding="utf-8")
+        env = {**os.environ, "PDFMD_NO_PROMPT": "1", "PDFMD_CONFIG": "off", "PDFMD_OUTSIDE": str(left)}
+        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), "-t", "html", f"--out={self.top / 'made' / 'deep.html'}", str(home / "doc.md")], env=env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+        self.assertNotIn("Traceback", done.stdout)
+
+    @PANDOC
+    def test_a_drawing_that_cannot_be_closed_is_left_out(self):
+        drawing = b'<!DOCTYPE svg [<!ENTITY e SYSTEM "file:///s">]><svg xmlns="http://www.w3.org/2000/svg"><text>&e;</text></svg>'
+        made, left = self.build(f"![words](data:image/svg+xml;base64,{base64.b64encode(drawing).decode()})\n")
+        self.assertIn("words", made)
+        self.assertEqual(left, {"missing": ["data:"]})
+
+    def test_a_drawing_with_a_style_that_loads(self):
+        from pdfmd_routing.linked import _content
+
+        head = b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg">'
+        for inner in (b"<style>@font-face{src:url('http://a.example/f')}</style>", b"<style><![CDATA[@import 'file:///s.css';]]></style>", b"<s:style>a{fill:u\\72l(x)}</s:style>",
+                      b"<rect style=\"fill:url('file:///s.svg#a')\"/>", b'<rect filter="url(http://a.example/s.svg#x)"/>', b'<g xml:base="file:///x/"><use href="#a"/></g>'):
+            with self.subTest(inner):
+                made = _content(head + inner + b"</svg>")[0]
+                self.assertTrue(made)
+                self.assertNotRegex(made, rb"example|file:|\\")
+        self.assertNotIn(b"s.css", _content(b'<?xml version="1.0"?><?xml-stylesheet href="s.css"?>' + head + b"</svg>")[0])
+        self.assertEqual(_content(b'<!DOCTYPE svg [<!ENTITY e SYSTEM "file:///s">]>' + head + b"<text>&e;</text></svg>")[0], b"")
+        kept = head + b"<style>a{fill:url(#g);stroke:red}</style><rect fill=\"url('#g')\" style=\"filter:url(#h)\"/></svg>"
+        self.assertEqual(_content(kept)[0], kept)
 
     @PANDOC
     def test_ordinary_text_stays(self):
@@ -246,7 +348,8 @@ class Api(Folder):
                 self.assertEqual(self.take(name)[1]["code"], "name")
         self.assertEqual(self.take("a.pdf")[1]["code"], "kind")
         ident = self.take("a.md")[1]["id"]
-        for name, code in (("../b.png", "name"), ("img/../../b.png", "name"), (".b.png", "name"), ("b.lua", "kind"), ("a.md", "kind"), ("x.eps", "kind")):
+        self.assertEqual(self.take("img/c.png", PNG, ident)[0], 201)
+        for name, code in (("img/c.png/d.png", "name"), ("../b.png", "name"), ("img/../../b.png", "name"), (".b.png", "name"), ("b.lua", "kind"), ("a.md", "kind"), ("x.eps", "kind")):
             with self.subTest(name):
                 self.assertEqual(self.take(name, PNG, ident)[1]["code"], code)
         self.assertEqual(self.take("b.png", PNG, "../../x")[1]["code"], "no_outside")
@@ -263,6 +366,22 @@ class Api(Folder):
         self.assertEqual(self.take("b.md")[1]["code"], "outside_off")
         self.core.outside_files = self.core.outside_bytes = None
         self.assertEqual(self.take("b.md", b"x" * 5000)[0], 201)
+
+    def test_the_limits_are_settings(self):
+        from unittest.mock import patch
+
+        from pdfmd_serve import commands
+        import pdfmd
+
+        self.addCleanup(os.chdir, Path.cwd())
+        project = self.top / "another"
+        project.mkdir()
+        for said, files, size in (({}, 500, 500 * 1024 * 1024), ({"serve-outside-files": 3, "serve-outside-mb": 2}, 3, 2 * 1024 * 1024),
+                                  ({"serve-outside-files": -1, "serve-outside-mb": 0}, None, 0)):
+            with self.subTest(said), patch.object(pdfmd, "config_options", return_value=said):
+                studio = commands.serve_core(project)
+                self.addCleanup(studio.close)
+                self.assertEqual((studio.outside_files, studio.outside_bytes), (files, size))
 
     def test_build_request(self):
         ident = self.take("a.md")[1]["id"]
@@ -322,6 +441,12 @@ class Api(Folder):
             self.assertEqual((names[0], len(names)), ("a.tex", 2))
             self.assertIn(names[1].encode(), archive.read("a.tex"))
             self.assertEqual(archive.read(names[1]), PNG)
+        # a second download does not write into the first one, which is still on its way
+        address = f"/api/result?id={answer['result']['id']}&zip=1"
+        first = self.ask("GET", address)[1]
+        self.assertEqual(self.bytes_of(address), ("a.zip", data))
+        with first.file:
+            self.assertEqual(first.file.read(), data)
 
     @PANDOC
     def test_failure_names_no_place(self):
