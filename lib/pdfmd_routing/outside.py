@@ -348,11 +348,12 @@ def _joined(value):
                 last += 1
                 end = max(end, ends.get(last, last))
                 cells.take(value[last])
-            if not cells.depth:
-                cells.turn(cells.made)
-                made += _joined(cells.made)
-                at = last + 1
-                continue
+            if cells.depth:                         # the last of them stays open: it ends here, and what follows stands behind it
+                cells.turn(cells.made).append({"t": "Pieces", "c": [cells.rows, cells.caption]})
+            cells.turn(cells.made)
+            made += _joined(cells.made)
+            at = last + 1
+            continue
         made.append(_joined(node))
         at += 1
     return made

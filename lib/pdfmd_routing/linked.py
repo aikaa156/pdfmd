@@ -66,7 +66,7 @@ RASTER = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\0",
 SVG = re.compile(rb"(?i)<(?:[^\s<>/:\"'=]+:)?svg[\s>/]|<!doctype\s+svg")
 # How the pictures that hold only points begin; what is neither one of these nor a drawing that can be read is no picture from a stranger
 POINTS = (*RASTER, b"BM", b"\0\0\1\0")
-OWN_PART = re.compile(r"""(?i)url\(\s*(?:"#[^"()\\]*"|'#[^'()\\]*'|#[^"'()\\\s]*|(["']?)data:(?:font/|application/(?:x-)?font)[\w.+;=-]*,[A-Za-z0-9+/=%\s]*\1)\s*\)""")
+OWN_PART = re.compile(r"""(?i)url\(\s*(?:"#[\w.:-]*"|'#[\w.:-]*'|#[\w.:-]*|(["']?)data:(?:font/|application/(?:x-)?font)[\w.+;=-]*,[A-Za-z0-9+/=%\s]*\1)\s*\)""")
 # What stands in a style sheet as words, and the rules that may go without the rest: a font or a sheet that is loaded
 CSS_WORDS = re.compile(r"""/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'""", re.S)
 CSS_RULE = re.compile(r"""(?i)@import(?:[^;{}"'/]|"[^"\\\n]*"|'[^'\\\n]*')*;|@font-face\s*\{(?:[^{}"'/]|"[^"\\\n]*"|'[^'\\\n]*'|/(?!\*))*\}""")
@@ -301,12 +301,13 @@ def _data(name: str, depth: int, left: list[str]) -> str:
     """A `data:` name with what it holds closed; empty when that cannot be read."""
     head, _, body = name.strip().partition(",")
     try:
-        before = base64.b64decode(unquote(body)) if head.lower().endswith(";base64") else unquote_to_bytes(body)
+        coded = head.lower().endswith(";base64")
+        before = base64.b64decode("".join(unquote(body).split()), validate=True) if coded else unquote_to_bytes(body)
         after, more = _content(before, depth + 1)
     except ValueError:
         return ""
     left += more
-    return name if after == before else f"{head.split(';')[0]};base64,{base64.b64encode(after).decode('ascii')}"
+    return name if after == before and (not coded or head.endswith(";base64")) else f"{head.split(';')[0]};base64,{base64.b64encode(after).decode('ascii')}"
 
 
 def page_closed(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
@@ -333,10 +334,10 @@ def _inside(name: str, members: frozenset = frozenset(), folder: str = "") -> bo
     return full in members or any(member.startswith(full + "/") for member in members)
 
 
-def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0, *, drawing: bool = False) -> tuple[bytes, list[str]]:
+def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "", depth: int = 0) -> tuple[bytes, list[str]]:
     """OpenDocument's XML or an SVG picture without the names of files outside, in its style sheets too. The target of a link that a reader
     follows stays."""
-    left, picture = [], drawing or SVG.search(data.replace(b"\0", b"")) is not None
+    left, picture = [], SVG.search(data.replace(b"\0", b"")) is not None
 
     def drawn(name, attributes):
         new = dict(attributes)
@@ -366,6 +367,7 @@ def markup_closed(data: bytes, members: frozenset = frozenset(), folder: str = "
 
     def harmless(text):
         """The same for a whole sheet, where words and comments may say what they like; an escape anywhere else spells a word in another way."""
+        text = re.sub(r"\r\n?|\f", "\n", text)              # each of them ends a line, and with it a word in quotes
         bare = CSS_WORDS.sub("", OWN_PART.sub("", text))
         return quiet(bare) and not re.search(r"""["'\\]|/\*""", bare) and not re.search(r"""(?i)@import|url\(\s*["']|\b(?:src|image|image-set)\s*\(""", OWN_PART.sub("", text))
 
@@ -412,10 +414,10 @@ def _content(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
     return data, []
 
 
-def only_picture(data: bytes) -> tuple[bytes, list[str]]:
-    """A picture from a stranger's file: one made of points as it is, a drawing closed, and empty when it is neither. `_content` lets through what
-    it does not know, because an office file holds many kinds; here nothing passes that this does not know."""
-    if data.startswith(POINTS) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP") or data[4:8] == b"ftyp":
+def only_picture(data: bytes, depth: int = 0) -> tuple[bytes, list[str]]:
+    """A picture from a stranger's file: one made of points as it is, a drawing written anew (`drawing.py`), and empty when it is neither.
+    `_content` lets through what it does not know, because an office file holds many kinds; here nothing passes that this does not know."""
+    if data.startswith(POINTS) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP") or (data[:2] == b"\0\0" and data[4:8] == b"ftyp"):
         return data, []
     if data[:2] == b"\x1f\x8b":
         unpacker = zlib.decompressobj(31)
@@ -425,10 +427,10 @@ def only_picture(data: bytes) -> tuple[bytes, list[str]]:
             return b"", []
         if unpacker.unconsumed_tail:
             return b"", []
-    if _root(data) != "svg":
-        return b"", []
+    from .drawing import drawn_anew
+
     try:
-        return markup_closed(data, drawing=True)
+        return drawn_anew(_utf8(data), depth)
     except (expat.ExpatError, AttributeError, ValueError, LookupError):
         return b"", []
 

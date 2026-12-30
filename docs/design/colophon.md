@@ -1201,8 +1201,10 @@ How the server keeps the rule that nothing else is read (3.36.108):
   columns and the body of a definition, where TeX runs a command. Signs that write a command in another way (`^^`, a comment) do not pass; a straight quote becomes a curly one.
   What passes is written for Typst once, and the text of that is checked: strings that end where they seem to, no code but Pandoc's own. Pandoc 3.1.3 writes a backslash and a quote into Typst's
   text as they are, and what follows would run.
-- A picture is one of points that is known by its first bytes, or a drawing (SVG) that can be read; anything else is no picture. A drawing loses the styles, fonts, base addresses and style sheets
-  that name another file (`left_out.drawings`); one that takes a part from another file, or declares attributes for its tags, is left out.
+- A picture is one of points that is known by its first bytes, or a drawing (SVG) that can be read; anything else is no picture. A drawing is written anew too (`lib/pdfmd_routing/drawing.py`, 3.36.113),
+  from known elements, attributes and values that cannot name a file; a check of the original was got round three times, because each program reads styles a little differently. What would have
+  loaded something is named in `left_out.drawings`. One that takes a part from another file, or declares attributes for its tags, is left out. 123 drawings by many programs look the same to
+  the pixel with librsvg. Left: text that a drawing holds as a web page (`foreignObject`, Mermaid's labels in a flowchart) is lost, and named.
 - Measured 2026-12-30, by the files' access times: 65 ways to name another file, before: 26 of 130 builds for HTML and Typst read one. With the repairs of 3.36.109: none of
   390 (LaTeX, LuaLaTeX, XeLaTeX, the usual program, HTML, Word), none of 260 with Pandoc 3.1.3 (LaTeX, Typst, HTML, the usual program), and none of 56 with 8 drawings in 7 formats.
 - Not kept: pdfmd's own syntax in such a file (`calc`, `csv`, diagrams, embeds, citations). It stands as written.

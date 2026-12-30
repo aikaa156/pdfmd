@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 import zipfile
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,6 +177,8 @@ end
         nodes = [{"t": "RawBlock", "c": ["html", "<table>"]}, {"t": "Para", "c": []}] * 5000
         begun = time.monotonic()
         self.assertEqual(_joined(nodes), nodes)
+        chain = [{"t": "RawBlock", "c": ["html", "<table><tr><td>"]}] + [{"t": "Para", "c": []}, {"t": "RawBlock", "c": ["html", "</td></tr></table><table><tr><td>"]}] * 5000
+        self.assertEqual([node["t"] for node in _joined(chain)], ["Pieces"] * 5001)
         self.assertLess(time.monotonic() - begun, 10)
 
     @PANDOC
@@ -270,6 +273,49 @@ end
                 + base64.b64encode(f"<svg {name}><image {at}/></svg>".encode()).decode() + "</o:binary-data></o:x>").encode()
         inner = re.search(rb"<style/>([^<]*)<", _content(held)[0] + b"<")
         self.assertNotIn(b"s.png", base64.b64decode(inner[1]) if inner else b"")
+
+    def test_a_drawing_is_written_anew(self):
+        """What a second and a third review got through a check of the original."""
+        from urllib.parse import quote
+
+        from pdfmd_routing.linked import only_picture
+
+        name = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
+        load = '<image href="file:///s.png"/><image xlink:href="http://a.example/s.png"/>'
+        bad = f"<svg {name}>{load}</svg>"
+        nested = [f"data:image/svg+xml;{word},{quote(bad + '<!--' + 'A' * n + '-->')}" for word in ("BASE64", "base64", "utf8") for n in range(4)]
+        nested += ["data:image/svg+xml;base64," + base64.b64encode(bad.encode()).decode(), "data:image/png;base64," + base64.b64encode(bad.encode()).decode()]
+        styles = ('.a{x:"\r} @font-face{font-family:q;src:url(file:///s.txt)} text{font-family:q} .b{x:"}', """/* url("# */ @import 'http://a.example/x'; /* ") */""", "a{fill:u\\72l(file:///s)}",
+                  "@media all{a{fill:url(file:///s)}}", "a{--x:url(file:///s);fill:var(--x)}", "a{background:image-set('file:///s' 1x)}", "a{x:'} b{fill:url(file:///s)} c{x:'}", "<!-- @import 'file:///s'; -->",
+                  "@import url(file:///s);", "@font-face{src:local(x),url(file:///s)}", "@font-face{src:url(data:font/woff;base64,AA==),url(file:///s)}")
+        texts = ["<!--ftyp-->" + bad, "\ufeff<!--ftyp-->" + bad, *(f'<svg {name}><image href="{escape(said)}"/></svg>' for said in nested), *(f"<svg {name}><style>{escape(said)}</style></svg>" for said in styles),
+                 *(f'<svg {name}><g style="{escape(said, quote=True)}" fill="url(file:///s)" onload="x" filter="u\\72l(file:///s)"/></svg>' for said in ("fill:url(file:///s)", "fill:src('file:///s')")),
+                 f'<svg {name}><script href="file:///s"/><foreignObject><img xmlns="http://www.w3.org/1999/xhtml" src="file:///s"/></foreignObject><use href="file:///s#a"/><a href="file:///s"><rect/></a></svg>',
+                 f'<svg {name} xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="file:///s"/><animate attributeName="href" to="file:///s"/><set attributeName="href" to="file:///s"/></svg>',
+                 f'<?xml-stylesheet href="file:///s"?><svg {name} xml:base="file:///"><metadata>file:///s</metadata></svg>']
+        for text in texts:
+            for encoding in ("utf-8", "utf-16"):
+                with self.subTest(text[:200], encoding=encoding):
+                    made = only_picture(text.encode(encoding))[0].decode("utf-8")
+                    for inner in re.findall(r"data:[^,]*;base64,([^\")]*)", made):
+                        made += base64.b64decode(inner).decode("latin-1")
+                    self.assertNotRegex(made, r"file:|example|script|onload|\\\\")
+        self.assertEqual(only_picture(b"<html/>"), (b"", []))
+
+    def test_a_drawing_keeps_what_it_shows(self):
+        from pdfmd_routing.linked import only_picture
+
+        png = "data:image/png;base64," + base64.b64encode(PNG).decode()
+        text = ('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9"><style><![CDATA[[data-look="neo"].n{x:1}.a > .b, #c{fill:rgb(1,2,3);stroke:url("#g")}'
+                "@media print{.a{fill:red}}@font-face{font-family:'Q R';src:url(data:font/woff2;base64,AAAA) format('woff2')}]]></style>"
+                f'<defs><linearGradient id="g"/></defs><g class="a" clip-path="url(#k)" style="fill:none;font-family:\'A B\', serif"><text x="1" xml:space="preserve">x &amp; y</text>'
+                f'<use xlink:href="#g"/><image width="1" xlink:href="{png}"/></g><a href="https://a.example/"><rect id="image(1)" width="3"/></a></svg>')
+        made, left = only_picture(text.encode())
+        for said in ('[data-look="neo"].n{x:1}', ".a > .b, #c{".replace(">", "&gt;"), "fill:rgb(1,2,3)", 'stroke:url("#g")', '@font-face{font-family:"Q R";src:url(data:font/woff2;base64,AAAA)}', 'clip-path="url(#k)"', "font-family:'A B', serif".replace("'", "&#x27;"),
+                     'xml:space="preserve">x &amp; y</text>', 'xlink:href="#g"', png, '<rect id="image(1)" width="3">'.replace(' id="image(1)"', "")):
+            with self.subTest(said):
+                self.assertIn(said, made.decode())
+        self.assertNotIn(b"red", made)
 
     def test_a_style_sheet_loses_only_what_loads(self):
         from pdfmd_routing.linked import _content

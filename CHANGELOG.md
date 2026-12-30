@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.113 — 2026-12-30
+
+Pre-edit state: commit `b2d3092b`.
+
+**Files from outside the project: drawings are written anew.** A third review got a file
+read, and an address asked for, through a drawing (SVG) in a stranger's text in three new
+ways: a comment that made it look like a photo, a picture inside the drawing that the
+drawing program decodes differently, and a line end inside a word in quotes. A check of
+the original will always read some style differently than one of the programs that show it.
+
+- `lib/pdfmd_routing/drawing.py` (new) reads the drawing and writes another one: known
+  elements and attributes, values that cannot name a file, simple style rules, fonts and
+  pictures that the drawing holds itself, decoded, looked at and encoded again. Links in it
+  become plain parts. What would have loaded something is named, as `drawings`.
+- The drawings in office files are still checked, not written anew (`linked.py`): the line
+  ends, the names of own parts and the decoding are repaired there as well.
+- A chain of HTML tables whose last one is never closed took a minute, now a second; the
+  tables before it stay tables.
+
+Compared, before and after, with librsvg: 119 drawings of many programs found on a Mac,
+and new ones by Graphviz, D2, Matplotlib and Mermaid: all the same to the pixel. The
+labels of Mermaid's flowcharts are a web page inside the drawing (`foreignObject`), which
+librsvg does not show and a browser does; such text is lost and named. Tests:
+tests/test_outside.py (36, two of them new). Not verified: Windows and Linux, drawings by
+Inkscape and draw.io beyond those found.
+
 ## v3.36.112 — 2026-12-30
 
 Pre-edit state: commit `0f1a4826`.
