@@ -93,6 +93,9 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvPages,.cvHold { grid-row:3; }
 .cvBar { grid-row:4; }
 .cvLinked span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvRefused { flex-direction:column; align-items:flex-start; gap:2px; color:var(--fg); }
+.cvRefused span { white-space:normal; overflow-wrap:anywhere; }
+.cvRefused[hidden] { display:none; }
 .cvHead { position:relative; }
 .cvHead .cvStatus { max-width:35%; }
 .cvViews:not([hidden]) { display:flex; border-radius:9px; padding:2px; background:var(--hover); position:absolute; left:50%; transform:translateX(-50%); }

@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.127b — 2026-12-30 — Colophon 0.7.24
+
+Pre-edit state: commit `a4a41f1a`.
+
+**Colophon: Convert names a file that it cannot take.** A PDF that was dropped on Convert
+changed nothing on the page but a grey line at the top, cut off after the third word, which did
+not name it. Beside a file that Convert takes it was left out without a word. Such files are
+named now, with what Convert takes, in a line over the whole width; a refusal by the server
+(too large, a protected archive) stands there too. The line goes with the next files.
+
+Tests: `--outside` of the browser scenarios drops a PDF alone, a spreadsheet beside a Markdown
+file, and a good file after them.
+
 ## v3.36.127a — 2026-12-30 — Colophon 0.7.23
 
 Pre-edit state: commit `fca9a985`.

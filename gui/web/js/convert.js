@@ -310,6 +310,15 @@
       places.replaceChildren(says, button("cvAction", w.keepMore, () => askPlaces(kept.limit)));
     }
     places.hidden = true;
+    // What was dropped or chosen and did not come in, by name: nothing else on the page changes then, so it is said over its whole width.
+    const refused = el("div", "cvLinked cvRefused");
+    refused.setAttribute("role", "alert"); refused.hidden = true;
+    function sayRefused(names, errors) {
+      const all = [...new Set(names)], lines = [...errors];
+      if (all.length) lines.unshift(w.unsupported.replace("{names}", () => all.slice(0, 3).join(", ") + (all.length > 3 ? " …" : "")));
+      refused.hidden = !lines.length; refused.title = all.length > 3 ? all.join("\n") : "";
+      refused.replaceChildren(...lines.map(line => el("span", "", line)));
+    }
     function askPlaces(limit) {
       const input = el("input", ""), said = el("p", "cvError");
       input.type = "number"; input.min = input.step = 1; input.value = limit * 2;
@@ -552,12 +561,15 @@
     const browse = button("cvAction", w.chooseFiles, () => picker.click());
     async function take(input, target) {
       if (running || building) return;
-      const added = [], errors = [];
+      const added = [], errors = [], left = [];
+      sayRefused([], []);
       tab.inert = true;
       try {
         const entries = await input;
         const documents = entries.filter(({ path }) => archive(path) || choices(ctx.formats, path).length);
         const pictures = entries.filter(({ path }) => picture(path));
+        // A folder brings much that nobody chose; only what was given by itself is named.
+        left.push(...entries.filter(entry => !documents.includes(entry) && !pictures.includes(entry) && !entry.path.includes("/")).map(({ path }) => path));
         async function attach(key, prefix, missing) {
           let count = 0;
           for (const { file, path } of pictures) {
@@ -588,11 +600,11 @@
             else if (count) await run(answer.format, false, [key]);
             used += count;
           }
-          if (!used && !errors.length) errors.push(w.unsupported);
+          if (!used && !errors.length) left.splice(0, left.length, ...entries.map(({ path }) => path));
         }
         if (added.length) showFiles([...new Set([...files, ...added])], added);
-        if (errors.length) status.textContent = status.title = errors.join(" · ");
-      } catch (e) { status.textContent = e.message; }
+        sayRefused(left, errors);
+      } catch (e) { sayRefused([], [e.message]); }
       finally { tab.inert = false; }
     }
     picker.onchange = () => { take(Array.from(picker.files, file => ({ file, path: file.name }))); picker.value = ""; };
@@ -612,7 +624,7 @@
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
-    tab.prepend(head, el("div", "cvNotes", note, places));
+    tab.prepend(head, el("div", "cvNotes", refused, note, places));
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
     const chosen = new Set(), items = new Map(), results = new Map();

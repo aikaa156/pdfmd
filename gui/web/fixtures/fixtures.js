@@ -4823,7 +4823,7 @@ window.FIXTURES = {
     "download": "Download",
     "saveProject": "Save into the Project",
     "dropPictures": "Drop missing pictures here",
-    "unsupported": "Choose Markdown, MDZip, Word, OpenDocument or Rich Text files.",
+    "unsupported": "Not added: {names}. Convert takes Markdown, MDZip, Word, OpenDocument and Rich Text files.",
     "omitted": {
      "archive": "Archive files left out",
      "missing": "Missing pictures",

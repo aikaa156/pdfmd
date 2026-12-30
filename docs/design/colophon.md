@@ -1249,6 +1249,7 @@ Partly built: the page and the server take an `.mdz` from outside, and Windows k
   pictures that it names beside or below it in the archive, and a Download. No settings file of the archive is read, and the archive is never changed. What stayed behind is named. Pictures dropped separately cannot be
   added. Whoever wants the project's own look opens it in Colophon.
 - The server reads it with pdfmd's own MDZip reader, its limits and its rule for the main document (`lib/pdfmd_serve/outside_mdz.py`); nothing but that text and those pictures reaches the disk. A refusal names the archive, also in a mixed selection.
+  Every file that was dropped or chosen and that Convert cannot take is named in a line over the whole page, alone or beside one that it takes; of a folder only when nothing in it could be taken (Colophon 0.7.24).
   Its pictures go by their exact names: another one of the same last name, or `A.png` for `a.png`, never stands in (a picture that was dropped by itself is still found by its last name). It takes the two ways of packing that
   MDZip names, stored and deflated. Of the manifest only the choice of the main document counts: a title, a language or an author that stands there alone is not taken over.
 - For files from the Explorer the Windows app asks the archive server whether the document is protected. If it is, or the server cannot confirm editing is allowed, another editable Studio takes the selection, or a fresh untitled window opens.
