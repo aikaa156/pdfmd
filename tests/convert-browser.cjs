@@ -128,9 +128,12 @@ if(process.argv.includes('--outside')){
   const choose=tab.getByRole('button',{name:/Choose Files/});
   assert.equal(await choose.count(),1,'Convert must offer a system file picker');
   const [picker]=await Promise.all([page.waitForEvent('filechooser'),choose.click()]);
-  await picker.setFiles({name:'report.md',mimeType:'text/markdown',buffer:Buffer.from('# Outside only')});
+  await picker.setFiles([{name:'report.md',mimeType:'text/markdown',buffer:Buffer.from('# Outside only')},
+    ...['Notes.mdz','Отчёт.MDZ'].map(name=>({name,mimeType:'application/zip',buffer:Buffer.from('unread')}))]);
   const outside=tab.locator('.cvItem').filter({hasText:'Outside the project'});
   await outside.waitFor();
+  const skipped=await tab.locator('.cvStatus').innerText();
+  assert.ok(skipped.includes('Notes.mdz') && skipped.includes('Отчёт.MDZ'),skipped);
   assert.equal(await tab.locator('.cvItem').count(),2);
   assert.match(await outside.innerText(),/report.md/);
   assert.equal(await outside.locator('.cvPaper').getAttribute('aria-pressed'),'true','New outside files must be the only targets until project files are selected');
