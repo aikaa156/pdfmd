@@ -321,3 +321,15 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .ptTools button:nth-child(2) i { transform:rotate(-5deg); }
 .ptTools button:focus-visible { outline:2px solid var(--accent); }
 .ptPaper canvas { max-height:100%; object-fit:contain; }
+
+.ptFold { position:relative; display:grid; padding:6px; gap:7px; color:var(--dim); }
+.ptFold .ptPaper { background:var(--raised); box-shadow:0 -4px var(--line),0 -7px var(--raised); }
+.ptMiddle { position:absolute; top:43%; left:50%; transform:translate(-50%,-50%); white-space:nowrap;
+  background:var(--fg); color:var(--bg); border-radius:20px; padding:5px 9px; font-size:12px; }
+.ptFold:hover,.ptOptions button[aria-pressed=true] { background:var(--active); }
+.ptOptions { align-items:center; overflow:auto; }
+.ptOptions label { display:grid; gap:6px; font-size:12px; }
+.ptOptions input { width:clamp(90px,15cqw,162px); padding:7px; border:1px solid var(--line); border-radius:6px; }
+.ptOptions input[aria-invalid=true] { border-color:var(--bad); }
+.ptOptions button { height:80px; }
+.ptOptions button[hidden] { display:none; }

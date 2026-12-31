@@ -1,6 +1,17 @@
 # PDF table: split and long documents
 
-Commits: pending.
+Commits: 1ada8774 and the table changes.
+
+Split previews replace one another. One Undo restores the unsplit trays.
+Long trays show the first three pages, a fold and the last page. Click
+the fold or press Enter to expand it. Thumbnails near the viewport render
+on demand. In PDF settings, pdfFoldAfter defaults to 12 and zero disables
+folding. The reader uses the default.
+
+In Edge the test opens a folded 36-page PDF, changes the interval, rejects
+a gap, previews ranges, undoes a chapter split and saves seven downloads.
+Large scanned PDFs and installed Windows saves still need a trial. Undo
+removes unchanged project outputs and leaves the folder in place.
 
 Split at top-level bookmarks, after a chosen number of pages or by
 consecutive ranges. Pages before the first bookmark form Start. In a

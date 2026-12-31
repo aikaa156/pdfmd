@@ -119,6 +119,7 @@
     { key: "tableAskCells", kind: "number", default: "10000", tab: "Editor", help: "Insert Table asks before it puts in more cells than this (0 = never)" },
     { key: "fileIcons", kind: "choice", choices: ["colour", "plain", "page", "simple"], default: "colour", tab: "Editor", help: "the icons of the file list: colour = a mark for each type of file, in the colour of its group (color.fileText and so on); plain = the same marks in grey; page = the mark on a small sheet; simple = a sheet for most files" },
     { key: "convertLayout", kind: "choice", choices: ["names", "cards"], default: "names", tab: "Editor", help: "show the formats in Convert as names or cards" },
+    { key: "pdfFoldAfter", kind: "number", default: "12", tab: "PDF", help: "fold longer PDF trays after this many pages (0 shows all pages)" },
     { key: "convertMost", kind: "number", default: "2", tab: "Editor", help: "how many frequently used formats follow the stars in Convert (0 hides them)" },
     { key: "tabNameMin", kind: "number", default: "10", tab: "Editor", help: "when the tabs do not fit, the long names of those behind are cut, down to about this many characters, before the row is scrolled (0 = names are never cut); the tab in front keeps its whole name" },
     { key: "tellUpdates", kind: "flag", default: "1", tab: "Editor", help: "1 = the status bar says when GitHub has a page for a newer version, with a link to it; after an answer it is not asked again for a day, nothing is installed (0 = never asked)" },

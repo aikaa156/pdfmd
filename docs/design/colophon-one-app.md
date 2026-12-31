@@ -83,7 +83,8 @@ The tray writer is in `pdfmd_trays`. The table is in Convert. The reader opens t
 - Studio: `POST /api/pdf-trays` takes `{"trays": [[["chapter.pdf", 0, 90]]]}`. Each triple names a project PDF, a zero-based page and a clockwise turn in degrees. It returns `warnings` and `checked` without writing. Show the warnings about lost tags and invalid signatures before Save. Send the same request with `save: true` and that `checked` value. A changed selection or file requires a new check.
 - `outputs` are project names. `undo` holds the receipts where a bin is available. A partial write reports both lists for the PDFs already saved. Neither a destination path nor an overwrite flag comes from the page.
 - Split applies to selected trays or all trays. Ranges such as 1-3, 4, 5-8 must cover each tray in order. Chapter names are titles only. The server derives safe numbered names and chooses a fresh folder for project files.
-- Every page of the dropped PDFs is shown; one tray is one PDF. A button between two trays merges them, scissors between two pages split there, pages can be dragged. Turn, Take Out, New PDF, Save and Undo.
+- The table folds trays longer than pdfFoldAfter (default 12, zero disables it). The fold opens with Enter or a click. Only nearby thumbnails render.
+- Every page of the dropped PDFs is available; one tray is one PDF. A button between two trays merges them, scissors between two pages split there, pages can be dragged. Turn, Take Out, New PDF, Save and Undo.
 - Nothing is written before Save, the originals are never changed, results lie beside them. The reader's page list has the small part of it, with the same calls.
 - pypdf does this part, which pdfmd brings already. Known traps, each a test:
   - `remove_page` and `add_page` leave a page that was taken out inside the file. Append the wanted pages only, and check that the text is gone.

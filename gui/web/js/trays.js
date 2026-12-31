@@ -158,11 +158,20 @@
       return b;
     }
     const merge = control(words.merge, "⇥⇤", model.merge);
+    const expanded = new WeakSet();
+    const options = splitOptions({ model, docs, tools, words, draw, button, el, save, message });
+    const split = button("ptSplit", words.split, options.open);
+    const scissors = el("i", "", "✂");
+    scissors.setAttribute("aria-hidden", "true");
+    split.prepend(scissors);
+    stage.addEventListener("click", options.finish, true);
+    stage.addEventListener("dragstart", options.finish, true);
+    stage.addEventListener("keydown", options.finish, true);
     const turn = control(words.turn, "↻", model.turn);
     const remove = control(words.out, "−", model.remove);
     const own = control(words.own, "↗", model.extract);
     const caption = el("small", "");
-    tools.append(el("div", "", el("small", "", words.all), merge), el("div", "", caption, turn, remove, own));
+    tools.append(el("div", "", el("small", "", words.all), merge, split), el("div", "", caption, turn, remove, own));
     const name = file => docs.get(file).name;
     const label = row => row.length === 1 ? words.one : words.pages.replace("{n}", row.length);
     function update() {
@@ -174,6 +183,7 @@
       save.textContent = count === 1 ? words.saveOne : words.save.replace("{n}", count);
       undo.hidden = !model.canUndo && !receipts.length && !desktopFiles.length;
       reveal.hidden = !desktopFiles.length;
+      split.disabled = !model.affected().some(row => row.length > 1);
       merge.disabled = model.affected().length < 2;
       caption.textContent = model.selected.size ? words.chosen : words.choose;
       turn.disabled = remove.disabled = own.disabled = !model.selected.size;
@@ -192,6 +202,11 @@
       if (!e.altKey) {
         if (target) {
           if (e.shiftKey) { if (!model.selected.size) model.select(p); model.select(target, e); update(); }
+          const row = model.trays.find(r => r.includes(target));
+          if (!stage.querySelector('[data-id="' + target.id + '"]')) {
+            expanded.add(row);
+            draw();
+          }
           stage.querySelector('[data-id="' + target.id + '"]')?.focus();
         }
         return;
@@ -207,6 +222,14 @@
         if (row[to]) step(() => model.move(i, to + (delta > 0 ? 1 : 0)), p.id);
       }
     }
+    const visible = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const paper = entry.target;
+        paper.visible = entry.isIntersecting;
+        if (entry.isIntersecting) paper.preview();
+        else paper.replaceChildren();
+      }
+    }, { root: stage, rootMargin: "300px" });
     function leaf(p, i, j) {
       const b = button("ptPage", String(j + 1), event => { model.select(p, event); update(); });
       b.dataset.id = p.id;
@@ -234,8 +257,11 @@
         e.preventDefault(); e.stopPropagation();
         model.move(i, j + Number(after(e))); b.ondragend(); draw();
       };
+      b.prepend(thumbnail(p));
+      return b;
+    }
+    function thumbnail(p) {
       const paper = el("span", "ptPaper");
-      b.prepend(paper);
       const doc = docs.get(p.file);
       const render = async () => {
         const page = await doc.pdf.getPage(p.index + 1);
@@ -247,17 +273,22 @@
         await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
         return canvas;
       };
-      const id = p.index + ":" + p.turn;
-      if (!doc.images.has(id)) doc.images.set(id, render());
-      doc.images.get(id).then(canvas => { if (paper.isConnected) paper.append(canvas); })
-        .catch(() => { paper.textContent = w.noPreview; });
-      return b;
+      paper.preview = async () => {
+        try {
+          const canvas = await render();
+          if (paper.visible && paper.isConnected) paper.replaceChildren(canvas);
+        } catch { paper.textContent = w.noPreview; }
+      };
+      visible.observe(paper);
+      return paper;
     }
     function draw() {
+      visible.disconnect();
       stage.replaceChildren();
       message(words.count.replace("{n}", model.trays.length).replace("{pages}", model.pages().length));
       if (!model.trays.length) stage.append(el("div", "ptEmpty", el("strong", "", words.drop),
         button("cvAction", w.chooseFiles, () => pick.click())));
+      const numbers = new Map();
       model.trays.forEach((row, i) => {
         const title = el("div", "ptTitle");
         const result = links.get(row);
@@ -267,7 +298,16 @@
           const a = el("a", "cvName", result.name);
           a.href = api.trayDownload(result.id); a.download = result.name; title.append(a);
         } else if (result) title.append(button("cvName", result, () => ctx.open(result)));
-        else title.append(el("strong", "", name(row[0].file)));
+        else {
+          const file = row[0].file, chapter = model.chapter(row);
+          let label = name(file);
+          if (chapter) {
+            numbers.set(file, (numbers.get(file) || 0) + 1);
+            const slug = chapter.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+            label = numbers.get(file) + "-" + (Array.from(slug).slice(0, 48).join("").replace(/-$/, "") || "chapter") + ".pdf";
+          }
+          title.append(el("strong", "", label));
+        }
         title.append(el("small", "", label(row)));
         if (result) title.append(el("small", "ptSaved", words.saved));
         const strip = el("div", "ptStrip");
@@ -277,7 +317,18 @@
           join.title = words.join; join.setAttribute("aria-label", words.join);
           tray.prepend(join);
         }
+        const limit = ctx.foldAfter?.() ?? 12;
+        const folded = limit > 0 && row.length > Math.max(5, limit) && !expanded.has(row);
         row.forEach((p, j) => {
+          if (folded && j >= 3 && j < row.length - 1) {
+            if (j === 3) {
+              const label = words.fold.replace("{start}", "4").replace("{end}", row.length - 1);
+              const fold = button("ptFold", "", () => step(() => expanded.add(row), p.id));
+              fold.append(thumbnail(p), el("span", "ptMiddle", label), el("span", "", words.pages.replace("{n}", row.length - 4)));
+              strip.append(fold);
+            }
+            return;
+          }
           const slot = el("div", "ptSlot", leaf(p, i, j));
           if (j) {
             const cut = button("ptCut", "✂", () => step(() => model.cut(i, j)));
@@ -298,6 +349,7 @@
       finally { busy = view.inert = false; }
     }
     view.add = inputs => locked(async () => {
+      options.finish();
       const pdf = await AppPdf.load();
       const failed = [];
       for (const input of inputs) {
@@ -310,7 +362,8 @@
           if (disposed) { await task.destroy(); return; }
           const file = local ? input : { upload: input.upload || (await api.takeTray(input)).id };
           if (!local) uploads.push(file.upload);
-          docs.set(file, { name: title, pdf: loaded, task, images: new Map() });
+          const chapters = await trayChapters(loaded).catch(() => new Map());
+          docs.set(file, { name: title, pdf: loaded, task, chapters });
           model.add(file, loaded.numPages);
         } catch { failed.push(title); }
       }
@@ -349,9 +402,11 @@
     function write() {
       return locked(async () => {
         const changed = model.trays.filter(model.changed), trays = model.changes();
-        const plan = await api.trays({ trays });
+        options.finish();
+        const chapters = changed.map(row => model.chapter(row) ?? null);
+        const plan = await api.trays({ trays, chapters });
         if (plan.warnings.length && !window.confirm(plan.warnings.map(key => words[key]).join("\n"))) return;
-        const done = await api.trays({ trays, save: true, checked: plan.checked });
+        const done = await api.trays({ trays, chapters, save: true, checked: plan.checked });
         desktopFiles = [];
         const saved = done.downloads || done.outputs;
         const run = crypto.randomUUID();
@@ -373,6 +428,7 @@
       });
     }
     function back() {
+      options.finish();
       if (model.undo()) { draw(); return; }
       return locked(async () => {
         const outcome = receipts.length ? await api.undoExports(receipts) : { moved: [], left: [] };
@@ -393,6 +449,7 @@
       });
     }
     view.dispose = () => {
+      visible.disconnect();
       disposed = true;
       for (const doc of docs.values()) doc.task.destroy().catch(() => {});
       for (const result of links.values()) if (result.key) desktop("release", { key: result.key });

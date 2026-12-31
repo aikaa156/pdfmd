@@ -1194,7 +1194,7 @@
     const labels = S.words.convert;
     const words = S.single ? { ...labels, ...labels.single } : labels;
     return AppConvert.panel({
-      beside,
+      beside, foldAfter: () => num("pdfFoldAfter"),
       api, words, alone: S.alone, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
