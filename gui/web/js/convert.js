@@ -348,9 +348,33 @@
     const beside = ctx.beside;
     function showBeside() {
       const { last } = beside.state;
-      if (!last) { pages.replaceChildren(el("span", "dim", w.pickOne)); return; }
-      pages.replaceChildren(card(last.path, last));
-      status.replaceChildren(el("span", "", w.changedText), button("cvAction", w.again, () => run(last.format)));
+      status.hidden = true;
+      if (!last) {
+        pages.replaceChildren(el("div", "cvPrompt", el("strong", "", w.pickTitle), el("span", "dim", w.pickOne)));
+        return;
+      }
+      const page = card(last.path, last);
+      const row = el("div", "cvMade", link(last.path), el("span", "", w.beside));
+      if (last.undo) row.append(button("cvAction", w.undo, async () => {
+        if (running || beside.occupied(last.path)) return;
+        running = true;
+        try {
+          const { moved, left } = await api.undoExports([last.undo]);
+          if (moved.includes(last.path)) {
+            delete beside.state.last;
+            pages.classList.remove("cvStale");
+            showBeside();
+            await ctx.refresh();
+          } else {
+            status.hidden = false;
+            status.textContent = w.reasons[left[0]?.why] || w.left;
+          }
+        } catch (e) { status.hidden = false; status.textContent = e.message; }
+        finally { running = false; }
+      }));
+      row.append(button("cvAction cvAgain", w.again, () => run(last.format)));
+      page.children[1].replaceWith(row);
+      pages.replaceChildren(page);
       tab.changed();
     }
     tab.changed = () => {
@@ -358,7 +382,10 @@
       if (!last || running) return;
       const changed = last.text !== beside.text();
       pages.classList.toggle("cvStale", changed);
-      status.hidden = !changed;
+      const row = pages.querySelector(".cvMade");
+      if (!row) return;
+      row.querySelector("span").textContent = changed ? w.changedText : w.beside;
+      row.querySelectorAll("button.cvAction").forEach(b => { b.hidden = changed !== b.classList.contains("cvAgain"); });
     };
     async function besideText(f) {
       const { state } = beside, before = beside.text();
@@ -371,7 +398,7 @@
           if (beside.occupied(output)) return { code: "exists" };
           try {
             const receipt = await api.saveResult(result.id, output, token);
-            return { ok: true, outputs: [receipt.file], again: receipt.again };
+            return { ok: true, outputs: [receipt.file], again: receipt.again, undo: receipt.undo };
           } catch (e) {
             if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
             throw e;
@@ -410,7 +437,7 @@
       } catch (e) { status.replaceChildren(e.message); }
       finally {
         running = false; bar.inert = false; chooseFiles.hidden = false;
-        if (beside && status.querySelector("button")) tab.changed();
+        if (beside) tab.changed();
       }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");

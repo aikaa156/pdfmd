@@ -1399,7 +1399,7 @@
   const conversions = new WeakMap();
   function followConversion() {
     const button = $("#viewSeg [data-view=convert]"), current = file();
-    const eligible = current && !current.view && S.exports && isDocument(S.cur) && AppConvert.choices(S.exports, S.cur).length;
+    const eligible = current && !current.view && window.AppConvert && S.exports && isDocument(S.cur) && AppConvert.choices(S.exports, S.cur).length;
     button.hidden = !eligible;
     if (besidePanel && (besidePanel.owner !== current || S.view !== "convert" || !eligible)) {
       besidePanel.dispose();

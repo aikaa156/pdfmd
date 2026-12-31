@@ -248,3 +248,11 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 #convertView .cvStale .cvPaper { opacity:.44; }
 #convertView .cvFormat img { width:52px; height:52px; }
 #convertView .cvPaper { background:var(--raised); }
+
+#convertView .cvPrompt { display:grid; gap:6px; text-align:center; max-width:min(320px,90%); line-height:1.45; }
+#convertView .cvMade { display:flex; gap:6px; align-items:center; justify-content:center; width:min(96cqw,520px); }
+#convertView .cvMade .cvName { min-width:0; padding:0; }
+#convertView .cvMade > span { flex:none; color:var(--dim); }
+#convertView .cvMade .cvAction { flex:none; padding:4px 9px; }
+#convertView .cvPage { grid-template-rows:minmax(0,1fr) 46px 16px; }
+@container (max-width:400px) { #convertView .cvMade > span { display:none; } }

@@ -13,7 +13,7 @@ and an edit made outside Colophon.
 
 # Colophon: Convert beside Live and PDF
 
-Commits: pending.
+Commits: `0b22864f`.
 
 A Markdown document now offers Convert beside Live and PDF. Its formats and
 More come from the existing Convert tab. PDF uses Build. The last result
@@ -22,3 +22,7 @@ belongs to the open text. A change fades it and offers Make It Again.
 Tests: Edge on Windows. Before, no such tab was visible. The check converts a
 text with two occupied names, remakes it, preserves an outside edit, tries a
 narrow window and counts the PDFs after a build.
+
+The saved name opens the result. Undo uses the existing bin checks.
+The Word thumbnail is an approximation from the source. Not tried on the
+Mac or with an installed desktop application.

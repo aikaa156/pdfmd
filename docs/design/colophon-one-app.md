@@ -61,7 +61,7 @@ Windows: built for the Files row of Convert, for selections the window receives 
 - The Mac may ask once for access to Desktop, Documents or Downloads.
 
 ### Convert beside the text
-Not built.
+Built for Markdown in Studio. A receipt for a single result lasts for the server session. A new session or a folder of page pictures uses the next free name. The Word thumbnail is still the approximation from the text.
 - The third tab on the right, with the row of formats and the result's page above it. PDF there does what Build does, so there is one PDF and not two under two names.
 - The text was changed since: the page fades, and Make It Again writes over the file only when Colophon made it and nobody has changed it.
 - Convert as a tab of its own stays for several files, All Formats, the Map and the PDF tools.
