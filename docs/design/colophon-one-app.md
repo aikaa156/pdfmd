@@ -38,7 +38,7 @@ Proposed order; the author changes it at will. The two faults have nothing to do
 ### Actions follow the file in front
 Partly built in the web interface. Word actions, PDF source and file list remain.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
-- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo takes back the pictures of this run too.
+- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo of a saved preview takes back this run's unchanged pictures too, except those used by another saved preview.
 - Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.
 - Files that Colophon cannot open are pale in the list. Which those are comes from the server, not from a list in the page.
 - The trial has no tests, a word of its own in the HTML and a list of endings in the script: a sketch, not a start for the code.

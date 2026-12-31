@@ -453,6 +453,44 @@ class Jobs(unittest.TestCase):
         self.assertEqual(seen, [True])
         self.assertTrue(path.exists())
 
+    def test_undo_word_media(self):
+        from unittest.mock import patch
+        (self.root / "letter.docx").write_bytes(b"original")
+        self.core.shares = Path(self.tmp.name) / "shared"
+        media = self.root / "sub/media"
+        media.mkdir()
+        (media / "old.png").write_bytes(b"old")
+        script = ("import json, sys; from pathlib import Path; p=Path(sys.argv[1]); p.write_bytes(b'![plot](media/chart.png)'); "
+                  "m=p.parent/'media'; m.mkdir(); (m/'old.png').write_bytes(b'old'); (m/'chart.png').write_bytes(b'plot'); "
+                  "(m/'edited.png').write_bytes(b'original'); print(json.dumps(dict(error=None, outputs=[])))")
+        self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
+        result = self.events(self.start("letter.docx", format="markdown", keep=False))[-1][2]["result"]
+
+        def save(name):
+            status, answer, _ = self.ask("POST", "/api/result", {"id": result["id"], "output": "sub/" + name})
+            self.assertEqual(status, 200, answer)
+            return answer["undo"]
+
+        def recycle(path):
+            path.rename(self.root.parent / path.name)
+            return True
+
+        with patch("pdfmd_serve.undo.has_bin", return_value=True), patch("pdfmd_serve.undo.recycle", recycle):
+            first = save("letter.md")
+            (media / "edited.png").write_bytes(b"new")
+            status, answer, _ = self.ask("POST", "/api/undo", {"ids": [first]})
+            self.assertEqual(status, 200)
+            self.assertFalse((media / "chart.png").exists())
+            self.assertEqual((media / "edited.png").read_bytes(), b"new")
+            self.assertEqual((media / "old.png").read_bytes(), b"old")
+            self.assertEqual(answer["left"], [{"file": "sub/media/edited.png", "why": "changed"}])
+            (media / "edited.png").write_bytes(b"original")
+            second = save("second.md")
+            save("third.md")
+            self.ask("POST", "/api/undo", {"ids": [second]})
+            self.assertTrue((media / "chart.png").exists(), "the third export now shares that picture")
+            self.assertEqual((self.root / "letter.docx").read_bytes(), b"original")
+
     def test_undo_results(self):
         from unittest.mock import patch
         result = self.sample_result()

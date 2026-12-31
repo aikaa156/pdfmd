@@ -14,3 +14,14 @@ pixels.
 Windows uses the page menu. Studio also tells the Mac menu bar which commands to
 hide. A stale shortcut cannot invoke them. The state test first got no list and
 now passes, including a return to text. AppKit still needs a check on a Mac.
+
+# Convert: undo the pictures saved with a Word document
+
+Undo used to leave the pictures behind. A saved preview now records which files
+were created exclusively. Undo checks each identity after recycling the output.
+A changed picture, an existing file or one reused by another saved preview stays.
+
+The regression first left chart.png behind. It now passes with a stand-in for
+the bin. Of 98 Windows checks, eight skipped and two Office checks timed out
+(wide table signs and same-format refusal). Both passed on a separate rerun.
+The real bin was not used.
