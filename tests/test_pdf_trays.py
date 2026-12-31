@@ -43,6 +43,27 @@ class Trays(unittest.TestCase):
         self.a.write_bytes(data(document("first", "removed-statement", "last")))
         self.b.write_bytes(data(document("middle")))
 
+    def test_labels_and_removing_document_details(self):
+        from pdfmd_serve import Core
+        source = document("front", "start", "end")
+        source.add_metadata({"/Title": "Private", "/Author": "Someone", "/Creator": "Editor"})
+        self.a.write_bytes(data(source))
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        body = {"trays": [[["a.pdf", i, 0] for i in range(3)]], "save": True}
+        def write(options):
+            return studio.handle("POST", "/api/pdf-trays", dict(body, options=[options]))
+        for bad in [{"labels": ["i"]}, {"labels": [0, 1, 2]}, {"hide": "no"}, {"unexpected": True}]:
+            self.assertEqual(write(bad)[0], 400)
+        status, answer = write({"labels": ["i", "A-1", "A-2"], "hide": True})
+        self.assertEqual(status, 200, answer)
+        raw = (self.root / answer["outputs"][0]).read_bytes()
+        reader = PdfReader(io.BytesIO(raw))
+        self.assertEqual(reader.page_labels, ["i", "A-1", "A-2"])
+        self.assertFalse(reader.metadata)
+        for key in (b"Private", b"Someone", b"Editor"):
+            self.assertNotIn(key, raw)
+
     def test_blank_between_pages_preserves_the_bookmark_target(self):
         from pdfmd_trays import compose
         writer = document("first", "last")
