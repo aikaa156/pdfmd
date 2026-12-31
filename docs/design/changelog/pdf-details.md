@@ -1,6 +1,6 @@
 # PDF table: Page Labels and Hidden Details
 
-Commit: pending.
+Commit: 704188cd.
 
 Choose how many opening pages to label i, ii and so on. The rest start
 at 1 with an optional prefix. The reader shows the labels beside the
