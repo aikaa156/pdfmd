@@ -13,7 +13,7 @@ and an edit made outside Colophon.
 
 # Colophon: Convert beside Live and PDF
 
-Commits: `0b22864f`.
+Commits: `0b22864f`, `7b2ede70`.
 
 A Markdown document now offers Convert beside Live and PDF. Its formats and
 More come from the existing Convert tab. PDF uses Build. The last result
