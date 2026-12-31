@@ -1,6 +1,6 @@
 # PDF table: Blank Page
 
-Commit: pending.
+Commit: 660e0e05.
 
 Blank Page adds a sheet after the last chosen page of each selected tray.
 It uses the visible dimensions and rotation of that page. The sheet can
