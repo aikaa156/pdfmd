@@ -1,0 +1,108 @@
+# Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
+True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; nothing of it is built).
+Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. No step begins without the author's word.
+
+## 1. Current truth (one screen)
+- The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
+- With a PDF, a picture or a Word file in front, Build and Export As work on the main document. The right side stays open and empty. A Word file says "Open it in its own app", although Convert can take it.
+- Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
+- PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
+
+## 2. Decided (2026-12-30 and 31)
+- **Left is what one works on, right is how it looks.** The right side belongs to the file in front, and nothing on the screen acts on another file unseen.
+- **Results go beside the original**, without a project too, under the next free name; Save To changes the place. A browser downloads, as today. This replaces the save panel in colophon.md, "Convert: files from outside the project".
+- **Convert and the PDF tools also work alone:** drop a file, get the result, no project.
+- **Edit as Text** makes a plain `.md` with its pictures in `media/` beside the Word file. No `.mdz` from a single Word file for now.
+- **The PDF tools** stand in Convert, behind a button called PDF, and in the reader's page list.
+- **Android** is a real app (APK) that reads Markdown with Colophon's own small reader. Pandoc comes later.
+- All files as pages comes later, as the starting screen; a card on the file's name perhaps.
+- Names have hyphens and no spaces; words in English first; no colour, word or number stands in the code; nothing costs money; nothing new needs `pdfmd_inkmd`.
+
+## 3. Where the design does not fit the code yet
+- **Fetching qpdf inside the installed Windows app.** The design fetches the package pikepdf. `--install pikepdf` runs pip, and the Python that the installer brings has no pip. It needs a download of its own: pinned wheels with
+  their SHA-256 for that Python, as Pandoc and Typst have. `programs.json` lists the program qpdf, not the package.
+- **Page numbers on a PDF** were to use the font of the reader's text notes. That font and its writer come from `pdfmd_inkmd`, which leaves at 4.0 (colophon.md, "Standalone PDF reader"). Uncouple that first.
+- **Beside the original** needs the file's place, and the page never gets one. The app has to keep it with the file's id and do the writing. The server gets no address that takes a path.
+- **The page of a Word file** cannot use `/api/build` as it is: builds run one at a time, and each result takes one of the kept places (`serve-results`). It needs a lane and a store of its own.
+- **Edit as Text** and `pdfmd --import` (colophon.md, "Opening a Word file as a project") are two things: the first makes one text beside the file, the second a folder with comments and settings. Both stay.
+- **The start** meets Colophon's first window (programs) and its Start Writing: one leads to the other, never two in a row.
+- **Settings:** new ones (`drawOfficePages`, the store's size, the start, Save To) are rows of the page's schema until there is one table (colophon.md, "One settings schema and values file").
+
+## 4. The way there
+Proposed order; the author changes it at will. The two faults come first and have nothing to do with looks: kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
+
+### Actions follow the file in front
+Not built; a trial ran in Chromium.
+- With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
+- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo takes back the pictures of this run too.
+- Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.
+- Files that Colophon cannot open are pale in the list. Which those are comes from the server, not from a list in the page.
+- The trial has no tests, a word of its own in the HTML and a list of endings in the script: a sketch, not a start for the code.
+
+### Single files without a project
+Not built.
+- A drop anywhere in the window opens one text, one PDF or one Word file. Several PDFs go to the PDF tools once they exist, other or mixed files to Convert. Today a Markdown file dropped on a text is written into it.
+- Open With and a double click do the same. The window has no sidebar and never says "project"; the sidebar's button shows the folder.
+- Proposed: a start with Write a Text, Read a PDF, Convert Files, Merge and Split PDFs, and what was opened lately. Its look is **to be asked**: the tidy rows were found too sparse on the tablet. Whoever only writes can switch it off.
+
+### Results beside the original
+Not built; decided. In the apps, Windows first.
+- The line on top names the folder, with Show in Folder, Undo and Save To (Downloads, another folder, ask each time; remembered).
+- Never over a file. A folder that cannot be written: save to Downloads and say so. Undo keeps today's rules.
+- The Mac may ask once for access to Desktop, Documents or Downloads.
+
+### Convert beside the text
+Not built.
+- The third tab on the right, with the row of formats and the result's page above it. PDF there does what Build does, so there is one PDF and not two under two names.
+- The text was changed since: the page fades, and Make It Again writes over the file only when Colophon made it and nobody has changed it.
+- Convert as a tab of its own stays for several files, All Formats, the Map and the PDF tools.
+
+### A Word file and its page
+Not built.
+- Left what can be done with it, right its page, drawn by LibreOffice; a setting turns that off. First with Show the Page only, then the store, then by itself.
+- The store: by the SHA-256 of the file and LibreOffice's version, private to the person as the results are, with a limit as a setting, and a way to clear it. It holds other people's documents.
+- A stranger's `.mdz` draws nothing by itself. Outside pictures stay left out. Walking through the list starts nothing, leaving a file cancels.
+- Without LibreOffice: the text only, and it says so. docx-preview (Apache-2.0) was read about, not tried.
+
+### From outside: the icon's menu and Merge
+Not built. The menu of the Dock and taskbar icon has the parts; "Merge with Colophon" on several PDFs comes with the PDF tools. The Mac's right-click entries are in colophon.md, "Convert with Colophon in the right-click menu".
+
+### PDF tools: merge, split and arrange
+Not built.
+- Every page of the dropped PDFs is shown; one tray is one PDF. A button between two trays merges them, scissors between two pages split there, pages can be dragged. Turn, Take Out, New PDF, Save and Undo.
+- Nothing is written before Save, the originals are never changed, results lie beside them. The reader's page list has the small part of it, with the same calls.
+- pypdf does this part, which pdfmd brings already. Known traps, each a test:
+  - `remove_page` and `add_page` leave a page that was taken out inside the file. Append the wanted pages only, and check that the text is gone.
+  - A file appended in two pieces loses the links between them; two forms with a field of one name share its value; bookmarks follow the order of the files.
+  - Title, attachments and page labels are carried over by hand. Tags for screen readers get lost, and a signature no longer holds: say both before Save.
+- **Could lose somebody's text**, so a second reader looks at it before it lands.
+
+### PDF tools: the rest
+Not built; 25 tools in all, after the part above. Split at chapters, fronts and backs, blank pages, labels, attachments, hidden details; watermark, letterhead, page numbers, same size, margins.
+- Six need qpdf (as pikepdf): Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
+- A password goes in the body of the request, never on a command line, into a log, the history or the settings. An author's lock against changes is respected.
+- Blacking out words is not offered until it really removes them.
+
+### Left of the earlier designs
+Not built, from the designs of 28 and 29 December (looked up in the code on 2026-12-31). What is not in this list has a place of its own: strips and colours as variables, search in PDFs, History, the installer, the print window and the reader's words stand
+in colophon.md and colophon-setup.md, the question before a kit starts a program in kits.md, "Always allow in this folder" in mdz.md.
+- **One colour picker** for all of Colophon (wheel, grid, exact values, saved colours, pipette). Today the page has the browser's own field. After it one box of options for the reader's toolbar and its pens at the side.
+- **Convert: the options of a format** (paper, margins, font, contents ...), for this file, the text or every document. First pdfmd's own table has to say which program follows which option, with a `NOTE` when one does nothing.
+- **Convert:** programs switched on and off, programs from kits, several texts into one file (`-r` does it for Markdown of one folder).
+- **All settings exported and imported**, after the one table of settings (colophon.md, "One settings schema and values file").
+- **The Kits page:** templates and extensions from a checked list and from GitHub, part by part, none forced, checked versions first, the newest on request. Its list needs kits.md, "A kit that carries a Pandoc template". Of 41 templates looked at, 11 have built without losing words and 13 more look repairable.
+
+### All files as pages
+Not built; **later**. The lower row of the start grows into all files of the folder, with the pictures from the store of Word pages. The card on the name may come beside it.
+
+### Android
+Not built; **the author says when**. A project of its own.
+- One window with a WebView in Kotlin around the page of `gui/web`, with one more stylesheet for touch. `js/api.js` stays the only file that knows where data comes from.
+- First, and useful without any app: telling pen and finger apart, and pinching, in the page. Then an APK that only reads and marks PDFs, which answers what is unknown (pen, palm, saving, speed); then single texts, folders, `.mdz`.
+- Not in the first version: Build, Convert, the PDF tools. What cannot work is not shown.
+- The signing key is kept for good, with a copy: without it no update can be installed.
+
+## 5. Rules not to re-ask
+- No second app and no mode to choose: a window without a project is the same window with less in it.
+- A Word editor from the web is "we'll see", perhaps as a kit. One of the candidates is under the AGPL: a question of its own before anybody is offered it.
+- pandoc.wasm stays out of the package (colophon.md, "Convert view").

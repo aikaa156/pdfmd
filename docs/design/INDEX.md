@@ -17,6 +17,7 @@ Each theme file: section 1 "Current truth" (one screen), then built/where/tested
 | Agents and the one result format (JSON, check, explain, build record, chatter) | agents.md | draft 1 |
 | Colophon (GUI, API, studio, history, assistant) | colophon.md | draft 1 |
 | Colophon's installer, first window, list of programs, work of contributors | colophon-setup.md | draft 1, agreed on 2026-12-29 |
+| Colophon as one app: Convert beside the text, single files, PDF tools, Android | colophon-one-app.md | draft 1 (2026-12-31), nothing built |
 | `.mdz`, a whole project in one file | mdz.md | draft 2, tried on real projects; reading built (3.36.0) |
 | Documentation programme and the 4.0 gate | docs-and-4.0.md | draft 1 |
 

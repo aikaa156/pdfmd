@@ -1202,8 +1202,9 @@ Built; agreed 2026-12-30: Convert takes files from anywhere, as any converter do
   (filters, kits with code, `.qmd`), nothing beside it or outside its folder is read, no pictures from the web are fetched. What was left out is said under the
   page. Text from a Word file stays text, as today; what the Office file only links to is left out and named, with Include beside it (built for project files, 3.36.103).
 - **Pictures of a Markdown file** lie beside it and do not come along: the page names what is missing, and the person drops the files or the whole folder.
-- **Where the result goes:** never into the project unasked. The browser downloads it; the apps show the system's save panel. "Save into the project" is a
-  second button. Undo is for what was saved into the project.
+- **Where the result goes:** today never into the project unasked. The browser downloads it; the Mac's window shows the system's save panel. "Save into the project" is a
+  second button. Undo is for what was saved into the project. Decided since (2026-12-31), not built: in the apps the result goes beside the original
+  ([colophon-one-app.md](colophon-one-app.md), "Results beside the original").
 - Other kinds of files are a later step: [Convert: everything pdfmd can read](#convert-everything-pdfmd-can-read).
 
 How the server keeps the rule that nothing else is read (3.36.108):

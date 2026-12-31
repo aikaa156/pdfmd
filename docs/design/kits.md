@@ -195,6 +195,19 @@ kit, which is built. `template` stays the word for a Pandoc skeleton.
   attach-source with `attach-template`, the template link policy).
 - A kit's `defaults:` is a Pandoc metadata file, not a Pandoc defaults file.
 - Not agreed: how a `.kit` spells it.
+- Tried by hand on nine templates from the web that did not build as they came (2026-12-30, pdfmd 3.36.130, Pandoc 3.9): seven work once pdfmd's part is done for them. What they lacked: definitions that Pandoc's LaTeX
+  uses today (pictures, tables without a caption, struck-out words, code colours), files that lie beside the template, and settings that only its own example names, such as `documentclass`.
+- So a template on a list carries its settings, its files and its fields. "It built" is not enough to call it checked: one built and dropped half the text beside a table, without an error. The check compares
+  the words of the text with those of the PDF, on the author's example and on a text with a table, a picture, code and a reference.
+
+### A bare address in a template's `\url`
+Not built; a fault (confirmed on 3.36.133). The flavours `pdfmd` and `obsidian` turn a bare address into a link, in the metadata too. A template with `\url{$publisher$}` gets `\url{\url{...}}`, and TeX stops with
+"TeX capacity exceeded". `--flavour pandoc` avoids it. To see it: `publisher: http://www.example.org/` in the front matter. To settle: how the metadata is read without the rule while links in the text stay, for every writer,
+and what becomes of an address inside a longer field such as an abstract.
+
+### A missing file that no TeX package has
+Not built; a fault (confirmed on 3.36.133). For any missing `.sty`, `tex_failure_cause()` (`lib/pdfmd_tex/__init__.py`) says "install it (tlmgr install NAME)", with the file's name as the package's, also when no package
+has it. Wanted: name a package only when it is known to have the file; else say that the file may belong beside the template. pdfmd has no list of all packages, so what may be asked (TeX's own database, offline) is the first step.
 
 ### Newer Eisvogel versions
 Not built. The pinned 3.5.1 is bundled (`lib/pdfmd_config/templates/`, with licence and provenance) and

@@ -136,7 +136,19 @@ is low priority.
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder, a filter with `embed: {lua: ref|off}` and the line of the second of two files with one name; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
-## Colophon for Windows, before the next release, in this order
+## Colophon as one app, designed on 2026-12-31, in this order; each start is the author's
+
+- [ ] Two faults with templates: a bare address in the metadata becomes a link inside `\url`; `tlmgr install` is named for a file that no package has [kits.md: A bare address in a template's `\url`; A missing file that no TeX package has]
+- [ ] Build, Export As and the right side follow the file in front; Edit as Text for a Word file; Convert beside Live and PDF [colophon-one-app.md: Actions follow the file in front]
+- [ ] Drops anywhere, single files without the sidebar, a start (**ask** for its look), results beside the original [colophon-one-app.md: Single files without a project; Results beside the original]
+- [ ] PDF tools: merge, split and arrange pages, in Convert and in the reader [colophon-one-app.md: PDF tools: merge, split and arrange]
+- [ ] Convert in the right side, then a Word file with its page, then the icon's menu and Merge with Colophon [colophon-one-app.md: Convert beside the text; A Word file and its page; From outside: the icon's menu and Merge]
+- [ ] The rest of the PDF tools; first a way to fetch pikepdf without pip [colophon-one-app.md: PDF tools: the rest]
+- [ ] Of the earlier designs: the colour picker with the reader's box of options, a format's options in Convert, programs on and off, settings exported and imported, the Kits page [colophon-one-app.md: Left of the earlier designs]
+- [ ] **later** All files of a folder as pages [colophon-one-app.md: All files as pages]
+- [ ] **later**, when the author says so: Android; telling pen and finger apart and pinching in the page can come before it [colophon-one-app.md: Android]
+
+## Colophon for Windows, what is left of the installer, in this order
 
 - [ ] Colophon's first window: a person tries it on Windows [colophon-setup.md: The first window]
 - [ ] The Windows installer: a person tries it on Windows; then what goes with Colophon when it is removed, and the guide past SmartScreen [colophon-setup.md: The Windows installer]
