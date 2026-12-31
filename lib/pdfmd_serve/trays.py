@@ -4,6 +4,7 @@ from collections import Counter
 import hashlib
 from io import BytesIO
 import json
+import re
 import secrets
 import shutil
 from pathlib import Path
@@ -15,7 +16,7 @@ from . import outside, results, share, undo
 
 def arrange(studio, body):
     trays = body.get("trays")
-    if (body.keys() - {"trays", "save", "checked"} or type(body.get("save", False)) is not bool
+    if (body.keys() - {"trays", "save", "checked", "chapters"} or type(body.get("save", False)) is not bool
             or not isinstance(trays, list) or not trays or not all(isinstance(t, list) and t for t in trays)):
         raise ApiError(400, "trays", "Choose pages for each PDF.")
     try:
@@ -26,7 +27,11 @@ def arrange(studio, body):
 
     sources, counts, planned, warnings = {}, {}, [], set()
     uploads = set()
-    stamp = hashlib.sha256(json.dumps(trays).encode())
+    chapters = body.get("chapters", [None] * len(trays))
+    if (not isinstance(chapters, list) or len(chapters) != len(trays)
+            or any(title is not None and not isinstance(title, str) for title in chapters)):
+        raise ApiError(400, "chapters", "Expected one chapter title per tray.")
+    stamp = hashlib.sha256(json.dumps([trays, chapters]).encode())
     for tray in trays:
         pages = []
         for row in tray:
@@ -67,16 +72,28 @@ def arrange(studio, body):
     outputs, receipts = [], []
     parents = [Counter(path for path, _, _ in pages).most_common(1)[0][0] for pages in planned]
     totals, numbers = Counter(parents), Counter()
+    stems = []
+    for source, title in zip(parents, chapters):
+        if title is None:
+            stems.append(None)
+        else:
+            numbers[source] += 1
+            slug = re.sub(r"[\W_]+", "-", title.lower()).strip("-")[:48].rstrip("-") or "chapter"
+            stems.append(f"{numbers[source]}-{slug}")
+    numbers.clear()
     with studio.lock:
         if studio.reader_file is not None and (studio.shares is None or studio.shares.resolve().is_relative_to(studio.root)):
             raise ApiError(503, "no_preview", "No private folder is available outside the project.")
         if uploads or studio.reader_file is not None:
-            return downloads(studio, documents, parents, totals, plan, uploads)
-        for source, data in zip(parents, documents):
+            return downloads(studio, documents, parents, totals, plan, uploads, stems)
+        folders = {}
+        for source, data, chapter in zip(parents, documents, stems):
             numbers[source] += 1
             stem = source.stem if totals[source] == 1 else f"{source.stem}-book-{numbers[source]}"
             try:
-                output = store(studio, source.parent, stem, data)
+                if chapter and source not in folders:
+                    folders[source] = chapter_folder(studio, source)
+                output = store(studio, folders[source] if chapter else source.parent, chapter or stem, data)
             except (OSError, ApiError):
                 if not outputs:
                     raise
@@ -87,6 +104,22 @@ def arrange(studio, body):
             if "undo" in receipt:
                 receipts.append(receipt["undo"])
     return 200, {**plan, "outputs": outputs, "undo": receipts}
+
+
+def chapter_folder(studio, source):
+    number = 1
+    while True:
+        folder = source.with_suffix("") if number == 1 else source.with_name(f"{source.stem}-{number}")
+        if folder.exists() or folder.is_symlink():
+            number += 1
+            continue
+        if studio.resolve(folder.relative_to(studio.root).as_posix())[0] != folder:
+            raise ApiError(409, "path", "The folder has changed.")
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            number += 1
 
 
 def store(studio, folder, stem, data):
@@ -116,15 +149,17 @@ def store(studio, folder, stem, data):
         temp.unlink(missing_ok=True)
 
 
-def downloads(studio, documents, parents, totals, plan, uploads):
+def downloads(studio, documents, parents, totals, plan, uploads, stems):
     """If any page came from a browser file, keep the whole batch outside the project."""
     run = secrets.token_hex(16)
     items, numbers = [], Counter()
     home = share._home(studio).resolve()
     try:
-        for source, data in zip(parents, documents):
+        for source, data, chapter in zip(parents, documents, stems):
             numbers[source] += 1
             name = (f"{source.stem}-book-{numbers[source]}.pdf" if totals[source] > 1 else f"{source.stem}-2.pdf")
+            if chapter:
+                name = chapter + ".pdf"
             ident = secrets.token_hex(16)
             folder = home / ident
             folder.mkdir(mode=0o700)

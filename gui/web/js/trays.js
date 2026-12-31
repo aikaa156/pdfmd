@@ -3,7 +3,35 @@
   "use strict";
   function table() {
     const selected = new Set(), history = [], baseline = new Set();
+    const chapters = new WeakMap();
     let anchor, sequence = 0;
+    function parts(row, mode, value) {
+      const starts = [];
+      if (mode === "ranges") {
+        // Ranges partition the entire tray. Never silently discard a gap.
+        let next = 1;
+        for (const part of value.split(",")) {
+          const match = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+          if (!match || Number(match[1]) !== next) throw new RangeError();
+          const last = Number(match[2] || match[1]);
+          if (last < next || last > row.length) throw new RangeError();
+          starts.push(next - 1);
+          next = last + 1;
+        }
+        if (next !== row.length + 1) throw new RangeError();
+      } else if (mode === "every") {
+        if (!Number.isSafeInteger(value) || value < 1) throw new RangeError();
+        for (let i = 0; i < row.length; i += value) starts.push(i);
+      } else if (mode === "chapters") {
+        row.forEach((p, i) => { if (!i || value(p)) starts.push(i); });
+      } else throw new RangeError();
+      if (starts.length < 2) return [row];
+      return starts.map((start, i) => {
+        const part = row.slice(start, starts[i + 1]);
+        if (mode === "chapters") chapters.set(part, value(row[start]) || "start");
+        return part;
+      });
+    }
     const key = row => row.map(p => p.id + ":" + p.turn).join(",");
     const pages = () => t.trays.flat();
     const chosen = p => selected.has(p.id);
@@ -61,6 +89,11 @@
         change(rows);
       },
       affected() { return t.trays.filter(row => !selected.size || row.some(chosen)); },
+      chapter: row => chapters.get(row),
+      split(mode, value) {
+        const group = new Set(t.affected());
+        change(t.trays.flatMap(row => group.has(row) ? parts(row, mode, value) : [row]));
+      },
       merge() {
         const group = t.affected();
         if (group.length < 2) return;

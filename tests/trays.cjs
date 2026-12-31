@@ -67,3 +67,26 @@ reader.undo();
 assert.equal(reader.pages().length,3);
 reader.only(2);
 assert.deepEqual(reader.changes(),[[['chapter.pdf',2,0]]]);
+
+const book=table();
+book.add('book.pdf',7);
+const chapters=p=>({1:'Lake',4:'Map'})[p.index];
+const sizes=()=>book.trays.map(row=>row.length);
+book.split('every',3);
+assert.deepEqual(sizes(),[3,3,1]);
+book.undo();
+book.split('ranges','1-2, 3, 4–7');
+assert.deepEqual(sizes(),[2,1,4]);
+book.undo();
+for(const bad of ['1,3-7','1-3,3-7','0-7','7-1','1-8','1-2','']) {
+  assert.throws(()=>book.split('ranges',bad),RangeError);
+  assert.deepEqual(sizes(),[7]);
+}
+book.split('chapters',chapters);
+assert.deepEqual(sizes(),[1,3,3]);
+assert.deepEqual(book.trays.map(book.chapter),['start','Lake','Map']);
+book.undo();
+book.add('other.pdf',2);
+book.select(book.pages()[1]);
+book.split('every',2);
+assert.deepEqual(sizes(),[2,2,2,1,2]);
