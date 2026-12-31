@@ -396,6 +396,7 @@
       return answer;
     },
     outside: () => call("GET", "/api/outside"),
+    outsideSample: id => call("GET", "/api/outside?sample=" + encodeURIComponent(id)),
     dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
     undoExports: ids => call("POST", "/api/undo", { ids }),
     saveResult: (id, output) => call("POST", "/api/result", { id, output }),

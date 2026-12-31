@@ -8,7 +8,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 - On Windows a drop and Open With share a choice of reader, Studio or Convert. A selection goes to Convert until the PDF tools exist.
 - Convert can start alone. A browser asks before adding a copy of one document to an ordinary folder. The server takes a name and bytes with `POST /api/outside?copy=1&name=NAME` and creates the first free name.
 - A single file starts with the sidebar closed. Folder reveals its neighbours. Opening the folder itself still restores its own tabs.
-- Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
+- Results from files of the project lie beside the original. On Windows, Convert saves files from the desktop beside their originals by default. A browser downloads them and the Mac asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 
 ## 2. Decided (2026-12-30 and 31)
@@ -53,7 +53,9 @@ Not built.
 - Proposed: a start with Write a Text, Read a PDF, Convert Files, Merge and Split PDFs, and what was opened lately. Its look is **to be asked**: the tidy rows were found too sparse on the tablet. Whoever only writes can switch it off.
 
 ### Results beside the original
-Not built; decided. In the apps, Windows first.
+Windows: built for the Files row of Convert, for selections the window receives from Explorer, the file picker or a drop of individual files. A browser and a folder dropped as a tree keep downloads. The Mac still has its save panel.
+- Windows keeps the upload id with its original path. It asks for the result by both ids, never a destination path. The page sees the names, not the paths. Save To lives in the window's private settings because another folder can be a private path.
+- Ask Each Time asks once per run. Several files with different parents keep their own folders. Show in Folder refers to the last saved result, and Undo to the batch. As for Download, results with companion files travel together in a zip.
 - The line on top names the folder, with Show in Folder, Undo and Save To (Downloads, another folder, ask each time; remembered).
 - Never over a file. A folder that cannot be written: save to Downloads and say so. Undo keeps today's rules.
 - The Mac may ask once for access to Desktop, Documents or Downloads.

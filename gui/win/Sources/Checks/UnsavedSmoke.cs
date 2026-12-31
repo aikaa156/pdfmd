@@ -141,6 +141,33 @@ internal static class UnsavedSmoke
         checks.Check("Explorer: Convert opens alone and needs no save before a selection arrives",
             await Smoke.WaitUntilBool(next, "!!document.querySelector('.cvEmpty') && document.body.dataset.side === 'off' && " +
                 "window.__app.tabs.length === 1 && !window.appDirty()", true, Long), "the empty Convert tab was not ready");
+        if (await converter.EvalBoolAsync("window.pandocIsHere") == true)
+        {
+            var sample = Path.Combine(home, "invitation.md");
+            File.WriteAllText(sample, "# Invitation to the summer party\n\nThe garden club invites you to tea on Saturday.");
+            await next.ConvertFilesAsync([sample]);
+            await Smoke.WaitUntilBool(next, "!!document.querySelector('.cvOutside')", true, Short);
+            await next.EvalAsync("[...document.querySelectorAll('.cvStrip .cvFormat')].find(b=>b.textContent.includes('Plain text'))?.click();0");
+            checks.Check("Convert: the source and the saved text stand side by side",
+                await Smoke.WaitUntilBool(next, "document.querySelectorAll('.cvPages .cvPage').length === 2 && " +
+                    "document.querySelector('.cvPage button.cvName')?.textContent === 'invitation.txt'", true, Short),
+                await next.EvalAsync("document.querySelector('.cvHead').textContent") ?? "no answer");
+            checks.Check("Convert: preview the uploaded Markdown alongside the result",
+                await Smoke.WaitUntilBool(next, "document.querySelector('.cvPair .cvPage:first-child')?.textContent.includes('Invitation to the summer party') === true",
+                    true, Short), "only the file kind was shown");
+            if (Environment.GetEnvironmentVariable("COLOPHON_RESULT_SHOTS") is { } shots)
+            {
+                foreach (var number in new[] { "16", "17" })
+                {
+                    if (number == "17") await next.EvalAsync("document.querySelector('.cvDestination').click();0");
+                    await Task.Delay(500);
+                    using var image = File.Create(Path.Combine(shots, number + ".png"));
+                    await next.Browser!.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, image);
+                }
+            }
+            await next.EvalAsync("document.querySelector('.cvOutside button').click();0");
+            await Smoke.WaitUntilBool(next, "!!document.querySelector('.cvEmpty')", true, Short);
+        }
         converter.CloseForSmoke();
         await Gone(converter);
         var firstAfterClose = await Task.Run(() => new ConvertHub().ForwardOrListen([report], channel));

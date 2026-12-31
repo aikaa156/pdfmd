@@ -627,9 +627,42 @@
     let latest = [];
     function clearSaved() {
       for (const saved of latest) desktop("release", { key: saved.key });
+      if (pages.classList.contains("cvPair")) {
+        pages.classList.remove("cvPair");
+        pages.classList.add("cvMany");
+        paint(source, 0);
+        pages.replaceChildren(items.get(source));
+      }
       latest = [];
       saves.replaceChildren();
       head.classList.remove("cvHasSaved");
+    }
+    function savedName(saved) {
+      return /\.(md|markdown|txt|pdf)$/i.test(saved.name)
+        ? button("cvName", saved.name, () => desktop("open", { key: saved.key })) : saved.name;
+    }
+    function showPair(saved) {
+      const item = items.get(source);
+      const thumbnail = item.querySelector(".cvPaper");
+      const original = card(source);
+      // Reuse the rendered result, including any canvas, without a second fetch.
+      const placeholder = thumbnail.cloneNode(false);
+      placeholder.onclick = thumbnail.onclick;
+      thumbnail.replaceWith(placeholder);
+      thumbnail.disabled = true;
+      thumbnail.removeAttribute("aria-pressed");
+      thumbnail.setAttribute("aria-label", saved.name);
+      original.firstChild.replaceChildren(el("span", "dim", ending(source).toUpperCase()));
+      if (!word(source)) api.outsideSample(outside.get(source).id).then(({ text }) => {
+        if (text && original.isConnected) original.firstChild.replaceChildren(sourcePage(text, ctx));
+      }).catch(() => {}); // The file kind stays if the upload is gone.
+      original.firstChild.after(el("span", "cvCaption", display(source)));
+      const output = el("div", "cvPage", thumbnail, el("span", "cvCaption", savedName(saved)), el("small", ""));
+      pages.classList.remove("cvMany");
+      pages.classList.add("cvPair");
+      pages.replaceChildren(original, output);
+      const omissions = item.querySelector(".cvOmitted");
+      if (omissions) output.lastChild.append(omissions);
     }
     function savedLine(list, summary) {
       const last = list.at(-1);
@@ -646,8 +679,8 @@
           clearSaved();
         } finally { running = false; }
       });
-      const label = /\.(md|markdown|txt|pdf)$/i.test(last.name)
-        ? button("cvName", last.name, () => desktop("open", { key: last.key })) : last.name;
+      const label = savedName(last);
+      if (files.length === 1) showPair(last);
       const where = last.mode === "beside" && !last.fallback ? w.savedBeside : w.savedIn;
       status.replaceChildren(list.length > 1 || summary.failed || summary.remaining ? status.textContent + " · " : "✓ ",
         label, " " + where.replace("{folder}", last.folder));
@@ -1233,6 +1266,7 @@
       if (waiting || building) leave();
     };
     tab.dispose = () => {
+      clearSaved();
       for (const answer of results.values()) release(answer.result);
       routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
     };

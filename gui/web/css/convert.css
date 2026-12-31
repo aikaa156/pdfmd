@@ -224,3 +224,17 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvDestinations button[aria-pressed=true]::before { content:'✓'; position:absolute; left:12px; }
 .cvDestinations button:last-child { margin-top:6px; border-top:1px solid var(--line); }
 .cvAlone .cvHead > .cvSaveTo { display:flex; position:absolute; right:14px; }
+
+.cvPair .cvCaption { align-self:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvPair .cvPage > button.cvPaper { padding:0; background:var(--raised); cursor:default; opacity:1; }
+.convertTab:has(.cvPair) .cvHead > .cvAction { display:none; }
+.convertTab:has(.cvHasSaved) { grid-template-rows:minmax(46px,auto) auto minmax(0,1fr) 134px; }
+.cvHead.cvHasSaved:has(.cvWriter) .cvStatus { max-width:none; }
+.cvHasSaved .cvStatus { line-height:1.5; }
+.cvHasSaved .cvStatus .cvName { vertical-align:baseline; }
+.cvHasSaved .cvViews { margin-right:auto; }
+@media(max-width:800px) {
+  .cvHead.cvHasSaved .cvStatus { flex-basis:100%; }
+  .cvHead.cvHasSaved { padding:6px; }
+  .cvHead.cvHasSaved .cvViews { position:static; transform:none; }
+}

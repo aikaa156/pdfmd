@@ -28,3 +28,21 @@ folder or Ask Each Time. The private window settings keep the folder.
 The page knows only labels and opaque ids.
 
 Tests: Windows self-test reads the default and remembers a folder and Ask.
+
+# Convert: the original and its result
+
+Commits: `bebe3f46`.
+
+Before, the Files row only offered Download or an explicit save into the
+project. With a Windows file selection it saves each result, shows the last
+folder, offers Show in Folder and lets Undo check the whole outside batch.
+The saved text opens by its name. Ask Each Time asks once for a batch.
+A browser keeps Download. The first 4 KiB of uploaded Markdown supply the
+left card, with just the kind for Word while its pages are separate work.
+
+Tests: the Windows WebView2 check first had no destination or file. Then
+it showed one result under the source name. It now checks the two cards,
+the folder label, the four choices, a name collision and an edit before
+Undo. The outside file tests cover the preview and id checks. The actual
+bin, Explorer selection, protected drives and folder dialogs need a hand
+check. The Mac still asks where to put a download.

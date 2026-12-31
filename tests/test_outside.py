@@ -817,6 +817,9 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.core.outside_bytes = None
         ident = self.take("a.md", b"# A\n\n![p](img/p.png) ![gone](q.png)\n")[1]["id"]
         self.take("img/p.png", PNG, ident)
+        sample = self.ask("GET", "/api/outside?sample=" + ident)[1]
+        self.assertTrue(sample["text"].startswith("# A"))
+        self.assertEqual(self.ask("GET", "/api/outside?sample=unknown")[0], 404)
         answer = self.made(ident, "html")
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["left_out"], {"missing": ["q.png"]})
