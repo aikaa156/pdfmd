@@ -1,6 +1,6 @@
 # PDF table: Watermark and Letterhead
 
-Commit: pending.
+Commit: 7ae05e20.
 
 Watermark adds text or a picture over the pages. Letterhead puts the
 first page of a PDF behind them. Opacity and resolution are adjustable.
