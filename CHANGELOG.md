@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.133a — 2026-12-31
+
+Pre-edit state: commit `c6dfe57b`.
+
+The container images build again. All eight of 3.36.133 failed in the release run, at the step that
+installs the default fonts: `pdfmd --install full` has brought those fonts along since the last
+images, a later step of the recipe installed them a second time, and a second install replaces a
+font's folder by renaming it, which Docker refuses for a folder of an earlier step ("Invalid
+cross-device link"). Every install now stands in one step of `docker/Dockerfile`, with the time
+limit and the five tries that only the fonts had (`INSTALL_TIMEOUT`, 300 s, in place of
+`FONT_TIMEOUT`, 180 s; Calibre is fetched without them, as before).
+
+PyPI, the tag, the Windows installer, Homebrew and Scoop do not depend on the images.
+
+Tests: tests/test_packaging.py (one step installs the fonts; it fails on the old recipe). The step
+was run in dash with stand-ins for pdfmd: no failure, a second and a third try, five failures.
+Not verified here: the images themselves; GitHub builds and tries them before it publishes them.
+Left open: `pdfmd --install fonts:…` inside a container meets the same refusal for the fonts that
+the image brings.
+
 ## v3.36.133 — 2026-12-31
 
 Pre-edit state: commit `3667b465`.

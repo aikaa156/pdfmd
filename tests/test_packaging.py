@@ -358,5 +358,16 @@ class FallbackParserTests(unittest.TestCase):
         self.assertEqual(fallback["_setuptools"]["package-data"], real["tool"]["setuptools"]["package-data"])
 
 
+class ContainerTests(unittest.TestCase):
+    def test_one_step_installs_the_fonts(self):
+        # A second install renames the fonts' folders, and Docker lets no later step rename a folder of an earlier one: the images
+        # of 3.36.133 failed on it, all eight.
+        text = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
+        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")).replace("\\\n", " ")
+        fonts = re.compile(r"(?:--install|fetch)\s+(?:full|core|cortex|fonts)\b")
+        steps = [line for line in text.splitlines() if line.startswith("RUN") and fonts.search(line)]
+        self.assertEqual(len(steps), 1, steps)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,7 +18,7 @@ FROM python:3.13-slim
 ARG PDFMD_VERSION
 ARG TEX=0
 ARG OFFICE=0
-ARG FONT_TIMEOUT=180
+ARG INSTALL_TIMEOUT=300
 
 LABEL org.opencontainers.image.source="https://github.com/aliperdehan/pdfmd" \
       org.opencontainers.image.description="pdfmd: Markdown to a good-looking PDF (Pandoc wrapper)" \
@@ -57,24 +57,26 @@ RUN for attempt in 1 2 3 4 5 6; do \
       sleep 20; \
     done
 
-# Pandoc and Typst (`full`), Tectonic (`core:tex`), and Calibre when asked, all fetched from GitHub releases into
-# $XDG_DATA_HOME/pdfmd/bin (with SHA-256 verification).
+# Pandoc and Typst (`full`), Tectonic (`core:tex`), the default fonts (both bring them), and Calibre when asked, all fetched into
+# $XDG_DATA_HOME/pdfmd, each file checked against its SHA-256.
 # The release lookups ask GitHub's API, which refuses anonymous callers from busy runners (the amd64 builds of 3.33.333 got
 # no Tectonic with a checksum): CI hands its token in as a build secret, mounted for this step only, never in the image.
+# The fonts may come from a CTAN mirror picked at random, and one that stalls would stall the build: each try gets a time limit,
+# and a failed one is repeated. All of it is ONE step: a second install replaces the fonts' folders by renaming them, and Docker
+# lets no later step rename a folder of an earlier one ("Invalid cross-device link").
 RUN --mount=type=secret,id=github_token,required=false \
     mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
     && if [ -s /run/secrets/github_token ]; then GITHUB_TOKEN="$(cat /run/secrets/github_token)"; export GITHUB_TOKEN; fi \
-    && pdfmd --install full \
-    && pdfmd --install core:tex \
+    && fetch() { \
+         for attempt in 1 2 3 4 5; do \
+           timeout "$INSTALL_TIMEOUT" pdfmd --install "$1" && return 0; \
+           echo "$1: try $attempt failed"; \
+         done; \
+         return 1; \
+       } \
+    && fetch full \
+    && fetch core:tex \
     && if [ "$OFFICE" = 1 ]; then pdfmd --install calibre; fi
-
-# The default fonts come from a CTAN mirror picked at random, and one that stalls would stall the build for ten minutes:
-# each try gets a time limit, and a failed one is repeated (pdfmd itself has no retry for this yet).
-RUN for attempt in 1 2 3 4 5; do \
-      timeout "$FONT_TIMEOUT" pdfmd --install fonts:core && break; \
-      [ "$attempt" = 5 ] && exit 1; \
-      echo "fonts: try $attempt failed, trying again"; \
-    done
 
 # One build of a small document fills Tectonic's cache with the files it fetches on first use, so the first real run needs
 # no network; the folders are then opened to every user.
