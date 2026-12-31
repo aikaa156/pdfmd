@@ -1,6 +1,6 @@
 # PDF table: Same Size and Crop Margins
 
-Commit: pending.
+Commit: abfaf375.
 
 Same Size fits chosen pages on A4 or Letter, centred with the aspect
 ratio kept. Pages with annotations stay out until their positions can be
