@@ -8,6 +8,13 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+const word=process.argv.includes('--word');
+if(word){
+  const dir=path.join(project,'Letters');fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,'image.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
+  cp.execFileSync('pandoc',['-o','Invitation.docx'],{cwd:dir,input:'# Invitation\n\n![garden](image.png)'});
+  fs.writeFileSync(path.join(dir,'Invitation.md'),'Keep me');
+}
 const viewer=process.argv.includes('--viewer');
 if(viewer){
   fs.writeFileSync(path.join(project,'slides.pptx'),'presentation');
@@ -39,6 +46,49 @@ if(viewer){
 }
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(word){
+  const source='Letters/Invitation.docx', original=fs.readFileSync(path.join(project,source));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.evaluate(p=>window.appOpen(p),source);
+  assert.equal(await button('Edit as Text').count(),1,'a Word file has its own actions');
+  const pdf=await page.evaluate(async()=> (await window.api.exports()).find(f=>f.id==='pdf'));
+  if(pdf.office?.some(p=>p.found))assert.ok(await button('Save as PDF').isVisible());
+  else {
+    assert.equal(await button('Save as PDF').count(),0,'no unusable PDF button without LibreOffice');
+    assert.ok(await page.locator('.wordPanel').getByText(/LibreOffice/).isVisible());
+  }
+  const panel=page.locator('.wordPanel');
+  await panel.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+  const bounds=await panel.boundingBox(), work=await page.locator('#viewer').boundingBox();
+  assert.ok(bounds.height>=work.height-26,'actions fill the work area');
+  assert.ok((await button('More Formats').boundingBox()).y>work.y+work.height*0.7,'formats stand near the foot');
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'word.png')});
+  await button('Edit as Text').focus();
+  await page.keyboard.press('Enter');
+  await button('Open the Word File').waitFor({timeout:60000});
+  assert.ok((await page.locator('#tabs .tab.on').innerText()).includes('Invitation-2.md'));
+  const text=fs.readFileSync(path.join(project,'Letters/Invitation-2.md'),'utf8');
+  assert.match(text,/Invitation/);
+  const picture=text.match(/media\/[^)\s]+\.png/);
+  assert.ok(picture && fs.existsSync(path.join(project,'Letters',picture[0])),text);
+  assert.ok(!text.includes('base64'));
+  assert.equal(fs.readFileSync(path.join(project,'Letters/Invitation.md'),'utf8'),'Keep me');
+  assert.deepEqual(fs.readFileSync(path.join(project,source)),original);
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'text.png')});
+  const undo=page.locator('#wordNotice').getByRole('button',{name:'Undo'});
+  if(await undo.count()){
+    await page.locator('#editor').click();
+    await page.keyboard.type('New text');
+    await undo.click();
+    assert.ok(fs.existsSync(path.join(project,'Letters/Invitation-2.md')),'an edited text cannot be undone');
+    assert.ok(await button('Open the Word File').isVisible());
+  }
+  await button('Open the Word File').click();
+  await button('More Formats').click();
+  await page.locator('.convertTab').getByText('Invitation.docx',{exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Word actions passed');return;
+}
 if(viewer){
   const row=name=>page.locator('#sidebar .row').filter({hasText:name});
   assert.equal(await row('slides.pptx').count(),1);

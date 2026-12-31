@@ -126,6 +126,9 @@ The placeholder `APP` stands for the product name (undecided).
 - **History** (`js/history.js`, `css/history.css`; the clock in the rail, File > History…) lies over the window: the versions by day, the chosen one with its changes marked against the text now, the
   version before or any other, one change or the whole version brought back as one step of Undo (the text there was is kept as a version first), names, a copy. What differs is
   `js/historydiff.js`'s, which knows neither page nor server (`tests/test_web_history.py`).
+- **Word documents** (`js/word.js`, `css/word.css`) open with Edit as Text, output formats and More Formats.
+  Edit as Text saves the `markdown` preview under a free name beside the original. The strip above the result
+  returns to the Word file and offers Undo where a bin is available. Word to PDF needs LibreOffice.
 - **Convert** (`js/convert.js`, `css/convert.css`, the icons in `convert/`; File > Convert, the right button on a file, or a file of the project dropped into the tab) saves
   files of the project in another format, beside each and never over a file that is there: `-2`, `-3` and so on. Several are made one after the other; Stop lets the one being made finish. The row has the starred formats and the ones used most (setting
   `convertMost`), More has them all. It uses the calls of Export As (`tests/test_web_convert.py`).

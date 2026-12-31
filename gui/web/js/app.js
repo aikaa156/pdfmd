@@ -157,7 +157,8 @@
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
     if (kind === "convert") { v.append(S.files[path].panel); return; }
     if (kind === "foreign") { await showForeign(path, v); return; }
-    if (kind === "binary" || kind === "external" || kind === "word") { showBinary(path, v); return; }
+    if (kind === "word") { wordActions().show(v, path); return; }
+    if (kind === "binary" || kind === "external") { showBinary(path, v); return; }
     const url = await api.rawUrl(path);
     if (path !== S.cur) return;                  // another tab was chosen meanwhile
     if (url && kind === "pdf" && !S.files[path].plain) { const pdf = S.files[path].pdf || openPdf(path, url); v.append(pdf.box); pdf.shown(); return; }
@@ -177,6 +178,12 @@
   const opensFiles = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.openFiles);
   // Not from an archive that is open to read only: the other program would write into its working folder.
   function openInItsApp(path) { if (!S.mdz?.refuse()) window.NATIVE.post({ type: "openFile", path }); }
+  let wordPanel;
+  function wordActions() {
+    return wordPanel ||= AppWord.create({ S, api, el, toast, convert, busy, logLine, openFile, dropTab, isDirty, unsaved,
+      refresh: async () => { S.project = await api.project(); renderSide(); },
+      own: opensFiles() ? openInItsApp : null });
+  }
   function showBinary(path, v) {
     const open = el("button", { type: "button", className: "btn", textContent: "Open in Its Own App", onclick: () => openInItsApp(path) });
     v.append(el("div", { className: "notText" }, el("b", {}, path.split("/").pop()), el("span", {}, "This file is not text, so it cannot be shown or edited here." + (opensFiles() ? "" : " Open it in its own app.")), opensFiles() ? open : ""));
@@ -1403,7 +1410,7 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }

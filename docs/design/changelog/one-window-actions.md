@@ -42,3 +42,15 @@ Beside Mark Up a Copy, Open the Text returns to the source identified by the
 server. The separate reader keeps its own Save a Copy action. In Edge on
 Windows a generated report had no return button before. It now opens the right
 tab. The separate native reader was not run.
+
+# Studio: edit a Word file as text
+
+A Word document used to offer only its own app. Edit as Text opens a new Markdown
+file beside it with pictures in media. A strip leads back to the original and
+offers Undo when the system has a bin. Plain text, a web page and More Formats
+are available too. Save as PDF needs LibreOffice.
+
+On Windows in Edge, the button was missing before. Enter now converts a DOCX
+with a picture, leaves the original and an existing Markdown file unchanged,
+opens the next free name and returns to Word. More Formats opens Convert.
+LibreOffice was absent. The separate Word page drawing belongs to another task.
