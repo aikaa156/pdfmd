@@ -21,7 +21,7 @@ collision, a same-size edit and a path in place of a name.
 
 # Windows: choose where to save outside files
 
-Commits: pending.
+Commits: `d978a487`.
 
 Save To remembers Beside the Original (the default), Downloads, another
 folder or Ask Each Time. The private window settings keep the folder.

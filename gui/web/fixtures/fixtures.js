@@ -4847,6 +4847,19 @@ window.FIXTURES = {
      "changed": "changed or replaced"
     },
     "chooseFiles": "Choose Files…",
+    "saveTo": "Save To",
+    "showFolder": "Show in Folder",
+    "savedBeside": "saved beside it, in {folder}",
+    "savedIn": "saved in {folder}",
+    "usedDownloads": "Could not write there. Saved in Downloads instead.",
+    "keptChanges": "Files that changed or could not go to the bin were left alone.",
+    "cannotSave": "Could not save there. Download is still available.",
+    "destinations": {
+     "beside": "Beside the Original",
+     "downloads": "Downloads",
+     "folder": "Another Folder…",
+     "ask": "Ask Each Time"
+    },
     "single": {
      "outside": "From this computer",
      "saveProject": "Save in This Folder",

@@ -110,6 +110,31 @@ internal static class UnsavedSmoke
             await Task.Run(() => new ConvertHub().ForwardOrListen([fourth], channel)) &&
             await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.convertTab .cvOutside').length === 4", true, Short),
             "the fourth file did not reach the tab");
+        if (await converter.EvalBoolAsync("window.pandocIsHere") == true)
+        {
+            await converter.EvalAsync("document.querySelector('.cvDestination')?.click();0");
+            checks.Check("Convert: Save To offers all four choices",
+                await Smoke.WaitUntilBool(converter, "document.querySelectorAll('.cvDestinations button').length === 4", true, Short),
+                "missing destination choices");
+            await converter.EvalAsync("document.querySelector('.cvDestinations button')?.click();0");
+            var taken = Path.Combine(home, "fourth.html");
+            File.WriteAllText(taken, "mine");
+            await converter.EvalAsync("[...document.querySelectorAll('.cvStrip .cvFormat')].find(b=>b.textContent.includes('Web page'))?.click();0");
+            var saved = Path.Combine(home, "fourth-2.html");
+            checks.Check("Convert: beside the original with a free name and only a folder label",
+                await Smoke.WaitUntilBool(converter, "document.querySelector('.cvShow')?.textContent.includes('Show in Folder') === true", true, Long) &&
+                Read(saved).Contains("Fourth") && Read(taken) == "mine" &&
+                await converter.EvalBoolAsync("document.querySelector('.cvHead').textContent.includes('My files & more')") == true,
+                await converter.EvalAsync("document.querySelector('.cvHead').textContent") ?? "no answer");
+            if (File.Exists(saved))
+            {
+                File.WriteAllText(saved, "edited");
+                await converter.EvalAsync("document.querySelector('.cvDesktopUndo').click();0");
+                checks.Check("Convert: undo leaves an edited result alone",
+                    await Smoke.WaitUntilBool(converter, "!document.querySelector('.cvDesktopUndo')", true, Short) &&
+                    Read(saved) == "edited", "changed result lost");
+            }
+        }
         var next = Window("--convert", report);
         next.Show();
         await next.StartAsync();

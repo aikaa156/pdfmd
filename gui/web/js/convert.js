@@ -182,6 +182,7 @@
         remove.disabled = true;
         try {
           await api.dropOutside(outside.get(file).id);
+          desktop?.("forget", { upload: outside.get(file).id });
           outside.delete(file);
           showFiles(files.filter(path => path !== file));
         } catch (e) { status.textContent = e.message; remove.disabled = false; }
@@ -607,7 +608,12 @@
       } catch (e) { sayRefused([], [e.message]); }
       finally { tab.inert = false; }
     }
-    picker.onchange = () => { take(Array.from(picker.files, file => ({ file, path: file.name }))); picker.value = ""; };
+    function importFiles(data) {
+      if (host?.convertSelection && data.files.length && !Array.from(data.items || []).some(i => i.webkitGetAsEntry?.()?.isDirectory))
+        host.convertSelection(Array.from(data.files));
+      else take(data.items ? dropped(data) : Array.from(data.files, file => ({ file, path: file.name })));
+    }
+    picker.onchange = () => { importFiles(picker); picker.value = ""; };
     const chooseFiles = button("cvAction", w.projectFiles, pickFiles);
     const all = button("cvAction", w.all, () => { chosen.clear(); anchor = null; selection(); });
     const stop = button("cvAction", w.stop, () => {
@@ -616,6 +622,66 @@
       stop.textContent = w.stopping;
     });
     const head = el("div", "cvHead", status, undo, all, browse, picker, chooseFiles, stop);
+    const host = window.__colophonHost, desktop = host?.desktop;
+    const saves = el("div", "cvSaves");
+    let latest = [];
+    function clearSaved() {
+      for (const saved of latest) desktop("release", { key: saved.key });
+      latest = [];
+      saves.replaceChildren();
+      head.classList.remove("cvHasSaved");
+    }
+    function savedLine(list, summary) {
+      const last = list.at(-1);
+      if (!last) return;
+      latest = list;
+      const show = button("cvAction cvShow", w.showFolder, () => desktop("show", { key: last.key }));
+      const back = button("cvAction cvDesktopUndo", w.undo, async () => {
+        if (running || building) return;
+        back.disabled = running = true;
+        let moved = 0;
+        try {
+          for (const { key } of list) if ((await desktop("undo", { key })).moved) moved++;
+          status.textContent = w.undone.replace("{n}", moved) + (moved < list.length ? " · " + w.keptChanges : "");
+          clearSaved();
+        } finally { running = false; }
+      });
+      const label = /\.(md|markdown|txt|pdf)$/i.test(last.name)
+        ? button("cvName", last.name, () => desktop("open", { key: last.key })) : last.name;
+      const where = last.mode === "beside" && !last.fallback ? w.savedBeside : w.savedIn;
+      status.replaceChildren(list.length > 1 || summary.failed || summary.remaining ? status.textContent + " · " : "✓ ",
+        label, " " + where.replace("{folder}", last.folder));
+      if (list.some(r => r.fallback)) status.append(" · " + w.usedDownloads);
+      status.title = status.textContent;
+      head.classList.add("cvHasSaved");
+      saves.replaceChildren(show, back);
+    }
+    if (desktop) {
+      const menu = el("div", "cvDestinations");
+      menu.hidden = true;
+      function close() { menu.hidden = true; target.setAttribute("aria-expanded", "false"); }
+      const target = button("cvAction cvDestination", w.saveTo + " ⌄", async () => {
+        if (!menu.hidden) return close();
+        const choice = await desktop("mode");
+        menu.replaceChildren(...Object.entries(w.destinations).map(([mode, title]) => {
+          const item = button("", title, async () => {
+            close(); target.focus();
+            if ((await desktop("mode", { mode })).failed) status.textContent = w.cannotSave;
+          });
+          item.setAttribute("aria-pressed", choice.mode === mode);
+          if (mode === "folder" && choice.folder) item.title = choice.folder;
+          return item;
+        }));
+        menu.hidden = false;
+        target.setAttribute("aria-expanded", "true");
+        menu.querySelector("[aria-pressed=true]")?.focus();
+      });
+      close();
+      const box = el("div", "cvSaveTo", target, menu);
+      box.onkeydown = e => { if (e.key === "Escape") { close(); target.focus(); } };
+      box.onfocusout = e => { if (!box.contains(e.relatedTarget)) close(); };
+      head.append(saves, box);
+    }
     const filesView = button("", w.files, () => leave());
     const formatsView = button("", w.formats, () => enter());
     const mapView = button("", w.map, showMap);
@@ -1045,6 +1111,7 @@
     }
 
     function showFiles(paths, selectedFiles = []) {
+      clearSaved();
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       for (const [file, answer] of results) {
@@ -1100,7 +1167,19 @@
       let done = 0, kept = null;
       sayPlaces();
       try {
-        const build = request => first && request.file === paths[0] ? first : convert({ ...request, run });
+        const saved = [];
+        let failedSave = false;
+        clearSaved();
+        const build = async request => {
+          const answer = await (first && request.file === paths[0] ? first : convert({ ...request, run }));
+          const info = outside.get(request.file);
+          if (desktop && info && answer.ok && answer.result) {
+            const receipt = await desktop("save", { upload: info.id, result: answer.result.id, run });
+            if (receipt.key) saved.push(receipt);
+            if (receipt.failed) failedSave = true;
+          }
+          return answer;
+        };
         const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
@@ -1122,6 +1201,8 @@
         status.textContent = parts.filter(Boolean).join(" · ");
         showWriter(f, results.get(paths[0])?.engine);
         offerUndo(ids);
+        savedLine(saved, summary);
+        if (failedSave) status.append(" · " + w.cannotSave);
         sayPlaces(kept, run);
         offerLinked(names, () => {
           receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
@@ -1139,7 +1220,7 @@
     };
     tab.ondrop = e => {
       if (e.dataTransfer.types.includes("Files")) {
-        e.preventDefault(); take(dropped(e.dataTransfer)); return;
+        e.preventDefault(); importFiles(e.dataTransfer); return;
       }
       if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
       e.preventDefault();
