@@ -37,7 +37,7 @@ a free name. The browser keeps private results as downloads.
 
 # Windows: keep the PDF result beside the input
 
-Commits: `b1aaee08`, pending.
+Commits: `b1aaee08`, `6d1be1c0`.
 
 The table uses the window's existing Save To choice. A PDF chosen in the
 window has an upload id and a name. Only the window knows where it lies.
