@@ -4790,6 +4790,7 @@ window.FIXTURES = {
   "en": {
    "app": "Colophon",
    "front": {
+    "folder": "Folder",
     "openText": "Open the Text",
     "close": "Close",
     "word": "Word file",

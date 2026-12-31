@@ -5,6 +5,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
 - The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. The Windows window uses that menu. The Mac menu bar follows the main Studio window and removes the corresponding keys. A viewer takes the full work area until a text comes back to the front. A Word file offers Edit as Text, formats for saving and a way into Convert.
+- A single file starts with the sidebar closed. Folder reveals its neighbours. Opening the folder itself still restores its own tabs.
 - Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 

@@ -249,7 +249,7 @@
   function showProjectStart() {
     $("#noFile").hidden = !!S.cur || !S.project.tree.length;
     $("#projectEmpty").hidden = S.project.tree.length !== 0;
-    const candidates = S.project.main ? [] : (S.project.mainCandidates || []);
+    const candidates = S.single || S.project.main ? [] : (S.project.mainCandidates || []);
     $("#projectTie").hidden = !candidates.length;
     $("#mainCandidates").replaceChildren(...candidates.map(path => el("option", {value: path, textContent: path})));
   }
@@ -430,7 +430,7 @@
   }
   // The folder opens with the tabs it had (`reopenTabs`). The server remembers them, as a window's own store belongs to an address that is another one each time.
   function keepTabs() {
-    if (S.tabsKept === undefined) return;                              // not before the last ones are back
+    if (S.single || S.tabsKept === undefined) return;                              // not before the last ones are back
     const now = JSON.stringify([S.tabs, S.cur]); if (now === S.tabsKept) return;
     S.tabsKept = now; api.keepTabs(S.tabs.filter(p => p !== convertTab), S.cur === convertTab ? S.tabs.find(p => p !== convertTab) || null : S.cur).catch(() => {});       // an older server has no place for them
   }
@@ -1102,7 +1102,7 @@
   function setPanel(name) { S.panel = name; setSide(true); renderSide(); }
   // The side panel can be closed: the rail button of the open panel closes it, View, Side panel toggles it, and the choice is kept.
   function setSide(on) {
-    S.sideOpen = on; document.body.dataset.side = on ? "on" : "off"; api.store.set("side", on);
+    S.sideOpen = on; document.body.dataset.side = on ? "on" : "off"; if (!S.single) api.store.set("side", on);
     $$("#rail button[data-panel]").forEach(b => { const now = on && b.dataset.panel === S.panel; b.classList.toggle("on", now); b.setAttribute("aria-pressed", String(now)); });
     $("#sideBtn").setAttribute("aria-pressed", String(on));
     reportState();
@@ -1410,7 +1410,7 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = (S.single && S.cur && S.cur !== convertTab ? S.cur : S.project.name) + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
@@ -1805,7 +1805,7 @@
     if (st !== reportState.last) { reportState.last = st; window.NATIVE.post(JSON.parse(st)); }
   }
 
-  function tips() { $$("[data-tip]").forEach(b => { const id = b.dataset.tip; b.title = titleOf(id) + (keyLabel(id) ? " (" + keyLabel(id) + ")" : ""); }); }
+  function tips() { $$("[data-tip]").forEach(b => { const id = b.dataset.tip; b.title = (S.single && b.id === "sideBtn" ? S.words.front.folder : titleOf(id)) + (keyLabel(id) ? " (" + keyLabel(id) + ")" : ""); }); }
 
   // ---------- the result beside a native text (`#result`) -----------------------------------------------------------------------
   // A native window (the Mac's editor) shows this page in its result pane: the live view alone. The text is in the window, so the window hands over the text, the selection and the
@@ -1867,6 +1867,9 @@
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
     [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
+    const asked = launch && launch.get("open");
+    S.single = !!asked && !S.project.unsaved && !S.project.mdz;
+    if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
@@ -1904,12 +1907,12 @@
     drag($("#splitSide"), ev => { const w = Math.max(160, Math.min(520, ev.clientX)); document.documentElement.style.setProperty("--side", w + "px"); });
     drag($("#splitWork"), ev => { const r = $("#work").getBoundingClientRect(); const p = Math.max(20, Math.min(80, (stacked() ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width) * 100)); document.documentElement.style.setProperty("--split", p + "%"); });
     document.body.dataset.focusButton = flag("focusLeaveButton") ? "on" : "off";
-    setLayout(api.store.get("layout", "split")); setView("html"); const open = api.store.get("side", true); setPanel("files"); setSide(open);          // setPanel opens the side and stores that
+    setLayout(api.store.get("layout", "split")); setView("html"); S.panel = "files"; setSide(!S.single && api.store.get("side", true)); renderSide();
     showProjectStart(); tellLost();
-    const front = await openLast();
+    const front = S.single ? null : await openLast();
     const first = front || S.project.main || (!S.project.mainCandidates?.length && (S.project.tree.find(n => n.kind === "markdown") || S.project.tree[0])?.name);
-    const asked = new URLSearchParams(location.search).get("open");          // the Mac app opens the page on the file that was in its editor window
-    if (!(asked && await window.appOpen(asked)) && first) await window.appOpen(first);
+    if (asked) await window.appOpen(asked);
+    else if (first) await window.appOpen(first);
     S.tabsKept = ""; keepTabs();
     if (!S.cur) { renderTabs(); refreshAll(); $("#liveWait").hidden = true; }
     $("#stCore").hidden = await api.live(); $("#stCore").textContent = (await api.live()) ? "core: pdfmd --serve" : "core: fixtures (prototype)";             // what the page really runs on

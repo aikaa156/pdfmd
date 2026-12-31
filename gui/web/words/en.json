@@ -1,6 +1,7 @@
 {
   "app": "Colophon",
   "front": {
+    "folder": "Folder",
     "openText": "Open the Text",
     "close": "Close",
     "word": "Word file",

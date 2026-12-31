@@ -44,6 +44,31 @@ if(viewer){
   await page.setContent('<h1>Hydrolysis</h1>');
   await page.pdf({path:path.join(project,'report.pdf')});
 }
+if(process.argv.includes('--drops')){
+  u.searchParams.set('open',file);
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.match(await page.locator('#sideBtn').getAttribute('title'),/folder/i);
+  assert.equal(await page.title(),'report.md – Colophon');
+  await page.click('#sideBtn');
+  await page.locator('#side').getByText('report.txt',{exact:true}).first().waitFor();
+  await page.evaluate(()=>window.appOpen('report.txt'));
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),[file]);
+  u.searchParams.set('open','missing.md');
+  await page.goto(u.href);
+  await page.waitForFunction(()=>window.__app?.tabsKept!==undefined);
+  assert.equal(await page.locator('#tabs .tab').count(),0);
+  u.searchParams.delete('open');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'on');
+  assert.deepEqual(errors,[]);
+  console.log('Single file passed');
+  return;
+}
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
 if(word){
