@@ -35,7 +35,8 @@ public partial class MainWindow
     {
         var session = _serve;
         if (session is null) return;
-        var ids = new List<string>();
+        var ids = new List<object>();
+        var trays = paths.All(path => string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase));
         var errors = new List<string>();
         foreach (var path in paths)
         {
@@ -44,7 +45,7 @@ public partial class MainWindow
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
                 using var request = ServerCall.Request(session.Info, HttpMethod.Post,
-                    "/api/outside?pictures=1&name=" + Uri.EscapeDataString(Path.GetFileName(path)));
+                    (trays ? "/api/outside?tray=1&name=" : "/api/outside?pictures=1&name=") + Uri.EscapeDataString(Path.GetFileName(path)));
                 request.Content = new StreamContent(File.OpenRead(path));
                 using var response = await ServerCall.Client.SendAsync(request, limit.Token);
                 var answer = ServerCall.Parsed(await response.Content.ReadAsStringAsync());
@@ -53,7 +54,7 @@ public partial class MainWindow
                     errors.Add(ServerCall.Text(answer, "error") ?? response.ReasonPhrase);
                     continue;
                 }
-                ids.Add(id);
+                ids.Add(trays ? new { upload = id, name = Path.GetFileName(path) } : id);
                 _originals[id] = path;
                 // The desktop app alone knows the original folder. Send each picture under the document id.
                 if (!answer!.Value.TryGetProperty("wanted", out var names) || names.ValueKind != JsonValueKind.Array) continue;

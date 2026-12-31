@@ -217,9 +217,15 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
     return 201, answer
 
 
-def listed(studio, query: dict, body: dict) -> tuple[int, dict]:
+def listed(studio, query: dict, body: dict):
     """`GET /api/outside`: the files that Convert holds, for a page that was loaded again."""
     with studio.lock:
+        if "tray" in query:
+            from .stream import Download
+            item = find(studio, query["tray"])
+            if item.path.suffix.lower() != ".pdf":
+                raise ApiError(404, "no_pdf", "No such PDF on the table.")
+            return 200, Download(item.path.open("rb"), 0, item.size, item.size, False, name=item.path.name)
         if "sample" in query:
             item = find(studio, query["sample"])
             if item.path.suffix.lower() in _kinds()[0]:

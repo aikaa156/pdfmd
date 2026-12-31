@@ -69,7 +69,7 @@ def arrange(studio, body):
     totals, numbers = Counter(parents), Counter()
     with studio.lock:
         if uploads:
-            return downloads(studio, documents, parents, totals, plan)
+            return downloads(studio, documents, parents, totals, plan, uploads)
         for source, data in zip(parents, documents):
             numbers[source] += 1
             stem = source.stem if totals[source] == 1 else f"{source.stem}-book-{numbers[source]}"
@@ -114,7 +114,7 @@ def store(studio, folder, stem, data):
         temp.unlink(missing_ok=True)
 
 
-def downloads(studio, documents, parents, totals, plan):
+def downloads(studio, documents, parents, totals, plan, uploads):
     """If any page came from a browser file, keep the whole batch outside the project."""
     run = secrets.token_hex(16)
     items, numbers = [], Counter()
@@ -127,6 +127,8 @@ def downloads(studio, documents, parents, totals, plan):
             folder = home / ident
             folder.mkdir(mode=0o700)
             items.append({"id": ident, "name": name})
+            if source in uploads:
+                items[-1]["upload"] = source.parent.name
             output = folder / name
             output.write_bytes(data)
             studio.results[ident] = results.Result(output, source, "pdf", b"", outside=True, run=run)

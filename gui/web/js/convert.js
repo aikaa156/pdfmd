@@ -809,7 +809,10 @@
       if (running || building || tab.classList.contains("ptActive")) return;
       leave();
       if (!table) { table = AppTrays.panel(ctx, el, button); tab.append(table); }
+      tab.classList.remove("cvAlone");
       tab.classList.add("ptActive");
+      const destination = head.querySelector(".cvSaveTo");
+      if (destination) table.querySelector(".ptHead").append(destination);
       filesView.setAttribute("aria-pressed", false);
       pdfView.setAttribute("aria-pressed", true);
       views.hidden = false;
@@ -872,6 +875,9 @@
     function leave() {
       if (tab.classList.contains("ptActive")) {
         tab.classList.remove("ptActive");
+        const destination = table.querySelector(".cvSaveTo");
+        if (destination) head.append(destination);
+        if (ctx.alone && !files.length) tab.classList.add("cvAlone");
         pdfView.setAttribute("aria-pressed", false);
         filesView.setAttribute("aria-pressed", true);
       }
@@ -1386,6 +1392,11 @@
     async function takeIn(ids) {
       await restored;
       while ((running || building) && tab.isConnected) await new Promise(done => setTimeout(done, 100));
+      if (ids.length && ids.every(i => i.upload)) {
+        pdfTable();
+        await table.add(ids);
+        return;
+      }
       const answer = await api.outside();
       const added = answer.files.filter(item => ids.includes(item.id)).map(register);
       if (added.length) showFiles([...new Set([...files, ...added])], added);

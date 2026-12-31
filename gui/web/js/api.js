@@ -396,6 +396,7 @@
       return answer;
     },
     trays: body => call("POST", "/api/pdf-trays", body),
+    traySource: id => "/api/outside?tray=" + encodeURIComponent(id),
     trayDownload: id => "/api/result?id=" + encodeURIComponent(id),
     takeTray: async file => {
       const response = await fetch("/api/outside?tray=1&name=" + encodeURIComponent(file.name), {

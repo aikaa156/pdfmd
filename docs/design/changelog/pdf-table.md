@@ -23,7 +23,7 @@ a turned page from the download and checks that the project is empty.
 
 # Convert: the PDF table
 
-Commits: `df63f5e1`.
+Commits: `df63f5e1`, `ce396bae`.
 
 PDF joins Files, All Formats and Map. The table shows page thumbnails and
 keeps the originals unchanged. Pick a range with Shift and add pages with
@@ -34,3 +34,16 @@ Tests: Edge on Windows. First the PDF button was absent. The browser check
 now loads three PDFs, selects and moves pages, turns one, uses Undo and the
 split and merge buttons, downloads the result and saves a project PDF under
 a free name. The browser keeps private results as downloads.
+
+# Windows: keep the PDF result beside the input
+
+Commits: `b1aaee08`, pending.
+
+The table uses the window's existing Save To choice. A PDF chosen in the
+window has an upload id and a name. Only the window knows where it lies.
+Undo and Show in Folder use the private receipts from the same window.
+
+Tests: the Windows smoke check with COLOPHON_SMOKE_PDF set to a one-page
+unsigned sample first saw no trays. It now gets two, joins them and finds
+the result beside both unchanged files. The browser tests check a download
+and a project file. A real Explorer drag and the system bin need a hand check.

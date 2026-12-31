@@ -539,6 +539,8 @@ class Api(Folder):
         status, item = self.ask("POST", "/api/outside?name=outside.pdf&tray=1", content)
         self.assertEqual(status, 201, item)
         self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
+        self.assertEqual(self.bytes_of("/api/outside?tray=" + item["id"]), ("outside.pdf", content))
+        self.assertEqual(self.ask("GET", "/api/outside?tray=unknown")[0], 404)
         body = {"trays": [[[{"upload": item["id"]}, 0, 90]]]}
         status, plan = self.ask("POST", "/api/pdf-trays", body)
         self.assertEqual(status, 200, plan)
@@ -548,6 +550,8 @@ class Api(Folder):
         self.assertEqual(list(self.root.iterdir()), [])
         name, saved = self.bytes_of("/api/result?id=" + answer["downloads"][0]["id"])
         self.assertEqual(name, "outside-2.pdf")
+        self.assertEqual(answer["downloads"][0]["upload"], item["id"])
+        self.assertEqual(self.bytes_of("/api/result?id=" + answer["downloads"][0]["id"] + "&desktop=" + item["id"])[1], saved)
         self.assertEqual(PdfReader(io.BytesIO(saved)).pages[0].rotation, 90)
         self.ask("DELETE", "/api/outside?id=" + item["id"])
         self.assertEqual(self.ask("POST", "/api/pdf-trays", body)[0], 404)

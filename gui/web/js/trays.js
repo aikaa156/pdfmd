@@ -84,6 +84,7 @@
     return t;
   }
   function panel(ctx, el, button) {
+    const host = window.__colophonHost, desktop = host?.desktop;
     const model = table(), { api, words: w } = ctx, words = w.trays;
     const docs = new Map(), links = new Map(), uploads = [];
     const stage = el("div", "ptStage"), tools = el("div", "ptTools");
@@ -93,10 +94,17 @@
     const project = button("cvAction", w.projectFiles, fromProject);
     const header = el("div", "ptHead", note, undo, save, choose, project, pick);
     const view = el("section", "ptTable", header, stage, tools);
-    let receipts = [], busy = false, moving = null, disposed = false;
+    const reveal = button("cvAction", w.showFolder, () => desktop("show", { key: desktopFiles.at(-1).key }));
+    reveal.hidden = true;
+    header.insertBefore(reveal, undo);
+    let receipts = [], desktopFiles = [], busy = false, moving = null, disposed = false;
     note.setAttribute("role", "status");
     pick.type = "file"; pick.accept = ".pdf"; pick.multiple = pick.hidden = true;
-    pick.onchange = () => { view.add(Array.from(pick.files)); pick.value = ""; };
+    pick.onchange = () => {
+      const items = Array.from(pick.files);
+      if (host?.convertSelection) host.convertSelection(items); else view.add(items);
+      pick.value = "";
+    };
     function message(text) { note.textContent = note.title = text; }
     function control(label, icon, action) {
       const b = button("", label, () => { action(); draw(); });
@@ -120,7 +128,8 @@
       const count = model.changes().length;
       save.hidden = !count;
       save.textContent = count === 1 ? words.saveOne : words.save.replace("{n}", count);
-      undo.hidden = !model.canUndo && !receipts.length;
+      undo.hidden = !model.canUndo && !receipts.length && !desktopFiles.length;
+      reveal.hidden = !desktopFiles.length;
       merge.disabled = model.affected().length < 2;
       caption.textContent = model.selected.size ? words.chosen : words.choose;
       turn.disabled = remove.disabled = own.disabled = !model.selected.size;
@@ -208,7 +217,9 @@
       model.trays.forEach((row, i) => {
         const title = el("div", "ptTitle");
         const result = links.get(row);
-        if (result?.id) {
+        if (result?.key) {
+          title.append(button("cvName", result.name, () => desktop("open", { key: result.key })));
+        } else if (result?.id) {
           const a = el("a", "cvName", result.name);
           a.href = api.trayDownload(result.id); a.download = result.name; title.append(a);
         } else if (result) title.append(button("cvName", result, () => ctx.open(result)));
@@ -249,10 +260,11 @@
         const local = typeof input === "string";
         const title = local ? input.split("/").pop() : input.name;
         try {
-          const task = pdf.getDocument(local ? await api.rawUrl(input) : { data: await input.arrayBuffer(), isEvalSupported: false });
+          const url = local ? await api.rawUrl(input) : input.upload ? api.traySource(input.upload) : null;
+          const task = pdf.getDocument(url ? { url, isEvalSupported: false } : { data: await input.arrayBuffer(), isEvalSupported: false });
           const loaded = await task.promise;
           if (disposed) { await task.destroy(); return; }
-          const file = local ? input : { upload: (await api.takeTray(input)).id };
+          const file = local ? input : { upload: input.upload || (await api.takeTray(input)).id };
           if (!local) uploads.push(file.upload);
           docs.set(file, { name: title, pdf: loaded, task, images: new Map() });
           model.add(file, loaded.numPages);
@@ -281,18 +293,35 @@
         const plan = await api.trays({ trays });
         if (plan.warnings.length && !window.confirm(plan.warnings.map(key => words[key]).join("\n"))) return;
         const done = await api.trays({ trays, save: true, checked: plan.checked });
+        desktopFiles = [];
         const saved = done.downloads || done.outputs;
+        const run = crypto.randomUUID();
+        for (const [index, item] of saved.entries()) {
+          if (!desktop || !item.upload) continue;
+          const result = await desktop("save", { upload: item.upload, result: item.id, run });
+          if (result.key) {
+            desktopFiles.push(result);
+            saved[index] = result;
+          }
+        }
         changed.forEach((row, i) => links.set(row, saved[i]));
         receipts = done.undo;
         model.saved(); draw();
-        message(done.downloads ? words.download : words.beside);
+        message(desktopFiles.some(r => r.fallback) ? w.usedDownloads :
+          desktopFiles.length === saved.length ? w.savedIn.replace("{folder}", desktopFiles.at(-1).folder) :
+          done.downloads ? words.download : words.beside);
         await ctx.refresh();
       });
     }
     function back() {
       if (model.undo()) { draw(); return; }
       return locked(async () => {
-        const outcome = await api.undoExports(receipts);
+        const outcome = receipts.length ? await api.undoExports(receipts) : { moved: [], left: [] };
+        for (const item of desktopFiles) {
+          if ((await desktop("undo", { key: item.key })).moved) outcome.moved.push(item);
+          else outcome.left.push({ file: item.name, why: "changed" });
+        }
+        desktopFiles = [];
         for (const [row, path] of links) if (outcome.moved.includes(path)) {
           model.reopen(row);
           links.delete(row);
@@ -307,7 +336,11 @@
     view.dispose = () => {
       disposed = true;
       for (const doc of docs.values()) doc.task.destroy().catch(() => {});
-      for (const id of uploads) api.dropOutside(id).catch(() => {});
+      for (const result of links.values()) if (result.key) desktop("release", { key: result.key });
+      for (const id of uploads) {
+        desktop?.("forget", { upload: id });
+        api.dropOutside(id).catch(() => {});
+      }
     };
     draw();
     return view;
