@@ -75,6 +75,7 @@ if(word){
   assert.equal(fs.readFileSync(path.join(project,'Letters/Invitation.md'),'utf8'),'Keep me');
   assert.deepEqual(fs.readFileSync(path.join(project,source)),original);
   if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'text.png')});
+  assert.equal(await page.locator('#wordNotice').getByRole('button',{name:'Close',exact:true}).count(),1);
   const undo=page.locator('#wordNotice').getByRole('button',{name:'Undo'});
   if(await undo.count()){
     await page.locator('#editor').click();

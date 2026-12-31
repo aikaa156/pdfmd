@@ -38,7 +38,7 @@ window.AppWord = (() => {
         button(w.original, () => openFile(record.source)));
       if (record.undo) noticeBox.append(button(c.undo, () => undo(path, record)));
       const close = button("×", () => { copies.delete(path); notice(); }, "dismiss");
-      close.setAttribute("aria-label", c.close);
+      close.setAttribute("aria-label", w.close);
       noticeBox.append(close);
     }
 

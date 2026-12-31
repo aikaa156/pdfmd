@@ -4791,6 +4791,7 @@ window.FIXTURES = {
    "app": "Colophon",
    "front": {
     "openText": "Open the Text",
+    "close": "Close",
     "word": "Word file",
     "own": "Open in Its Own App",
     "edit": "Edit as Text",
