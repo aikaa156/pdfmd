@@ -1,6 +1,6 @@
 # Colophon: opening one file and dropping files
 
-Commits: `859ca9c1`.
+Commits: `859ca9c1`, `dab0b259`.
 
 Opening a single file starts with just that file and a Folder button.
 The folder keeps its own tabs and sidebar preference. A missing file no longer
@@ -18,3 +18,9 @@ choice. A reader opens a separate Studio for non-PDF files.
 The Windows selection test failed first on mixed files. All 45 shell checks
 then passed. Edge ran the Windows injection script with a recording boundary
 for WebView2 and checked that the text did not change.
+
+In a browser there is no path to open. For one text, Word document or PDF,
+Open a Copy asks before writing to the current folder. Cancel writes nothing.
+The server receives only a leaf name and bytes, and creates the next free file
+exclusively. The browser and server checks failed first and then passed, including
+a name collision, cancellation, a refused folder and the outside size limit.

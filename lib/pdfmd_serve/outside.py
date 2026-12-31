@@ -127,6 +127,28 @@ def _room(studio, more: int, count: int = 1) -> None:
                                          "(the setting serve-outside-mb).")
 
 
+def _open_copy(studio, name: str, data: bytes) -> tuple[int, dict]:
+    from itertools import count
+
+    source = Path(name)
+    for number in count(1):
+        leaf = name if number == 1 else f"{source.stem}-{number}{source.suffix}"
+        path = studio.root / leaf
+        if path.is_symlink() or path.is_dir():
+            continue
+        try:
+            stream = path.open("xb")
+        except FileExistsError:
+            continue
+        try:
+            with stream:
+                stream.write(data)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+        return 201, {"path": leaf}
+
+
 def take(studio, query: dict, body) -> tuple[int, dict]:
     """`POST /api/outside?name=NAME`, the file's bytes as the body: 201 and its id. With `id` a picture for that Markdown file, its name as the text calls it."""
     data = bytes(body or b"")
@@ -137,6 +159,18 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
     markdown, office, pictures = _kinds()
     name = _name(query.get("name"))
     suffix = Path(name).suffix.lower()
+    if query.get("copy") == "1":
+        # A browser has bytes, never the original location. Only an explicit
+        # Open a Copy may put a document in the current folder.
+        if studio.archive or studio.unsaved or "/" in name or set(query) != {"copy", "name"}:
+            raise ApiError(400, "name", "Choose one document and an ordinary folder.")
+        if suffix not in markdown and suffix not in office and suffix not in {".pdf", ".txt", ".qmd", ".rst", ".typ", ".tex", ".org"}:
+            raise ApiError(415, "kind", "Choose a text, a Word file or a PDF.")
+        with studio.lock:
+            if studio.closed:
+                raise ApiError(503, "closing", "the server is ending")
+            _room(studio, len(data))
+            return _open_copy(studio, name, data)
     if suffix == ".mdz" and "/" not in name and "id" not in query:
         from .outside_mdz import take_archive
         return take_archive(studio, name, data)

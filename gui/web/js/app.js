@@ -1175,6 +1175,18 @@
   // At the end of a document's row: the pin of the main document, and one for another file under the pointer (its place is always kept free).
   // The menu of a file's row, by the right button. The browser's own menu (Back, Reload, Print) has nothing to say about a list of files.
   // Project names are relative. A tool tab can never shadow a project file.
+  async function openDrop(input) {
+    const entries = await input;
+    const one = entries.length === 1 && entries[0];
+    if (!one || one.path.includes("/") || S.project.unsaved || S.mdz ||
+        !(/\.(pdf|txt|qmd|rst|typ|tex|org)$/i.test(one.path) || AppConvert.choices(S.exports, one.path).length))
+      return convert("", null, entries);
+    const w = S.words.front;
+    if (!await ask(fill(w.copyHere, { file: one.path, folder: S.project.name }), w.copyWhy, [["copy", w.copy]], true)) return;
+    const result = await api.takeOutside(one.file, one.path, "", true);
+    S.project = await api.project();
+    await window.appOpen(result.path);
+  }
   const convertTab = "/Convert";
   window.appConvertOutside = ids => convert("", ids);
   async function convert(path = S.cur, ids = null, input = null) {
@@ -1871,7 +1883,7 @@
     const asked = launch && launch.get("open");
     S.single = !!asked && !S.project.unsaved && !S.project.mdz;
     if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
-    AppConvert.drops(S.words.front, input => convert("", null, input).catch(e => toast(e.message)));
+    AppConvert.drops(S.words.front, input => openDrop(input).catch(e => toast(e.message, 5000)));
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };

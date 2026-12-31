@@ -3,6 +3,9 @@
   "front": {
     "folder": "Folder",
     "drop": "Drop to open",
+    "copy": "Open a Copy",
+    "copyHere": "Open {{file}} in {{folder}}?",
+    "copyWhy": "The browser can only open a copy. It will be saved under a free name in this folder. Only open documents you trust.",
     "dropPdf": "Drop the PDF to read and mark it",
     "dropMany": "Drop to convert",
     "openText": "Open the Text",

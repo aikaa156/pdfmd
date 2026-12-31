@@ -86,6 +86,16 @@ if(process.argv.includes('--drops')){
   await page.evaluate(()=>window.appOpen('report.md'));
   const text=()=>page.evaluate(()=>window.__app.editor.getText());
   const original=await text();
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Cancel',exact:true}).filter({visible:true}).click();
+  assert.equal(await text(),original);
+  assert.ok(!fs.existsSync(path.join(project,'report-2.md')));
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Open a Copy',exact:true}).click();
+  await page.waitForFunction(()=>window.__app.cur==='report-2.md');
+  assert.equal(await text(),'# From outside');
+  assert.equal(fs.readFileSync(path.join(project,file),'utf8'),original);
+  await page.evaluate(()=>window.appOpen('report.md'));
   // Exercise the actual Windows hand-off with a recording WebView2 boundary.
   const script=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8')
     .split('NativeScriptTemplate = """')[1].split('"""')[0].replace(/@@[A-Z]+@@/g,'null');
