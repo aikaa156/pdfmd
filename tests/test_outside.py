@@ -821,7 +821,10 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["left_out"], {"missing": ["q.png"]})
         self.assertNotIn(str(self.top), json.dumps(answer))
-        name, data = self.bytes_of("/api/result?id=" + answer["result"]["id"])
+        address = "/api/result?id=" + answer["result"]["id"]
+        self.assertEqual(self.ask("GET", address + "&desktop=other")[0], 404)
+        name, data = self.bytes_of(address + "&desktop=" + ident)
+        self.assertEqual((name, data), self.bytes_of(address))
         self.assertEqual(name, "a.html")
         self.assertIn(b"data:image/png;base64", data)
         self.assertEqual(list(self.root.iterdir()), [])
@@ -842,6 +845,7 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertIs(answer["result"]["zip"], True)
         name, data = self.bytes_of(f"/api/result?id={answer['result']['id']}&zip=1")
         self.assertEqual(name, "a.zip")
+        self.assertEqual(self.bytes_of(f"/api/result?id={answer['result']['id']}&desktop={ident}")[0], name)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = archive.namelist()
             self.assertEqual((names[0], len(names)), ("a.tex", 2))
