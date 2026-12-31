@@ -1440,9 +1440,10 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
+  const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
+  const hiddenCommands = () => viewingFile() ? documentCommands : [];
   const ABSENT = {
-    "file.build": viewingFile, "file.buildWhole": viewingFile, "file.export": viewingFile,
-    "file.pinMain": viewingFile, "file.pack": viewingFile, "file.share": viewingFile,
+    ...Object.fromEntries(documentCommands.map(id => [id, viewingFile])),
     "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
@@ -1764,13 +1765,13 @@
   window.addEventListener("focus", () => { if (S.project) { checkDisk(); findPdf(); } });
   COMMANDS.checkDisk = () => checkDisk();
   window.appCommand = name => {
-    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c) return false;
+    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c || hiddenCommands().includes(id)) return false;
     if (S.history?.isOpen()) { if (id === "edit.undo") { S.history.undo(); return true; } if (!/^(file\.(history|closeWindow)|app\.)/.test(id)) S.history.close(); }      // a menu outside the page: the view gives way first
     c(); return true;
   };
-  window.appHas = name => (NAMES[name] || name) in COMMANDS;
+  window.appHas = name => (NAMES[name] || name) in COMMANDS && !hiddenCommands().includes(NAMES[name] || name);
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
-  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
+  function nativeState() { return { type: "state", hiddenCommands: hiddenCommands(), project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
   // The Mac's window has no title bar of its own: the page's bar is it. {left, right: the room its buttons take, height}; null in a full screen, where they are away.
   window.appFrame = room => {
     const style = document.documentElement.style; document.body.classList.toggle("framed", !!room);

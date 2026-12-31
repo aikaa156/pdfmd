@@ -299,6 +299,20 @@ assert.deepEqual(M.fromFile({subtype: "Ink", id: "8R", borderStyle: {width: 3}, 
 })().catch(e => {console.error(e); process.exitCode = 1;});
 ''')
 
+    def test_studio_tells_the_menu_bar_which_document_commands_to_remove(self):
+        self.run_js(r'''
+S.project = {main: "notes.md", tree: []}; S.editor = {kind: "textarea"};
+S.cur = "view.pdf"; S.files[S.cur] = {view: "pdf"};
+const hidden = window.test.nativeState().hiddenCommands;
+assert.deepEqual(hidden, ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"]);
+assert.equal(window.appHas("build"), false);
+assert.equal(window.appCommand("buildWhole"), false);
+assert.equal(window.appCommand("file.pinMain"), false);
+S.cur = "notes.md"; S.files[S.cur] = {text: "", saved: ""};
+assert.deepEqual(window.test.nativeState().hiddenCommands, []);
+assert.equal(window.appHas("build"), true);
+''', platform="MacIntel")
+
     def test_viewer_commands_leave_the_main_document_alone(self):
         self.run_js(r'''
 (async () => {

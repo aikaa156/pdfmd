@@ -4,7 +4,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
-- The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. Native menus still need the same rule. A viewer takes the full work area until a text comes back to the front. A Word file says "Open it in its own app", although Convert can take it.
+- The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. The Windows window uses that menu. The Mac menu bar follows the main Studio window and removes the corresponding keys. A viewer takes the full work area until a text comes back to the front. A Word file says "Open it in its own app", although Convert can take it.
 - Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 
@@ -36,7 +36,7 @@ Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
-Partly built in the web interface. The native menus, Word actions, PDF source and file list remain.
+Partly built in the web interface. Word actions, PDF source and file list remain.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
 - A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo takes back the pictures of this run too.
 - Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.
