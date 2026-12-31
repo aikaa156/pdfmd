@@ -29,7 +29,7 @@ synthetic markers. Real signed and tagged PDFs need an independent check.
 
 # PDF tools: report a partial save and ship the writer in both packages
 
-Commits: pending.
+Commits: `36e4f275`.
 
 If the disk fills up, the reply still lists the PDFs written and the Undo
 receipts. Copied pages count towards the choice of title and author.
