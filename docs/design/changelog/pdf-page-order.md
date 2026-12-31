@@ -1,6 +1,6 @@
 # PDF table: More and page order
 
-Commits: pending.
+Commit: eb4c738a.
 
 More searches the available page tools. Copy inserts the selection after
 the last selected page in each tray. Reverse swaps the chosen positions.
