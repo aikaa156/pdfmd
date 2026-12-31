@@ -114,3 +114,11 @@ odd.interleave();
 assert.deepEqual(odd.pages().map(p=>p.index),[0,1,1,0,2]);
 odd.undo();odd.add('extra',1);
 assert.equal(odd.canInterleave(),false);
+
+const pad=table();
+pad.add('a.pdf',2);
+pad.select(pad.pages()[0]);
+pad.blank();
+assert.deepEqual(pad.changes()[0],[['a.pdf',0,0],['a.pdf',{blank:0},0],['a.pdf',1,0]]);
+pad.undo();
+assert.equal(pad.changes().length,0);

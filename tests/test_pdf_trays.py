@@ -43,6 +43,44 @@ class Trays(unittest.TestCase):
         self.a.write_bytes(data(document("first", "removed-statement", "last")))
         self.b.write_bytes(data(document("middle")))
 
+    def test_blank_between_pages_preserves_the_bookmark_target(self):
+        from pdfmd_trays import compose
+        writer = document("first", "last")
+        writer.add_outline_item("End", 1)
+        self.a.write_bytes(data(writer))
+        raw = compose([(self.a, 0, 0), (self.a, {"blank": 0}, 90), (self.a, 1, 0)])
+        pdf = PdfReader(io.BytesIO(raw))
+        self.assertEqual(len(pdf.pages), 3)
+        self.assertEqual(pdf.get_destination_page_number(pdf.outline[0]), 2)
+        self.assertIn(b"first", pdf.pages[0].get_contents().get_data())
+        self.assertIsNone(pdf.pages[1].get_contents())
+        self.assertEqual(pdf.pages[1].rotation, 90)
+        self.assertIn(b"last", pdf.pages[2].get_contents().get_data())
+
+    def test_blank_uses_only_dimensions_and_rotation(self):
+        from pdfmd_serve import Core
+        source = document("private-text")
+        source.pages[0].rotate(90)
+        source.add_metadata({"/Title": "private-title"})
+        source.add_attachment("source.txt", b"private-attachment")
+        self.a.write_bytes(data(source))
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        def write(page):
+            return studio.handle("POST", "/api/pdf-trays", {"trays": [[["a.pdf", page, 90]]], "save": True})
+        for bad in [{"blank": -1}, {"blank": 1}, {"blank": True}, {"blank": 0, "file": "b"}]:
+            self.assertEqual(write(bad)[0], 400)
+        status, answer = write({"blank": 0})
+        self.assertEqual(status, 200, answer)
+        raw = (self.root / answer["outputs"][0]).read_bytes()
+        self.assertNotIn(b"private", raw)
+        pdf = PdfReader(io.BytesIO(raw))
+        self.assertFalse(pdf.attachments)
+        self.assertEqual(len(pdf.pages), 1)
+        self.assertEqual(pdf.pages[0].rotation, 180)
+        self.assertEqual(list(pdf.pages[0].mediabox), [0, 0, 300, 400])
+        self.assertIsNone(pdf.pages[0].get_contents())
+
     def test_no_removed_text_even_in_unreachable_streams(self):
         from pdfmd_trays import compose
         original = self.a.read_bytes()

@@ -50,17 +50,24 @@ def inspect(source):
 
 def compose(pages, sources=None):
     """Return bytes without ever opening the input files for writing."""
-    files = {}
+    files, blanks = {}, {}
     for index, (path, number, turn) in enumerate(pages):
+        blank = isinstance(number, dict) and number.keys() == {"blank"}
+        if blank:
+            number = number["blank"]
         if type(number) is not int or number < 0 or type(turn) is not int or turn % 90:
             raise ValueError("Expected a page and a turn in quarter circles.")
-        files.setdefault(path, {}).setdefault(number, index)
-    if not files:
+        if blank:
+            blanks[index] = number
+        else:
+            files.setdefault(path, {}).setdefault(number, index)
+    if not files and not blanks:
         raise ValueError("Choose at least one page.")
     def read(path):
         return PdfReader(BytesIO(sources[path]) if sources is not None else path)
 
-    primary = Counter(path for path, _, _ in pages).most_common(1)[0][0]
+    contributions = Counter(path for path, n, _ in pages if type(n) is int)
+    primary = contributions.most_common(1)[0][0] if contributions else None
     writer = PdfWriter()
     refs, labels, bookmarks, fields = {}, {}, [], set()
     for part, (path, positions) in enumerate(files.items(), 1):
@@ -85,9 +92,18 @@ def compose(pages, sources=None):
         if path == primary and reader.metadata:
             writer.add_metadata({k: v for k, v in reader.metadata.items() if k in ("/Title", "/Author", "/Subject", "/Keywords")})
 
-    order = []
+    order, templates = [], {}
     for index, (path, number, turn) in enumerate(pages):
-        if files[path][number] == index:
+        if index in blanks:
+            # Read geometry only. Even an unreferenced source stream must stay out.
+            if path not in templates:
+                templates[path] = read(path)
+            original = templates[path].pages[blanks[index]]
+            box, unit = original.cropbox, original.user_unit
+            empty = writer.add_blank_page(float(box.width) * unit, float(box.height) * unit)
+            empty.rotate(original.rotation)
+            ref = empty.indirect_reference
+        elif files[path][number] == index:
             ref = refs[path, number]
         else:
             # A copy needs a distinct object, including its own rotation.
@@ -102,7 +118,8 @@ def compose(pages, sources=None):
     kids[:] = order
     writer.flattened_pages = None
     for index, (path, number, _) in enumerate(pages):
-        writer.set_page_label(index, index, prefix=labels[path][number])
+        label = str(index + 1) if index in blanks else labels[path][number]
+        writer.set_page_label(index, index, prefix=label)
     _bookmarks(writer, bookmarks)
     out = BytesIO()
     writer.write(out)

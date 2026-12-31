@@ -215,6 +215,13 @@ if(process.argv.includes('--trays')){
   assert.equal(await table.locator('.ptTray').count(),3);
   await pages.nth(1).click();
   await tool('More').click();
+  await more.getByRole('button',{name:'Blank Page',exact:true}).click();
+  assert.equal(await pages.count(),7);
+  assert.equal(await pages.nth(2).locator('canvas').count(),0);
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/Blank Page/);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
   await more.locator('input').fill('cop');
   await more.locator('input').press('Enter');
   assert.equal(await pages.count(),7);
