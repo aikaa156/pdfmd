@@ -1,6 +1,6 @@
 # PDF table: Attachments
 
-Commit: pending.
+Commit: 39912588.
 
 Attachments offers downloads of embedded files and adds chosen files to
 new PDFs. New attachments follow the first page of each affected tray.
