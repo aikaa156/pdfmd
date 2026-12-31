@@ -1,6 +1,6 @@
 # Reader: arrange the open PDF with chosen pages
 
-Commits: 23ae79db and the page menu.
+Commits: 23ae79db, 04ff8253.
 
 Right-click or press Shift+F10 on a thumbnail to turn a page, leave it out,
 take just that page, insert another PDF or open the table. Dragging and Alt
