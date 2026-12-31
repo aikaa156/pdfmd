@@ -35,6 +35,32 @@ internal static class SelfTest
             output.WriteLine("      Colophon " + text);
         });
 
+        Check("Convert: fallback, exclusive names and undo receipts", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var settings = Path.Combine(dir, "save.json");
+                True(Destination.Read(settings).Mode == "beside", "default");
+                new Destination { Mode = "folder", Folder = dir }.Remember(settings);
+                Equal(dir, Destination.Read(settings).Folder, "remember folder");
+                new Destination { Mode = "ask" }.Remember(settings);
+                Equal("ask", Destination.Read(settings).Mode, "ask");
+                var name = "Текст.txt";
+                File.WriteAllText(Path.Combine(dir, name), "mine");
+                var copy = DesktopResult.Save(Path.Combine(dir, "missing"), () => dir, name, [65]);
+                True(copy.Fallback, "fallback");
+                Equal("Текст-2.txt", Path.GetFileName(copy.FileName), "free name");
+                Equal("mine", File.ReadAllText(Path.Combine(dir, name)), "original");
+                True(copy.Unchanged(), "fresh");
+                File.WriteAllText(copy.FileName, "B");
+                True(!copy.Unchanged(), "changed");
+                try { DesktopResult.Save(dir, () => dir, "../escape.txt", [65]); throw new Exception("unsafe name"); }
+                catch (ArgumentException) { }
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
         Check("command line: a folder is the project", () =>
         {
             var dir = Scratch();
@@ -261,6 +287,22 @@ internal static class SelfTest
                 Equal(null, Fetch("HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nthe copy"), "a whole one");
                 Equal("the copy", File.ReadAllText(place), "after a whole copy");
                 Equal(1, Directory.GetFiles(dir).Length, "files in the folder");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
+        Check("opening a selection uses Convert unless it is one readable document", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var paths = new[] { "Текст.md", "letter.DOCX", "proof.pdf", "notes.txt", "book.mdz", "table.xlsx" }
+                    .Select(name => Path.Combine(dir, name)).ToArray();
+                foreach (var path in paths) File.WriteAllText(path, "test");
+                foreach (var path in paths.Take(5))
+                    Equal(Path.GetFileName(path), CommandLineTarget.Parse(new[] { path }).File, "one document");
+                True(CommandLineTarget.Parse(paths).Conversion.SequenceEqual(paths), "mixed selection");
+                True(CommandLineTarget.Parse(new[] { paths.Last() }).Conversion.SequenceEqual(paths.Skip(5)), "other file");
             }
             finally { Directory.Delete(dir, true); }
         });

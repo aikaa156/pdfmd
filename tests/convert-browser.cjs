@@ -8,6 +8,19 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+const word=process.argv.includes('--word');
+if(word){
+  const dir=path.join(project,'Letters');fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,'image.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
+  cp.execFileSync('pandoc',['-o','Invitation.docx'],{cwd:dir,input:'# Invitation\n\n![garden](image.png)'});
+  fs.writeFileSync(path.join(dir,'Invitation.md'),'Keep me');
+}
+const viewer=process.argv.includes('--viewer');
+if(viewer){
+  fs.writeFileSync(path.join(project,'slides.pptx'),'presentation');
+  fs.writeFileSync(path.join(project,'letter.rtf'),'{\\rtf1 Letter}');
+}
+if(viewer)fs.writeFileSync(path.join(project,'chart.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle r="20"/></svg>');
 const many=process.argv.includes('--many');
 if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
 if(many)for(const folder of ['Coast','Rivers','Valleys']){
@@ -27,6 +40,142 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
+if(viewer){
+  await page.setContent('<h1>Hydrolysis</h1>');
+  await page.pdf({path:path.join(project,'report.pdf')});
+}
+if(process.argv.includes('--beside')){
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  const toggle=page.locator('#viewSeg [data-view=convert]');
+  assert.ok(await toggle.isVisible(),'Convert belongs beside Live and PDF');
+  await toggle.click();
+  const pane=page.locator('#convertView');
+  const plain=pane.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).first();
+  assert.match(await pane.innerText(),/How else should it look/);
+  await plain.click();
+  await pane.locator('.cvPages').getByText('report-3.txt',{exact:true}).waitFor();
+  assert.equal(await page.locator('#tabs .tab.on').innerText().then(t=>t.includes(file)),true);
+  if(process.platform==='win32')assert.ok(await pane.getByRole('button',{name:'Undo',exact:true}).isVisible());
+  const saved=path.join(project,'report-3.txt');
+  const edit=async words=>page.evaluate(words=>{
+    const e=window.__app.editor;e.setSelection(0);e.replaceSelection(words+'\n\n');
+  },words);
+  const again=pane.getByRole('button',{name:'Make It Again'});
+  await edit('Second');
+  assert.ok(await pane.locator('.cvStale').isVisible());
+  await again.click();
+  await page.waitForFunction(()=>!document.querySelector('#convertView .cvBar').inert);
+  await again.waitFor({state:'hidden'});
+  assert.match(fs.readFileSync(saved,'utf8'),/Second/);
+  fs.writeFileSync(saved,'my edit');
+  await edit('Third');
+  await again.click();
+  await pane.locator('.cvPages').getByText('report-4.txt',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(saved,'utf8'),'my edit');
+  assert.match(fs.readFileSync(path.join(project,'report-4.txt'),'utf8'),/Third/);
+  await page.setViewportSize({width:650,height:850});
+  assert.ok(await plain.isVisible());
+  await page.setViewportSize({width:1440,height:900});
+  await pane.locator('.cvStrip .cvFormat').filter({hasText:'PDF'}).first().click();
+  await page.locator('#viewSeg [data-view=pdf].on').waitFor({timeout:60000});
+  assert.deepEqual(fs.readdirSync(project).filter(x=>x.endsWith('.pdf')),['report.pdf']);
+  assert.deepEqual(errors,[]);
+  return;
+}
+if(process.argv.includes('--drops')){
+  u.searchParams.set('open',file);
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.match(await page.locator('#sideBtn').getAttribute('title'),/folder/i);
+  assert.equal(await page.title(),'report.md – Colophon');
+  assert.equal(await page.evaluate(()=>window.appHas('file.pack')||window.appHas('file.share')),false);
+  await page.evaluate(()=>window.appCommand('file.convert'));
+  await page.locator('.convertTab').waitFor();
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  await page.locator('#tabs .tab.on .x').click();
+  await page.click('#sideBtn');
+  await page.locator('#side').getByText('report.txt',{exact:true}).first().waitFor();
+  assert.equal(await page.locator('#side .pin').count(),0);
+  await page.evaluate(()=>window.appOpen('report.txt'));
+  assert.equal(await page.evaluate(()=>window.appHas('file.build')),false);
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),[file]);
+  u.searchParams.set('open','missing.md');
+  await page.goto(u.href);
+  await page.waitForFunction(()=>window.__app?.tabsKept!==undefined);
+  assert.equal(await page.locator('#tabs .tab').count(),0);
+  u.searchParams.delete('open');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'on');
+  assert.deepEqual(errors,[]);
+  const drag=async (type,files,selector='#editor')=>page.locator(selector).evaluate((node,{type,files})=>{
+    const data=new DataTransfer();
+    for(const [name,mime] of files)data.items.add(new File(['# From outside'],name,{type:mime}));
+    const e=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data});
+    node.dispatchEvent(e);
+    return e.defaultPrevented;
+  },{type,files});
+  const pdf=[['letter.pdf','application/pdf']], md=[['new.md','text/markdown']];
+  assert.ok(await drag('dragover',pdf));
+  assert.match(await page.locator('.fileDropHint').innerText(),/PDF/);
+  assert.ok(await page.evaluate(()=>document.querySelector('.fileDropHint').getBoundingClientRect().top>=
+    document.querySelector('#topbar').getBoundingClientRect().bottom));
+  await drag('dragleave',pdf);
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await drag('dragover',[['secret.foo','']]);
+  assert.equal(await page.locator('.fileDropHint').innerText(),'Drop to open');
+  await drag('drop',[...md,['two.md','']], '#topbar');
+  await page.locator('.convertTab').getByText('two.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await page.evaluate(()=>window.appOpen('report.md'));
+  const text=()=>page.evaluate(()=>window.__app.editor.getText());
+  const original=await text();
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Cancel',exact:true}).filter({visible:true}).click();
+  assert.equal(await text(),original);
+  assert.ok(!fs.existsSync(path.join(project,'report-2.md')));
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Open a Copy',exact:true}).click();
+  await page.waitForFunction(()=>window.__app.cur==='report-2.md');
+  assert.equal(await text(),'# From outside');
+  assert.equal(fs.readFileSync(path.join(project,file),'utf8'),original);
+  await page.evaluate(()=>window.appOpen('report.md'));
+  // Exercise the actual Windows hand-off with a recording WebView2 boundary.
+  const script=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8')
+    .split('NativeScriptTemplate = """')[1].split('"""')[0].replace(/@@[A-Z]+@@/g,'null');
+  await page.evaluate(()=>{window.chrome.webview={postMessage(){},postMessageWithAdditionalObjects(message,files){
+    window.sent=message.type==='dropped'?files.map(f=>f.name):[];
+  }}});
+  await page.evaluate(script);
+  for(const files of [md,pdf,[['letter.docx','']], [...md,...pdf]]){
+    assert.ok(await drag('drop',files));
+    assert.deepEqual(await page.evaluate(()=>window.sent),files.map(f=>f[0]));
+    assert.equal(await text(),original);
+  }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(async()=>{
+    for(const item of (await window.api.outside()).files)await window.api.dropOutside(item.id);
+  });
+  u.searchParams.set('convert','1');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),['/Convert']);
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.equal(await page.evaluate(()=>window.appDirty()),false);
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  assert.deepEqual(errors,[]);
+  await page.getByText('Drop files here',{exact:true}).waitFor();
+  await drag('drop',md,'.convertTab');
+  await page.locator('.convertTab').getByText('new.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.cvEmpty').isHidden());
+  assert.deepEqual(errors,[]);
+  console.log('Single file and drops passed');
+  return;
+}
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
 if(process.argv.includes('--trays')){
@@ -102,6 +251,84 @@ if(process.argv.includes('--trays')){
   assert.deepEqual(errors,[]);
   return;
 }
+if(word){
+  const source='Letters/Invitation.docx', original=fs.readFileSync(path.join(project,source));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.evaluate(p=>window.appOpen(p),source);
+  assert.equal(await button('Edit as Text').count(),1,'a Word file has its own actions');
+  const pdf=await page.evaluate(async()=> (await window.api.exports()).find(f=>f.id==='pdf'));
+  if(pdf.office?.some(p=>p.found))assert.ok(await button('Save as PDF').isVisible());
+  else {
+    assert.equal(await button('Save as PDF').count(),0,'no unusable PDF button without LibreOffice');
+    assert.ok(await page.locator('.wordPanel').getByText(/LibreOffice/).isVisible());
+  }
+  const panel=page.locator('.wordPanel');
+  await panel.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+  const bounds=await panel.boundingBox(), work=await page.locator('#viewer').boundingBox();
+  assert.ok(bounds.height>=work.height-26,'actions fill the work area');
+  assert.ok((await button('More Formats').boundingBox()).y>work.y+work.height*0.7,'formats stand near the foot');
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'word.png')});
+  await button('Edit as Text').focus();
+  await page.keyboard.press('Enter');
+  await button('Open the Word File').waitFor({timeout:60000});
+  assert.ok((await page.locator('#tabs .tab.on').innerText()).includes('Invitation-2.md'));
+  const text=fs.readFileSync(path.join(project,'Letters/Invitation-2.md'),'utf8');
+  assert.match(text,/Invitation/);
+  const picture=text.match(/media\/[^)\s]+\.png/);
+  assert.ok(picture && fs.existsSync(path.join(project,'Letters',picture[0])),text);
+  assert.ok(!text.includes('base64'));
+  assert.equal(fs.readFileSync(path.join(project,'Letters/Invitation.md'),'utf8'),'Keep me');
+  assert.deepEqual(fs.readFileSync(path.join(project,source)),original);
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'text.png')});
+  assert.equal(await page.locator('#wordNotice').getByRole('button',{name:'Close',exact:true}).count(),1);
+  const undo=page.locator('#wordNotice').getByRole('button',{name:'Undo'});
+  if(await undo.count()){
+    await page.locator('#editor').click();
+    await page.keyboard.type('New text');
+    await undo.click();
+    assert.ok(fs.existsSync(path.join(project,'Letters/Invitation-2.md')),'an edited text cannot be undone');
+    assert.ok(await button('Open the Word File').isVisible());
+  }
+  await button('Open the Word File').click();
+  await button('More Formats').click();
+  await page.locator('.convertTab').getByText('Invitation.docx',{exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Word actions passed');return;
+}
+if(viewer){
+  const row=name=>page.locator('#sidebar .row').filter({hasText:name});
+  assert.equal(await row('slides.pptx').count(),1);
+  assert.ok(await row('slides.pptx').evaluate(e=>e.classList.contains('dim')));
+  assert.ok(!await row('letter.rtf').evaluate(e=>e.classList.contains('dim')));
+  await row('letter.rtf').click();
+  assert.equal(await page.locator('#buildBtn').isVisible(),false,'RTF opens as a document, not control words');
+  const result=page.locator('#previewPane');
+  await page.evaluate(()=>window.appOpen('report.md'));
+  await result.waitFor();
+  for(const width of [1480,650]){
+    await page.setViewportSize({width,height:840});
+    await page.evaluate(()=>window.appOpen('chart.svg'));
+    await page.locator('#viewer img').waitFor();
+    assert.equal(await result.isVisible(),false,'a picture has no separate result');
+    assert.equal(await page.locator('#resultHead').isVisible(),false);
+    const work=await page.locator('#work').boundingBox(), pane=await page.locator('#editorPane').boundingBox();
+    assert.ok(pane.width>work.width*0.9 && pane.height>work.height*0.9,'picture fills the work area');
+    if(width===650)await page.locator('#sidebar').getByText('report.md',{exact:true}).first().click();
+    else await page.locator('#tabs .tab').filter({hasText:'report.md'}).click();
+    await result.waitFor();
+    assert.ok(await page.locator('#buildBtn').isVisible());
+  }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.appOpen('report.pdf'));
+  await page.getByRole('button',{name:'Mark Up a Copy'}).waitFor();
+  const back=page.getByRole('button',{name:'Open the Text'});
+  assert.equal(await back.count(),1,'the generated PDF links back to its source');
+  await back.click();
+  await page.locator('#tabs .tab.on').filter({hasText:'report.md'}).waitFor({state:'attached'});
+  assert.deepEqual(errors,[]);
+  console.log('Viewer layout passed');
+  return;
+}
 if(process.argv.includes('--explorer')){
   const tab=page.locator('.convertTab');
   const send=async names=>page.evaluate(async names=>{
@@ -159,7 +386,7 @@ if(!many && !inspecting && !programs){
 }
 if(many)await page.evaluate(()=>window.appOpen('report.md'));
 await page.locator('#menus').getByText('File',{exact:true}).click();
-await page.getByText('Convert',{exact:true}).click({timeout:3000});
+await page.getByRole('menu').getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
 if(process.argv.includes('--keep')){
@@ -251,7 +478,7 @@ if(process.argv.includes('--outside')){
   await page.locator('#tabs .tab.on').waitFor();
   if(!await tab.isVisible()){
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await tab.getByText('Outside the project',{exact:true}).first().waitFor();
   await tab.getByRole('button',{name:/Remove report.md/}).click();
@@ -390,7 +617,7 @@ if(programs){
   await page.evaluate(()=>{const kept=window.api.store.get('convertPrograms',{});kept.pdf='typst';kept.odt='gone';window.api.store.set('convertPrograms',kept)});
   await page.reload();
   await page.locator('#side .row').filter({hasText:'letter.docx'}).first().click({button:'right'});
-  await page.getByText('Convert',{exact:true}).last().click();
+  await page.getByRole('menu').getByText('Convert',{exact:true}).last().click();
   await tab.getByText('letter.docx',{exact:true}).first().waitFor();
   requests.length=0;
   await tab.getByRole('button',{name:'Map',exact:true}).click();
@@ -473,7 +700,7 @@ if(inspecting){
   if(!await tab.isVisible()){
     await page.evaluate(()=>window.appOpen('report.md'));
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await view.click();
   assert.ok(await tab.locator('.cvCards [data-format]').count()>60);
@@ -592,7 +819,7 @@ if(out)await page.screenshot({path:path.join(out,'convert-35.png')});
 await tab.getByText('report.txt was there already and stays',{exact:true}).waitFor();
 await tab.locator('[role=status] button').click();
 await page.locator('#tabs .tab.on').getByText('report-3.txt').waitFor();
-await page.locator('.tab').getByText('Convert').click();
+await page.locator('#tabs .tab').getByText('Convert').click();
 assert.equal(await tab.locator('.cvPaper').count(),2);
 const more=tab.getByText('More',{exact:true});
 await more.click({timeout:2000});

@@ -1,11 +1,14 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
-True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; nothing of it is built).
+True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; implementation in progress).
 Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
-- With a PDF, a picture or a Word file in front, Build and Export As work on the main document. The right side stays open and empty. A Word file says "Open it in its own app", although Convert can take it.
-- Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
+- The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. The Windows window uses that menu. The Mac menu bar follows the main Studio window and removes the corresponding keys. A viewer takes the full work area until a text comes back to the front. A Word file offers Edit as Text, formats for saving and a way into Convert.
+- On Windows a drop and Open With share a choice of reader, Studio or Convert. A selection goes to Convert until the PDF tools exist.
+- Convert can start alone. A browser asks before adding a copy of one document to an ordinary folder. The server takes a name and bytes with `POST /api/outside?copy=1&name=NAME` and creates the first free name.
+- A single file starts with the sidebar closed. Folder reveals its neighbours. Opening the folder itself still restores its own tabs.
+- Results from files of the project lie beside the original. On Windows, Convert saves files from the desktop beside their originals by default. A browser downloads them and the Mac asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 
 ## 2. Decided (2026-12-30 and 31)
@@ -36,11 +39,11 @@ Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
-Not built; a trial ran in Chromium.
+The file actions are built. The separate Convert tab beside Live and PDF is still to come.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
-- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo takes back the pictures of this run too.
-- Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.
-- Files that Colophon cannot open are pale in the list. Which those are comes from the server, not from a list in the page.
+- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo of a saved preview takes back this run's unchanged pictures too, except those used by another saved preview.
+- A PDF that a text made offers Open the Text. Convert beside Live and PDF is planned for A4.
+- The server marks known unsupported formats as external and Word inputs as word. The list dims external files and any other binary identified on opening. Unknown suffixes can still contain text.
 - The trial has no tests, a word of its own in the HTML and a list of endings in the script: a sketch, not a start for the code.
 
 ### Single files without a project
@@ -50,13 +53,15 @@ Not built.
 - Proposed: a start with Write a Text, Read a PDF, Convert Files, Merge and Split PDFs, and what was opened lately. Its look is **to be asked**: the tidy rows were found too sparse on the tablet. Whoever only writes can switch it off.
 
 ### Results beside the original
-Not built; decided. In the apps, Windows first.
+Windows: built for the Files row of Convert, for selections the window receives from Explorer, the file picker or a drop of individual files. A browser and a folder dropped as a tree keep downloads. The Mac still has its save panel.
+- Windows keeps the upload id with its original path. It asks for the result by both ids, never a destination path. The page sees the names, not the paths. Save To lives in the window's private settings because another folder can be a private path.
+- Ask Each Time asks once per run. Several files with different parents keep their own folders. Show in Folder refers to the last saved result, and Undo to the batch. As for Download, results with companion files travel together in a zip.
 - The line on top names the folder, with Show in Folder, Undo and Save To (Downloads, another folder, ask each time; remembered).
 - Never over a file. A folder that cannot be written: save to Downloads and say so. Undo keeps today's rules.
 - The Mac may ask once for access to Desktop, Documents or Downloads.
 
 ### Convert beside the text
-Not built.
+Built for Markdown in Studio. A receipt for a single result lasts for the server session. A new session or a folder of page pictures uses the next free name. The Word thumbnail is still the approximation from the text.
 - The third tab on the right, with the row of formats and the result's page above it. PDF there does what Build does, so there is one PDF and not two under two names.
 - The text was changed since: the page fades, and Make It Again writes over the file only when Colophon made it and nobody has changed it.
 - Convert as a tab of its own stays for several files, All Formats, the Map and the PDF tools.

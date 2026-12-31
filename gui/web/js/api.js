@@ -388,8 +388,8 @@
     },
     resultZip: id => "/api/result?zip=1&id=" + encodeURIComponent(id),      // the result with its pictures or pages, for a link that downloads
     // Files from outside the project: a File of the browser goes to the server as its bytes. With `id` it is a picture for that Markdown file.
-    takeOutside: async (file, name = file.name, id = "") => {
-      const query = new URLSearchParams(id ? { name, id } : { name });
+    takeOutside: async (file, name = file.name, id = "", copy = false) => {
+      const query = new URLSearchParams(copy ? { name, copy: "1" } : id ? { name, id } : { name });
       const response = await fetch("/api/outside?" + query, { method: "POST", credentials: "same-origin", body: file });
       const answer = await response.json();
       if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, code: answer.code, answer });
@@ -406,9 +406,10 @@
       return answer;
     },
     outside: () => call("GET", "/api/outside"),
+    outsideSample: id => call("GET", "/api/outside?sample=" + encodeURIComponent(id)),
     dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
     undoExports: ids => call("POST", "/api/undo", { ids }),
-    saveResult: (id, output) => call("POST", "/api/result", { id, output }),
+    saveResult: (id, output, again) => call("POST", "/api/result", { id, output, again }),
     keepResults: n => call("PUT", "/api/result", { keep: n }),         // how many conversions keep their downloads, also in the person's own setup
     discardResult: id => call("DELETE", "/api/result?id=" + encodeURIComponent(id)),
     rawUrl: async p => (await probe) ? "/api/raw?path=" + encodeURIComponent(p) : null,   // GET /api/raw: a picture or a PDF of the project, as it is (null: the demo has none)

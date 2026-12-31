@@ -1,0 +1,17 @@
+/* Word actions and the route back from a converted file. */
+.wordPanel, .wordMain, .wordFormat { display: flex; flex-direction: column; align-items: center; }
+.wordPanel { width: 100%; min-height: 100%; text-align: center; overflow-wrap: anywhere; }
+.wordMain { flex: 1; justify-content: center; padding: 20px; gap: 9px; line-height: 1.45; }
+.wordMain strong { font-size: 15px; }
+.wordMain > img { width: 56px; margin-bottom: 9px; }
+.wordMain .primary { min-width: min(180px, 100%); margin-top: 12px; font-weight: 600; }
+.wordSave { width: 100%; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); padding: 14px 0 2px; }
+.wordFormats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 24px; }
+.wordFormat { width: 74px; padding: 8px 2px; gap: 8px; border-radius: var(--r); color: var(--fg); font-size: 12px; }
+.wordFormat:hover { background: var(--hover); }
+.wordFormat img, .wordGrid { width: 40px; height: 40px; }
+.wordGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 1px; }
+.wordGrid i { border: 1px solid var(--dim); border-radius: 3px; }
+#wordNotice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: var(--active); }
+#wordNotice span { flex: 1 1 180px; overflow-wrap: anywhere; }
+#wordNotice .dismiss { color: var(--dim); font-size: 18px; }

@@ -27,24 +27,30 @@ def fingerprint(path, files):
     return identity, stat.st_size, digest(path)
 
 
-def remember(studio, path, answer, files=()):
+def remember(studio, path, answer, files=(), copied=None):
+    # A second document can use the same picture. Neither undo may remove it.
+    if copied:
+        for _, _, _, pictures in studio.receipts.values():
+            for shared in pictures.keys() & copied.keys():
+                del pictures[shared]
     if not has_bin():
         return                          # nothing could be taken back, so no Undo is offered
     try:
         stamp = fingerprint(path, files)
+        pictures = {p: fingerprint(p, ()) for p, new in (copied or {}).items() if new}
     except (OSError, ValueError, RuntimeError):
         return  # no reliable identity: the export still succeeded
     ident = secrets.token_hex(16)
-    studio.receipts[ident] = (path, files, stamp)
+    studio.receipts[ident] = (path, files, stamp, pictures)
     answer["undo"] = ident
 
 
 def export_job(studio, output, replace):
     if replace:
         # Even the same bytes written again no longer belong to an earlier run.
-        for ident, (path, files, _) in list(studio.receipts.items()):
+        for ident, (path, files, _, _) in list(studio.receipts.items()):
             if path == output or files and path == output.with_suffix(""):
-                studio.receipts[ident] = (path, files, None)
+                studio.receipts[ident] = (path, files, None, {})
         return Job
     return partial(Export, studio, output)
 
@@ -99,19 +105,26 @@ def take_back(studio, body):
             raise ApiError(409, "build_running", "Wait for the build to finish.")
         moved, left = [], []
         for ident in dict.fromkeys(ids):
-            path, files, stamp = studio.receipts[ident]
-            name = path.relative_to(studio.root).as_posix()
-            why = "changed"
-            try:
-                if stamp is not None and fingerprint(path, files) == stamp:
-                    why = "no_bin"
-                    if recycle(path):
-                        moved.append(name)
-                        del studio.receipts[ident]
-                        continue
-            except FileNotFoundError:
-                why = "missing"
-            except (ValueError, OSError, RuntimeError):
-                pass
-            left.append({"file": name, "why": why})
+            path, files, stamp, pictures = studio.receipts[ident]
+            if take_one(studio, path, files, stamp, moved, left):
+                del studio.receipts[ident]
+                for picture, saved in pictures.items():
+                    take_one(studio, picture, (), saved, moved, left)
         return 200, {"moved": moved, "left": left}
+
+
+def take_one(studio, path, files, stamp, moved, left):
+    name = path.relative_to(studio.root).as_posix()
+    why = "changed"
+    try:
+        if stamp is not None and fingerprint(path, files) == stamp:
+            why = "no_bin"
+            if recycle(path):
+                moved.append(name)
+                return True
+    except FileNotFoundError:
+        why = "missing"
+    except (ValueError, OSError, RuntimeError):
+        pass
+    left.append({"file": name, "why": why})
+    return False

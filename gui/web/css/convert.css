@@ -1,6 +1,3 @@
-body.converting #workHead, body.converting #work { grid-template-columns: minmax(0,1fr); }
-body.converting #previewPane, body.converting #resultHead, body.converting #splitWork { display:none; }
-body.converting #editorPane { display:flex; }
 body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .convertTab { flex:1; min-width:0; display:grid; grid-template-rows:46px auto minmax(0,1fr) 134px; background:var(--bg); color:var(--fg); }
 .convertTab button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
@@ -191,6 +188,74 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvOutputs button { padding:1px 9px 1px 0; text-align:left; }
 .cvOutputs .dim { opacity:.55; }
 .cvOutputs button:hover { color:var(--accent); text-decoration:underline; }
+
+.fileDropHint:not([hidden]) {
+  position:fixed; inset:var(--drop-top, 0) 0 0; z-index:10000; pointer-events:none;
+  display:grid; justify-items:center; align-content:center; gap:18px;
+  background:color-mix(in srgb,var(--bg) 96%,transparent); color:var(--fg);
+  border:3px solid var(--accent); border-radius:12px; font-size:20px; font-weight:600; text-align:center;
+}
+.fileDropHint::before {
+  content:""; width:76px; height:98px; border:1px solid var(--line); border-radius:6px;
+  background:linear-gradient(var(--accent),var(--accent)) 10px 0 / 18px 62% no-repeat,
+    repeating-linear-gradient(#bab3a4 0 7px,transparent 7px 18px) 36px 40px / 32px 48px no-repeat, var(--raised);
+  box-shadow:0 2px 5px #0003;
+}
+.fileDropHint.pdf::before {
+  width:144px; height:144px; background:url("../convert/pdf.svg") center/contain no-repeat; border:0; box-shadow:none;
+}
+
+.cvAlone .cvHead { justify-content:center; padding:0; }
+.cvAlone .cvHead > :not(.cvViews) { display:none; }
+.cvAlone .cvBar { opacity:.48; pointer-events:none; gap:16px; }
+.cvEmpty { display:grid; justify-items:center; gap:14px; text-align:center; max-width:min(390px,90%); }
+.cvEmpty strong { font-size:20px; }
+.cvEmpty span { color:var(--dim); line-height:1.5; }
+
+.cvSaves,.cvSaveTo { display:flex; gap:6px; position:relative; }
+.cvSaves:empty { display:none; }
+.cvSaves { margin-left:auto; }
+.cvHead.cvHasSaved > button:has(+ input[type=file]),.cvHead.cvHasSaved > input[type=file] + button { display:none; }
+.cvHead.cvHasSaved { flex-wrap:wrap; }
+.cvHead.cvHasSaved .cvStatus { flex:1 1 220px; max-width:none; white-space:normal; overflow-wrap:anywhere; }
+.cvDestinations { position:absolute; right:0; top:calc(100% + 6px); z-index:6; background:var(--paper,Canvas);
+  border:1px solid var(--line); border-radius:var(--r); padding:6px; box-shadow:0 6px 20px #0002; }
+.cvDestinations button { display:block; text-align:left; white-space:nowrap; padding:7px 16px 7px 26px; width:100%; }
+.cvDestinations button[aria-pressed=true]::before { content:'✓'; position:absolute; left:12px; }
+.cvDestinations button:last-child { margin-top:6px; border-top:1px solid var(--line); }
+.cvAlone .cvHead > .cvSaveTo { display:flex; position:absolute; right:14px; }
+
+.cvPair .cvCaption { align-self:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvPair .cvPage > button.cvPaper { padding:0; background:var(--raised); cursor:default; opacity:1; }
+.convertTab:has(.cvPair) .cvHead > .cvAction { display:none; }
+.convertTab:has(.cvHasSaved) { grid-template-rows:minmax(46px,auto) auto minmax(0,1fr) 134px; }
+.cvHead.cvHasSaved:has(.cvWriter) .cvStatus { max-width:none; }
+.cvHasSaved .cvStatus { line-height:1.5; }
+.cvHasSaved .cvStatus .cvName { vertical-align:baseline; }
+.cvHasSaved .cvViews { margin-right:auto; }
+@media(max-width:800px) {
+  .cvHead.cvHasSaved .cvStatus { flex-basis:100%; }
+  .cvHead.cvHasSaved { padding:6px; }
+  .cvHead.cvHasSaved .cvViews { position:static; transform:none; }
+}
+
+/* Live, PDF and Convert share the preview pane and its narrow layout. */
+#convertView { position:absolute; inset:0; grid-template-rows:auto auto minmax(0,1fr) 124px; }
+#convertView .cvHead { justify-content:center; padding:0; }
+#convertView .cvHead > :not(.cvStatus) { display:none; }
+#convertView .cvStatus { max-width:100%; display:flex; align-items:center; gap:12px; line-height:1.4; padding:8px; }
+#convertView .cvStatus:empty,#convertView .cvStatus[hidden] { display:none; }
+#convertView .cvStale .cvPaper { opacity:.44; }
+#convertView .cvFormat img { width:52px; height:52px; }
+#convertView .cvPaper { background:var(--raised); }
+
+#convertView .cvPrompt { display:grid; gap:6px; text-align:center; max-width:min(320px,90%); line-height:1.45; }
+#convertView .cvMade { display:flex; gap:6px; align-items:center; justify-content:center; width:min(96cqw,520px); }
+#convertView .cvMade .cvName { min-width:0; padding:0; }
+#convertView .cvMade > span { flex:none; color:var(--dim); }
+#convertView .cvMade .cvAction { flex:none; padding:4px 9px; }
+#convertView .cvPage { grid-template-rows:minmax(0,1fr) 46px 16px; }
+@container (max-width:400px) { #convertView .cvMade > span { display:none; } }
 
 /* PDF trays. The switch between Convert views stays available over the table. */
 .convertTab { --tray:color-mix(in srgb,var(--fg) 7%,var(--bg)); position:relative; }

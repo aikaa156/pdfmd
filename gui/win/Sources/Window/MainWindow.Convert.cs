@@ -17,6 +17,19 @@ public partial class MainWindow
         return Available() && session == _serve && ServerCall.Flag(state, "protected") == false;
     }
 
+    internal async Task TakeSelectionAsync(CommandLineTarget target)
+    {
+        var destination = this;
+        if (!await CanReceiveConversionAsync())
+        {
+            destination = new MainWindow(target);
+            destination.Show();
+            await destination.StartAsync();
+            if (!await destination.CanReceiveConversionAsync()) return;
+        }
+        await destination.ConvertFilesAsync(target.Conversion);
+    }
+
     // Send only the chosen bytes to our server. Even a file in the open project is an outside file here.
     internal async Task ConvertFilesAsync(string[] paths)
     {
@@ -41,6 +54,7 @@ public partial class MainWindow
                     continue;
                 }
                 ids.Add(id);
+                _originals[id] = path;
                 // The desktop app alone knows the original folder. Send each picture under the document id.
                 if (!answer!.Value.TryGetProperty("wanted", out var names) || names.ValueKind != JsonValueKind.Array) continue;
                 foreach (var item in names.EnumerateArray())
@@ -80,7 +94,7 @@ public partial class MainWindow
             Status("Convert could not reach the page.");
             return;
         }
-        if (ids.Count > 0) await EvalAsync("void window.appConvertOutside(" + JsonSerializer.Serialize(ids) + ")", PageLimit);
+        await EvalAsync("void window.appConvertOutside(" + JsonSerializer.Serialize(ids) + ")", PageLimit);
         if (errors.Count > 0) Status(string.Join(" / ", errors));
     }
 }

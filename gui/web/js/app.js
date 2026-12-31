@@ -157,7 +157,8 @@
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
     if (kind === "convert") { v.append(S.files[path].panel); return; }
     if (kind === "foreign") { await showForeign(path, v); return; }
-    if (kind === "binary") { showBinary(path, v); return; }
+    if (kind === "word") { wordActions().show(v, path); return; }
+    if (kind === "binary" || kind === "external") { showBinary(path, v); return; }
     const url = await api.rawUrl(path);
     if (path !== S.cur) return;                  // another tab was chosen meanwhile
     if (url && kind === "pdf" && !S.files[path].plain) { const pdf = S.files[path].pdf || openPdf(path, url); v.append(pdf.box); pdf.shown(); return; }
@@ -167,7 +168,7 @@
   // The page's own viewer (js/pdfview.js), kept with its tab: its marks can be undone as long as the tab is open. Not enumerable: a checkpoint is JSON.
   function openPdf(path, url) {
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
-    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, store: api.store,
+    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, words: S.words.front, openText: p => window.appOpen(p), store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
       changed: () => { if (f.pdf?.dirty()) changedHere(); if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;
@@ -177,6 +178,12 @@
   const opensFiles = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.openFiles);
   // Not from an archive that is open to read only: the other program would write into its working folder.
   function openInItsApp(path) { if (!S.mdz?.refuse()) window.NATIVE.post({ type: "openFile", path }); }
+  let wordPanel;
+  function wordActions() {
+    return wordPanel ||= AppWord.create({ S, api, el, toast, convert, busy, logLine, openFile, dropTab, isDirty, unsaved,
+      refresh: async () => { S.project = await api.project(); renderSide(); },
+      own: opensFiles() ? openInItsApp : null });
+  }
   function showBinary(path, v) {
     const open = el("button", { type: "button", className: "btn", textContent: "Open in Its Own App", onclick: () => openInItsApp(path) });
     v.append(el("div", { className: "notText" }, el("b", {}, path.split("/").pop()), el("span", {}, "This file is not text, so it cannot be shown or edited here." + (opensFiles() ? "" : " Open it in its own app.")), opensFiles() ? open : ""));
@@ -205,13 +212,14 @@
   }
   // Another program has just written it: the list of files is asked for again.
   function listAnew(path) { if (S.project.treeTruncated == null && !S.project.tree.some(n => n.name === path)) api.project().then(p => { S.project = p; showMain(); }, () => {}); }
+  const viewerKind = kind => ["image", "pdf", "word", "external", "binary", "foreign", "convert"].includes(kind);
   async function openFile(path, line) {
     let kind = S.files[path]?.view || kindOf(path), likely = "";
-    if (!S.files[path] && kind !== "image" && kind !== "pdf") {
+    if (!S.files[path] && !viewerKind(kind)) {
       try { const text = asText((await api.readFile(path)).text); S.files[path] = opened({ text, saved: text, sel: Math.min(S.left[path] || 0, text.length), original: text }); }
       catch (e) { if (e.status !== 415 || !api.readAs) throw e; kind = e.code === "binary" ? "binary" : "foreign"; likely = e.answer?.likely; }
     }
-    if (["image", "pdf", "foreign", "binary", "convert"].includes(kind)) {
+    if (viewerKind(kind)) {
       if (S.cur && S.files[S.cur] && !S.files[S.cur].view) { S.files[S.cur].text = S.editor.getText(); S.files[S.cur].sel = S.editor.selection().from; }
       S.files[path] = S.files[path] || { view: kind, text: "", saved: "", sel: 0, original: "", ...(kind === "foreign" ? { encoding: likely || "iso-8859-1" } : {}) };
       if (!S.tabs.includes(path)) S.tabs.push(path);
@@ -241,7 +249,7 @@
   function showProjectStart() {
     $("#noFile").hidden = !!S.cur || !S.project.tree.length;
     $("#projectEmpty").hidden = S.project.tree.length !== 0;
-    const candidates = S.project.main ? [] : (S.project.mainCandidates || []);
+    const candidates = S.single || S.project.main ? [] : (S.project.mainCandidates || []);
     $("#projectTie").hidden = !candidates.length;
     $("#mainCandidates").replaceChildren(...candidates.map(path => el("option", {value: path, textContent: path})));
   }
@@ -422,14 +430,14 @@
   }
   // The folder opens with the tabs it had (`reopenTabs`). The server remembers them, as a window's own store belongs to an address that is another one each time.
   function keepTabs() {
-    if (S.tabsKept === undefined) return;                              // not before the last ones are back
+    if (S.single || S.tabsKept === undefined) return;                              // not before the last ones are back
     const now = JSON.stringify([S.tabs, S.cur]); if (now === S.tabsKept) return;
     S.tabsKept = now; api.keepTabs(S.tabs.filter(p => p !== convertTab), S.cur === convertTab ? S.tabs.find(p => p !== convertTab) || null : S.cur).catch(() => {});       // an older server has no place for them
   }
   async function openLast() {
     const last = flag("reopenTabs") ? await api.lastTabs().catch(() => null) : null;
     await Promise.all((last?.open || []).map(async path => {
-      const kind = kindOf(path), seen = kind === "image" || kind === "pdf";
+      const kind = kindOf(path), seen = viewerKind(kind);
       try { const text = seen ? "" : asText((await api.readFile(path)).text); S.files[path] = seen ? { view: kind, text, saved: text, sel: 0, original: text } : opened({ text, saved: text, sel: 0, original: text }); } catch { /* gone, or no text: it is left out */ }
     }));
     S.tabs = (last?.open || []).filter(path => S.files[path]);
@@ -437,7 +445,8 @@
   }
   // A text that has no place yet (`pdfmd --serve-new`) is kept in a folder of its own. Its first save asks where it belongs: the native window has the system's
   // panel, has pdfmd copy the text and what was put in, and this window goes on there (appMoved).
-  const homeless = () => !!S.project?.unsaved && (S.project.tree.some(t => !S.files[t.name]) || S.tabs.some(p => S.files[p]?.view || (p === S.cur ? S.editor.getText() : S.files[p].text).trim()));
+  const homeless = () => !!S.project?.unsaved && (S.project.tree.some(t => !S.files[t.name] && !(S.alone && S.project.tree.length === 1)) ||
+    S.tabs.some(p => p !== convertTab && (S.files[p]?.view || (p === S.cur ? S.editor.getText() : S.files[p].text).trim())));
   // What the panel proposes: the title of the text, without what no system takes in a file name (which is 255 bytes long at most).
   function proposedName(path, text) {
     const front = /^---\n([\s\S]*?)\n(?:---|\.\.\.)(?:\n|$)/.exec(text), titled = front && /^title:[ \t]*(\S.*)$/m.exec(front[1]), head = /^#[ \t]+(\S.*)$/m.exec(front ? text.slice(front[0].length) : text);
@@ -583,7 +592,7 @@
   }
   function onEdit() {
     const f = file(); if (!f) return; f.ahead = true; changedHere();
-    S.edits++; showAge();
+    S.edits++; showAge(); besidePanel?.changed();
     f.anew = null;                                // the offer to put back a file that was written anew: it would take this edit out too
     renderTabs(); saveSoon(); S.find?.edited();
     countText();
@@ -1002,8 +1011,10 @@
     if (f.whole && !S.files[f.whole]) S.heads[f.whole] = asText((await api.peekFile(f.whole).catch(() => null))?.text || "");         // its header names the engine of its parts
     buildHint();
   }
-  const buildTarget = whole => ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
+  const viewingFile = () => !!file()?.view;
+  const buildTarget = whole => viewingFile() ? null : S.single ? (isDocument(S.cur) ? S.cur : null) : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
   function buildHint() {
+    $("#buildBtn").hidden = $("#buildMore").hidden = hiddenCommands().includes("file.build");
     renderHint();
     const one = buildTarget(false), all = buildTarget(true);
     $("#buildBtn").disabled = $("#buildFirst").disabled = !S.building && !one;
@@ -1024,6 +1035,7 @@
   // A build or an export runs, or has ended. A window is told (`building` in its state): it asks before it closes over one.
   function busy(on) { S.building = on; if (!on) S.exporting = S.stoppable = false; reportState(); }
   async function runBuild(whole = false) {
+    if (viewingFile()) return;
     if (S.building) { if (S.stoppable) { S.stoppable = false; $("#buildBtn").textContent = "Stopping…"; await api.stopBuild(); } return; }
     if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
@@ -1081,7 +1093,7 @@
     const always = !home || !now ? [] : S.engine && S.engine !== own ? [{ label: "Always Use " + engineTitle(S.engine) + " for This Document", run: () => pinEngine(home, S.engine).catch(e => toast(e.message)) }]
       : [{ label: "No Longer Always Use " + engineTitle(own) + " Here", run: () => pinEngine(home, "").catch(e => toast(e.message)) }];
     const one = buildTarget(false), all = buildTarget(true);
-    const make = [one && { label: "Build " + one, keys: keyLabel("file.build"), run: () => runBuild() }, all && all !== one && { label: "Build the whole document, " + all, keys: keyLabel("file.buildWhole"), run: () => runBuild(true) }, one && isDocument(S.cur) && { label: titleOf("file.pinMain"), check: CHECKED["file.pinMain"](), run: () => pinMain() }].filter(Boolean);
+    const make = [one && { label: "Build " + one, keys: keyLabel("file.build"), run: () => runBuild() }, all && all !== one && { label: "Build the whole document, " + all, keys: keyLabel("file.buildWhole"), run: () => runBuild(true) }, !S.single && one && isDocument(S.cur) && { label: titleOf("file.pinMain"), check: CHECKED["file.pinMain"](), run: () => pinMain() }].filter(Boolean);
     showAt($("#buildMore"), [...make, ...(make.length ? ["-"] : []), { head: "Engine" }, ...quick.map(([id, label]) => ({ label, check: now === id, run: choose(id, label) })),
       { label: "All engines (" + (engines.length - 1) + ")", sub: engines.filter(f => f.id !== "pdf").map(f => ({ label: f.menu.slice(1).concat(f.title).join(" › "), check: now === f.id.replace("pdf:", ""), run: choose(f.id.replace("pdf:", ""), f.title) })) }, ...always,
       "-", { label: titleOf("view.log"), keys: keyLabel("view.log"), run: COMMANDS["view.log"] }, ...(one ? [{ label: titleOf("file.export"), sub: exportTree() }] : [])]);
@@ -1091,12 +1103,12 @@
   function setPanel(name) { S.panel = name; setSide(true); renderSide(); }
   // The side panel can be closed: the rail button of the open panel closes it, View, Side panel toggles it, and the choice is kept.
   function setSide(on) {
-    S.sideOpen = on; document.body.dataset.side = on ? "on" : "off"; api.store.set("side", on);
+    S.sideOpen = on; document.body.dataset.side = on ? "on" : "off"; if (!S.single) api.store.set("side", on);
     $$("#rail button[data-panel]").forEach(b => { const now = on && b.dataset.panel === S.panel; b.classList.toggle("on", now); b.setAttribute("aria-pressed", String(now)); });
     $("#sideBtn").setAttribute("aria-pressed", String(on));
     reportState();
   }
-  const searchable = n => !["bib", "pdf", "image", "other"].includes(n.kind);      // the files whose text the search reads
+  const searchable = n => !["bib", "pdf", "image", "other", "word", "external"].includes(n.kind);      // the files whose text the search reads
   async function renderSide() {
     const side = $("#side"); side.textContent = ""; side.classList.toggle("headed", S.panel === "settings");
     const panel = el("div", { className: "panel" }); side.append(panel);
@@ -1152,8 +1164,9 @@
       }
       for (const n of d.files.sort((a, b) => byName(a.name, b.name))) {
         const item = row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14);
+        if (n.kind === "external" || S.files[n.name]?.view === "binary") item.classList.add("dim");
         panel.append(item);
-        if (n.kind === "markdown") pinButton(item, n.name);
+        if (!S.single && n.kind === "markdown") pinButton(item, n.name);
         if (file()?.view === "convert" && AppConvert.choices(S.exports, n.name).length) AppConvert.draggable(item, n.name);
         item.addEventListener("contextmenu", e => rowMenu(e, n));
       }
@@ -1163,13 +1176,26 @@
   // At the end of a document's row: the pin of the main document, and one for another file under the pointer (its place is always kept free).
   // The menu of a file's row, by the right button. The browser's own menu (Back, Reload, Print) has nothing to say about a list of files.
   // Project names are relative. A tool tab can never shadow a project file.
+  async function openDrop(input) {
+    const entries = await input;
+    const one = entries.length === 1 && entries[0];
+    if (!one || one.path.includes("/") || S.project.unsaved || S.mdz ||
+        !(/\.(pdf|txt|qmd|rst|typ|tex|org)$/i.test(one.path) || AppConvert.choices(S.exports, one.path).length))
+      return convert("", null, entries);
+    const w = S.words.front;
+    if (!await ask(fill(w.copyHere, { file: one.path, folder: S.project.name }), w.copyWhy, [["copy", w.copy]], true)) return;
+    const result = await api.takeOutside(one.file, one.path, "", true);
+    S.project = await api.project();
+    await window.appOpen(result.path);
+  }
   const convertTab = "/Convert";
   window.appConvertOutside = ids => convert("", ids);
-  async function convert(path = S.cur, ids = null) {
-    if (S.mdz?.refuse()) return;
-    const words = (await api.words()).convert;
-    const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
+  function conversionPanel(beside = null) {
+    const labels = S.words.convert;
+    const words = S.single ? { ...labels, ...labels.single } : labels;
+    return AppConvert.panel({
+      beside,
+      api, words, alone: S.alone, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
       unsaved,
@@ -1185,14 +1211,19 @@
         } finally { busy(false); buildHint(); }
       }
     });
+  }
+  async function convert(path = S.cur, ids = null, input = null) {
+    if (S.mdz?.refuse()) return;
+    const panel = S.files[convertTab]?.panel || conversionPanel();
     S.files[convertTab] = { view: "convert", panel, text: "", saved: "", original: "", sel: 0 };
     await openFile(convertTab);
-    if (ids) await panel.acceptOutside(ids);
+    if (input) await panel.takeDrop(input);
+    else if (ids) await panel.acceptOutside(ids);
     else panel.choose(path, S.project.tree);
   }
   function rowMenu(e, n) {
     e.preventDefault(); e.stopPropagation();
-    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) },
+    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, !S.single && n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) },
       ...(S.project.unsaved && S.project.tree.length < 2 ? [] : ["-", { label: S.words.files.delete, run: () => deleteFile(n.name).catch(e => toast(e.message, 5000)) }])].filter(Boolean), e.clientX, e.clientY);      // the only file of a text without a place is that text: closing the window drops it
   }
   function pinButton(r, path) {
@@ -1364,7 +1395,32 @@
     $("#pdfEmpty span").textContent = S.building && !S.exporting ? "The PDF is being made…" : "No PDF yet."; $("#buildFirst").hidden = S.building;
     $("#logEmpty").hidden = !!$("#log").textContent; $("#logEmpty").textContent = S.exporting ? "The file is being made…" : S.building ? "The PDF is being made…" : "Nothing has been built yet."; showAge();
   }
-  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
+  let besidePanel;
+  const conversions = new WeakMap();
+  function followConversion() {
+    const button = $("#viewSeg [data-view=convert]"), current = file();
+    const eligible = current && !current.view && window.AppConvert && S.exports && isDocument(S.cur) && AppConvert.choices(S.exports, S.cur).length;
+    button.hidden = !eligible;
+    if (besidePanel && (besidePanel.owner !== current || S.view !== "convert" || !eligible)) {
+      besidePanel.dispose();
+      besidePanel = null;
+    }
+    if (S.view !== "convert") return;
+    if (!eligible) { setView("html"); return; }
+    if (besidePanel) { besidePanel.changed(); return; }
+    if (!conversions.has(current)) conversions.set(current, {});
+    const source = S.cur;
+    besidePanel = conversionPanel({
+      source, state: conversions.get(current), pdf: () => runBuild(),
+      text: () => file() === current ? S.editor.getText() : current.text,
+      occupied: path => S.files[path] && !S.files[path].view && isDirty(S.files[path])
+    });
+    besidePanel.owner = current;
+    besidePanel.id = "convertView";
+    $("#previewBody").append(besidePanel);
+    besidePanel.choose(source, S.project.tree);
+  }
+  function setView(v) { S.view = v; followConversion(); if (S.view !== v) return; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
   // A menu of commands.json, with the commands that this page has and can do where it runs. What the Mac keeps in the Colophon menu stands at the end
   // of another one here (`noAppMenu`).
   function menuItems(id) {
@@ -1398,7 +1454,7 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { const f = file(); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { followConversion(); wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = (S.single && S.cur && S.cur !== convertTab ? S.cur : S.project.name) + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
@@ -1437,7 +1493,12 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
+  const folderCommands = ["file.pack", "file.share", "file.pinMain", "file.buildWhole"];
+  const hiddenCommands = () => viewingFile() || (S.single && !isDocument(S.cur)) ? documentCommands : S.single ? folderCommands : [];
+  const ABSENT = {
+    ...Object.fromEntries(documentCommands.map(id => [id, () => hiddenCommands().includes(id)])),
+    "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",
@@ -1758,13 +1819,13 @@
   window.addEventListener("focus", () => { if (S.project) { checkDisk(); findPdf(); } });
   COMMANDS.checkDisk = () => checkDisk();
   window.appCommand = name => {
-    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c) return false;
+    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c || hiddenCommands().includes(id)) return false;
     if (S.history?.isOpen()) { if (id === "edit.undo") { S.history.undo(); return true; } if (!/^(file\.(history|closeWindow)|app\.)/.test(id)) S.history.close(); }      // a menu outside the page: the view gives way first
     c(); return true;
   };
-  window.appHas = name => (NAMES[name] || name) in COMMANDS;
+  window.appHas = name => (NAMES[name] || name) in COMMANDS && !hiddenCommands().includes(NAMES[name] || name);
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
-  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
+  function nativeState() { return { type: "state", hiddenCommands: hiddenCommands(), project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
   // The Mac's window has no title bar of its own: the page's bar is it. {left, right: the room its buttons take, height}; null in a full screen, where they are away.
   window.appFrame = room => {
     const style = document.documentElement.style; document.body.classList.toggle("framed", !!room);
@@ -1789,7 +1850,7 @@
     if (st !== reportState.last) { reportState.last = st; window.NATIVE.post(JSON.parse(st)); }
   }
 
-  function tips() { $$("[data-tip]").forEach(b => { const id = b.dataset.tip; b.title = titleOf(id) + (keyLabel(id) ? " (" + keyLabel(id) + ")" : ""); }); }
+  function tips() { $$("[data-tip]").forEach(b => { const id = b.dataset.tip; b.title = (S.single && b.id === "sideBtn" ? S.words.front.folder : titleOf(id)) + (keyLabel(id) ? " (" + keyLabel(id) + ")" : ""); }); }
 
   // ---------- the result beside a native text (`#result`) -----------------------------------------------------------------------
   // A native window (the Mac's editor) shows this page in its result pane: the live view alone. The text is in the window, so the window hands over the text, the selection and the
@@ -1851,7 +1912,13 @@
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
     [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
+    const asked = launch && launch.get("open");
+    S.alone = !asked && !!launch && launch.get("convert") === "1" && !S.project.mdz;
+    S.single = S.alone || (!!asked && !S.project.unsaved && !S.project.mdz);
+    if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
+    AppConvert.drops(S.words.front, input => openDrop(input).catch(e => toast(e.message, 5000)));
     takeCommands(commands);
+    $("#viewSeg [data-view=convert]").textContent = titleOf("file.convert");
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
     const asks = AppAttach.start({ api, setting, num, ask, toast, dialog: $("#dialog"), document: () => S.cur, place, added: listAnew,
@@ -1888,12 +1955,13 @@
     drag($("#splitSide"), ev => { const w = Math.max(160, Math.min(520, ev.clientX)); document.documentElement.style.setProperty("--side", w + "px"); });
     drag($("#splitWork"), ev => { const r = $("#work").getBoundingClientRect(); const p = Math.max(20, Math.min(80, (stacked() ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width) * 100)); document.documentElement.style.setProperty("--split", p + "%"); });
     document.body.dataset.focusButton = flag("focusLeaveButton") ? "on" : "off";
-    setLayout(api.store.get("layout", "split")); setView("html"); const open = api.store.get("side", true); setPanel("files"); setSide(open);          // setPanel opens the side and stores that
+    setLayout(api.store.get("layout", "split")); setView("html"); S.panel = "files"; setSide(!S.single && api.store.get("side", true)); renderSide();
     showProjectStart(); tellLost();
-    const front = await openLast();
+    const front = S.single ? null : await openLast();
     const first = front || S.project.main || (!S.project.mainCandidates?.length && (S.project.tree.find(n => n.kind === "markdown") || S.project.tree[0])?.name);
-    const asked = new URLSearchParams(location.search).get("open");          // the Mac app opens the page on the file that was in its editor window
-    if (!(asked && await window.appOpen(asked)) && first) await window.appOpen(first);
+    if (S.alone) await convert("");
+    else if (asked) await window.appOpen(asked);
+    else if (first) await window.appOpen(first);
     S.tabsKept = ""; keepTabs();
     if (!S.cur) { renderTabs(); refreshAll(); $("#liveWait").hidden = true; }
     $("#stCore").hidden = await api.live(); $("#stCore").textContent = (await api.live()) ? "core: pdfmd --serve" : "core: fixtures (prototype)";             // what the page really runs on
@@ -1902,7 +1970,10 @@
     $("#checkBadge").textContent = (await api.checks()).items.length;
   }
   const launch = location.search && new URLSearchParams(location.search);
-  if (launch && launch.get("reader") === "1") { window.openReader(launch.get("open")); return; }
+  if (launch && launch.get("reader") === "1") {
+    if (window.__colophonHost?.dropFiles) api.words().then(words => AppConvert.drops(words.front));
+    window.openReader(launch.get("open")); return;
+  }
   if (launch && launch.get("setup") === "1") { AppSetup.open(api, $("#dialog"), el).catch(e => toast(e.message)); return; }
   start();
   window.__app = S;    // for the self-test only

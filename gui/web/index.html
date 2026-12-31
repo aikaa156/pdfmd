@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/history.css">
 <link rel="stylesheet" href="css/convert.css">
+<link rel="stylesheet" href="css/word.css">
 <link rel="stylesheet" href="css/reader.css">
 <link rel="stylesheet" href="css/setup.css">
 </head>
@@ -51,6 +52,7 @@
         <div id="viewSeg">
           <button class="tab" data-view="html">Live</button>
           <button class="tab" data-view="pdf">PDF</button>
+          <button class="tab" data-view="convert" hidden></button>
           <button class="tab" data-view="log" hidden>Log</button>
         </div>
         <button id="liveMore" title="Scrolling together, highlighting" aria-label="Options of the live view" aria-haspopup="menu"><i class="i i-more"></i></button>
@@ -86,6 +88,7 @@
       <div id="outsideNotice" hidden><span role="status"></span></div>
       <div id="historyNote" hidden></div>
       <div id="hint" hidden></div>
+      <div id="wordNotice" hidden></div>
       <div id="editor"></div>
       <div id="viewer" hidden></div>
     </section>
@@ -146,6 +149,7 @@
 <script src="js/reader.js"></script>
 <script src="js/trays.js"></script>
 <script src="js/convert.js"></script>
+<script src="js/word.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

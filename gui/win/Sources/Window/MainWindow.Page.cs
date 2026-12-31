@@ -62,17 +62,34 @@ public partial class MainWindow
                 await SaveSharedAsync(ServerCall.Text(root, "name"));
                 return;
             }
-            if (_emptyReader && type == "readerDrop" && IsVisible)
+            if (type == "desktopResult") { await ResultMessageAsync(root); return; }
+            if (type == "convertSelection" && _readers == null)
             {
-                var file = e.AdditionalObjects?.OfType<CoreWebView2File>().FirstOrDefault();
-                if (file != null) await FillReaderAsync(file.Path);
+                var selection = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).ToArray();
+                if (selection?.Length > 0 && selection.All(File.Exists) && await CanReceiveConversionAsync())
+                    await ConvertFilesAsync(selection);
                 return;
             }
-            if (_readers == null && type == "dropped")
+            if (type == "dropped")
             {
-                // The path comes from WebView2's own file object, which a page cannot make up.
-                var dropped = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).FirstOrDefault(CommandLineTarget.IsArchive);
-                if (dropped is not null) await OpenArchiveAsync(dropped);
+                // Only WebView2 supplies the paths. Never take a path from the message body.
+                var paths = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).ToArray();
+                if (paths == null || paths.Length == 0 || !paths.All(File.Exists)) return;
+                var target = CommandLineTarget.Parse(paths);
+                if (target.Error != null) { Status(target.Error); return; }
+                if (target.Conversion.Length > 0) await TakeSelectionAsync(target);
+                else if (target.File?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    if (_emptyReader) await FillReaderAsync(paths[0]);
+                    else await OpenReaderAsync(target, _readers == null ? null : this);
+                }
+                else if (_readers == null) await OpenFileAsync(paths[0]);
+                else
+                {
+                    var studio = new MainWindow(target);
+                    studio.Show();
+                    await studio.StartAsync();
+                }
                 return;
             }
             if (type == "openFile")
@@ -275,25 +292,24 @@ public partial class MainWindow
     var hit = e.code ? e.code === c.code : (e.key || '').toLowerCase() === c.letter;
     return hit ? 'openFolder' : null;
   };
-  // An .mdz that is dropped opens; the page takes every other file. While something is dragged only its kind is known, and Windows knows none for an .mdz.
-  var opens = function (list) { return [].filter.call(list || [], function (f) { return /\.mdz$/i.test(f.name); }); };
-  window.addEventListener('dragover', function (e) {
-    if ([].some.call(e.dataTransfer.items || [], function (i) { return i.kind === 'file' && !i.type; })) e.preventDefault();
-  }, true);
-  window.addEventListener('drop', function (e) {
-    if (document.querySelector('.readerDrop')) {
-      e.preventDefault();
-      e.stopPropagation();
-      var pdf = [].filter.call(e.dataTransfer.files, function (f) { return /\.pdf$/i.test(f.name); });
-      if (pdf.length) window.chrome.webview.postMessageWithAdditionalObjects({ type: 'readerDrop' }, [pdf[0]]);
-      return;
-    }
-    var files = opens(e.dataTransfer.files);
-    if (!files.length) return;
-    e.preventDefault();
-    e.stopPropagation();
+  var pending = new Map(), requestNumber = 0;
+  window.__colophonHost.desktop = function (action, data) {
+    return new Promise(function (resolve) {
+      var call = String(++requestNumber);
+      pending.set(call, resolve);
+      window.chrome.webview.postMessage(Object.assign({}, data, { type: 'desktopResult', action: action, call: call }));
+    });
+  };
+  window.__colophonHost.answer = function (call, result) {
+    if (pending.has(call)) pending.get(call)(result);
+    pending.delete(call);
+  };
+  window.__colophonHost.convertSelection = function (files) {
+    window.chrome.webview.postMessageWithAdditionalObjects({ type: 'convertSelection' }, files);
+  };
+  window.__colophonHost.dropFiles = function (files) {
     window.chrome.webview.postMessageWithAdditionalObjects({ type: 'dropped' }, files);
-  }, true);
+  };
   window.addEventListener('keydown', function (e) {
     var command = window.__colophonKey(e);
     if (!command) return;

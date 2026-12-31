@@ -335,3 +335,9 @@ dialog h2 { margin: 0 0 8px; font-size: 15px; } #exportName { width: 100%; box-s
 .tableGrid { display: grid; gap: 3px; padding: 4px; border-radius: 6px; cursor: default; touch-action: none; } .tableGrid i { height: 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg2); } .tableGrid i.on { background: var(--accent); border-color: var(--accent); opacity: .75; } .tableSize { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; } .tableSize input { width: 5.5em; } dialog .buttons .first { margin-right: auto; }
 dialog input[aria-invalid=true] { border-color: var(--bad); } dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 pre.diff { margin: 0; font: 12px/1.5 var(--mono); max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); } pre.diff div { padding: 0 8px; white-space: pre-wrap; } pre.diff .a { background: var(--add); } pre.diff .d { background: var(--del); } pre.diff .h { color: var(--accent); }
+
+/* A viewer fills the work area without changing the preferred layout for text. */
+body.viewing #workHead, body.viewing #work { grid-template-columns: minmax(0,1fr); }
+body.viewing #previewPane, body.viewing #resultHead, body.viewing #splitWork { display: none; }
+body.viewing #editorPane { display: flex; }
+body.viewing #work { grid-template-rows: auto minmax(0,1fr); }

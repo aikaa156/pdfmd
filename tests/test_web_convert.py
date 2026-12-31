@@ -35,6 +35,18 @@ class Convert(unittest.TestCase):
     def test_formats_stars_and_names_that_are_taken(self):
         self.script("convert.cjs")
 
+    def test_convert_beside_the_text(self):
+        self.open_tab("", "--beside")
+
+    def test_viewer_layout_and_pdf_source(self):
+        self.open_tab("", "--viewer")
+
+    def test_file_drops_and_single_launch(self):
+        self.open_tab("", "--drops")
+
+    def test_word_actions(self):
+        self.open_tab("", "--word")
+
     def test_programs_in_a_browser(self):
         self.open_tab("", "--programs")
 

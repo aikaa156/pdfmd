@@ -248,6 +248,7 @@ public partial class MainWindow : Window
     internal async Task OpenFileAsync(string path)
     {
         var target = CommandLineTarget.Parse(new[] { path });
+        if (target.Conversion.Length > 0) { await TakeSelectionAsync(target); return; }
         if (target.Error is not null || target.Folder is null) return;
         if (target.Archive is { } archive) await OpenArchiveAsync(archive);
         else if (target.File?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true) await OpenReaderAsync(target);
@@ -302,6 +303,7 @@ public partial class MainWindow : Window
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
             var url = _serve.Info.Url;
+            if (text == "" && _target.Conversion.Length > 0) url += (url.Contains('?') ? "&" : "?") + "convert=1";
             if (!string.IsNullOrEmpty(file))
             {
                 var relative = file!.Replace('\\', '/').TrimStart('/');

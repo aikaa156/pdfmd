@@ -515,6 +515,17 @@ class Handlers(Folder):
         status, answer = self.core.handle("POST", "/api/file", {"path": "untitled.md", "text": ""})
         self.assertEqual((status, answer["error"]), (403, "untitled.md was not written: you may not write in this folder"))
 
+    def test_tree_says_what_opens_in_studio(self):
+        for name in ["Report.DOCX", "notes.rtf", "book.odt", "slides.pptx", "data.ods", "scan.tiff", "draft.custom", "plot.png"]:
+            (self.root / name).touch()
+        rows = {r["name"]: r["kind"] for r in self.get("/api/project")[1]["tree"]}
+        for name in ["Report.DOCX", "notes.rtf", "book.odt"]:
+            self.assertEqual(rows[name], "word")
+        for name in ["slides.pptx", "data.ods", "scan.tiff"]:
+            self.assertEqual(rows[name], "external")
+        self.assertEqual(rows["draft.custom"], "other", "an unfamiliar suffix can still be text")
+        self.assertEqual(rows["plot.png"], "image")
+
     def test_project_has_the_shape_of_the_fixture(self):
         status, project = self.get("/api/project")
         self.assertEqual(status, 200)
