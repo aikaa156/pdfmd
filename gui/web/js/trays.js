@@ -81,7 +81,228 @@
     };
     return t;
   }
-  const api = { table };
+  function panel(ctx, el, button) {
+    const model = table(), { api, words: w } = ctx, words = w.trays;
+    const docs = new Map(), links = new Map(), uploads = [];
+    const stage = el("div", "ptStage"), tools = el("div", "ptTools");
+    const note = el("span", "ptNote"), pick = el("input", "");
+    const undo = button("cvAction", w.undo, back), save = button("cvSave", "", write);
+    const choose = button("cvAction", w.chooseFiles, () => pick.click());
+    const project = button("cvAction", w.projectFiles, fromProject);
+    const header = el("div", "ptHead", note, undo, save, choose, project, pick);
+    const view = el("section", "ptTable", header, stage, tools);
+    let receipts = [], busy = false, moving = null, disposed = false;
+    note.setAttribute("role", "status");
+    pick.type = "file"; pick.accept = ".pdf"; pick.multiple = pick.hidden = true;
+    pick.onchange = () => { view.add(Array.from(pick.files)); pick.value = ""; };
+    function message(text) { note.textContent = note.title = text; }
+    function control(label, icon, action) {
+      const b = button("", label, () => { action(); draw(); });
+      const mark = el("i", "", icon);
+      mark.setAttribute("aria-hidden", "true");
+      b.prepend(mark);
+      return b;
+    }
+    const merge = control(words.merge, "⇥⇤", model.merge);
+    const turn = control(words.turn, "↻", model.turn);
+    const remove = control(words.out, "−", model.remove);
+    const own = control(words.own, "↗", model.extract);
+    const caption = el("small", "");
+    tools.append(el("div", "", el("small", "", words.all), merge), el("div", "", caption, turn, remove, own));
+    const name = file => docs.get(file).name;
+    const label = row => row.length === 1 ? words.one : words.pages.replace("{n}", row.length);
+    function update() {
+      const count = model.changes().length;
+      save.hidden = !count;
+      save.textContent = count === 1 ? words.saveOne : words.save.replace("{n}", count);
+      undo.hidden = !model.canUndo && !receipts.length;
+      merge.disabled = model.affected().length < 2;
+      caption.textContent = model.selected.size ? words.chosen : words.choose;
+      turn.disabled = remove.disabled = own.disabled = !model.selected.size;
+      for (const b of stage.querySelectorAll(".ptPage")) b.setAttribute("aria-pressed", model.selected.has(+b.dataset.id));
+    }
+    function step(action, id) {
+      action(); draw();
+      if (id) stage.querySelector('[data-id="' + id + '"]')?.focus();
+    }
+    function key(e, p, i, j) {
+      if (e.key === "Escape") { model.clear(); update(); return; }
+      const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!delta) return;
+      e.preventDefault(); e.stopPropagation();
+      const all = model.pages(), target = all[all.indexOf(p) + delta];
+      if (!e.altKey) {
+        if (target) {
+          if (e.shiftKey) { if (!model.selected.size) model.select(p); model.select(target, e); update(); }
+          stage.querySelector('[data-id="' + target.id + '"]')?.focus();
+        }
+        return;
+      }
+      if (!model.chosen(p)) model.select(p);
+      const row = model.trays[i];
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        const other = model.trays[i + delta];
+        if (other) step(() => model.move(i + delta, Math.min(j, other.length)), p.id);
+      } else {
+        let to = j;
+        while (row[to] && model.chosen(row[to])) to += delta;
+        if (row[to]) step(() => model.move(i, to + (delta > 0 ? 1 : 0)), p.id);
+      }
+    }
+    function leaf(p, i, j) {
+      const b = button("ptPage", String(j + 1), event => { model.select(p, event); update(); });
+      b.dataset.id = p.id;
+      b.title = words.move;
+      b.setAttribute("aria-label", name(p.file) + ", " + (p.index + 1));
+      b.onkeydown = e => key(e, p, i, j);
+      b.draggable = true;
+      b.ondragstart = e => {
+        if (!model.chosen(p)) model.select(p);
+        update(); moving = p;
+        e.dataTransfer.setData("application/x-colophon-page", String(p.id));
+        e.dataTransfer.effectAllowed = "move";
+        stage.classList.add("ptMoving");
+      };
+      const after = e => e.clientX > b.getBoundingClientRect().left + b.offsetWidth / 2;
+      b.ondragover = e => {
+        if (!moving) return;
+        e.preventDefault(); e.dataTransfer.dropEffect = "move";
+        b.dataset.insert = after(e) ? "after" : "before";
+      };
+      b.ondragleave = () => { delete b.dataset.insert; };
+      b.ondragend = () => { moving = null; stage.classList.remove("ptMoving"); };
+      b.ondrop = e => {
+        if (!moving) return;
+        e.preventDefault(); e.stopPropagation();
+        model.move(i, j + Number(after(e))); b.ondragend(); draw();
+      };
+      const paper = el("span", "ptPaper");
+      b.prepend(paper);
+      const doc = docs.get(p.file);
+      const render = async () => {
+        const page = await doc.pdf.getPage(p.index + 1);
+        const opts = { rotation: (page.rotate + p.turn) % 360 };
+        const bounds = page.getViewport({ ...opts, scale: 1 });
+        const viewport = page.getViewport({ ...opts, scale: 340 / Math.max(bounds.width, bounds.height) });
+        const canvas = el("canvas", "");
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        return canvas;
+      };
+      const id = p.index + ":" + p.turn;
+      if (!doc.images.has(id)) doc.images.set(id, render());
+      doc.images.get(id).then(canvas => { if (paper.isConnected) paper.append(canvas); })
+        .catch(() => { paper.textContent = w.noPreview; });
+      return b;
+    }
+    function draw() {
+      stage.replaceChildren();
+      message(words.count.replace("{n}", model.trays.length).replace("{pages}", model.pages().length));
+      if (!model.trays.length) stage.append(el("div", "ptEmpty", el("strong", "", words.drop), choose.cloneNode(true)));
+      if (!model.trays.length) stage.querySelector("button").onclick = () => pick.click();
+      model.trays.forEach((row, i) => {
+        const title = el("div", "ptTitle");
+        const result = links.get(row);
+        if (result?.id) {
+          const a = el("a", "cvName", result.name);
+          a.href = api.trayDownload(result.id); a.download = result.name; title.append(a);
+        } else if (result) title.append(button("cvName", result, () => ctx.open(result)));
+        else title.append(el("strong", "", name(row[0].file)));
+        title.append(el("small", "", label(row)));
+        if (result) title.append(el("small", "ptSaved", words.saved));
+        const strip = el("div", "ptStrip");
+        const tray = el("div", "ptTray", title, strip);
+        if (i) {
+          const join = button("ptJoin", "⇥⇤", () => step(() => model.join(i - 1)));
+          join.title = words.join; join.setAttribute("aria-label", words.join);
+          tray.prepend(join);
+        }
+        row.forEach((p, j) => {
+          const slot = el("div", "ptSlot", leaf(p, i, j));
+          if (j) {
+            const cut = button("ptCut", "✂", () => step(() => model.cut(i, j)));
+            cut.title = words.cut; cut.setAttribute("aria-label", words.cut);
+            slot.append(cut);
+          }
+          strip.append(slot);
+        });
+        stage.append(tray);
+      });
+      update();
+    }
+    async function locked(task) {
+      if (busy) return;
+      busy = view.inert = true;
+      try { await task(); }
+      catch (e) { message(e.message); }
+      finally { busy = view.inert = false; }
+    }
+    view.add = inputs => locked(async () => {
+      const pdf = await AppPdf.load();
+      const failed = [];
+      for (const input of inputs) {
+        const local = typeof input === "string";
+        const title = local ? input.split("/").pop() : input.name;
+        try {
+          const task = pdf.getDocument(local ? await api.rawUrl(input) : { data: await input.arrayBuffer(), isEvalSupported: false });
+          const loaded = await task.promise;
+          if (disposed) { await task.destroy(); return; }
+          const file = local ? input : { upload: (await api.takeTray(input)).id };
+          if (!local) uploads.push(file.upload);
+          docs.set(file, { name: title, pdf: loaded, task, images: new Map() });
+          model.add(file, loaded.numPages);
+        } catch { failed.push(title); }
+      }
+      draw();
+      if (failed.length) message(words.failed + " " + failed.join(", "));
+    });
+    function fromProject() {
+      const d = el("dialog", "cvDialog"), list = el("div", "cvFiles");
+      for (const item of ctx.tree().filter(n => /\.pdf$/i.test(n.name))) {
+        const check = el("input", ""); check.type = "checkbox"; check.value = item.name;
+        list.append(el("label", "", check, item.name));
+      }
+      if (!list.childElementCount) list.textContent = words.noFiles;
+      d.append(list, button("cvAction", w.cancel, () => d.close()), button("cvSave", words.add, () => {
+        const names = Array.from(list.querySelectorAll(":checked"), c => c.value);
+        d.close(); if (names.length) view.add(names);
+      }));
+      d.onclose = () => d.remove();
+      view.append(d); d.showModal();
+    }
+    function write() {
+      return locked(async () => {
+        const changed = model.trays.filter(model.changed), trays = model.changes();
+        const plan = await api.trays({ trays });
+        if (plan.warnings.length && !window.confirm(plan.warnings.map(key => words[key]).join("\n"))) return;
+        const done = await api.trays({ trays, save: true, checked: plan.checked });
+        const saved = done.downloads || done.outputs;
+        changed.forEach((row, i) => links.set(row, saved[i]));
+        receipts = done.undo;
+        model.saved(); draw();
+        message(done.downloads ? words.download : words.beside);
+        await ctx.refresh();
+      });
+    }
+    function back() {
+      if (model.undo()) { draw(); return; }
+      return locked(async () => {
+        const outcome = await api.undoExports(receipts);
+        for (const [row, path] of links) if (outcome.moved.includes(path)) links.delete(row);
+        receipts = [];
+        draw(); message(w.undone.replace("{n}", outcome.moved.length));
+        await ctx.refresh();
+      });
+    }
+    view.dispose = () => {
+      disposed = true;
+      for (const doc of docs.values()) doc.task.destroy().catch(() => {});
+      for (const id of uploads) api.dropOutside(id).catch(() => {});
+    };
+    draw();
+    return view;
+  }
+  const api = { table, panel };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppTrays = api;
 })(globalThis);

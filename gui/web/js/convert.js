@@ -566,6 +566,11 @@
       tab.inert = true;
       try {
         const entries = await input;
+        if (entries.length && entries.every(({ path }) => /\.pdf$/i.test(path))) {
+          pdfTable();
+          await table.add(entries.map(e => e.file));
+          return;
+        }
         const documents = entries.filter(({ path }) => archive(path) || choices(ctx.formats, path).length);
         const pictures = entries.filter(({ path }) => picture(path));
         // A folder brings much that nobody chose; only what was given by itself is named.
@@ -620,7 +625,20 @@
     const formatsView = button("", w.formats, () => enter());
     const mapView = button("", w.map, showMap);
     mapView.setAttribute("aria-pressed", false);
-    const views = el("div", "cvViews", filesView, formatsView, mapView);
+    let table;
+    const pdfView = button("", w.trays.view, pdfTable);
+    pdfView.title = w.trays.hint;
+    pdfView.setAttribute("aria-pressed", false);
+    function pdfTable() {
+      if (running || building || tab.classList.contains("ptActive")) return;
+      leave();
+      if (!table) { table = AppTrays.panel(ctx, el, button); tab.append(table); }
+      tab.classList.add("ptActive");
+      filesView.setAttribute("aria-pressed", false);
+      pdfView.setAttribute("aria-pressed", true);
+      views.hidden = false;
+    }
+    const views = el("div", "cvViews", filesView, formatsView, mapView, pdfView);
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
@@ -676,6 +694,11 @@
       active = waiting = null;
     }
     function leave() {
+      if (tab.classList.contains("ptActive")) {
+        tab.classList.remove("ptActive");
+        pdfView.setAttribute("aria-pressed", false);
+        filesView.setAttribute("aria-pressed", true);
+      }
       if (running || !catalogue) return;
       closeCatalogue();
     }
@@ -785,6 +808,7 @@
       chooseFiles.hidden = false; all.hidden = !chosen.size;
     }
     function enter(initial) {
+      if (tab.classList.contains("ptActive")) leave();
       if (catalogue?.classList.contains("cvMap")) leave();
       if (running || catalogue || !files.length) return;
       cancelHold?.();
@@ -1054,7 +1078,7 @@
       }
       files = paths;
       if (!files.length) {
-        source = null; views.hidden = all.hidden = true;
+        source = null; views.hidden = false; all.hidden = true;
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();
         return tab.choose("", ctx.tree());
       }
@@ -1144,12 +1168,13 @@
       if (!files.includes(dragged)) showFiles([...files, dragged]);
       dragged = null;
     };
-    views.hidden = true;
+    views.hidden = false;
     tab.pausePreview = () => {
       cancelHold?.();
       if (waiting || building) leave();
     };
     tab.dispose = () => {
+      table?.dispose();
       for (const answer of results.values()) release(answer.result);
       routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
     };

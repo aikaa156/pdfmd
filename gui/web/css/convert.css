@@ -191,3 +191,54 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvOutputs button { padding:1px 9px 1px 0; text-align:left; }
 .cvOutputs .dim { opacity:.55; }
 .cvOutputs button:hover { color:var(--accent); text-decoration:underline; }
+
+/* PDF trays. The switch between Convert views stays available over the table. */
+.convertTab { --tray:color-mix(in srgb,var(--fg) 7%,var(--bg)); position:relative; }
+.convertTab:not(.ptActive) .ptTable,.ptActive > :not(.ptTable,.cvHead),.ptActive .cvHead > :not(.cvViews) { display:none; }
+.ptActive .cvHead { z-index:2; justify-content:center; pointer-events:none; padding:0; }
+.ptActive .cvViews { margin:0; pointer-events:auto; position:static; transform:none; }
+.ptTable { position:absolute; inset:0; display:grid; grid-template-rows:46px minmax(0,1fr) 130px; }
+.ptHead { display:flex; align-items:center; gap:8px; padding:0 14px; }
+.ptNote { color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:calc(50% - 175px); margin-right:auto; }
+.ptStage { display:flex; flex-wrap:wrap; align-content:flex-start; align-items:start; overflow:auto; padding:10px 38px 28px 48px; gap:20px 44px; }
+.ptEmpty { position:absolute; top:40%; left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:16px; }
+.ptTray { position:relative; max-width:100%; min-width:0; }
+.ptTitle { display:flex; align-items:center; gap:8px; padding:6px 10px; }
+.ptTitle strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ptTitle small { color:var(--dim); white-space:nowrap; }
+.ptTitle .ptSaved { color:var(--good); }
+.ptStrip { display:flex; flex-wrap:wrap; border-radius:13px; background:var(--tray); padding:4px; }
+.ptSlot { position:relative; }
+.ptSlot .ptPage { display:grid; gap:7px; padding:6px; color:var(--dim); text-align:center; }
+.ptPaper { width:clamp(95px,11cqw,155px); aspect-ratio:1/1.414; display:grid; align-items:center; }
+.ptPaper canvas { width:100%; box-shadow:0 2px 6px var(--line); border-radius:3px; pointer-events:none; }
+.ptPage[aria-pressed=true] canvas { outline:3px solid var(--accent); outline-offset:1px; }
+.ptMoving .ptPage[aria-pressed=true] { opacity:.3; }
+.ptPage[data-insert]::before { content:""; width:3px; background:var(--accent); position:absolute; inset:0 auto 0 0; }
+.ptPage[data-insert=after]::before { left:100%; }
+.ptTray .ptJoin,.ptSlot .ptCut { position:absolute; z-index:1; top:50%; transform:translate(-50%,-50%); width:30px; height:30px; border:1px solid var(--line); border-radius:50%; background:var(--raised); box-shadow:0 1px 6px var(--line); }
+.ptTray .ptJoin { left:-22px; }
+.ptSlot .ptCut { left:0; opacity:0; }
+.ptSlot:hover .ptCut,.ptCut:focus-visible { opacity:1; }
+.ptSlot:has(.ptCut:is(:hover,:focus-visible))::before { content:""; position:absolute; inset:0 auto 0 0; border-left:2px dashed var(--accent); }
+.ptTools { border-top:1px solid var(--line); display:flex; justify-content:center; padding:14px; gap:16px; }
+.ptTools > div { display:flex; gap:6px; position:relative; padding-top:18px; }
+.ptTools > div + div { border-left:1px solid var(--line); padding-left:16px; }
+.ptTools small { position:absolute; top:0; color:var(--dim); }
+.ptTools button { display:grid; justify-items:center; align-content:center; gap:6px; border-radius:8px; width:clamp(64px,11cqw,94px); font-size:12px; }
+.ptTools i { display:grid; place-items:center; width:38px; height:46px; border-radius:4px; box-shadow:0 2px 7px var(--line); background:var(--raised); color:var(--accent); font:26px system-ui; }
+.ptTools button:disabled { opacity:.38; }
+.ptTools button:enabled:hover,.ptHead button:hover { background:var(--hover); }
+@container (max-width:1050px) {
+ .ptActive .cvHead { justify-content:flex-start; padding-left:8px; }
+ .ptNote { visibility:hidden; width:1px; }
+ .ptHead { padding:0 6px; gap:4px; }
+ .ptHead button.cvAction { padding:4px; }
+}
+@container (max-width:640px) {
+ .ptHead .cvAction:nth-last-child(2),.ptHead button:nth-last-child(3) { display:none; }
+ .ptActive .cvViews button { padding:4px; }
+ .ptStage { padding-left:34px; padding-right:6px; }
+ .ptTools { gap:4px; padding:6px; }
+ .ptTools > div + div { padding-left:4px; }
+}

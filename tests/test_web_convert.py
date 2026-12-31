@@ -26,6 +26,9 @@ class Convert(unittest.TestCase):
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_pdf_table_in_a_browser(self):
+        self.open_tab("", "--trays")
+
     def test_arranging_pdf_trays(self):
         self.script("trays.cjs")
 

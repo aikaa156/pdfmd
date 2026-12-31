@@ -12,7 +12,7 @@ undo, saved state and the effect of joining a split file again.
 
 # PDF tools: a drop in a browser
 
-Commits: pending.
+Commits: `7622ea2f`.
 
 PDF uploads for the table are private. A batch with any of these uploads
 produces downloads, with no file written to the project. Ordinary outside
@@ -20,3 +20,17 @@ conversion still refuses PDFs.
 
 Tests: test_outside.py first got a refusal for a table upload. It now reads
 a turned page from the download and checks that the project is empty.
+
+# Convert: the PDF table
+
+Commits: pending.
+
+PDF joins Files, All Formats and Map. The table shows page thumbnails and
+keeps the originals unchanged. Pick a range with Shift and add pages with
+Ctrl or Command. Alt and the arrow keys move selected pages. Each join or
+split is a button. Only changed trays count towards Save.
+
+Tests: Edge on Windows. First the PDF button was absent. The browser check
+now loads three PDFs, selects and moves pages, turns one, uses Undo and the
+split and merge buttons, downloads the result and saves a project PDF under
+a free name. The browser keeps private results as downloads.
