@@ -90,6 +90,7 @@ lacks the title block, jumping between text and view, and print styles. Nothing 
 On Windows, one pull request for each piece, without version numbers and changelog entries: memory with many PDF tabs; the reader's states and dark look; the print window (colophon.md: "PDF reader: states,
 look and menu", "Standalone PDF reader", "Print preview and output"). None of it holds up a release. Left alone by them: the reader's box of tool options and the pens at the side until the colour picker is
 there, everything of this file, the live view, History, and editing Markdown in the rendered view (not before 0.7).
+Those three are merged. The next list is issue 53 (2026-12-31), which hands out the colour picker, the box of options and the pens as well; colophon-one-app.md, section 4, says what stays with the maintainers.
 
 ## 4. Rules not to re-ask
 The installer carries no Pandoc and no Typst. No download without a checksum. No signature that costs money. In the installer no Kazakh and Russian words for now; those of the PDF reader and the print window stay (2026-12-30).

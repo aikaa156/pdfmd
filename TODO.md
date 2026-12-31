@@ -136,7 +136,9 @@ is low priority.
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder, a filter with `embed: {lua: ref|off}` and the line of the second of two files with one name; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
-## Colophon as one app, designed on 2026-12-31, in this order; each start is the author's
+## Colophon as one app, designed on 2026-12-31; most of it is handed out in issue 53, the rest starts on the author's word
+
+Also handed out there: pasting pictures, the list of keys in Help, a picture from another folder, "Convert with Colophon" on an `.mdz`.
 
 - [ ] Two faults with templates: a bare address in the metadata becomes a link inside `\url`; `tlmgr install` is named for a file that no package has [kits.md: A bare address in a template's `\url`; A missing file that no TeX package has]
 - [ ] Build, Export As and the right side follow the file in front; Edit as Text for a Word file; Convert beside Live and PDF [colophon-one-app.md: Actions follow the file in front]

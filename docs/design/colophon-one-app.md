@@ -1,6 +1,6 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
 True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; nothing of it is built).
-Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. No step begins without the author's word.
+Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
@@ -29,7 +29,11 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 - **Settings:** new ones (`drawOfficePages`, the store's size, the start, Save To) are rows of the page's schema until there is one table (colophon.md, "One settings schema and values file").
 
 ## 4. The way there
-Proposed order; the author changes it at will. The two faults come first and have nothing to do with looks: kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
+Handed out in issue 53, in lanes that do not wait for one another: "Actions follow the file in front", "Single files without a project" without the start, "Results beside the original", "Convert beside the text", both parts of the PDF tools
+except what needs qpdf, page numbers and saving pictures, and of "Left of the earlier designs" the colour picker with the box of options and the pens, and several texts into one file.
+Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a format's options, settings exported, the Kits page, all files as pages, Android.
+
+Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
 Not built; a trial ran in Chromium.
