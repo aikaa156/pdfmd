@@ -35,6 +35,26 @@ internal static class SelfTest
             output.WriteLine("      Colophon " + text);
         });
 
+        Check("Convert: fallback, exclusive names and undo receipts", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var name = "Текст.txt";
+                File.WriteAllText(Path.Combine(dir, name), "mine");
+                var copy = DesktopResult.Save(Path.Combine(dir, "missing"), () => dir, name, [65]);
+                True(copy.Fallback, "fallback");
+                Equal("Текст-2.txt", Path.GetFileName(copy.FileName), "free name");
+                Equal("mine", File.ReadAllText(Path.Combine(dir, name)), "original");
+                True(copy.Unchanged(), "fresh");
+                File.WriteAllText(copy.FileName, "B");
+                True(!copy.Unchanged(), "changed");
+                try { DesktopResult.Save(dir, () => dir, "../escape.txt", [65]); throw new Exception("unsafe name"); }
+                catch (ArgumentException) { }
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
         Check("command line: a folder is the project", () =>
         {
             var dir = Scratch();

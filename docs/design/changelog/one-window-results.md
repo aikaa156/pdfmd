@@ -1,6 +1,6 @@
 # Windows: keep a conversion with its original
 
-Commits: pending.
+Commits: `69fde2f3`.
 
 The desktop asks for a result by its id and the id of the original upload.
 A mismatched pair gives no file. A result with pictures travels as one zip,
@@ -8,3 +8,13 @@ as it does for Download. No folder name or path goes to the server.
 
 Tests: two cases in test_outside.py on Windows. Before, the wrong id worked
 and only the text of a document with pictures came back.
+
+# Windows: save under the next free name
+
+Commits: pending.
+
+An exclusive write keeps existing files. An unavailable folder falls back
+to Downloads. Undo checks times and contents against a private receipt.
+
+Tests: Windows self-test with a missing directory, a Cyrillic name, a
+collision, a same-size edit and a path in place of a name.
