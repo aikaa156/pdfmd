@@ -11,10 +11,20 @@ and only the text of a document with pictures came back.
 
 # Windows: save under the next free name
 
-Commits: pending.
+Commits: `21d50db5`.
 
 An exclusive write keeps existing files. An unavailable folder falls back
 to Downloads. Undo checks times and contents against a private receipt.
 
 Tests: Windows self-test with a missing directory, a Cyrillic name, a
 collision, a same-size edit and a path in place of a name.
+
+# Windows: choose where to save outside files
+
+Commits: pending.
+
+Save To remembers Beside the Original (the default), Downloads, another
+folder or Ask Each Time. The private window settings keep the folder.
+The page knows only labels and opaque ids.
+
+Tests: Windows self-test reads the default and remembers a folder and Ask.

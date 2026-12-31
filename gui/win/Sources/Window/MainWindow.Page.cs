@@ -62,6 +62,14 @@ public partial class MainWindow
                 await SaveSharedAsync(ServerCall.Text(root, "name"));
                 return;
             }
+            if (type == "desktopResult") { await ResultMessageAsync(root); return; }
+            if (type == "convertSelection" && _readers == null)
+            {
+                var selection = e.AdditionalObjects?.OfType<CoreWebView2File>().Select(f => f.Path).ToArray();
+                if (selection?.Length > 0 && selection.All(File.Exists) && await CanReceiveConversionAsync())
+                    await ConvertFilesAsync(selection);
+                return;
+            }
             if (type == "dropped")
             {
                 // Only WebView2 supplies the paths. Never take a path from the message body.
@@ -283,6 +291,21 @@ public partial class MainWindow
     if (!!(e.ctrlKey || e.metaKey) !== c.ctrl || !!e.altKey !== c.alt || !!e.shiftKey !== c.shift) return null;
     var hit = e.code ? e.code === c.code : (e.key || '').toLowerCase() === c.letter;
     return hit ? 'openFolder' : null;
+  };
+  var pending = new Map(), requestNumber = 0;
+  window.__colophonHost.desktop = function (action, data) {
+    return new Promise(function (resolve) {
+      var call = String(++requestNumber);
+      pending.set(call, resolve);
+      window.chrome.webview.postMessage(Object.assign({}, data, { type: 'desktopResult', action: action, call: call }));
+    });
+  };
+  window.__colophonHost.answer = function (call, result) {
+    if (pending.has(call)) pending.get(call)(result);
+    pending.delete(call);
+  };
+  window.__colophonHost.convertSelection = function (files) {
+    window.chrome.webview.postMessageWithAdditionalObjects({ type: 'convertSelection' }, files);
   };
   window.__colophonHost.dropFiles = function (files) {
     window.chrome.webview.postMessageWithAdditionalObjects({ type: 'dropped' }, files);

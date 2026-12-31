@@ -40,6 +40,12 @@ internal static class SelfTest
             var dir = Scratch();
             try
             {
+                var settings = Path.Combine(dir, "save.json");
+                True(Destination.Read(settings).Mode == "beside", "default");
+                new Destination { Mode = "folder", Folder = dir }.Remember(settings);
+                Equal(dir, Destination.Read(settings).Folder, "remember folder");
+                new Destination { Mode = "ask" }.Remember(settings);
+                Equal("ask", Destination.Read(settings).Mode, "ask");
                 var name = "Текст.txt";
                 File.WriteAllText(Path.Combine(dir, name), "mine");
                 var copy = DesktopResult.Save(Path.Combine(dir, "missing"), () => dir, name, [65]);

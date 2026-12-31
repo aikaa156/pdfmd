@@ -54,6 +54,7 @@ public partial class MainWindow
                     continue;
                 }
                 ids.Add(id);
+                _originals[id] = path;
                 // The desktop app alone knows the original folder. Send each picture under the document id.
                 if (!answer!.Value.TryGetProperty("wanted", out var names) || names.ValueKind != JsonValueKind.Array) continue;
                 foreach (var item in names.EnumerateArray())
