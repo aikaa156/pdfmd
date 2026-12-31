@@ -1,6 +1,6 @@
 # PDF table: split and long documents
 
-Commits: 1ada8774 and the table changes.
+Commits: 1ada8774, e6a9a38f.
 
 Split previews replace one another. One Undo restores the unsplit trays.
 Long trays show the first three pages, a fold and the last page. Click
