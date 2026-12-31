@@ -23,6 +23,7 @@ def arrange(studio, body):
         raise ApiError(400, "trays", "Choose pages for each PDF.")
     try:
         from pdfmd_trays import compose, inspect
+        from pdfmd_trays.geometry import valid
         from pypdf.errors import PyPdfError
     except ImportError:
         raise ApiError(501, "pypdf", "PDF tools need pypdf.") from None
@@ -38,9 +39,14 @@ def arrange(studio, body):
         raise ApiError(400, "options", "Expected one set of options per tray.")
     decoded = []
     for option, tray in zip(options, trays):
-        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments"}
+        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments", "geometry"}
                 or type(option.get("hide", False)) is not bool):
             raise ApiError(400, "options", "Choose PDF options.")
+        if "geometry" in option:
+            geometry = option["geometry"]
+            if (not isinstance(geometry, list) or len(geometry) != len(tray)
+                    or not all(valid(item) for item in geometry)):
+                raise ApiError(400, "geometry", "Choose a paper size or a crop inside each page.")
         payload = option.get("attachments", {})
         if not isinstance(payload, dict):
             raise ApiError(400, "attachments", "Expected named files.")

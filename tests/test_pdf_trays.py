@@ -43,6 +43,38 @@ class Trays(unittest.TestCase):
         self.a.write_bytes(data(document("first", "removed-statement", "last")))
         self.b.write_bytes(data(document("middle")))
 
+    def test_same_size_refuses_misaligned_links(self):
+        from pdfmd_trays import compose
+        from pypdf.annotations import Link
+        writer = document("linked", "end")
+        writer.add_annotation(0, Link(rect=(0, 0, 20, 20), target_page_index=1))
+        self.a.write_bytes(data(writer))
+        with self.assertRaises(ValueError):
+            compose([(self.a, 0, 0), (self.a, 1, 0)], geometry=[{"paper": "A4"}, {}])
+
+    def test_crop_and_centre_rotated_sheet(self):
+        from pdfmd_serve import Core
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        def render(geometry):
+            return studio.handle("POST", "/api/pdf-trays", {"trays": [[["a.pdf", 0, 90]]],
+                "options": [{"geometry": [geometry]}], "save": True})
+        for bad in [{"crop": [0, 1, 1, 0]}, {"crop": [-1, 0, 1, 1]}, {"paper": "other"}, {"paper": []}]:
+            self.assertEqual(render(bad)[0], 400)
+        status, answer = render({"crop": [0.1, 0.25, 0.9, 1]})
+        self.assertEqual(status, 200, answer)
+        page = PdfReader(self.root / answer["outputs"][0]).pages[0]
+        self.assertEqual(list(page.cropbox), [30, 0, 270, 300])
+        status, answer = render({"paper": "Letter", "crop": [0.1, 0.25, 0.9, 1]})
+        self.assertEqual(status, 200, answer)
+        page = PdfReader(self.root / answer["outputs"][0]).pages[0]
+        self.assertEqual(list(page.mediabox), [0, 0, 792, 612])
+        self.assertEqual(page.rotation, 90)
+        stream = page.get_contents().get_data()
+        self.assertIn(b"first", stream)
+        self.assertIn(b"re", stream)
+        self.assertIn(b"cm", stream)
+
     def test_new_attachment_is_data_and_never_a_path(self):
         from pdfmd_serve import Core
         studio = Core(self.root)
