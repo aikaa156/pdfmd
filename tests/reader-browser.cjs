@@ -23,6 +23,63 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(process.argv.includes('--pages')){
+  await page.locator('.pdfPage canvas').first().waitFor();
+  await page.getByRole("button",{name:"Contents",exact:true}).click();
+  await page.getByRole('button',{name:'Pages',exact:true}).click();
+  const thumbs=page.locator('.readerThumb');
+  await thumbs.nth(1).click({button:'right'});
+  const menu=page.locator('.readerPageMenu');
+  assert.ok(await menu.isVisible(),'Right-click on a thumbnail offers PDF actions');
+  await menu.getByText('Turn Right',{exact:true}).click();
+  const table=page.locator('.readerArrange .ptTable');
+  await table.locator('.ptPage').nth(4).waitFor();
+  assert.ok(await table.getByText('Save 1 PDF',{exact:true}).isVisible());
+  await page.keyboard.press('Escape');
+  await thumbs.nth(1).focus();
+  await page.keyboard.press('Shift+F10');
+  await menu.getByText('New PDF from This Page',{exact:true}).click();
+  await table.locator('.ptPage').first().waitFor();
+  assert.equal(await table.locator('.ptPage').count(),1);
+  page.once('dialog',d=>d.accept());
+  await table.getByText('Save 1 PDF',{exact:true}).click();
+  await table.locator('a[download]').waitFor();
+  const download=page.waitForEvent('download');
+  await table.locator('a[download]').click();
+  const saved=await download;
+  const info=cp.execFileSync(py,['-c','import sys;from pypdf import PdfReader;print(len(PdfReader(sys.argv[1]).pages))',await saved.path()]);
+  assert.equal(String(info).trim(),'1');
+  await page.keyboard.press('Escape');
+  await thumbs.nth(2).click({button:'right'});
+  await menu.getByText('Take Out',{exact:true}).click();
+  await table.locator('.ptPage').first().waitFor();
+  assert.equal(await table.locator('.ptPage').count(),4);
+  await page.keyboard.press('Escape');
+  await thumbs.nth(1).click({button:'right'});
+  const chooser=page.waitForEvent('filechooser');
+  await menu.getByText('Add a PDF Here…',{exact:true}).click();
+  await (await chooser).setFiles(path.resolve('gui/web/fixtures/report.pdf'));
+  await table.locator('.ptPage').nth(5).waitFor();
+  assert.equal(await table.locator('.ptTray').count(),1);
+  assert.match(await table.locator('.ptPage').nth(1).getAttribute('aria-label'),/report.pdf/);
+  await page.keyboard.press('Escape');
+  await thumbs.first().dragTo(thumbs.nth(2),{targetPosition:{x:140,y:60}});
+  await table.locator('.ptPage').first().waitFor();
+  assert.match(await table.locator('.ptPage').first().getAttribute('aria-label'),/ 2$/);
+  await page.keyboard.press('Escape');
+  await thumbs.first().focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await table.locator('.ptPage').first().waitFor();
+  assert.match(await table.locator('.ptPage').first().getAttribute('aria-label'),/ 2$/);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.appDirty=()=>true);
+  await thumbs.first().click({button:'right'});
+  assert.equal(await menu.isVisible(),false);
+  assert.match(await page.locator('.readerStatus').innerText(),/Save your marks/);
+  assert.deepEqual(fs.readFileSync(pdf),fs.readFileSync(path.join(project,'neighbour.pdf')));
+  assert.equal(fs.readdirSync(project).filter(p=>p.endsWith('.pdf')).length,1);
+  return;
+}
 if(layout){
   const original=fs.readFileSync(pdf);
   for(const [bytes,reason] of [['','The file is empty.'],['<!doctype html><html>','This is a web page'],['%PDF-1.7','The end of the file is missing'],['bad%%EOF','The file is damaged']]){
@@ -469,4 +526,4 @@ if(!layout){
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>process.argv.includes("--pages") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})

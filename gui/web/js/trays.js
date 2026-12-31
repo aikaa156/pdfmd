@@ -38,7 +38,17 @@
         if (chosen(page)) selected.delete(page.id); else selected.add(page.id);
         anchor = page;
       },
-      turn() { change(t.trays.map(row => row.map(p => chosen(p) ? { ...p, turn: (p.turn + 90) % 360 } : p))); },
+      turn(degrees = 90) { change(t.trays.map(row => row.map(p => chosen(p) ? { ...p, turn: (p.turn + degrees + 360) % 360 } : p))); },
+      only(index) {
+        const page = pages()[index];
+        change([[page]]);
+        t.reopen(t.trays[0]);
+      },
+      insert(index) {
+        const [original, extra] = t.trays;
+        t.trays = [original];
+        change([[...original.slice(0, index), ...extra, ...original.slice(index)]]);
+      },
       remove() { change(t.trays.map(row => row.filter(p => !chosen(p)))); },
       cut(i, at) {
         const rows = t.trays.slice(), row = rows[i];
@@ -84,7 +94,7 @@
     return t;
   }
   function panel(ctx, el, button) {
-    const host = window.__colophonHost, desktop = host?.desktop;
+    const host = ctx.reader ? null : window.__colophonHost, desktop = host?.desktop;
     const model = table(), { api, words: w } = ctx, words = w.trays;
     const docs = new Map(), links = new Map(), uploads = [];
     const stage = el("div", "ptStage"), tools = el("div", "ptTools");
@@ -93,6 +103,7 @@
     const choose = button("cvAction", w.chooseFiles, () => pick.click());
     const project = button("cvAction", w.projectFiles, fromProject);
     const header = el("div", "ptHead", note, undo, save, choose, project, pick);
+    if (ctx.reader) project.remove();
     const view = el("section", "ptTable", header, stage, tools);
     const reveal = button("cvAction", w.showFolder, () => desktop("show", { key: desktopFiles.at(-1).key }));
     reveal.hidden = true;
@@ -273,6 +284,21 @@
       draw();
       if (failed.length) message(words.failed + " " + failed.join(", "));
     });
+    view.arrange = async (path, action, index, extra) => {
+      await view.add(extra instanceof File ? [path, extra] : [path]);
+      if (!model.trays[0] || model.trays[0][0].file !== path) return;
+      if (action === "insert") {
+        if (model.trays.length !== 2) return;
+        model.insert(index);
+      } else if (action === "only") model.only(index);
+      else if (action !== "open") {
+        model.select(model.pages()[index]);
+        if (action === "remove") model.remove();
+        if (action === "move") model.move(0, extra);
+        if (action === "right" || action === "left") model.turn(action === "right" ? 90 : -90);
+      }
+      draw();
+    };
     function fromProject() {
       const d = el("dialog", "cvDialog"), list = el("div", "cvFiles");
       for (const item of ctx.tree().filter(n => /\.pdf$/i.test(n.name))) {

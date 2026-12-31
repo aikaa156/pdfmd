@@ -203,7 +203,9 @@ window.openReader = async function (path) {
     copy.append(labelEl("h2", "", title), labelEl("div", "", detail));
     notice.replaceChildren(icon, copy);
   }
+  let protectedFile = false;
   function password(resume, wrong) {
+    protectedFile = true;
     message(labels.locked, labels.hint, '<rect x="6" y="12" width="16" height="12" rx="3"/><path d="M9 12V8a5 5 0 0110 0v4"/>');
     const row = el("div", "noticeActions"), submit = labelEl("button", "primary", labels.open);
     row.append(field, submit); notice.append(row);
@@ -653,4 +655,8 @@ window.openReader = async function (path) {
     previews.append(b); visible.observe(b);
   });
   pageChanged(reading);
+  if (!protectedFile) {
+    const words = (await api.words()).convert;
+    readerPages({ previews, words, path, api, el, status, busy: () => transfer || printing });
+  }
 };

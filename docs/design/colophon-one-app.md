@@ -77,7 +77,7 @@ Not built.
 Not built. The menu of the Dock and taskbar icon has the parts; "Merge with Colophon" on several PDFs comes with the PDF tools. The Mac's right-click entries are in colophon.md, "Convert with Colophon in the right-click menu".
 
 ### PDF tools: merge, split and arrange
-The tray writer is in `pdfmd_trays`. The table is in Convert. The reader controls are separate work.
+The tray writer is in `pdfmd_trays`. The table is in Convert. The reader opens the table from a page thumbnail. Right-click or Shift+F10 offers the page actions. Drag or Alt with Up or Down prepares a move. Save makes a separate download. A file opened with a password stays out of the table, and pending marks must be saved first.
 - A project selection saves beside the PDFs. A batch with browser uploads returns downloads and leaves the folder alone. On Windows an upload from the shell can instead be saved through the window's existing destination and receipt handling. Save is explicit. A single PDF dropped directly on the table belongs to the table.
 - Shift selects a range, Ctrl or Command adds individual pages. Alt with arrows moves them. Split and merge buttons take focus from the keyboard.
 - Studio: `POST /api/pdf-trays` takes `{"trays": [[["chapter.pdf", 0, 90]]]}`. Each triple names a project PDF, a zero-based page and a clockwise turn in degrees. It returns `warnings` and `checked` without writing. Show the warnings about lost tags and invalid signatures before Save. Send the same request with `save: true` and that `checked` value. A changed selection or file requires a new check.

@@ -1476,7 +1476,8 @@
       else if (receive) receive(dropped(data));
     }, true);
   }
-  const api = { drops, panel, binary, choices, common, row, make, draggable, batch, targets };
+  const readerTable = ctx => AppTrays.panel({ ...ctx, reader: true }, el, button);
+  const api = { drops, panel, readerTable, binary, choices, common, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);
