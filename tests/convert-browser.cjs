@@ -189,6 +189,7 @@ if(process.argv.includes('--trays')){
   const tool=name=>table.getByRole('button',{name,exact:true});
   assert.ok(await tool('Turn').isDisabled());
   assert.ok(await tool('Split…').isVisible(),'Split belongs with Merge All');
+  assert.ok(await tool('More').isVisible(),'More offers the additional page tools');
   const inputs=[];
   for(const [name,count] of [['cover',1],['lake',3],['map',2]]){
     const doc=await browser.newPage();
@@ -202,6 +203,22 @@ if(process.argv.includes('--trays')){
   await pages.nth(5).waitFor();
   await table.locator('canvas').nth(5).waitFor();
   assert.equal(await table.locator('.ptTray').count(),3);
+  await pages.nth(1).click();
+  await pages.nth(4).click({modifiers:['Control']});
+  await tool('More').click();
+  const more=table.locator('.ptMore');
+  await more.getByRole('button',{name:'Fronts and Backs',exact:true}).click();
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/map.pdf, 2/);
+  await tool('The backs are in order').click();
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/map.pdf, 1/);
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.locator('input').fill('cop');
+  await more.locator('input').press('Enter');
+  assert.equal(await pages.count(),7);
+  await tool('Undo').click();
   await pages.nth(1).click();
   await pages.nth(2).click({modifiers:['Shift']});
   assert.equal(await table.locator('.ptPage[aria-pressed=true]').count(),2);
