@@ -1058,6 +1058,8 @@
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();
         return tab.choose("", ctx.tree());
       }
+      tab.classList.remove("cvAlone");
+      formatsView.disabled = mapView.disabled = false;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); chosen.clear();
       for (const file of selectedFiles) chosen.add(file);
@@ -1174,6 +1176,22 @@
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);
       if (source) return;
+      if (ctx.alone) {
+        tab.classList.add("cvAlone");
+        views.hidden = false;
+        formatsView.disabled = mapView.disabled = true;
+        status.replaceChildren();
+        pages.classList.remove("cvMany");
+        pages.replaceChildren(el("div", "cvEmpty", el("strong", "", w.empty), el("span", "", w.kinds),
+          button("cvAction", w.chooseFiles, () => picker.click())));
+        const samples = ["pdf", "md", "txt", "html"].map(id => ctx.formats.find(f => f.id === id)).filter(Boolean);
+        bar.replaceChildren(...samples.map(f => {
+          const icon = new Image();
+          icon.alt = ""; icon.src = "convert/" + f.id + ".svg";
+          return el("div", "cvFormat", icon, title(f));
+        }), el("div", "cvFormat", el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))), w.more));
+        return;
+      }
       status.replaceChildren(w.pick);
       pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
         .map(n => button("cvName", n.name, () => showFiles([n.name, ...outside.keys()])))));
@@ -1198,6 +1216,10 @@
       const label = pdf ? words.dropPdf : items.length > 1 ? words.dropMany : words.drop;
       if (hint.textContent !== label) hint.textContent = label;
       hint.classList.toggle("pdf", pdf);
+      if (hint.hidden) {
+        const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom || 0;
+        hint.style.setProperty("--drop-top", Math.ceil(top) + "px");
+      }
       if (!hint.isConnected) document.body.append(hint);
       hint.hidden = false;
     };

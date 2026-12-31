@@ -1,6 +1,6 @@
 # Colophon: opening one file and dropping files
 
-Commits: `859ca9c1`, `dab0b259`.
+Commits: `859ca9c1`, `dab0b259`, `bde7daff`.
 
 Opening a single file starts with just that file and a Folder button.
 The folder keeps its own tabs and sidebar preference. A missing file no longer
@@ -24,3 +24,8 @@ Open a Copy asks before writing to the current folder. Cancel writes nothing.
 The server receives only a leaf name and bytes, and creates the next free file
 exclusively. The browser and server checks failed first and then passed, including
 a name collision, cancellation, a refused folder and the outside size limit.
+
+Convert can start on its own with Choose Files and an empty drop area. A single
+file has folder wording. It cannot pin, share or pack the folder, or build a
+different document. The drag hint leaves the top row visible. Edge checks those
+states and the transition from an empty Convert tab to the first file.

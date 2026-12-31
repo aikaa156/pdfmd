@@ -191,7 +191,7 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 
 .fileDropHint:not([hidden]) {
   position:fixed; inset:var(--drop-top, 0) 0 0; z-index:10000; pointer-events:none;
-  display:grid; justify-items:center; align-content:center; gap:28px;
+  display:grid; justify-items:center; align-content:center; gap:18px;
   background:color-mix(in srgb,var(--bg) 96%,transparent); color:var(--fg);
   border:3px solid var(--accent); border-radius:12px; font-size:20px; font-weight:600; text-align:center;
 }
@@ -201,4 +201,13 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
     repeating-linear-gradient(#bab3a4 0 7px,transparent 7px 18px) 36px 40px / 32px 48px no-repeat, var(--raised);
   box-shadow:0 2px 5px #0003;
 }
-.fileDropHint.pdf::before { --accent:#e33d26; }
+.fileDropHint.pdf::before {
+  width:144px; height:144px; background:url("../convert/pdf.svg") center/contain no-repeat; border:0; box-shadow:none;
+}
+
+.cvAlone .cvHead { justify-content:center; padding:0; }
+.cvAlone .cvHead > :not(.cvViews) { display:none; }
+.cvAlone .cvBar { opacity:.48; pointer-events:none; gap:16px; }
+.cvEmpty { display:grid; justify-items:center; gap:14px; text-align:center; max-width:min(390px,90%); }
+.cvEmpty strong { font-size:20px; }
+.cvEmpty span { color:var(--dim); line-height:1.5; }

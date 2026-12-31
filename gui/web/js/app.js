@@ -445,7 +445,8 @@
   }
   // A text that has no place yet (`pdfmd --serve-new`) is kept in a folder of its own. Its first save asks where it belongs: the native window has the system's
   // panel, has pdfmd copy the text and what was put in, and this window goes on there (appMoved).
-  const homeless = () => !!S.project?.unsaved && (S.project.tree.some(t => !S.files[t.name]) || S.tabs.some(p => S.files[p]?.view || (p === S.cur ? S.editor.getText() : S.files[p].text).trim()));
+  const homeless = () => !!S.project?.unsaved && (S.project.tree.some(t => !S.files[t.name] && !(S.alone && S.project.tree.length === 1)) ||
+    S.tabs.some(p => p !== convertTab && (S.files[p]?.view || (p === S.cur ? S.editor.getText() : S.files[p].text).trim())));
   // What the panel proposes: the title of the text, without what no system takes in a file name (which is 255 bytes long at most).
   function proposedName(path, text) {
     const front = /^---\n([\s\S]*?)\n(?:---|\.\.\.)(?:\n|$)/.exec(text), titled = front && /^title:[ \t]*(\S.*)$/m.exec(front[1]), head = /^#[ \t]+(\S.*)$/m.exec(front ? text.slice(front[0].length) : text);
@@ -1011,9 +1012,9 @@
     buildHint();
   }
   const viewingFile = () => !!file()?.view;
-  const buildTarget = whole => viewingFile() ? null : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
+  const buildTarget = whole => viewingFile() ? null : S.single ? (isDocument(S.cur) ? S.cur : null) : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
   function buildHint() {
-    $("#buildBtn").hidden = $("#buildMore").hidden = viewingFile();
+    $("#buildBtn").hidden = $("#buildMore").hidden = hiddenCommands().includes("file.build");
     renderHint();
     const one = buildTarget(false), all = buildTarget(true);
     $("#buildBtn").disabled = $("#buildFirst").disabled = !S.building && !one;
@@ -1092,7 +1093,7 @@
     const always = !home || !now ? [] : S.engine && S.engine !== own ? [{ label: "Always Use " + engineTitle(S.engine) + " for This Document", run: () => pinEngine(home, S.engine).catch(e => toast(e.message)) }]
       : [{ label: "No Longer Always Use " + engineTitle(own) + " Here", run: () => pinEngine(home, "").catch(e => toast(e.message)) }];
     const one = buildTarget(false), all = buildTarget(true);
-    const make = [one && { label: "Build " + one, keys: keyLabel("file.build"), run: () => runBuild() }, all && all !== one && { label: "Build the whole document, " + all, keys: keyLabel("file.buildWhole"), run: () => runBuild(true) }, one && isDocument(S.cur) && { label: titleOf("file.pinMain"), check: CHECKED["file.pinMain"](), run: () => pinMain() }].filter(Boolean);
+    const make = [one && { label: "Build " + one, keys: keyLabel("file.build"), run: () => runBuild() }, all && all !== one && { label: "Build the whole document, " + all, keys: keyLabel("file.buildWhole"), run: () => runBuild(true) }, !S.single && one && isDocument(S.cur) && { label: titleOf("file.pinMain"), check: CHECKED["file.pinMain"](), run: () => pinMain() }].filter(Boolean);
     showAt($("#buildMore"), [...make, ...(make.length ? ["-"] : []), { head: "Engine" }, ...quick.map(([id, label]) => ({ label, check: now === id, run: choose(id, label) })),
       { label: "All engines (" + (engines.length - 1) + ")", sub: engines.filter(f => f.id !== "pdf").map(f => ({ label: f.menu.slice(1).concat(f.title).join(" › "), check: now === f.id.replace("pdf:", ""), run: choose(f.id.replace("pdf:", ""), f.title) })) }, ...always,
       "-", { label: titleOf("view.log"), keys: keyLabel("view.log"), run: COMMANDS["view.log"] }, ...(one ? [{ label: titleOf("file.export"), sub: exportTree() }] : [])]);
@@ -1165,7 +1166,7 @@
         const item = row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14);
         if (n.kind === "external" || S.files[n.name]?.view === "binary") item.classList.add("dim");
         panel.append(item);
-        if (n.kind === "markdown") pinButton(item, n.name);
+        if (!S.single && n.kind === "markdown") pinButton(item, n.name);
         if (file()?.view === "convert" && AppConvert.choices(S.exports, n.name).length) AppConvert.draggable(item, n.name);
         item.addEventListener("contextmenu", e => rowMenu(e, n));
       }
@@ -1191,9 +1192,10 @@
   window.appConvertOutside = ids => convert("", ids);
   async function convert(path = S.cur, ids = null, input = null) {
     if (S.mdz?.refuse()) return;
-    const words = (await api.words()).convert;
+    const labels = (await api.words()).convert;
+    const words = S.single ? { ...labels, ...labels.single } : labels;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
-      api, words, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
+      api, words, alone: S.alone, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
       unsaved,
@@ -1217,7 +1219,7 @@
   }
   function rowMenu(e, n) {
     e.preventDefault(); e.stopPropagation();
-    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) },
+    showMenu([{ label: "Open", run: () => window.appOpen(n.name) }, AppConvert.choices(S.exports, n.name).length && { label: titleOf("file.convert"), run: () => convert(n.name) }, !S.single && n.kind === "markdown" && { label: titleOf("file.pinMain"), check: !!S.project.mainPinned && n.name === S.project.main, run: () => pinMain(n.name) },
       ...(S.project.unsaved && S.project.tree.length < 2 ? [] : ["-", { label: S.words.files.delete, run: () => deleteFile(n.name).catch(e => toast(e.message, 5000)) }])].filter(Boolean), e.clientX, e.clientY);      // the only file of a text without a place is that text: closing the window drops it
   }
   function pinButton(r, path) {
@@ -1463,9 +1465,10 @@
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
   const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
-  const hiddenCommands = () => viewingFile() ? documentCommands : [];
+  const folderCommands = ["file.pack", "file.share", "file.pinMain", "file.buildWhole"];
+  const hiddenCommands = () => viewingFile() || (S.single && !isDocument(S.cur)) ? documentCommands : S.single ? folderCommands : [];
   const ABSENT = {
-    ...Object.fromEntries(documentCommands.map(id => [id, viewingFile])),
+    ...Object.fromEntries(documentCommands.map(id => [id, () => hiddenCommands().includes(id)])),
     "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
@@ -1881,7 +1884,8 @@
     let commands;
     [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
     const asked = launch && launch.get("open");
-    S.single = !!asked && !S.project.unsaved && !S.project.mdz;
+    S.alone = !asked && !!launch && launch.get("convert") === "1" && !S.project.mdz;
+    S.single = S.alone || (!!asked && !S.project.unsaved && !S.project.mdz);
     if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
     AppConvert.drops(S.words.front, input => openDrop(input).catch(e => toast(e.message, 5000)));
     takeCommands(commands);
@@ -1925,7 +1929,8 @@
     showProjectStart(); tellLost();
     const front = S.single ? null : await openLast();
     const first = front || S.project.main || (!S.project.mainCandidates?.length && (S.project.tree.find(n => n.kind === "markdown") || S.project.tree[0])?.name);
-    if (asked) await window.appOpen(asked);
+    if (S.alone) await convert("");
+    else if (asked) await window.appOpen(asked);
     else if (first) await window.appOpen(first);
     S.tabsKept = ""; keepTabs();
     if (!S.cur) { renderTabs(); refreshAll(); $("#liveWait").hidden = true; }

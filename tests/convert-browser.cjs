@@ -51,9 +51,16 @@ if(process.argv.includes('--drops')){
   assert.equal(await page.locator('body').getAttribute('data-side'),'off');
   assert.match(await page.locator('#sideBtn').getAttribute('title'),/folder/i);
   assert.equal(await page.title(),'report.md – Colophon');
+  assert.equal(await page.evaluate(()=>window.appHas('file.pack')||window.appHas('file.share')),false);
+  await page.evaluate(()=>window.appCommand('file.convert'));
+  await page.locator('.convertTab').waitFor();
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  await page.locator('#tabs .tab.on .x').click();
   await page.click('#sideBtn');
   await page.locator('#side').getByText('report.txt',{exact:true}).first().waitFor();
+  assert.equal(await page.locator('#side .pin').count(),0);
   await page.evaluate(()=>window.appOpen('report.txt'));
+  assert.equal(await page.evaluate(()=>window.appHas('file.build')),false);
   await page.reload();
   await page.locator('#tabs .tab.on').waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__app.tabs),[file]);
@@ -76,6 +83,8 @@ if(process.argv.includes('--drops')){
   const pdf=[['letter.pdf','application/pdf']], md=[['new.md','text/markdown']];
   assert.ok(await drag('dragover',pdf));
   assert.match(await page.locator('.fileDropHint').innerText(),/PDF/);
+  assert.ok(await page.evaluate(()=>document.querySelector('.fileDropHint').getBoundingClientRect().top>=
+    document.querySelector('#topbar').getBoundingClientRect().bottom));
   await drag('dragleave',pdf);
   assert.ok(await page.locator('.fileDropHint').isHidden());
   await drag('dragover',[['secret.foo','']]);
@@ -108,6 +117,22 @@ if(process.argv.includes('--drops')){
     assert.deepEqual(await page.evaluate(()=>window.sent),files.map(f=>f[0]));
     assert.equal(await text(),original);
   }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(async()=>{
+    for(const item of (await window.api.outside()).files)await window.api.dropOutside(item.id);
+  });
+  u.searchParams.set('convert','1');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),['/Convert']);
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.equal(await page.evaluate(()=>window.appDirty()),false);
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  assert.deepEqual(errors,[]);
+  await page.getByText('Drop files here',{exact:true}).waitFor();
+  await drag('drop',md,'.convertTab');
+  await page.locator('.convertTab').getByText('new.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.cvEmpty').isHidden());
   assert.deepEqual(errors,[]);
   console.log('Single file and drops passed');
   return;

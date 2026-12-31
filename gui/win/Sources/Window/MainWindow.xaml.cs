@@ -303,6 +303,7 @@ public partial class MainWindow : Window
             _serve.Stopped += OnServeStopped;
             if (_serve.HasExited) OnServeStopped(_serve.ExitCode);   // it ended before anyone was listening
             var url = _serve.Info.Url;
+            if (text == "" && _target.Conversion.Length > 0) url += (url.Contains('?') ? "&" : "?") + "convert=1";
             if (!string.IsNullOrEmpty(file))
             {
                 var relative = file!.Replace('\\', '/').TrimStart('/');

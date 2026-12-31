@@ -4847,6 +4847,15 @@ window.FIXTURES = {
      "changed": "changed or replaced"
     },
     "chooseFiles": "Choose Files…",
+    "single": {
+     "outside": "From this computer",
+     "saveProject": "Save in This Folder",
+     "projectFiles": "Folder Files…",
+     "root": "this folder",
+     "pick": "Choose a file in this folder",
+     "empty": "Drop files here",
+     "kinds": "Word, OpenDocument, Rich Text, Markdown and MDZip from anywhere on your computer"
+    },
     "outside": "Outside the project",
     "remove": "Remove {name}",
     "download": "Download",
