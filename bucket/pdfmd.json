@@ -1,10 +1,10 @@
 {
-    "version": "3.34.643",
+    "version": "3.36.133",
     "description": "Markdown to a good-looking PDF: a Pandoc wrapper with smart defaults",
     "homepage": "https://github.com/aliperdehan/pdfmd",
     "license": "MIT OR Apache-2.0",
-    "url": "https://files.pythonhosted.org/packages/15/63/1a0a61d483073c8fe1383fd61689a720a8ff1b6e96db9b48b564255ba994/pdfmd_cli-3.34.643-py3-none-any.whl",
-    "hash": "3974a875dae4912d6597f28e7295a1df202c3d80b7eb6114ef382169fec882c3",
+    "url": "https://files.pythonhosted.org/packages/a0/d0/6e960248d59f4cb04713c8cfa4e105ff3d4cad327b5c6b4a078947583c74/pdfmd_cli-3.36.133-py3-none-any.whl",
+    "hash": "da9fa1a2f29c10d1d1280fae1c75051664acb089a78fab290cabe122290fe5d3",
     "depends": [
         "python",
         "pandoc",
