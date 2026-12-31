@@ -33,7 +33,21 @@ def _bookmarks(writer, entries, parent=None):
         _bookmarks(writer, children, node)
 
 
-def compose(pages):
+def inspect(source):
+    """Count pages and flag losses before a new file is made."""
+    reader = PdfReader(source)
+    if reader.is_encrypted:
+        raise ValueError("A locked PDF cannot be rearranged.")
+    root = reader.root_object
+    warnings = set()
+    if "/StructTreeRoot" in root or ("/MarkInfo" in root and root["/MarkInfo"].get("/Marked")):
+        warnings.add("tags")
+    if "/Perms" in root or any(field.get("/FT") == "/Sig" and "/V" in field for field in (reader.get_fields() or {}).values()):
+        warnings.add("signature")
+    return len(reader.pages), warnings
+
+
+def compose(pages, sources=None):
     """Return bytes without ever opening the input files for writing."""
     files = {}
     for index, (path, number, turn) in enumerate(pages):
@@ -42,10 +56,13 @@ def compose(pages):
         files.setdefault(path, {}).setdefault(number, index)
     if not files:
         raise ValueError("Choose at least one page.")
+    def read(path):
+        return PdfReader(BytesIO(sources[path]) if sources is not None else path)
+
     writer = PdfWriter()
     refs, labels, bookmarks, fields = {}, {}, [], set()
     for part, (path, positions) in enumerate(files.items(), 1):
-        reader = PdfReader(path)
+        reader = read(path)
         names = set(reader.get_fields() or {})
         if names & fields:
             reader.add_form_topname(f"part{part}")
@@ -72,7 +89,7 @@ def compose(pages):
             ref = refs[path, number]
         else:
             # A copy needs a distinct object, including its own rotation.
-            writer.append(PdfReader(path), pages=[number], import_outline=False)
+            writer.append(read(path), pages=[number], import_outline=False)
             ref = writer.pages[-1].indirect_reference
         if turn:
             ref.get_object().rotate(turn % 360)

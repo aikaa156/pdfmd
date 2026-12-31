@@ -952,6 +952,10 @@ class Core:
             self.job = begin()
             return 202, {"job": self.job.id}
 
+    def pdf_trays(self, query, body):
+        from . import trays
+        return trays.arrange(self, body)
+
     def result_fetch(self, query, body):
         from . import results
         return results.fetch(self, query)
@@ -1371,6 +1375,7 @@ ROUTES: dict = {
     ("GET", "/api/outside"): Core.outside_list,
     ("POST", "/api/outside"): Core.outside_take,
     ("DELETE", "/api/outside"): Core.outside_drop,
+    ("POST", "/api/pdf-trays"): Core.pdf_trays,
     ("GET", "/api/result"): Core.result_fetch,
     ("POST", "/api/result"): Core.result_save,
     ("PUT", "/api/result"): Core.result_keep,

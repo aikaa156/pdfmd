@@ -96,3 +96,54 @@ class Trays(unittest.TestCase):
             path.write_bytes(data(w))
         reader = PdfReader(io.BytesIO(compose([(self.a, 0, 0), (self.b, 0, 0)])))
         self.assertCountEqual(reader.get_form_text_fields().values(), ["one", "two"])
+
+    def test_warnings_before_save_and_unchanged_sources(self):
+        from pdfmd_serve import Core
+        from pypdf.generic import DictionaryObject
+        w = document("signed")
+        w.root_object[NameObject("/StructTreeRoot")] = DictionaryObject()
+        w.root_object[NameObject("/Perms")] = DictionaryObject({NameObject("/DocMDP"): DictionaryObject()})
+        original = data(w)
+        self.a.write_bytes(original)
+        core = Core(self.root)
+        trays = [[["a.pdf", 0, 90], ["b.pdf", 0, 0]]]
+        call = lambda **more: core.handle("POST", "/api/pdf-trays", {"trays": trays, **more})
+        status, plan = call()
+        self.assertEqual(status, 200, plan)
+        self.assertEqual(set(plan["warnings"]), {"tags", "signature"})
+        self.assertEqual(call(save=True)[0], 409)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["a.pdf", "b.pdf"])
+        occupied = self.root / "a-2.pdf"
+        occupied.write_bytes(b"mine")
+        status, saved = call(save=True, checked=plan["checked"])
+        self.assertEqual(status, 200, saved)
+        self.assertEqual(saved["outputs"], ["a-3.pdf"])
+        self.assertEqual(occupied.read_bytes(), b"mine")
+        self.assertEqual(self.a.read_bytes(), original)
+        self.assertEqual(len(PdfReader(self.root / "a-3.pdf").pages), 2)
+        self.b.write_bytes(data(document("changed")))
+        self.assertEqual(call(save=True, checked=plan["checked"])[0], 409)
+
+    def test_split_and_invalid_trays(self):
+        from pdfmd_serve import Core
+        core = Core(self.root)
+        def save(trays):
+            return core.handle("POST", "/api/pdf-trays", {"trays": trays, "save": True})
+        first = [["a.pdf", 0, 0]]
+        for bad in ([], ["a.pdf", -1, 0], ["a.pdf", 3, 0], ["a.pdf", True, 90],
+                    ["a.pdf", 0, 1], ["../elsewhere.pdf", 0, 0], ["a.pdf", 0], None):
+            self.assertIn(save([first, [bad]])[0], (400, 403, 404))
+        self.assertEqual(len(list(self.root.iterdir())), 2)
+        status, saved = save([first, [["a.pdf", 2, 180]]])
+        self.assertEqual(status, 200, saved)
+        self.assertEqual(saved["outputs"], ["a-book-1.pdf", "a-book-2.pdf"])
+        core.reader_file = "a.pdf"
+        self.assertEqual(save([[["b.pdf", 0, 0]]])[0], 403)
+
+    def test_link_to_taken_out_page_does_not_keep_it(self):
+        from pypdf.annotations import Link
+        from pdfmd_trays import compose
+        w = document("first", "private-page")
+        w.add_annotation(0, Link(rect=(0, 0, 10, 10), target_page_index=1))
+        self.a.write_bytes(data(w))
+        self.assertNotIn(b"private-page", compose([(self.a, 0, 0)]))
