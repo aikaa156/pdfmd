@@ -141,7 +141,7 @@ is low priority.
 Also handed out there: pasting pictures, the list of keys in Help, a picture from another folder, "Convert with Colophon" on an `.mdz`.
 
 - [ ] Two faults with templates: a bare address in the metadata becomes a link inside `\url`; `tlmgr install` is named for a file that no package has [kits.md: A bare address in a template's `\url`; A missing file that no TeX package has]
-- [ ] Word actions including Edit as Text; Open the Text for PDFs; Convert beside Live and PDF [colophon-one-app.md: Actions follow the file in front]
+- [ ] Word actions including Edit as Text; Convert beside Live and PDF [colophon-one-app.md: Actions follow the file in front]
 - [ ] Drops anywhere, single files without the sidebar, a start (**ask** for its look), results beside the original [colophon-one-app.md: Single files without a project; Results beside the original]
 - [ ] PDF tools: merge, split and arrange pages, in Convert and in the reader [colophon-one-app.md: PDF tools: merge, split and arrange]
 - [ ] Convert in the right side, then a Word file with its page, then the icon's menu and Merge with Colophon [colophon-one-app.md: Convert beside the text; A Word file and its page; From outside: the icon's menu and Merge]

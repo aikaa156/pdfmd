@@ -167,7 +167,7 @@
   // The page's own viewer (js/pdfview.js), kept with its tab: its marks can be undone as long as the tab is open. Not enumerable: a checkpoint is JSON.
   function openPdf(path, url) {
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
-    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, store: api.store,
+    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, words: S.words.front, openText: p => window.appOpen(p), store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
       changed: () => { if (f.pdf?.dirty()) changedHere(); if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;

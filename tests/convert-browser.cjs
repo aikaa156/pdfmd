@@ -33,6 +33,10 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
+if(viewer){
+  await page.setContent('<h1>Hydrolysis</h1>');
+  await page.pdf({path:path.join(project,'report.pdf')});
+}
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
 if(viewer){
@@ -58,6 +62,13 @@ if(viewer){
     await result.waitFor();
     assert.ok(await page.locator('#buildBtn').isVisible());
   }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.appOpen('report.pdf'));
+  await page.getByRole('button',{name:'Mark Up a Copy'}).waitFor();
+  const back=page.getByRole('button',{name:'Open the Text'});
+  assert.equal(await back.count(),1,'the generated PDF links back to its source');
+  await back.click();
+  await page.locator('#tabs .tab.on').filter({hasText:'report.md'}).waitFor({state:'attached'});
   assert.deepEqual(errors,[]);
   console.log('Viewer layout passed');
   return;

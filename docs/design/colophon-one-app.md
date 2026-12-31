@@ -36,7 +36,7 @@ Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
-Partly built in the web interface. Word actions and PDF source remain.
+Partly built in the web interface. Word actions remain.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
 - A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo of a saved preview takes back this run's unchanged pictures too, except those used by another saved preview.
 - Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.

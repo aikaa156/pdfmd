@@ -4789,6 +4789,11 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "front": {
+    "openText": "Open the Text",
+    "madeFrom": "Made from {file}. Marks go into a copy, so that the next build keeps them.",
+    "markCopy": "Mark Up a Copy"
+   },
    "convert": {
     "one": "1 file",
     "files": "Files",

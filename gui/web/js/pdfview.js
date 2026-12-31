@@ -52,7 +52,8 @@
     const act = (label, run) => el("button", { type: "button", className: "btn", textContent: label, onclick: run });
     function explain() {
       if (state && state.madeFrom && o.reader) say(translate("This PDF is a build result. Save a copy before marking it."), act(translate("Save a copy"), o.download));
-      else if (state && state.madeFrom) say(`${state.madeFrom} makes this PDF, and its next build would take your marks away.`, act("Mark Up a Copy", async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
+      else if (state && state.madeFrom) say(o.words.madeFrom.replace("{file}", () => state.madeFrom),
+        act(o.words.openText, () => o.openText(state.madeFrom)), act(o.words.markCopy, async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
     }
 
     // ---- the pages ----

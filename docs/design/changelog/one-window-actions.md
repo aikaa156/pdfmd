@@ -35,3 +35,10 @@ Unrecognised suffixes remain eligible for text editing.
 
 The server test first got other for DOCX and Edge showed an ordinary row for
 slides. Both checks now pass on Windows. Cloud-only files were not tried.
+
+# Studio: open the text from the PDF it makes
+
+Beside Mark Up a Copy, Open the Text returns to the source identified by the
+server. The separate reader keeps its own Save a Copy action. In Edge on
+Windows a generated report had no return button before. It now opens the right
+tab. The separate native reader was not run.
