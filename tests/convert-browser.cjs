@@ -8,6 +8,8 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+const viewer=process.argv.includes('--viewer');
+if(viewer)fs.writeFileSync(path.join(project,'chart.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle r="20"/></svg>');
 const many=process.argv.includes('--many');
 if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
 if(many)for(const folder of ['Coast','Rivers','Valleys']){
@@ -29,6 +31,27 @@ const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(viewer){
+  const result=page.locator('#previewPane');
+  await page.evaluate(()=>window.appOpen('report.md'));
+  await result.waitFor();
+  for(const width of [1480,650]){
+    await page.setViewportSize({width,height:840});
+    await page.evaluate(()=>window.appOpen('chart.svg'));
+    await page.locator('#viewer img').waitFor();
+    assert.equal(await result.isVisible(),false,'a picture has no separate result');
+    assert.equal(await page.locator('#resultHead').isVisible(),false);
+    const work=await page.locator('#work').boundingBox(), pane=await page.locator('#editorPane').boundingBox();
+    assert.ok(pane.width>work.width*0.9 && pane.height>work.height*0.9,'picture fills the work area');
+    if(width===650)await page.locator('#sidebar').getByText('report.md',{exact:true}).first().click();
+    else await page.locator('#tabs .tab').filter({hasText:'report.md'}).click();
+    await result.waitFor();
+    assert.ok(await page.locator('#buildBtn').isVisible());
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Viewer layout passed');
+  return;
+}
 if(process.argv.includes('--explorer')){
   const tab=page.locator('.convertTab');
   const send=async names=>page.evaluate(async names=>{
