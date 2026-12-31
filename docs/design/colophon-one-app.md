@@ -72,7 +72,7 @@ Not built.
 Not built. The menu of the Dock and taskbar icon has the parts; "Merge with Colophon" on several PDFs comes with the PDF tools. The Mac's right-click entries are in colophon.md, "Convert with Colophon in the right-click menu".
 
 ### PDF tools: merge, split and arrange
-Not built.
+The tray writer is in `pdfmd_trays`. The page and the reader controls are separate work.
 - Every page of the dropped PDFs is shown; one tray is one PDF. A button between two trays merges them, scissors between two pages split there, pages can be dragged. Turn, Take Out, New PDF, Save and Undo.
 - Nothing is written before Save, the originals are never changed, results lie beside them. The reader's page list has the small part of it, with the same calls.
 - pypdf does this part, which pdfmd brings already. Known traps, each a test:
