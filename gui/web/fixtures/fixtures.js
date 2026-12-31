@@ -4791,6 +4791,9 @@ window.FIXTURES = {
    "app": "Colophon",
    "front": {
     "folder": "Folder",
+    "drop": "Drop to open",
+    "dropPdf": "Drop the PDF to read and mark it",
+    "dropMany": "Drop to convert",
     "openText": "Open the Text",
     "close": "Close",
     "word": "Word file",

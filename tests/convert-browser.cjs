@@ -66,7 +66,40 @@ if(process.argv.includes('--drops')){
   await page.locator('#tabs .tab.on').waitFor();
   assert.equal(await page.locator('body').getAttribute('data-side'),'on');
   assert.deepEqual(errors,[]);
-  console.log('Single file passed');
+  const drag=async (type,files,selector='#editor')=>page.locator(selector).evaluate((node,{type,files})=>{
+    const data=new DataTransfer();
+    for(const [name,mime] of files)data.items.add(new File(['# From outside'],name,{type:mime}));
+    const e=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data});
+    node.dispatchEvent(e);
+    return e.defaultPrevented;
+  },{type,files});
+  const pdf=[['letter.pdf','application/pdf']], md=[['new.md','text/markdown']];
+  assert.ok(await drag('dragover',pdf));
+  assert.match(await page.locator('.fileDropHint').innerText(),/PDF/);
+  await drag('dragleave',pdf);
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await drag('dragover',[['secret.foo','']]);
+  assert.equal(await page.locator('.fileDropHint').innerText(),'Drop to open');
+  await drag('drop',[...md,['two.md','']], '#topbar');
+  await page.locator('.convertTab').getByText('two.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await page.evaluate(()=>window.appOpen('report.md'));
+  const text=()=>page.evaluate(()=>window.__app.editor.getText());
+  const original=await text();
+  // Exercise the actual Windows hand-off with a recording WebView2 boundary.
+  const script=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8')
+    .split('NativeScriptTemplate = """')[1].split('"""')[0].replace(/@@[A-Z]+@@/g,'null');
+  await page.evaluate(()=>{window.chrome.webview={postMessage(){},postMessageWithAdditionalObjects(message,files){
+    window.sent=message.type==='dropped'?files.map(f=>f.name):[];
+  }}});
+  await page.evaluate(script);
+  for(const files of [md,pdf,[['letter.docx','']], [...md,...pdf]]){
+    assert.ok(await drag('drop',files));
+    assert.deepEqual(await page.evaluate(()=>window.sent),files.map(f=>f[0]));
+    assert.equal(await text(),original);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Single file and drops passed');
   return;
 }
 await page.goto(u.href);

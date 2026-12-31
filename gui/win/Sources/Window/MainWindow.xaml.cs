@@ -248,6 +248,7 @@ public partial class MainWindow : Window
     internal async Task OpenFileAsync(string path)
     {
         var target = CommandLineTarget.Parse(new[] { path });
+        if (target.Conversion.Length > 0) { await TakeSelectionAsync(target); return; }
         if (target.Error is not null || target.Folder is null) return;
         if (target.Archive is { } archive) await OpenArchiveAsync(archive);
         else if (target.File?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true) await OpenReaderAsync(target);

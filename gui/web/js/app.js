@@ -1177,7 +1177,7 @@
   // Project names are relative. A tool tab can never shadow a project file.
   const convertTab = "/Convert";
   window.appConvertOutside = ids => convert("", ids);
-  async function convert(path = S.cur, ids = null) {
+  async function convert(path = S.cur, ids = null, input = null) {
     if (S.mdz?.refuse()) return;
     const words = (await api.words()).convert;
     const panel = S.files[convertTab]?.panel || AppConvert.panel({
@@ -1199,7 +1199,8 @@
     });
     S.files[convertTab] = { view: "convert", panel, text: "", saved: "", original: "", sel: 0 };
     await openFile(convertTab);
-    if (ids) await panel.acceptOutside(ids);
+    if (input) await panel.takeDrop(input);
+    else if (ids) await panel.acceptOutside(ids);
     else panel.choose(path, S.project.tree);
   }
   function rowMenu(e, n) {
@@ -1870,6 +1871,7 @@
     const asked = launch && launch.get("open");
     S.single = !!asked && !S.project.unsaved && !S.project.mdz;
     if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
+    AppConvert.drops(S.words.front, input => convert("", null, input).catch(e => toast(e.message)));
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
@@ -1921,7 +1923,10 @@
     $("#checkBadge").textContent = (await api.checks()).items.length;
   }
   const launch = location.search && new URLSearchParams(location.search);
-  if (launch && launch.get("reader") === "1") { window.openReader(launch.get("open")); return; }
+  if (launch && launch.get("reader") === "1") {
+    if (window.__colophonHost?.dropFiles) api.words().then(words => AppConvert.drops(words.front));
+    window.openReader(launch.get("open")); return;
+  }
   if (launch && launch.get("setup") === "1") { AppSetup.open(api, $("#dialog"), el).catch(e => toast(e.message)); return; }
   start();
   window.__app = S;    // for the self-test only

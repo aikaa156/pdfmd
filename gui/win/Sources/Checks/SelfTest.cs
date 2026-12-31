@@ -265,6 +265,22 @@ internal static class SelfTest
             finally { Directory.Delete(dir, true); }
         });
 
+        Check("opening a selection uses Convert unless it is one readable document", () =>
+        {
+            var dir = Scratch();
+            try
+            {
+                var paths = new[] { "Текст.md", "letter.DOCX", "proof.pdf", "notes.txt", "book.mdz", "table.xlsx" }
+                    .Select(name => Path.Combine(dir, name)).ToArray();
+                foreach (var path in paths) File.WriteAllText(path, "test");
+                foreach (var path in paths.Take(5))
+                    Equal(Path.GetFileName(path), CommandLineTarget.Parse(new[] { path }).File, "one document");
+                True(CommandLineTarget.Parse(paths).Conversion.SequenceEqual(paths), "mixed selection");
+                True(CommandLineTarget.Parse(new[] { paths.Last() }).Conversion.SequenceEqual(paths.Skip(5)), "other file");
+            }
+            finally { Directory.Delete(dir, true); }
+        });
+
         Check("command line: two words are refused", () =>
         {
             var target = CommandLineTarget.Parse(new[] { "a.md", "b.md" });

@@ -1,8 +1,20 @@
 # Colophon: opening one file and dropping files
 
+Commits: `859ca9c1`.
+
 Opening a single file starts with just that file and a Folder button.
 The folder keeps its own tabs and sidebar preference. A missing file no longer
 silently opens another document instead.
 
 The Edge check on Windows first saw the sidebar open. It now passes for opening
 a file, revealing its neighbours, reloading, a missing file and opening the folder.
+
+A drop on the editor used to put words into the current text. Studio now catches
+files before the editor. A Windows window receives the system's file objects
+for one document or a selection. Several files go to Convert, which still has
+its own targets for folders and missing pictures. Open With follows the same
+choice. A reader opens a separate Studio for non-PDF files.
+
+The Windows selection test failed first on mixed files. All 45 shell checks
+then passed. Edge ran the Windows injection script with a recording boundary
+for WebView2 and checked that the text did not change.

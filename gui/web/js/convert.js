@@ -1161,6 +1161,7 @@
     }).catch(e => { status.textContent = e.message; });
     // Files of the right-click menu may come at any moment. A list that is being converted, saved or looked at is not drawn anew under it.
     let arriving = Promise.resolve();
+    tab.takeDrop = async input => { await restored; await take(input); };
     tab.acceptOutside = ids => arriving = arriving.then(() => takeIn(ids)).catch(e => { status.textContent = e.message; });
     async function takeIn(ids) {
       await restored;
@@ -1179,7 +1180,44 @@
     };
     return tab;
   }
-  const api = { panel, binary, choices, common, row, make, draggable, batch, targets };
+  // Capture before the editor can insert a file as text. Convert has more specific
+  // targets of its own, including missing pictures and whole directories.
+  function drops(words, receive) {
+    const hint = document.createElement("div");
+    hint.className = "fileDropHint";
+    hint.hidden = true;
+    hint.setAttribute("role", "status");
+    const clear = () => { hint.hidden = true; };
+    const over = e => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (e.target.closest?.(".convertTab")) return clear();
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = "copy";
+      const items = Array.from(e.dataTransfer.items).filter(item => item.kind === "file");
+      const pdf = items.length === 1 && items[0].type === "application/pdf";
+      const label = pdf ? words.dropPdf : items.length > 1 ? words.dropMany : words.drop;
+      if (hint.textContent !== label) hint.textContent = label;
+      hint.classList.toggle("pdf", pdf);
+      if (!hint.isConnected) document.body.append(hint);
+      hint.hidden = false;
+    };
+    window.addEventListener("dragenter", over, true);
+    window.addEventListener("dragover", over, true);
+    window.addEventListener("dragleave", e => { if (!e.relatedTarget) clear(); }, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    window.addEventListener("drop", e => {
+      clear();
+      const data = e.dataTransfer;
+      if (!data?.types.includes("Files") || e.target.closest?.(".convertTab")) return;
+      e.preventDefault(); e.stopPropagation();
+      const files = Array.from(data.files);
+      if (files.length && window.__colophonHost?.dropFiles && !Array.from(data.items).some(i => i.webkitGetAsEntry?.()?.isDirectory))
+        window.__colophonHost.dropFiles(files);
+      else if (receive) receive(dropped(data));
+    }, true);
+  }
+  const api = { drops, panel, binary, choices, common, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);
