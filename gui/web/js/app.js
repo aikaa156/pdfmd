@@ -1002,8 +1002,10 @@
     if (f.whole && !S.files[f.whole]) S.heads[f.whole] = asText((await api.peekFile(f.whole).catch(() => null))?.text || "");         // its header names the engine of its parts
     buildHint();
   }
-  const buildTarget = whole => ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
+  const viewingFile = () => !!file()?.view;
+  const buildTarget = whole => viewingFile() ? null : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
   function buildHint() {
+    $("#buildBtn").hidden = $("#buildMore").hidden = viewingFile();
     renderHint();
     const one = buildTarget(false), all = buildTarget(true);
     $("#buildBtn").disabled = $("#buildFirst").disabled = !S.building && !one;
@@ -1024,6 +1026,7 @@
   // A build or an export runs, or has ended. A window is told (`building` in its state): it asks before it closes over one.
   function busy(on) { S.building = on; if (!on) S.exporting = S.stoppable = false; reportState(); }
   async function runBuild(whole = false) {
+    if (viewingFile()) return;
     if (S.building) { if (S.stoppable) { S.stoppable = false; $("#buildBtn").textContent = "Stopping…"; await api.stopBuild(); } return; }
     if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
@@ -1437,7 +1440,10 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const ABSENT = {
+    "file.build": viewingFile, "file.buildWhole": viewingFile, "file.export": viewingFile,
+    "file.pinMain": viewingFile, "file.pack": viewingFile, "file.share": viewingFile,
+    "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",

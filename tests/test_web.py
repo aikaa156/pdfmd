@@ -299,6 +299,29 @@ assert.deepEqual(M.fromFile({subtype: "Ink", id: "8R", borderStyle: {width: 3}, 
 })().catch(e => {console.error(e); process.exitCode = 1;});
 ''')
 
+    def test_viewer_commands_leave_the_main_document_alone(self):
+        self.run_js(r'''
+(async () => {
+  S.project = {main: "main.md", tree: [{name: "main.md", kind: "markdown"}]};
+  let asked = 0;
+  S.mdz = {mayBuild: async () => { asked++; return false; }};
+  const visible = () => menuItems("file").map(item => item.label);
+  for (const view of ["pdf", "image", "binary", "foreign", "convert"]) {
+    S.cur = "shown"; S.files.shown = {view}; buildHint();
+    assert.equal(document.querySelector("#buildBtn").hidden, true, view);
+    assert.equal(document.querySelector("#buildMore").hidden, true, view);
+    for (const label of ["Build", "Build the Whole Document", "Export As"])
+      assert.ok(!visible().includes(label), view + ": " + label);
+    await COMMANDS["file.build"](); await COMMANDS["file.buildWhole"]();
+    assert.equal(asked, 0, "a viewer must not even request permission to build");
+  }
+  S.cur = "refs.bib"; S.files[S.cur] = {text: "", saved: ""}; buildHint();
+  assert.equal(document.querySelector("#buildBtn").hidden, false);
+  assert.ok(visible().includes("Export As"));
+  await COMMANDS["file.build"](); assert.equal(asked, 1);
+})().catch(e => { console.error(e); process.exit(1); });
+''')
+
     def test_build_makes_the_open_file_and_with_shift_the_whole_document(self):
         self.run_js(r'''
 (async () => {

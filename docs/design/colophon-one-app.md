@@ -1,10 +1,10 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
-True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; nothing of it is built).
+True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; implementation in progress).
 Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
-- With a PDF, a picture or a Word file in front, Build and Export As work on the main document. The right side stays open and empty. A Word file says "Open it in its own app", although Convert can take it.
+- The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. Native menus still need the same rule. The right side stays open and empty. A Word file says "Open it in its own app", although Convert can take it.
 - Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 
