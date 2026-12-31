@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from io import BytesIO
 
 from pypdf import PdfReader, PdfWriter
@@ -59,6 +60,7 @@ def compose(pages, sources=None):
     def read(path):
         return PdfReader(BytesIO(sources[path]) if sources is not None else path)
 
+    primary = Counter(path for path, _, _ in pages).most_common(1)[0][0]
     writer = PdfWriter()
     refs, labels, bookmarks, fields = {}, {}, [], set()
     for part, (path, positions) in enumerate(files.items(), 1):
@@ -80,7 +82,7 @@ def compose(pages, sources=None):
         for name, contents in reader.attachments.items():
             for data in contents if isinstance(contents, list) else [contents]:
                 writer.add_attachment(name, data)
-        if path == max(files, key=lambda key: len(files[key])) and reader.metadata:
+        if path == primary and reader.metadata:
             writer.add_metadata({k: v for k, v in reader.metadata.items() if k in ("/Title", "/Author", "/Subject", "/Keywords")})
 
     order = []

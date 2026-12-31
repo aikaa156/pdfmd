@@ -59,12 +59,17 @@ def arrange(studio, body):
         raise ApiError(400, "pdf", "These PDF pages could not be combined.") from None
     outputs, receipts = [], []
     parents = [Counter(path for path, _, _ in pages).most_common(1)[0][0] for pages in planned]
-    numbers = Counter()
+    totals, numbers = Counter(parents), Counter()
     with studio.lock:
         for source, data in zip(parents, documents):
             numbers[source] += 1
-            stem = source.stem if parents.count(source) == 1 else f"{source.stem}-book-{numbers[source]}"
-            output = store(studio, source.parent, stem, data)
+            stem = source.stem if totals[source] == 1 else f"{source.stem}-book-{numbers[source]}"
+            try:
+                output = store(studio, source.parent, stem, data)
+            except (OSError, ApiError):
+                if not outputs:
+                    raise
+                raise ApiError(500, "partial", "Only some PDFs could be saved.", outputs=outputs, undo=receipts) from None
             outputs.append(output.relative_to(studio.root).as_posix())
             receipt = {}
             undo.remember(studio, output, receipt)
@@ -76,10 +81,11 @@ def arrange(studio, body):
 def store(studio, folder, stem, data):
     if folder.resolve() != folder:
         raise ApiError(409, "path", "The folder has changed.")
-    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as file:
-        temp = Path(file.name)
+    file = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+    temp = Path(file.name)
     try:
-        temp.write_bytes(data)
+        with file:
+            file.write(data)
         results.usual_rights(temp)
         number = 1
         while True:

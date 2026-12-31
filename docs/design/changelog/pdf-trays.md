@@ -15,7 +15,7 @@ two attachments of one name and two forms.
 
 # PDF tools: check the trays before saving
 
-Commits: pending.
+Commits: `262a46f7`.
 
 POST /api/pdf-trays plans the output without writing anything. A tagged
 or signed file needs confirmation of that plan. Changed pages or changed
@@ -26,3 +26,14 @@ Tests: test_pdf_trays.py. Before, the server knew no such call. Tests try
 planning, warnings, a stale confirmation, occupied names, splits, a link to
 a removed page and invalid selections. The signature and tag checks use
 synthetic markers. Real signed and tagged PDFs need an independent check.
+
+# PDF tools: report a partial save and ship the writer in both packages
+
+Commits: pending.
+
+If the disk fills up, the reply still lists the PDFs written and the Undo
+receipts. Copied pages count towards the choice of title and author.
+
+Tests: the disk error first hid the outputs, copies did not count and
+test_packaging.py found the package missing from the zipapp. All three
+checks pass on Windows. Locked and unreadable PDFs are refused.

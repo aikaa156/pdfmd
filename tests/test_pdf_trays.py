@@ -147,3 +147,41 @@ class Trays(unittest.TestCase):
         w.add_annotation(0, Link(rect=(0, 0, 10, 10), target_page_index=1))
         self.a.write_bytes(data(w))
         self.assertNotIn(b"private-page", compose([(self.a, 0, 0)]))
+
+    def test_locked_and_unreadable_sources_are_refused(self):
+        from pdfmd_serve import Core
+        w = document("locked")
+        w.encrypt("secret")
+        core = Core(self.root)
+        for content in (data(w), b""):
+            self.a.write_bytes(content)
+            status, _ = core.handle("POST", "/api/pdf-trays", {"trays": [[["a.pdf", 0, 0]]], "save": True})
+            self.assertEqual(status, 400)
+            self.assertEqual(len(list(self.root.iterdir())), 2)
+
+    def test_many_copies_and_a_larger_contribution(self):
+        from pdfmd_trays import compose
+        small, large = document("first"), document("one", "two", "three")
+        small.add_metadata({"/Title": "Short"})
+        large.add_metadata({"/Title": "Long"})
+        self.a.write_bytes(data(small))
+        self.b.write_bytes(data(large))
+        reader = PdfReader(io.BytesIO(compose([(self.a, 0, 0), (self.b, 0, 0), (self.b, 0, 90)])))
+        self.assertEqual(reader.metadata.title, "Long")
+
+    def test_a_full_disk_reports_what_was_already_saved(self):
+        from unittest.mock import patch
+        from pdfmd_serve import Core, trays
+        original = trays.store
+
+        def full(studio, folder, stem, content):
+            if stem.endswith("-2"):
+                raise OSError("disk full")
+            return original(studio, folder, stem, content)
+
+        with patch.object(trays, "store", full):
+            status, answer = Core(self.root).handle("POST", "/api/pdf-trays", {
+                "save": True, "trays": [[["a.pdf", 0, 0]], [["a.pdf", 2, 0]]]})
+        self.assertGreaterEqual(status, 400)
+        self.assertEqual(answer["outputs"], ["a-book-1.pdf"])
+        self.assertTrue((self.root / "a-book-1.pdf").is_file())
