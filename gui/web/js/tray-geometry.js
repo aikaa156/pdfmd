@@ -29,8 +29,7 @@ function trayPreview(canvas, geometry, rotation) {
   const scale = Math.max(canvas.width, canvas.height) / Math.max(pw, ph);
   result.width = Math.ceil(pw * scale); result.height = Math.ceil(ph * scale);
   const k = Math.min(result.width / w, result.height / h);
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, result.width, result.height);
+
   ctx.drawImage(canvas, canvas.width * x, canvas.height * y, w, h,
     (result.width - w * k) / 2, (result.height - h * k) / 2, w * k, h * k);
   return result;

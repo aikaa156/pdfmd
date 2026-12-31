@@ -43,6 +43,28 @@ class Trays(unittest.TestCase):
         self.a.write_bytes(data(document("first", "removed-statement", "last")))
         self.b.write_bytes(data(document("middle")))
 
+    def test_layers_wrap_existing_content_and_share_images(self):
+        from pdfmd_serve import Core
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        def write(layer):
+            return studio.handle("POST", "/api/pdf-trays", {"trays": [[["a.pdf", 0, 0], ["a.pdf", 1, 90]]],
+                "options": [{"layers": layer}], "save": True})
+        for invalid in [{"letter": [0, 1, "AAAA"]}, {"mark": [2, 2, "AAAA"]}, {"other": []}]:
+            self.assertEqual(write(invalid)[0], 400)
+        status, answer = write({"letter": [1, 1, "/wAA/w=="], "mark": [1, 1, "AAAAQA=="]})
+        self.assertEqual(status, 200, answer)
+        pdf = PdfReader(self.root / answer["outputs"][0])
+        refs = []
+        for page in pdf.pages:
+            stream = page.get_contents().get_data()
+            self.assertLess(stream.index(b"/Letter Do"), stream.index(b"BT"))
+            self.assertGreater(stream.index(b"/Mark Do"), stream.index(b"ET"))
+            images = page["/Resources"]["/XObject"]
+            self.assertEqual(images["/Mark"]["/SMask"].get_data(), bytes([64]))
+            refs.append(images.raw_get("/Letter").idnum)
+        self.assertEqual(refs[0], refs[1])
+
     def test_same_size_refuses_misaligned_links(self):
         from pdfmd_trays import compose
         from pypdf.annotations import Link

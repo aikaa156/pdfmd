@@ -152,3 +152,11 @@ assert.equal(sheets.pages()[1].geometry.paper,'A4');
 assert.equal(sheets.pages()[0].geometry,undefined);
 sheets.undo();
 assert.equal(sheets.changes().length,0);
+
+const art=table();
+art.add('one',3);art.add('two',2);
+art.select(art.pages()[0]);art.layer('mark',{id:'a'});
+assert.equal(art.changes().length,1);
+assert.equal(art.pages()[2].mark.id,'a');
+assert.equal(art.pages()[3].mark,undefined);
+art.undo();assert.equal(art.changes().length,0);

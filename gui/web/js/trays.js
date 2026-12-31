@@ -32,7 +32,7 @@
         return part;
       });
     }
-    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide, p.attachmentId, p.geometry]));
+    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide, p.attachmentId, p.geometry, p.mark?.id, p.letter?.id]));
     function roman(n) {
       let text = "";
       for (const [value, digit] of [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],
@@ -141,6 +141,7 @@
       labels(front, prefix) {
         applyToTrays((p, i) => ({ ...p, label: i < front ? roman(i + 1) : prefix + (i - front + 1) }));
       },
+      layer(kind, art) { applyToTrays(p => ({ ...p, [kind]: art })); },
       geometry(updates) {
         applyToTrays(p => updates.has(p.id) ? { ...p, geometry: { ...p.geometry, ...updates.get(p.id) } } : p);
       },
@@ -301,6 +302,10 @@
         }, model.canInterleave()]
       ]);
       const details = { view, model, docs, words, el, button, draw, cancel: w.cancel, cropPixels: ctx.cropPixels?.() };
+      group(words.everyPage, [
+        [words.mark, "W", () => trayLayer("mark", details), model.trays.length],
+        [words.letter, "▤", () => trayLayer("letter", details), model.trays.length]
+      ]);
       group(words.inside, [
         [words.labels, "i", () => trayDetails(false, details), model.trays.length],
         [words.attach, "⌕", () => trayAttachments(details), model.trays.length],
@@ -413,6 +418,8 @@
     }
     function thumbnail(p) {
       const paper = el("span", "ptPaper");
+      if (p.letter) paper.dataset.letter = "true";
+      if (p.mark) paper.dataset.mark = "true";
       if (p.geometry?.paper) paper.dataset.paper = p.geometry.paper;
       if (p.geometry?.crop) paper.dataset.cropped = "true";
       const doc = docs.get(p.file);
@@ -421,7 +428,7 @@
         const opts = { rotation: (page.rotate + p.turn) % 360 };
         const bounds = page.getViewport({ ...opts, scale: 1 });
         const viewport = page.getViewport({ ...opts, scale: 340 / Math.max(bounds.width, bounds.height) });
-        if (p.blank) {
+        if (p.blank && !p.mark && !p.letter) {
           const sheet = el("span", "ptBlank");
           const size = p.geometry?.paper;
           sheet.style.aspectRatio = size ? trayPaper[size].join("/") : viewport.width + "/" + viewport.height;
@@ -429,8 +436,8 @@
         }
         const canvas = el("canvas", "");
         canvas.width = viewport.width; canvas.height = viewport.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-        return trayPreview(canvas, p.geometry, opts.rotation);
+        if (!p.blank) await page.render({ canvasContext: canvas.getContext("2d"), viewport, background: "rgba(0,0,0,0)" }).promise;
+        return layerPreview(trayPreview(canvas, p.geometry, opts.rotation), p);
       };
       paper.preview = async () => {
         try {
@@ -567,7 +574,7 @@
         options.finish();
         const chapters = changed.map(row => model.chapter(row) ?? null);
         const optionsByTray = changed.map(row => ({
-          geometry: row.map(p => p.geometry || {}),
+          layers: layerPayload(row, words), geometry: row.map(p => p.geometry || {}),
           labels: row.map(p => p.label || null), hide: row.some(p => p.hide), attachments: model.attachments(row)
         }));
         const request = { trays, chapters, options: optionsByTray };
