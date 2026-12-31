@@ -25,3 +25,13 @@ The regression first left chart.png behind. It now passes with a stand-in for
 the bin. Of 98 Windows checks, eight skipped and two Office checks timed out
 (wide table signs and same-format refusal). Both passed on a separate rerun.
 The real bin was not used.
+
+# Studio: distinguish Word documents and files for another app
+
+The project list used to call both kinds other. Known external files now appear
+pale. RTF opens in the Word viewer instead of showing formatting instructions.
+The server uses the Office input tables without opening every file in the folder.
+Unrecognised suffixes remain eligible for text editing.
+
+The server test first got other for DOCX and Edge showed an ordinary row for
+slides. Both checks now pass on Windows. Cloud-only files were not tried.

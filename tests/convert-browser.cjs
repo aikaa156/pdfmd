@@ -9,6 +9,10 @@ fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
 const viewer=process.argv.includes('--viewer');
+if(viewer){
+  fs.writeFileSync(path.join(project,'slides.pptx'),'presentation');
+  fs.writeFileSync(path.join(project,'letter.rtf'),'{\\rtf1 Letter}');
+}
 if(viewer)fs.writeFileSync(path.join(project,'chart.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle r="20"/></svg>');
 const many=process.argv.includes('--many');
 if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
@@ -32,6 +36,12 @@ page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
 if(viewer){
+  const row=name=>page.locator('#sidebar .row').filter({hasText:name});
+  assert.equal(await row('slides.pptx').count(),1);
+  assert.ok(await row('slides.pptx').evaluate(e=>e.classList.contains('dim')));
+  assert.ok(!await row('letter.rtf').evaluate(e=>e.classList.contains('dim')));
+  await row('letter.rtf').click();
+  assert.equal(await page.locator('#buildBtn').isVisible(),false,'RTF opens as a document, not control words');
   const result=page.locator('#previewPane');
   await page.evaluate(()=>window.appOpen('report.md'));
   await result.waitFor();

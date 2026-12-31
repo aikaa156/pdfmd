@@ -157,7 +157,7 @@
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
     if (kind === "convert") { v.append(S.files[path].panel); return; }
     if (kind === "foreign") { await showForeign(path, v); return; }
-    if (kind === "binary") { showBinary(path, v); return; }
+    if (kind === "binary" || kind === "external" || kind === "word") { showBinary(path, v); return; }
     const url = await api.rawUrl(path);
     if (path !== S.cur) return;                  // another tab was chosen meanwhile
     if (url && kind === "pdf" && !S.files[path].plain) { const pdf = S.files[path].pdf || openPdf(path, url); v.append(pdf.box); pdf.shown(); return; }
@@ -205,13 +205,14 @@
   }
   // Another program has just written it: the list of files is asked for again.
   function listAnew(path) { if (S.project.treeTruncated == null && !S.project.tree.some(n => n.name === path)) api.project().then(p => { S.project = p; showMain(); }, () => {}); }
+  const viewerKind = kind => ["image", "pdf", "word", "external", "binary", "foreign", "convert"].includes(kind);
   async function openFile(path, line) {
     let kind = S.files[path]?.view || kindOf(path), likely = "";
-    if (!S.files[path] && kind !== "image" && kind !== "pdf") {
+    if (!S.files[path] && !viewerKind(kind)) {
       try { const text = asText((await api.readFile(path)).text); S.files[path] = opened({ text, saved: text, sel: Math.min(S.left[path] || 0, text.length), original: text }); }
       catch (e) { if (e.status !== 415 || !api.readAs) throw e; kind = e.code === "binary" ? "binary" : "foreign"; likely = e.answer?.likely; }
     }
-    if (["image", "pdf", "foreign", "binary", "convert"].includes(kind)) {
+    if (viewerKind(kind)) {
       if (S.cur && S.files[S.cur] && !S.files[S.cur].view) { S.files[S.cur].text = S.editor.getText(); S.files[S.cur].sel = S.editor.selection().from; }
       S.files[path] = S.files[path] || { view: kind, text: "", saved: "", sel: 0, original: "", ...(kind === "foreign" ? { encoding: likely || "iso-8859-1" } : {}) };
       if (!S.tabs.includes(path)) S.tabs.push(path);
@@ -429,7 +430,7 @@
   async function openLast() {
     const last = flag("reopenTabs") ? await api.lastTabs().catch(() => null) : null;
     await Promise.all((last?.open || []).map(async path => {
-      const kind = kindOf(path), seen = kind === "image" || kind === "pdf";
+      const kind = kindOf(path), seen = viewerKind(kind);
       try { const text = seen ? "" : asText((await api.readFile(path)).text); S.files[path] = seen ? { view: kind, text, saved: text, sel: 0, original: text } : opened({ text, saved: text, sel: 0, original: text }); } catch { /* gone, or no text: it is left out */ }
     }));
     S.tabs = (last?.open || []).filter(path => S.files[path]);
@@ -1099,7 +1100,7 @@
     $("#sideBtn").setAttribute("aria-pressed", String(on));
     reportState();
   }
-  const searchable = n => !["bib", "pdf", "image", "other"].includes(n.kind);      // the files whose text the search reads
+  const searchable = n => !["bib", "pdf", "image", "other", "word", "external"].includes(n.kind);      // the files whose text the search reads
   async function renderSide() {
     const side = $("#side"); side.textContent = ""; side.classList.toggle("headed", S.panel === "settings");
     const panel = el("div", { className: "panel" }); side.append(panel);
@@ -1155,6 +1156,7 @@
       }
       for (const n of d.files.sort((a, b) => byName(a.name, b.name))) {
         const item = row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14);
+        if (n.kind === "external" || S.files[n.name]?.view === "binary") item.classList.add("dim");
         panel.append(item);
         if (n.kind === "markdown") pinButton(item, n.name);
         if (file()?.view === "convert" && AppConvert.choices(S.exports, n.name).length) AppConvert.draggable(item, n.name);
