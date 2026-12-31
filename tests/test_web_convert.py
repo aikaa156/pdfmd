@@ -26,6 +26,9 @@ class Convert(unittest.TestCase):
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_arranging_pdf_trays(self):
+        self.script("trays.cjs")
+
     def test_formats_stars_and_names_that_are_taken(self):
         self.script("convert.cjs")
 

@@ -1,0 +1,48 @@
+const assert = require("node:assert/strict");
+const { table } = require("../gui/web/js/trays.js");
+const t = table();
+t.add("a.pdf", 3);
+t.add("b.pdf", 2);
+t.add("c.pdf", 1);
+const layout = () => t.trays.map(row => row.map(p => p.file[0] + p.index).join(""));
+assert.deepEqual(t.changes(), []);
+t.select(t.pages()[1]);
+t.select(t.pages()[3], { shiftKey:true });
+assert.equal(t.selected.size, 3);
+t.turn();
+assert.deepEqual(t.changes(), [
+  [["a.pdf",0,0],["a.pdf",1,90],["a.pdf",2,90]],
+  [["b.pdf",0,90],["b.pdf",1,0]]
+]);
+t.undo();
+assert.equal(t.selected.size, 0);
+t.cut(0, 1);
+assert.deepEqual(layout(), ["a0","a1a2","b0b1","c0"]);
+t.join(0);
+assert.deepEqual(t.changes(), []);
+t.select(t.pages()[1]);
+t.select(t.pages()[3], { ctrlKey:true });
+t.move(1,2);
+assert.deepEqual(layout(), ["a0a2","b1a1b0","c0"]);
+t.undo();
+t.select(t.pages()[0]);
+t.select(t.pages()[2], { metaKey:true });
+t.extract();
+assert.deepEqual(layout(), ["a1","a0a2","b0b1","c0"]);
+t.undo();
+t.select(t.pages()[0]);
+t.select(t.pages()[4], { ctrlKey:true });
+t.merge();
+assert.deepEqual(layout(), ["a0a1a2b0b1","c0"]);
+t.undo();
+t.select(t.pages()[5]);
+t.remove();
+assert.equal(t.changes().length,0);
+t.undo();
+assert.equal(t.trays.length,3);
+t.select(t.pages()[0]);
+t.move(0, 2);
+assert.deepEqual(layout(), ["a1a0a2","b0b1","c0"]);
+t.saved();
+assert.equal(t.changes().length,0);
+assert.equal(t.undo(),false);
