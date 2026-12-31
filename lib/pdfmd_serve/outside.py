@@ -165,7 +165,7 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
             return 201, item.told(query["id"])
         if "/" in name:
             raise ApiError(400, "name", "This file name cannot be used: it names a folder.")
-        if suffix not in markdown | office:
+        if suffix not in markdown | office and not (suffix == ".pdf" and query.get("tray") == "1"):
             raise ApiError(415, "kind", f"Convert cannot read {name} yet: it takes Markdown, MDZip, Word, OpenDocument and Rich Text files.")
         _room(studio, len(data))
         ident = secrets.token_hex(16)
@@ -186,7 +186,7 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
 def listed(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`GET /api/outside`: the files that Convert holds, for a page that was loaded again."""
     with studio.lock:
-        return 200, {"files": [item.told(ident) for ident, item in studio.outside.items()]}
+        return 200, {"files": [item.told(ident) for ident, item in studio.outside.items() if item.path.suffix.lower() != ".pdf"]}
 
 
 def drop(studio, query: dict, body: dict) -> tuple[int, dict]:
@@ -208,6 +208,8 @@ def request(studio, body: dict) -> tuple[Path, dict]:
     if body.keys() - {"outside", "format", "keep", "linked", "program", "run"} or body.get("keep") is not False:
         raise ApiError(400, "body", "A file from outside the project is built with `outside`, `format`, keep: false and an optional `program`, `linked` or `run`.")
     source = find(studio, body["outside"]).path
+    if source.suffix.lower() == ".pdf":
+        raise ApiError(400, "tray", "A PDF on the table is not a document to convert.")
     if not source.is_file():
         raise ApiError(404, "no_outside", "This file is no longer here. Choose it again.")
     row = studio.export_row(body, source)
