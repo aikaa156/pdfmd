@@ -344,13 +344,60 @@
       if (receipts.length) await api.undoExports(receipts).catch(() => {});
       await run(f, true, only);
     }
+    // The editor owns the last result. Leaving this view discards the DOM, never its receipt.
+    const beside = ctx.beside;
+    function showBeside() {
+      const { last } = beside.state;
+      if (!last) { pages.replaceChildren(el("span", "dim", w.pickOne)); return; }
+      pages.replaceChildren(card(last.path, last));
+      status.replaceChildren(el("span", "", w.changedText), button("cvAction", w.again, () => run(last.format)));
+      tab.changed();
+    }
+    tab.changed = () => {
+      const last = beside.state.last;
+      if (!last || running) return;
+      const changed = last.text !== beside.text();
+      pages.classList.toggle("cvStale", changed);
+      status.hidden = !changed;
+    };
+    async function besideText(f) {
+      const { state } = beside, before = beside.text();
+      status.hidden = false;
+      const answer = await convert({ file: source, format: f.id, keep: false });
+      if (!answer.ok) throw Error(answer.summary || answer.message || w.failed);
+      const result = answer.result;
+      try {
+        const save = async (output, token = "") => {
+          if (beside.occupied(output)) return { code: "exists" };
+          try {
+            const receipt = await api.saveResult(result.id, output, token);
+            return { ok: true, outputs: [receipt.file], again: receipt.again };
+          } catch (e) {
+            if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
+            throw e;
+          }
+        };
+        const old = state.last;
+        let saved;
+        if (old?.format.id === f.id && old.again) {
+          const same = await save(old.path, old.again);
+          if (same.ok) saved = { ...same, path: old.path };
+        }
+        if (!saved) saved = await make(source, f, ({ output }) => save(output));
+        state.last = { ...saved, format: f, text: before };
+        await ctx.refresh();
+        if (tab.isConnected) { remember(f); showBeside(); }
+      } finally { release(result); }
+    }
     async function run(f, linked = false, only = null) {
       if (running || building) return;
+      if (beside && f.id === "pdf") return beside.pdf();
       running = true;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
+        if (beside) return await besideText(f);
         if (files.length > 1 || outside.has(source)) { await runMany(f, null, linked, only); return; }
         const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
@@ -361,7 +408,10 @@
         showWriter(f, result.engine);
         offerLinked(result.linked || [], () => include(f));
       } catch (e) { status.replaceChildren(e.message); }
-      finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
+      finally {
+        running = false; bar.inert = false; chooseFiles.hidden = false;
+        if (beside && status.querySelector("button")) tab.changed();
+      }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
     let cancelHold;
@@ -689,7 +739,7 @@
       head.classList.add("cvHasSaved");
       saves.replaceChildren(show, back);
     }
-    if (desktop) {
+    if (desktop && !beside) {
       const menu = el("div", "cvDestinations");
       menu.hidden = true;
       function close() { menu.hidden = true; target.setAttribute("aria-expanded", "false"); }
@@ -1270,7 +1320,7 @@
       for (const answer of results.values()) release(answer.result);
       routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
     };
-    const restored = api.outside().then(answer => {
+    const restored = beside ? Promise.resolve() : api.outside().then(answer => {
       if (answer.files?.length) {
         const held = answer.files.map(register);
         showFiles([...new Set([...files, ...held])], held);
@@ -1289,6 +1339,14 @@
     }
     tab.choose = (path, tree) => {
       if (running) return;
+      if (beside) {
+        files = [source = path];
+        formats = choices(ctx.formats, path);
+        selected = beside.state.last?.format.id;
+        tab.ondragover = tab.ondrop = null;
+        showBeside(); draw();
+        return;
+      }
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);
       if (source) return;
       if (ctx.alone) {
@@ -1323,7 +1381,7 @@
     const clear = () => { hint.hidden = true; };
     const over = e => {
       if (!e.dataTransfer?.types.includes("Files")) return;
-      if (e.target.closest?.(".convertTab")) return clear();
+      if (e.target.closest?.(".convertTab:not(#convertView)")) return clear();
       e.preventDefault(); e.stopPropagation();
       e.dataTransfer.dropEffect = "copy";
       const items = Array.from(e.dataTransfer.items).filter(item => item.kind === "file");
@@ -1346,7 +1404,7 @@
     window.addEventListener("drop", e => {
       clear();
       const data = e.dataTransfer;
-      if (!data?.types.includes("Files") || e.target.closest?.(".convertTab")) return;
+      if (!data?.types.includes("Files") || e.target.closest?.(".convertTab:not(#convertView)")) return;
       e.preventDefault(); e.stopPropagation();
       const files = Array.from(data.files);
       if (files.length && window.__colophonHost?.dropFiles && !Array.from(data.items).some(i => i.webkitGetAsEntry?.()?.isDirectory))

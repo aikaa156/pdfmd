@@ -399,7 +399,7 @@
     outsideSample: id => call("GET", "/api/outside?sample=" + encodeURIComponent(id)),
     dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
     undoExports: ids => call("POST", "/api/undo", { ids }),
-    saveResult: (id, output) => call("POST", "/api/result", { id, output }),
+    saveResult: (id, output, again) => call("POST", "/api/result", { id, output, again }),
     keepResults: n => call("PUT", "/api/result", { keep: n }),         // how many conversions keep their downloads, also in the person's own setup
     discardResult: id => call("DELETE", "/api/result?id=" + encodeURIComponent(id)),
     rawUrl: async p => (await probe) ? "/api/raw?path=" + encodeURIComponent(p) : null,   // GET /api/raw: a picture or a PDF of the project, as it is (null: the demo has none)

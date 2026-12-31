@@ -44,6 +44,42 @@ if(viewer){
   await page.setContent('<h1>Hydrolysis</h1>');
   await page.pdf({path:path.join(project,'report.pdf')});
 }
+if(process.argv.includes('--beside')){
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  const toggle=page.locator('#viewSeg [data-view=convert]');
+  assert.ok(await toggle.isVisible(),'Convert belongs beside Live and PDF');
+  await toggle.click();
+  const pane=page.locator('#convertView');
+  const plain=pane.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).first();
+  await plain.click();
+  await pane.locator('.cvPages').getByText('report-3.txt',{exact:true}).waitFor();
+  assert.equal(await page.locator('#tabs .tab.on').innerText().then(t=>t.includes(file)),true);
+  const saved=path.join(project,'report-3.txt');
+  const edit=async words=>page.evaluate(words=>{
+    const e=window.__app.editor;e.setSelection(0);e.replaceSelection(words+'\n\n');
+  },words);
+  const again=pane.getByRole('button',{name:'Make It Again'});
+  await edit('Second');
+  await again.click();
+  await page.waitForFunction(()=>!document.querySelector('#convertView .cvBar').inert);
+  await again.waitFor({state:'hidden'});
+  assert.match(fs.readFileSync(saved,'utf8'),/Second/);
+  fs.writeFileSync(saved,'my edit');
+  await edit('Third');
+  await again.click();
+  await pane.locator('.cvPages').getByText('report-4.txt',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(saved,'utf8'),'my edit');
+  assert.match(fs.readFileSync(path.join(project,'report-4.txt'),'utf8'),/Third/);
+  await page.setViewportSize({width:650,height:850});
+  assert.ok(await plain.isVisible());
+  await page.setViewportSize({width:1440,height:900});
+  await pane.locator('.cvStrip .cvFormat').filter({hasText:'PDF'}).first().click();
+  await page.locator('#viewSeg [data-view=pdf].on').waitFor({timeout:60000});
+  assert.deepEqual(fs.readdirSync(project).filter(x=>x.endsWith('.pdf')),['report.pdf']);
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(process.argv.includes('--drops')){
   u.searchParams.set('open',file);
   await page.goto(u.href);
