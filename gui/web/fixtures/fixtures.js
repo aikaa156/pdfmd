@@ -4830,6 +4830,7 @@ window.FIXTURES = {
      "one": "1 page",
      "pages": "{n} pages",
      "count": "{n} PDFs, {pages} pages",
+     "selected": "{n} of {pages} pages chosen",
      "move": "Alt and arrow keys move pages. Shift selects a range.",
      "save": "Save {n} PDFs",
      "saveOne": "Save 1 PDF",

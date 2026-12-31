@@ -46,3 +46,11 @@ assert.deepEqual(layout(), ["a1a0a2","b0b1","c0"]);
 t.saved();
 assert.equal(t.changes().length,0);
 assert.equal(t.undo(),false);
+
+const untouched = t.trays[2];
+t.select(t.pages()[0]);
+t.turn();
+assert.equal(t.trays[2],untouched,"the saved name stays with an unaffected tray");
+t.undo();
+t.reopen(t.trays[0]);
+assert.equal(t.changes().length,1,"taking back one saved file offers to save just that tray again");

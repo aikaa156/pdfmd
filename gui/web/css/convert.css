@@ -231,14 +231,28 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .ptTools button:enabled:hover,.ptHead button:hover { background:var(--hover); }
 @container (max-width:1050px) {
  .ptActive .cvHead { justify-content:flex-start; padding-left:8px; }
- .ptNote { visibility:hidden; width:1px; }
- .ptHead { padding:0 6px; gap:4px; }
+ .ptTable { grid-template-rows:77px minmax(0,1fr) 130px; }
+ .ptHead { align-items:flex-end; padding-bottom:3px; }
+ .ptNote { position:absolute; top:12px; right:10px; max-width:calc(100% - 265px); }
+ .ptHead > button:first-of-type { margin-left:auto; }
+ .ptHead > button:nth-last-child(3) { margin-left:auto; }
+ .ptHead { padding:0 6px 4px; gap:4px; }
  .ptHead button.cvAction { padding:4px; }
 }
 @container (max-width:640px) {
- .ptHead .cvAction:nth-last-child(2),.ptHead button:nth-last-child(3) { display:none; }
+ .ptHead { font-size:12px; overflow-x:auto; }
+ .ptHead .cvSave { padding:4px; }
+ .ptNote { max-width:calc(100% - 220px); }
  .ptActive .cvViews button { padding:4px; }
  .ptStage { padding-left:34px; padding-right:6px; }
  .ptTools { gap:4px; padding:6px; }
  .ptTools > div + div { padding-left:4px; }
 }
+
+.ptPage[aria-pressed=true]::after { position:absolute; top:10px; right:10px; content:"✓"; width:21px; line-height:21px; border-radius:50%; background:var(--accent); color:var(--accent-fg); }
+.ptTitle::before { content:""; display:block; width:10px; height:13px; border:1px solid var(--bad,var(--accent)); border-radius:2px; }
+.ptTools i { position:relative; font-weight:600; color:var(--bad,var(--accent)); background:linear-gradient(var(--raised) 45%,var(--tray)); }
+.ptTools i::after { content:""; position:absolute; bottom:6px; width:60%; border-block:1px solid var(--dim); height:3px; }
+.ptTools button:nth-child(2) i { transform:rotate(-5deg); }
+.ptTools button:focus-visible { outline:2px solid var(--accent); }
+.ptPaper canvas { max-height:100%; object-fit:contain; }

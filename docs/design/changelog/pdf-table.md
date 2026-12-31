@@ -23,7 +23,7 @@ a turned page from the download and checks that the project is empty.
 
 # Convert: the PDF table
 
-Commits: pending.
+Commits: `df63f5e1`.
 
 PDF joins Files, All Formats and Map. The table shows page thumbnails and
 keeps the originals unchanged. Pick a range with Shift and add pages with

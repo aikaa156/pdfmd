@@ -12,7 +12,8 @@
       rows = rows.filter(row => row.length);
       if (rows.map(key).join("|") === t.trays.map(key).join("|")) return;
       history.push(t.trays);
-      t.trays = rows;
+      const byPages = new Map(t.trays.map(row => [key(row), row]));
+      t.trays = rows.map(row => byPages.get(key(row)) || row);
       clear();
     }
     const t = {
@@ -72,6 +73,7 @@
         if (!history.length) return false;
         t.trays = history.pop(); clear(); return true;
       },
+      reopen: row => baseline.delete(key(row)),
       changed: row => !baseline.has(key(row)),
       changes: () => t.trays.filter(t.changed).map(row => row.map(p => [p.file, p.index, p.turn])),
       saved() {
@@ -112,6 +114,9 @@
     const name = file => docs.get(file).name;
     const label = row => row.length === 1 ? words.one : words.pages.replace("{n}", row.length);
     function update() {
+      if (model.selected.size) message(words.selected.replace("{n}", model.selected.size).replace("{pages}", model.pages().length));
+      else if (note.dataset.selected) message(words.count.replace("{n}", model.trays.length).replace("{pages}", model.pages().length));
+      note.dataset.selected = model.selected.size ? "yes" : "";
       const count = model.changes().length;
       save.hidden = !count;
       save.textContent = count === 1 ? words.saveOne : words.save.replace("{n}", count);
@@ -198,8 +203,8 @@
     function draw() {
       stage.replaceChildren();
       message(words.count.replace("{n}", model.trays.length).replace("{pages}", model.pages().length));
-      if (!model.trays.length) stage.append(el("div", "ptEmpty", el("strong", "", words.drop), choose.cloneNode(true)));
-      if (!model.trays.length) stage.querySelector("button").onclick = () => pick.click();
+      if (!model.trays.length) stage.append(el("div", "ptEmpty", el("strong", "", words.drop),
+        button("cvAction", w.chooseFiles, () => pick.click())));
       model.trays.forEach((row, i) => {
         const title = el("div", "ptTitle");
         const result = links.get(row);
@@ -288,9 +293,14 @@
       if (model.undo()) { draw(); return; }
       return locked(async () => {
         const outcome = await api.undoExports(receipts);
-        for (const [row, path] of links) if (outcome.moved.includes(path)) links.delete(row);
+        for (const [row, path] of links) if (outcome.moved.includes(path)) {
+          model.reopen(row);
+          links.delete(row);
+        }
         receipts = [];
-        draw(); message(w.undone.replace("{n}", outcome.moved.length));
+        draw();
+        message([w.undone.replace("{n}", outcome.moved.length),
+          ...outcome.left.map(item => item.file + " — " + (w.reasons[item.why] || w.left))].join(" · "));
         await ctx.refresh();
       });
     }

@@ -80,6 +80,8 @@ if(process.argv.includes('--trays')){
   assert.deepEqual(fs.readdirSync(project),initial);
   await page.setViewportSize({width:720,height:810});
   assert.ok(await table.evaluate(t=>t.scrollWidth<=t.clientWidth+1));
+  assert.ok(await tool('Project files…').isVisible(),'Adding another PDF must work in a narrow window');
+  assert.ok(await table.locator('.ptNote').isVisible(),'Save instructions must stay visible');
   await tab.locator('.cvViews').getByText('Files',{exact:true}).click();
   assert.ok(await table.isHidden());
   await page.setViewportSize({width:1440,height:900});
@@ -619,7 +621,7 @@ await page.locator('#tabs .tab.on').waitFor();
 await page.locator('#side .row').filter({hasText:'report.md'}).first().click({button:'right'});
 await page.locator('.mi').getByText('Convert',{exact:true}).click();
 await tab.getByText('Jira',{exact:true}).waitFor();
-await tab.getByText('PDF',{exact:true}).click();
+await tab.locator('.cvStrip').getByText('PDF',{exact:true}).click();
 await tab.locator('canvas').waitFor({timeout:45000}).catch(async e=>{
   throw Error((await tab.locator('[role=status]').innerText())+' '+e.message);
 });
@@ -641,7 +643,7 @@ await tab.getByText('Plain text',{exact:true}).waitFor();
 await docx.click({button:'right'});
 await page.locator('.mi').getByText('Convert',{exact:true}).click();
 await tab.locator('.cvPage').getByText('report.docx',{exact:true}).waitFor();
-await tab.getByText('PDF',{exact:true}).waitFor();
+await tab.locator('.cvStrip').getByText('PDF',{exact:true}).waitFor();
 assert.equal(await offers('Word'),0);
 assert.equal(await offers('Plain text'),1);
 await tab.getByText('No preview available',{exact:true}).waitFor();
