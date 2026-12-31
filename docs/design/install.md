@@ -235,7 +235,7 @@ design study, not a decision (open questions in section 6).
 ### Shipping Colophon with a release
 Partly built: the Windows installer and the containers (the author, 2026-12-30: Colophon itself is to be installable by people who know nothing of Python, on Windows and on the Mac; PyPI stays pdfmd alone).
 Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the container images; Colophon reached people as the page inside the pdfmd package.
-- Windows: built, not run yet. In `publish.yml` the job `colophon-win` has `gui-win.yml` build the installer from the release's commit and try it; the job `release` makes the page under GitHub's Releases with it. The text, with
+- Windows: built, first sent out with 3.36.133. In `publish.yml` the job `colophon-win` has `gui-win.yml` build the installer from the release's commit and try it; the job `release` makes the page under GitHub's Releases with it. The text, with
   the way past SmartScreen and the SHA-256, comes from `scripts/release_page.py`, which also says what the page becomes: the latest one, a candidate (`rc`, `dev`), or a draft for 4.0.0. A fault there does not hold up PyPI. The
   installer is not signed, so SmartScreen warns on the first start.
 - Mac: the app is built by hand and holds no pdfmd: it calls the one the person installed, so on a Mac without Python it builds nothing. Missing: pdfmd with a Python of its own inside the app, as on Windows; a build for
@@ -243,7 +243,7 @@ Up to 3.36.116 `publish.yml` sent out only pdfmd: PyPI, Homebrew, Scoop, the con
   System Settings, Privacy & Security, "Open Anyway". Only a paid Apple Developer membership takes that step away.
   Until then people who want it build it themselves (`gui/mac/README.md`, "Before a release"); the author, 2026-12-30: "build it yourself for mac is enough".
 - Homebrew: `brew install pdfmd` stays, and a cask in the same tap gives `brew install --cask colophon`. Homebrew's own collection turns away casks that Gatekeeper refuses, so without notarising it stays in this tap.
-- Containers: built (3.36.123; the author, 2026-12-30: "docker would provide comprehensive thing already"); they go out with the next release. `docker run -p 127.0.0.1:8765:8765 … --serve` gives Colophon in the browser. The image
+- Containers: built (3.36.123; the author, 2026-12-30: "docker would provide comprehensive thing already"); all installs stand in one step of the recipe since 3.36.133a, because Docker refuses to rename a folder of an earlier step. `docker run -p 127.0.0.1:8765:8765 … --serve` gives Colophon in the browser. The image
   sets `PDFMD_SERVE_ADDRESS=0.0.0.0` and `PDFMD_SERVE_PORT=8765`; they are variables and no settings (a project must not open the server, and a port in the setup would stop a second window). The server's check of `Host` is
   unchanged, so the port is the same inside and outside. No `EXPOSE`: `docker run -P` would open the port to the whole network. `docker/smoke.sh` opens the page, saves, builds and ends it as the person's own user.
   What a container has not is not offered: Open in another program needs the app, Undo of a conversion a bin. What does not outlive the container: the setup, the pinned main document, tabs, programs added later.
@@ -350,6 +350,17 @@ Not built. Decided (2026-12-02): five presets over the `--install` table, `Every
 `Custom`. Their contents, the first-run offer and the open question of the spelling are in container.md.
 
 Related open items kept elsewhere: newer Eisvogel releases through template kits and the `requires:` check (kits.md).
+
+### Fonts inside a container
+Not built. `pdfmd --install fonts:NAME` replaces an installed font by renaming its folder (`lib/pdfmd_unicode/install.py`, `target.replace(previous)`).
+In a container the folder of a font that the image brings belongs to an earlier layer, and Docker refuses the rename ("Invalid cross-device link"):
+the font stays as it was and pdfmd reports the failure. A font that the image does not bring installs. The idea: where the rename is refused with
+`EXDEV`, copy the folder and delete the old one. Seen in the release run of 3.36.133.
+
+### Time limits on helper programs on Windows
+Not built. Since 3.36.131 the time limit on Pandoc and on the probes (`pdfmd_base/process.py`) ends a program with everything it started. Other calls
+still use `subprocess.run(timeout=...)`, among them the converters of drawings (`lib/pdfmd_images/svg.py`) and Git in the History. On Windows that
+ends only the first program, and pdfmd can go on waiting for one that this program started. The idea: lead them through the same function.
 
 ### Stale bytecode after a quick edit
 Not built. Python trusts a `.pyc` when the source's size and modification time (whole seconds) match the recorded ones.

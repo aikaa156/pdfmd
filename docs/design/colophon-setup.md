@@ -3,7 +3,7 @@ True as of pdfmd 3.36.89 and Colophon 0.6.58 (2026-12-29: checked Pandoc downloa
 Words, sizes and drawings are the maintainer's; what counts for the code is here. What is a proposal says so.
 
 ## 1. Current truth (one screen)
-- There is no published installer for Colophon yet: the one for Windows is built and goes out with the next release (install.md, "Shipping Colophon with a release"). An earlier one carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
+- The installer for Windows is on GitHub's Releases page since pdfmd 3.36.133; there is none for the Mac yet (install.md, "Shipping Colophon with a release"). An earlier one carried Pandoc and Typst inside; it never went out and is dropped (2026-12-29), its reader-only variant with it.
 - **The new one only copies** Colophon, pdfmd and a Python of their own. Every choice stands in Colophon's first window, the same drawing for Windows and the Mac, so nobody gets a program without having ticked it.
 - What exists to build on: `pdfmd --install` (lib/pdfmd_install) with its folders (`tools-dir`), the program settings `pandoc-path`, `typst-path` and so on (lib/pdfmd_engines/tools.py), `--doctor`, and the
   server's jobs (lib/pdfmd_serve/jobs.py).
@@ -11,7 +11,7 @@ Words, sizes and drawings are the maintainer's; what counts for the code is here
 - Nothing may cost money: no signature on Windows until 4.0, no store.
 
 ## 2. Order of work
-Before the next release: the checked Pandoc, the list, the jobs, the first window, the installer, in this order. The live view without Pandoc, the programs under More, removal and the Mac come after it.
+Out with 3.36.133: the checked Pandoc, the list, the jobs, the first window, the installer. The live view without Pandoc, the programs under More, removal and the Mac come next.
 Nobody outside tries Colophon on Windows with the installer before it is built; then contributors do.
 
 ### Pandoc as a checked download

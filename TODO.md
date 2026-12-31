@@ -11,12 +11,7 @@ Read them before starting. `grep 'routes.md' TODO.md` lists everything open in o
 Items marked **decide** wait for an answer before any code, items marked **later** are not
 wanted yet, and the last section holds ideas that nobody has agreed to.
 
-## First: the next release
-
-What the release waits for: the author's word, a try by hand on the Mac and on Windows, and
-a green run of the full tests on that state. Everything else on this page comes after it.
-
-## After it, from the queue of November
+## First, from the queue of November
 
 - [ ] Colophon: installed at a good checkpoint, the author uses it beside CotEditor and Skim; what they find comes first. Of the redesign, text notes are left [colophon.md: The redesign]
 - [ ] 5b. Build Colophon's Source pane for excerpts, with hover cards, jumps, completion and the Excerpts sidebar [citations.md: Colophon's Source pane for excerpts; Jump from the built PDF back to a marker] [colophon.md: Colophon's Source pane for excerpts]
@@ -110,6 +105,8 @@ is low priority.
 - [ ] Define and enforce `--security basic|default|strict` by renderer, including raw TeX and front-matter `pdfmd-options`, with first-use prompts; then a page, a `--doctor` hint and a `--check` pass for documents somebody else wrote [security.md: Levels and what each one blocks; Run-code levels, first-use prompt and placeholders; Untrusted-input page, `--doctor` hint and `--check` pass]
 - [ ] Check and add front-matter Jinja context for `.md.j2` and Go `mdpdf` theme files and `--dump-theme` [routes.md: Other tools' command lines: what is left]
 - [ ] Colophon's installers go out with a release, after the Windows one: the Mac app with pdfmd and Python inside, a Homebrew cask [install.md: Shipping Colophon with a release]
+- [ ] `pdfmd --install fonts:NAME` in a container, for a font that the image brings [install.md: Fonts inside a container]
+- [ ] On Windows the time limit on the smaller helper programs ends only the first program [install.md: Time limits on helper programs on Windows]
 - [ ] winget and Chocolatey for Colophon, and for pdfmd alone if it can be done; first a lasting address for the installer [install.md: winget and Chocolatey on Windows]
 - [ ] Colophon beside pdfmd in the README's heading, designed with the author, after the work for the release [docs-and-4.0.md: Colophon in the README's heading]
 
