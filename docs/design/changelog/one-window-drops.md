@@ -31,7 +31,7 @@ a name collision, cancellation, a refused folder and the outside size limit.
 
 # Colophon on Windows: Convert alone
 
-Commits: `27cef59b`.
+Commits: `27cef59b`, `ce2dc529`.
 
 Convert can start on its own with Choose Files and an empty drop area. A single
 file has folder wording. It cannot pin, share or pack the folder, or build a
@@ -41,6 +41,7 @@ states and the transition from an empty Convert tab to the first file.
 On Windows all 28 off-screen WebView2 checks for Explorer and unsaved texts
 passed, including the empty tab before the first selection arrives. One browser
 download timed out in a parallel run and passed in isolation with the same limit.
+All ten Convert checks passed together on the final run.
 
 Not verified here: dragging from Explorer by hand, double-click associations
 on an installed system, the system dialogues and macOS. Convert still reports
