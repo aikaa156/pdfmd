@@ -265,7 +265,7 @@ window.openReader = async function (path) {
   const undo = bar.querySelector('button[title="Undo the last mark"]');
   const redo = button("Redo", "redo", viewer.redo), save = button("Save", "save", viewer.save);
   const showSide = button("Contents", "sidebar", () => {
-    side.hidden = !side.hidden; showSide.setAttribute("aria-pressed", String(!side.hidden));
+    side.hidden = !side.hidden; params.classList.toggle("besideList", !side.hidden); showSide.setAttribute("aria-pressed", String(!side.hidden));
   });
   side.hidden = true; bodyArea.before(side); const pages = el("div", "readerPages");
   side.before(pages); pages.append(side, bodyArea);
@@ -274,16 +274,18 @@ window.openReader = async function (path) {
   bar.querySelector(".swatches").remove();
   box.append(params); params.hidden = true;
   const tools = bar.querySelector(".seg");
-  const quick = el("div", "readerQuick");
-  redo.after(quick);
-  const arrow = button("Tool options", "down", () => { params.hidden = !params.hidden; });
-  arrow.dataset.control = "options"; arrow.hidden = true; tools.after(arrow);
   document.addEventListener("pointerdown", e => {
-    if (!params.contains(e.target) && !quick.contains(e.target) && !arrow.contains(e.target)) params.hidden = true;
+    if (params.hidden || params.contains(e.target) || tools.contains(e.target) || e.target.closest(".chint")) return;
+    const page = e.target.closest(".pdfPage");
+    if (page) {
+      const a = params.getBoundingClientRect(), b = page.getBoundingClientRect();
+      if (a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom) return;
+    }
+    params.hidden = true;
   });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || e.target.closest(".textEditor")) return;
-    if (!params.hidden) { params.hidden = true; return; }
+    if (!params.hidden && params.querySelector(".readerColours")?.closePicker()) return;
     if (preferences.hidden && menu.hidden && saveMenu.hidden) { viewer.setTool("select"); controls("select"); }
   });
   const zoom = bar.querySelector(".zooms");
@@ -463,100 +465,16 @@ window.openReader = async function (path) {
   });
   function controls(tool) {
     params.replaceChildren();
-    quick.replaceChildren(); params.hidden = true;
-    arrow.hidden = tool === "select"; bar.dataset.tool = tool;
+    params.hidden = tool === "select";
+    bar.dataset.tool = tool;
     tintTools();
-    if (tool === "select") return;
-    const kind = tool === "text" ? "Text" : tool === "pen" ? "Pen" : tool === "highlight" ? "Highlighter" : "Eraser";
-    const prefix = "pdf" + (tool === "highlight" ? "Highlight" : kind);
-    const head = labelEl("div", "readerHeading", kind);
-    head.append(button("Close options", "close", () => params.hidden = true)); params.append(head);
-    const tint = () => {
-      tintTools();
-      for (const dot of quick.querySelectorAll(".dot"))
-        dot.setAttribute("aria-pressed", String(dot.title === setting(prefix + "Colors")));
-      for (const b of quick.querySelectorAll(".wid"))
-        b.setAttribute("aria-pressed", String(+b.value === setting("pdfPenWidth")));
-    };
-    function colourDots() {
-      quick.querySelectorAll(".dot").forEach(dot => dot.remove());
-      if (!quick.firstChild) quick.append(el("span", "readerSep"));
-      const colours = palette.colours(prefix);
-      let after = quick.firstChild;
-      for (const colour of colours) {
-        const dot = el("button", "dot");
-        dot.title = colour; dot.setAttribute("aria-label", t(kind) + " " + colour);
-        const chip = el("i", ""); chip.style.background = colour; dot.append(chip);
-        dot.onclick = () => {
-          if (setting(prefix + "Colors") === colour) { params.hidden = !params.hidden; return; }
-          put(prefix + "Colors", colour); controls(tool);
-        };
-        after.after(dot); after = dot;
-      }
-    }
-    if (tool !== "eraser") colourDots();
-    if (tool === "pen") {
-      quick.append(el("span", "readerSep"));
-      for (const width of [1.4, 2.6, 4.4]) {
-        const b = el("button", "wid"); b.title = t("Pen") + " " + width + " pt"; b.value = width;
-        b.innerHTML = '<svg width="20" height="12" viewBox="0 0 20 12"><path d="M2 8c4-7 6 5 9 0s4-5 7-2" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round"/></svg>';
-        b.onclick = () => { put("pdfPenWidth", width); controls(tool); };
-        quick.append(b);
-      }
-    }
-    tint();
-    function add(label, key, type, min, max) {
-      const input = el("input", ""); input.type = type; input.title = locale() === "en" ? kind + " " + label :
-        t(kind) + " — " + t(label[0].toUpperCase() + label.slice(1));
-      input.setAttribute("aria-label", input.title);
-      if (type === "range") { if (key === "pdfPenWidth") input.step = .1; input.min = min; input.max = max; }
-      input.value = setting(key); const val = el("span", "readerValue");
-      const update = () => { val.textContent = input.value + (label === "opacity" ? "%" : " pt"); };
-      input.oninput = () => { put(key, +input.value); update(); tint(); };
-      const row = el("label", "", t(label[0].toUpperCase() + label.slice(1)));
-      update(); row.append(input, val); params.append(row);
-    }
-    if (tool !== "eraser") {
-      const title = locale() === "en" ? kind + " colour" : t(kind) + " — " + t("Colour");
-      params.append(palette.field(prefix, title, () => { colourDots(); tint(); }));
-      add("opacity", prefix + "Opacity", "range", 1, 100);
-    }
-    if (tool === "text") {
-      const fonts = el("select", ""); fonts.setAttribute("aria-label", t("Font family"));
-      for (const family of new Set([setting("pdfTextFont"), "Arial", "Georgia", "Times New Roman", "Verdana",
-        "Courier New", "Segoe UI", "Noto Sans", "DejaVu Sans"])) fonts.add(new Option(family, family));
-      fonts.onchange = () => put("pdfTextFont", fonts.value);
-      const size = el("select", "noteSize");
-      for (let n = 10; n <= 36; n++) size.add(new Option(n,n));
-      size.value = setting("pdfTextSize");
-      size.setAttribute("aria-label", t("Font size"));
-      size.onchange = () => { size.value = Math.max(10, Math.min(36, Number(size.value))); put("pdfTextSize", +size.value); compactSize.value = size.value; };
-      const fontRow = labelEl("label", "", "Font");
-      fontRow.append(fonts); quick.append(size);
-      const other = el("input", "");
-      other.type = "text"; other.maxLength = 128; other.placeholder = t("Other installed font");
-      other.setAttribute("aria-label", other.placeholder);
-      other.onchange = () => {
-        const name = other.value.trim().replace(/["\\]/g, "");
-        if (name) {
-          if (![...fonts.options].some(o => o.value === name)) fonts.add(new Option(name, name));
-          fonts.value = name; fonts.onchange();
-        }
-        other.value = "";
-      };
-      params.append(fontRow, other);
-      const compactSize = size.cloneNode(true); compactSize.value = size.value;
-      compactSize.setAttribute("aria-label", t("Compact font size"));
-      compactSize.onchange = () => { size.value = compactSize.value; size.onchange(); compactSize.value = size.value; };
-      params.append(compactSize); return;
-    }
-    add("width", prefix + (tool === "eraser" ? "Size" : "Width"), "range", 1, 60);
+    if (!params.hidden) readerOptions({ tool, params, el, setting, defaults, store, put, palette, tintTools, controls, t, locale, words: words.toolOptions });
   }
   function fitToolbar() {
     bar.classList.remove("tight", "compact");
     const crowded = () => {
       const middle = zoom.getBoundingClientRect();
-      const left = quick.offsetWidth ? quick : redo;
+      const left = redo;
       return left.getBoundingClientRect().right + 6 > middle.left ||
         middle.right + 6 > end.getBoundingClientRect().left;
     };
@@ -566,7 +484,7 @@ window.openReader = async function (path) {
   const measure = new ResizeObserver(fitToolbar);
   measure.observe(bar);
   measure.observe(zoom.querySelector(".pageNo"));
-  new MutationObserver(fitToolbar).observe(quick, {childList:true});
+
   function tintTools() {
     tools.style.setProperty("--highlight", setting("pdfHighlightColors"));
     tools.style.setProperty("--pen", setting("pdfPenColors"));
@@ -580,7 +498,7 @@ window.openReader = async function (path) {
     b.oncontextmenu = e => {
       e.preventDefault(); if (b.disabled || !n) return;
       if (!b.classList.contains("on")) b.click();
-      params.hidden = false;
+      controls(viewer.tool); params.expand?.(true);
     };
   });
   undo.innerHTML = icons.undo; undo.title = "Undo the last mark";

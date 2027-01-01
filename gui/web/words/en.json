@@ -1,5 +1,12 @@
 {
   "app": "Colophon",
+  "toolOptions": {
+    "reset": "Back to how it was",
+    "transparency": "Transparency",
+    "size": "Size",
+    "sample": "Answer",
+    "missing": "This font may need a fallback for Kazakh letters."
+  },
   "colour": {
     "choose": "Choose colour",
     "addRow": "Add to row",

@@ -53,6 +53,9 @@ class Reader(unittest.TestCase):
     def test_colour_pipette(self):
         self.script("reader-browser.cjs", args=("", "--pipette"))
 
+    def test_tool_options(self):
+        self.script("reader-browser.cjs", args=("", "--options"))
+
     def test_colour_picker(self):
         self.script("reader-browser.cjs", args=("", "--colour"))
 
