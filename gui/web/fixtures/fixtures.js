@@ -4797,6 +4797,15 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "outsidePicture": {
+    "hidden": "{{name}} is not shown here. It is in {{folder}}, outside this text’s folder.",
+    "copy": "Copy It In",
+    "choose": "Choose {{name}} in the file picker.",
+    "done": "{{name}} is now in “{{folder}}”, and the text points there.",
+    "undo": "Undo",
+    "close": "Dismiss",
+    "changed": "The text changed. The picture is saved as {{path}}."
+   },
    "pastePicture": {
     "save": "Save the document before pasting a picture.",
     "changed": "The selection changed. Picture saved as {{path}}. No link inserted.",

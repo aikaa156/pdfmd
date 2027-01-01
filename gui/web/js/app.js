@@ -662,7 +662,7 @@
       rows.forEach((r, i) => table.append(el("tr", {}, ...r.map(c => el(i === 0 ? "th" : "td", {}, c)))));
       live.textContent = ""; live.append(el("p", { className: "dim small" }, rows.length + " rows"), table);
     } else { live.textContent = ""; live.append(el("p", { className: "dim" }, isDocument(S.cur) ? "No live view of this kind of file: Build shows it as a PDF." : "No preview for this kind of file.")); }
-    webStrip(); S.renderedFor = S.cur; S.lastHtml = live.innerHTML;
+    window.outsidePictures?.(null); webStrip(); S.renderedFor = S.cur; S.lastHtml = live.innerHTML;
   }
   // What a document's own HTML may put into this window: nothing that acts by itself (a redirect, another base for the links, a page or a style sheet from elsewhere) and no
   // script; the server's policy stops scripts too, but not a redirect. The styles of somebody else's .mdz stay out: they could hide the line that says whose it is.
@@ -723,7 +723,9 @@
     drawn = turn; $("#liveWait").hidden = true;
     const live = $("#live"), top = $("#liveView").scrollTop;
     const another = S.renderedFor !== path;
-    const made = harmless(html); placeTitle(made.content, text, path); webPictures(made.content); if (S.channel) html = made.innerHTML;
+    const made = harmless(html); placeTitle(made.content, text, path); webPictures(made.content);
+    window.outsidePictures?.(made.content, text, path);
+    if (S.channel) html = made.innerHTML;
     live.replaceChildren(made.content); webStrip(); $("#liveView").scrollTop = top; liveBlocks = null;
     const st = api.lastRender || {}, says = (st.warnings || []).map(w => w.replace(/^(WARN|NOTE)\s+/, ""));
     S.liveStatus = st.stopped || st.limit ? "stopped" : "ready";
@@ -1935,6 +1937,7 @@
     $("#viewSeg [data-view=convert]").textContent = titleOf("file.convert");
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
+    window.outsidePictures = AppOutsidePicture.start($("#outsidePicture"), { state: S, api, el, setting, added: listAnew, undoTo });
     window.pastePictures($("#editor"), { api, setting, toast, file, state: S, added: listAnew });
     const asks = AppAttach.start({ api, setting, num, ask, toast, dialog: $("#dialog"), document: () => S.cur, place, added: listAnew,
       selected: () => { const { from, to } = S.editor.selection(); return S.editor.getText().slice(from, to); } });

@@ -107,5 +107,5 @@
     }
     return { image, table };
   }
-  root.AppAttach = { start, picture, linked, empty, filled, rows: rowsOf };
+  root.AppAttach = { start, choose, picture, linked, empty, filled, rows: rowsOf };
 })(typeof window === "undefined" ? globalThis : window);

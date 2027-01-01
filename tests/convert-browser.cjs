@@ -8,6 +8,8 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+if(process.argv.includes('--copy-picture'))fs.writeFileSync(path.join(project,file),
+  '# The harbour\n\nAralsk was a fishing port, until the water drew back.\n\n![The harbour in 1960](D:\\Photos\\harbour.png)\n\nThe boats stood on the sand.\n');
 const word=process.argv.includes('--word');
 if(word){
   const dir=path.join(project,'Letters');fs.mkdirSync(dir);
@@ -212,6 +214,12 @@ if(process.argv.includes('--drops')){
 }
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(process.argv.includes('--copy-picture')){
+  await require('./copy-picture-browser.cjs')(page,project,out);
+  assert.deepEqual(errors,[]);
+  console.log('Outside picture passed');
+  return;
+}
 if(process.argv.includes('--paste')){
   await require('./paste-picture-browser.cjs')(page,project);
   assert.deepEqual(errors,[]);
