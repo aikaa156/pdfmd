@@ -1,6 +1,6 @@
 # Reader: one options box for each drawing tool
 
-Commit: pending.
+Commit: 165aef8c.
 
 The 128-pixel box opens with the tool. The sliders button opens it out
 to 272 pixels, with a live preview and exact controls. A second press
