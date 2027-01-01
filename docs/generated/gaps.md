@@ -18,7 +18,6 @@ Options without a mention in hand-written documentation and keys without a menti
 - `key-test attach-csl`
 - `key-test attach-links`
 - `key-test backup.enabled`
-- `key-test calc.align`
 - `key-test calc.constants`
 - `key-test calc.enabled`
 - `key-test calc.export`
@@ -77,7 +76,6 @@ Options without a mention in hand-written documentation and keys without a menti
 - `key-test smiles.office-format`
 - `key-test smiles.palette`
 - `key-test smiles.per-row`
-- `key-test stamp.enabled`
 - `key-test stamp.include_output`
 - `key-test stamp.partial`
 - `key-test stamp.pdf_metadata`

@@ -1,5 +1,38 @@
 # Changelog — pdfmd.py
 
+## v3.36.164 — 2027-01-01
+
+Pre-edit state: commit `9386354b`.
+
+**`pdfmd --setup pdf-engine=xelatex` changes a setting without the menu.**
+
+`--setup` took a screen or a folder and nothing else, so a setting could not be given in a
+script, in a forum reply or in one line of documentation. Now it takes one or more
+`KEY=VALUE`, for every document or, after a folder's name, for that folder:
+`pdfmd --setup . fallback=char papersize=a4`. `KEY=` puts the default back.
+
+Names, choices and checks are those of the menu: the line is read against the same registry,
+so a setting added there works here by itself. The one row without a line is the Windows user
+PATH, which keeps no value (`--user-path` does it). A name may have `options.` in front, and
+the other spellings a document may use. A wrong name or value is answered with what is
+possible and the nearest match, and then nothing of the line is saved. `--dry-run` says what
+would change.
+
+Only the entries that change are touched in the file, so comments stay where they are (the
+menu writes the file anew and keeps the old one as `.bak`, as before). A layout that can't be
+changed in place, such as `options: {...}` on one line, is still written anew with a `.bak`. A
+folder with `=` in its name is found as before; one named like a setting (`lang=ru`) is
+written `./lang=ru`, as `./plain` always was.
+
+The generated settings reference has the line for each row, for the documentation site to
+take from. Shell completion offers the names. The checks of the two screens were the same
+code twice and are one function now, and a number such as `inf` no longer stops them with a
+traceback.
+
+Tests: tests/test_setup_values.py sets every row of the registry on one line, compares it with
+what the numbered menu stores, reads it back from a file with comments and resets it. The
+completion was tried in bash, zsh and fish on Linux. Not verified: macOS and Windows.
+
 ## v3.36.163 — 2027-01-01
 
 Pre-edit state: commit `bb140252`.

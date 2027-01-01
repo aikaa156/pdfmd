@@ -2802,7 +2802,8 @@ romanization packs of the lookup (below --translit and PDFMD_TRANSLIT).
 sources when present, and `--which` names the per-install file when present.
 The text report for a document lists metadata sources, including files
 named with `-y` when automatic metadata discovery is off.
-`pdfmd --setup` edits it from a menu (v3.23.6; v3.27.0: every flag and every
+`pdfmd --setup pdf-engine=xelatex` changes a setting at once (v3.36.164), and
+`pdfmd --setup` edits the file from a menu (v3.23.6; v3.27.0: every flag and every
 pdfmd-options key is either one of its rows or in its list of what it leaves
 out on purpose, with the reason -- `o` shows that list; pdfmd_setup/inventory.py
 is the table, and a test keeps it complete). `disabled:` (v3.27.8; setup's d)
@@ -8807,7 +8808,7 @@ same format and takes precedence over the user config. `--show-config` and
 `metadata.yaml` of `--setup` holds). The order, strongest first: the command line, the document's `pdfmd-options`, its metadata
 files, the folder settings (the nearest folder first, then the ones above it), the per-install config, your global `config.yaml` and `metadata.yaml`,
 pdfmd's own defaults. **`pdfmd --setup FOLDER`** (`.` for this one) writes the two files from the same numbered screen as the
-global setup: it offers the metadata rows and the options a build reads from a folder, leaves out what only the global setup
+global setup (or takes `KEY=VALUE` after the folder): it offers the metadata rows and the options a build reads from a folder, leaves out what only the global setup
 reaches (the `o` key lists them: the page header and footer, the HTML, Markdown and text output tables, the editor ...) and
 the two path rows (`bibliography`, `csl`), adds a row *Also use the settings of the folders above* (`inherit`), and removes
 the files, and the folder, when everything is back to the default. A row the folder has no value for shows where its value comes
@@ -8836,6 +8837,26 @@ options:
 **`pdfmd --setup`** (or `pdfmd --config`) changes the same defaults from a menu, without editing the files: a numbered list (nothing to
 install, works over ssh), each setting with its choices and what they mean. It covers what a document would otherwise
 say in `pdfmd-options:` or its front matter, for every document:
+
+**On one line** (v3.36.164), without the menu:
+
+```sh
+pdfmd --setup pdf-engine=xelatex                    # one setting
+pdfmd --setup papersize=a4 "author=A. Name"         # several; the metadata rows go to metadata.yaml as usual
+pdfmd --setup no-auto=margin,title markup=none      # a list: commas, or all, or none
+pdfmd --setup pdf-engine=                           # back to the default (pdf-engine=- as well)
+pdfmd --setup . fallback=char                       # this folder's own settings, and everything under it
+pdfmd --setup papersize=a5 --preset lab             # a preset's
+pdfmd --setup toc=on --dry-run                      # say what would change, write nothing
+```
+
+Every row of the menu that keeps a value can be given like this, with its name from the config file (`options.` in front may
+stay or go); the [settings reference](generated/settings.md) has the line for each (`pdfmd --doc generated/settings`). Values go
+through the menu's own checks: when one is wrong, pdfmd says what the setting takes, or which name is nearest, and saves nothing
+of that line. It prints what each setting was and the file it wrote, and it works in a script, without a terminal. Only the
+changed entries of the file are touched, so your comments stay where they are; where the file's layout doesn't allow that, it is
+written anew and the old one kept as `.bak`, as the menu does. Put the settings straight after `--setup`, or after its folder. A
+word that begins with the name of a setting is a setting: write `./lang=ru` for a folder of that name.
 
 - *global metadata* (a `metadata.yaml` beside the config file, below anything a document's own folder says): author, language,
   paper size, font size, page geometry, main and code font, line spacing, coloured links, table of contents, and for
@@ -8878,7 +8899,7 @@ of `--help`; output, setup and debug stay on). Their options leave `--help`, she
 single run and `pdfmd --disabled --help all` shows them. A document's own `pdfmd-options` still apply, so a document
 from someone else builds the same. In the full-screen setup, `r` resets a row (it used to be `d`).
 Choosing no markup or page-break families stores an explicit empty list, disabling those families; reset to the flavour
-default with `-` in the plain list editor or `r` on the full-screen row. The files are rewritten without your
+default with `-` in the plain list editor or `r` on the full-screen row. The menu rewrites the files without your
 comments (the old one is kept as `.bak`). The same keys can be written by hand under `options:` of `config.yaml`. A
 full-screen version is optional: `pdfmd --install tui` (prompt_toolkit, about 1 MB), then `pdfmd --setup fancy`, or set
 "This setup screen" to fancy to make it the one `pdfmd --setup` opens. The first time pdfmd finishes a build in a terminal

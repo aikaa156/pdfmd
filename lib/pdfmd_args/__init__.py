@@ -84,6 +84,13 @@ class EngineRequest(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+class Setup(argparse.Action):
+    """`--setup [SCREEN|FOLDER] [KEY=VALUE ...]`: the first word in `setup` ("" for none), the others as typed in `setup_words`."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        namespace.setup, namespace.setup_words = (values[0] if values else ""), list(values[1:])
+
+
 class HelpFormatter(argparse.HelpFormatter):
     def _format_actions_usage(self, actions, groups):
         # Python 3.9/3.10 leave spaces behind when a whole group is hidden,
@@ -881,11 +888,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--agent-defaults-max-kib", type=int, metavar="KIB",
                         help="under the agent profile, cap each named or nested Pandoc defaults file at KIB "
                              "(positive integer, default 1024). Defaults must resolve inside the invocation folder")
-    parser.add_argument("--setup", "--config", nargs="?", const="", metavar="SCREEN",
+    parser.add_argument("--setup", "--config", nargs="*", action=Setup, metavar="KEY=VALUE",
                         help="change pdfmd's global defaults from a menu (a numbered list; `--setup fancy` is the optional "
-                             "full-screen one, installed by `pdfmd --install tui`) instead of editing the config file. "
-                             "`--setup FOLDER` (or `.`) does it for that folder and every folder under it, in FOLDER/.pdfmd/. "
-                             "--config is the same")
+                             "full-screen one, installed by `pdfmd --install tui`) instead of editing the config file, or at once "
+                             "with `--setup pdf-engine=xelatex papersize=a4` (the names of the config file; `pdf-engine=` puts the "
+                             "default back). `--setup FOLDER` (or `.`), with or without KEY=VALUE after it, does it for that folder "
+                             "and every folder under it, in FOLDER/.pdfmd/. --config is the same")
     parser.add_argument("--doc", nargs="*", default=None, metavar="NAME",
                         help="the documents of this version, offline: --doc lists them (readme, recipes, agents, changelog, "
                              "reference, templates, windows and the generated reference pages); --doc kits shows the kits reference; "

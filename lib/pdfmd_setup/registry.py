@@ -1382,6 +1382,52 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
     ]
 
 
+# A text that each `check` takes, for the one-line form in the generated reference and for the test that sets every row that way.
+CHECK_SAMPLES = {"": "TEXT", "number": "2", "nonnegative": "2", "positive": "2", "count": "2", "parents": "2", "quality": "85",
+                 "table-row-spacing": "1.5", "list": "one,two", "citation-aliases": "{short: existing-key}",
+                 "flavour-overrides": "{comments: false}", "properties-show": "stage,tags", "properties-labels": "{stage: Phase}"}
+
+
+def parse_text(setting: Setting, text: str):
+    """What the screens and `--setup KEY=VALUE` store for the text typed for a "text" row. ValueError says what it should be."""
+    check = setting.check
+    if check == "number":
+        try:
+            number = float(text)
+            return int(number) if number == int(number) else number
+        except (ValueError, OverflowError) as error:
+            raise ValueError("A number, please.") from error
+    if check == "table-row-spacing":
+        return parse_table_row_spacing(text)
+    if check == "citation-aliases":
+        return parse_citation_aliases(text)
+    if check == "flavour-overrides":
+        return parse_flavour_overrides(text)
+    if check in ("properties-show", "properties-labels"):
+        return parse_properties_value(check, text)
+    if check == "list":
+        return [item.strip() for item in text.split(",") if item.strip()]
+    if check in ("nonnegative", "positive"):
+        return parse_whole_number(text, check)
+    if check == "quality":
+        if text.isdecimal() and 1 <= int(text) <= 100:
+            return int(text)
+        raise ValueError("A whole number from 1 to 100, please.")
+    if check == "parents":
+        from pdfmd_metadata import parse_depth
+        try:
+            return parse_depth(text)
+        except SystemExit as error:
+            raise ValueError(str(error)) from error
+    if check == "count":
+        if text.lower() == "all":
+            return "all"
+        if text.isdigit() and int(text) > 0:
+            return int(text)
+        raise ValueError("A whole number, or all, please.")
+    return text
+
+
 def parse_whole_number(text: str, check: str) -> int:
     """Read a decimal setup value and report failed integer conversion as an input error."""
     if text.isdecimal():

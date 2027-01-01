@@ -385,6 +385,8 @@ def render_install_page(install_data):
 
 
 def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, sources, install_data=None):
+    from pdfmd_setup.values import one_line
+
     actions = sorted((action for action in parser._actions if action.option_strings),
                      key=lambda action: primary_flag(action.option_strings))
     names = {*keys, *(flag for action in actions for flag in action.option_strings)}
@@ -407,10 +409,10 @@ def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, s
     settings = []
     for row in sorted(rows, key=lambda item: item.key):
         values = ", ".join(f"{code(value)} ({cell(label)})" for value, label in row.choices)
-        settings.append((code(row.key), cell(row.title), cell(row.section), cell(row.store), cell(row.scope),
+        settings.append((code(row.key), code(one_line(row)) if one_line(row) else "—", cell(row.title), cell(row.section), cell(row.store), cell(row.scope),
                          cell(row.kind), values or "—", code(row.default) if row.default else "—",
                          cell(row.unset or "—"), cell(row.help or "—")))
-    settings_page = table(("Setting", "Title", "Section", "Store", "Scope", "Kind", "Choices",
+    settings_page = table(("Setting", "On one line", "Title", "Section", "Store", "Scope", "Kind", "Choices",
                            "Default", "When unset", "Help"), settings)
 
     rows_by_key = {row.key: row for row in rows}
@@ -435,7 +437,9 @@ def render(parser, rows, flags, keys, reasons, topics, help_text, diagnostics, s
     pages = {
         "options.md": page("Command-line options", "Options and aliases from pdfmd's argparse parser.",
                            table(("Flags", "Help", "Parser default", "Setup or omission", "Coverage"), option_rows)),
-        "settings.md": page("Settings", "Rows from `--setup` and keys from the `pdfmd-options` inventory.",
+        "settings.md": page("Settings", "Rows from `--setup` and keys from the `pdfmd-options` inventory. *On one line* sets the row "
+                            "without the menu: the value is an example (`TEXT` stands for any text), `KEY=` puts the default back, "
+                            "and several `KEY=VALUE` can follow one `--setup`. `—` there: the row keeps no value.",
                             settings_page),
         "help-topics.md": page("Help topics", "Run `pdfmd --help TOPIC` for the full text.",
                                table(("Topic", "Summary", "Registered flags"), help_rows)),

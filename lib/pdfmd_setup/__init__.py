@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from . import fancy, inventory, plain, registry
+from . import fancy, inventory, plain, registry, values
 from .registry import Setting, settings_for
 
-__all__ = ["fancy", "inventory", "plain", "registry", "Setting", "settings_for", "run"]
+__all__ = ["fancy", "inventory", "plain", "registry", "values", "Setting", "settings_for", "run"]
 
 
 def folder_settings(settings: list[Setting]) -> tuple[list[Setting], list[str]]:

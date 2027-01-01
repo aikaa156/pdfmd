@@ -164,6 +164,8 @@ done; 7 pages, 1 marked verified and 6 draft.
 - `docs/site/GEMINI.md` is the rule file for that work (page format, front matter, pins, ownership, findings, commits);
   `QUEUE.md` is the order, `OUTLINE.md` the tree of pages, `SOURCES.tsv` the headings of the old documents. Other agents
   do not edit the tree.
+- A page about a setting shows the line that sets it (`pdfmd --setup pdf-engine=xelatex`). The lines are not written by hand:
+  `docs/generated/settings.md` has one for every row, from the registry (`pdfmd_setup.values.one_line()`, 3.36.164).
 - Until a page is marked `verified`, the README, `docs/reference.md`, `docs/recipes.md` and the design files stay the
   documents to keep true.
 - The old documents shrink step by step: a section becomes a one-line link stub only when the page that takes it over is
