@@ -42,6 +42,7 @@ from .writer import (
     _is_relative_to,
     is_working_file,
     _load_existing_manifest,
+    project_walk,
     _recorded_pages,
     _same_path,
     contents_page,
@@ -426,22 +427,10 @@ def _collect_project_files(base: Path, output: Path | None) -> tuple[list[tuple[
     """All packable project files `(rel_posix, full_path, size)` and top-level folders."""
     files: list[tuple[str, Path, int]] = []
     top_folders: set[str] = set()
-    for folder, dirnames, filenames in os.walk(base, followlinks=False):
-        folder_path = Path(folder)
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            if dirname in SKIP_DIRS or is_working_file(dirname):
-                continue
-            dir_full = folder_path / dirname
-            if dir_full.is_symlink():
-                if not dir_full.exists():
-                    continue
-                continue
-            kept_dirs.append(dirname)
-            if folder_path == base:
-                top_folders.add(dirname)
-        dirnames[:] = kept_dirs
-        for filename in sorted(filenames):
+    for folder_path, folders, filenames in project_walk(base):
+        if folder_path == base:
+            top_folders.update(folders)
+        for filename in filenames:
             if filename.casefold() in SKIP_NAMES or is_working_file(filename):
                 continue
             if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):

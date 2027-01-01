@@ -30,7 +30,7 @@ from pdfmd_log import emit
 from . import SUFFIX
 from .container import MdzError, open_zip, read, read_file
 from .manifest import MARKDOWN, NAME, dump, first_file, merge_manifest, parse
-from .route import limits, title_from_text
+from .route import is_sidecar, limits, title_from_text
 
 SPEC_VERSION = "1.2.2"
 SKIP_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
@@ -122,6 +122,32 @@ def title_of(text: str, name: str) -> str | None:
         if heading:
             return heading
     return Path(name).stem
+
+
+def project_walk(base: Path):
+    """`os.walk` of a project for packing, without what programs leave behind. A folder that is a link is walked as the folder that it leads to, unless it leads back to one
+    that it lies in."""
+    for folder, dirnames, filenames in os.walk(base, followlinks=True):
+        folder_path, kept = Path(folder), []
+        for dirname in sorted(dirnames):
+            full = folder_path / dirname
+            if dirname in SKIP_DIRS or is_working_file(dirname):
+                continue
+            if full.is_symlink():
+                if not full.exists():
+                    emit("warning", "mdz-dead-link", f"WARN  {core.display_path(full)}: symlink target {link_target_of(full)!r} cannot be read; skipped", file=sys.stderr, source=full)
+                    continue
+                target, above = full.resolve(), folder_path
+                chain = [above.resolve()]
+                while above != base:
+                    above = above.parent
+                    chain.append(above.resolve())
+                if any(_is_relative_to(place, target) for place in chain):
+                    emit("warning", "mdz-link-loop", f"WARN  {core.display_path(full)}: this folder is a link to one that it lies in; left out of the .mdz", file=sys.stderr, source=full)
+                    continue
+            kept.append(dirname)
+        dirnames[:] = kept
+        yield folder_path, kept, sorted(filenames)
 
 
 def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | None, dict[str, bytes]]:
@@ -684,23 +710,8 @@ def write_mdz(
     symlinks: dict[str, str] = {}
     archive_paths_by_resolved: dict[Path, str] = {}
 
-    for folder, dirnames, filenames in os.walk(base, followlinks=False):
-        folder_path = Path(folder)
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            if dirname in SKIP_DIRS or is_working_file(dirname):
-                continue
-            dir_full = folder_path / dirname
-            if dir_full.is_symlink() and not dir_full.exists():
-                target = link_target_of(dir_full)
-                emit("warning", "mdz-dead-link", f"WARN  {core.display_path(dir_full)}: symlink target {target!r} cannot be read; skipped",
-                     file=sys.stderr, source=dir_full)
-                continue
-            if not dir_full.is_symlink():
-                kept_dirs.append(dirname)
-        dirnames[:] = kept_dirs
-
-        for filename in sorted(filenames):
+    for folder_path, _folders, filenames in project_walk(base):
+        for filename in filenames:
             if filename.casefold() in SKIP_NAMES or is_working_file(filename):
                 continue
             if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
@@ -809,6 +820,14 @@ def write_mdz(
             if updated is not None:
                 transformed[arc_path] = (updated, ztime)
         archive_entries = transformed
+
+    for arc_path, (payload, _when) in sorted(archive_entries.items()):
+        if arc_path.lower().endswith(MARKDOWN) and not is_sidecar(arc_path):
+            try:
+                payload.decode("utf-8")
+            except UnicodeDecodeError:
+                emit("warning", "mdz-not-utf8", f"WARN  {core.display_path(output)}: {arc_path} is not UTF-8 text, which every Markdown file of an .mdz has to be. Other programs may show it wrongly: "
+                     "save it as UTF-8", file=sys.stderr, source=output)
 
     # Other top-level document candidates in base
     excluded_docs = {main_arc}

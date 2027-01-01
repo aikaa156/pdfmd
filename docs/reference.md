@@ -1051,6 +1051,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   heading, else the file's name (none for an empty text). A copy of an opened `.mdz` (Save as, Save for Sharing, `--to mdz`,
   `--share`) keeps what its manifest says: `mode`, `author`, `version`, `license`, `created` and the fields that pdfmd doesn't
   know. Only `producer` is new in each copy, and `cover` goes when its file stays out.
+- A folder that is a symbolic link goes in with its files, as if they lay there. One that leads back to a folder it lies in is
+  left out (`mdz-link-loop`). A Markdown file that is not UTF-8 goes in as it is, and `mdz-not-utf8` names it.
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.

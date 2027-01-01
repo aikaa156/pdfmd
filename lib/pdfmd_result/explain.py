@@ -783,6 +783,12 @@ def catalogue():
     add("mdz-dead-link",
         "A symbolic link inside the project points to a missing or unreadable target, so it was skipped while writing the .mdz.",
         "Fix or remove the broken symlink and write the .mdz again if the file is needed.")
+    add("mdz-link-loop",
+        "A folder in the project is a symbolic link to a folder that it lies in, so it was left out of the .mdz: its files would go in without end.",
+        "Nothing, if the files are in the .mdz by their own names; else put a copy of the folder in place of the link.")
+    add("mdz-not-utf8",
+        "A Markdown file in the new .mdz is not UTF-8 text. It went in as it is, but the format asks for UTF-8 and other programs may show wrong letters.",
+        "Save the file as UTF-8 in your editor and write the .mdz again.")
     add("mdz-write-error",
         "Writing or read-back verifying the .mdz failed; any existing archive was left untouched.",
         "Check free space, permissions, path limits and mdz-max-... settings, then try again.")

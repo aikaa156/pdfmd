@@ -101,10 +101,30 @@ class Copies(Served):
         own = self.manifest(self.root / "own.mdz")
         self.assertEqual((own["title"], own["pdfmd"].get("title"), told(own)), ("Its own", None, "Its own"))
 
+    def test_a_markdown_file_that_is_not_utf8_is_named(self):
+        _, said = self.write(self.root / "p", {"a.md": "a\n", "sub/b.md": "é\n".encode("latin-1"), "c.txt": "é\n".encode("latin-1")})
+        self.assertIn("sub/b.md is not UTF-8", said)
+        self.assertNotIn("c.txt", said)
 
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "needs symbolic links")
+    def test_a_folder_that_is_a_link_goes_in_with_its_files(self):
+        from pdfmd_mdz import share
 
-if __name__ == "__main__":
-    unittest.main()
+        away = self.root / "pictures"
+        (away / "deep").mkdir(parents=True)
+        (away / "deep" / "p.png").write_bytes(b"png")
+        folder = self.root / "p"
+        folder.mkdir()
+        (folder / "linked").symlink_to(away, target_is_directory=True)
+        (away / "back").symlink_to(folder, target_is_directory=True)
+        _, said = self.write(folder, {"a.md": "![x](linked/deep/p.png)\n"})
+        self.assertEqual(self.names(self.root / "out.mdz")["linked/deep/p.png"], b"png")
+        self.assertIn("link to one that it lies in", said)
+        self.assertNotIn("linked/back/a.md", self.names(self.root / "out.mdz"))
+        with redirect_stderr(io.StringIO()):
+            files, folders = share._collect_project_files(folder, None)
+        self.assertEqual(([name for name, _, _ in files], folders), (["a.md", "linked/deep/p.png"], ["linked"]))
+
 
 
 if __name__ == "__main__":

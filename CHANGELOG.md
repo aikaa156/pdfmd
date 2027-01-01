@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.155 — 2027-01-01
+
+Pre-edit state: commit `83499829`.
+
+**A linked folder goes into a new `.mdz`, and a file that is not UTF-8 is named.**
+
+A folder in the project that is a symbolic link was left out of an `.mdz` without a word,
+so its pictures were missing at the other end. A linked file did go in. Now the folder
+goes in with its files, as if they lay there, and Save for Sharing lists them. A link that
+leads back to a folder it lies in would have no end: it is left out and named
+(`mdz-link-loop`).
+
+MDZip's specification asks for UTF-8 in every Markdown file. pdfmd looked at the main one
+only. It now names each of the others that is not (`mdz-not-utf8`) and packs it unchanged.
+
+Tests: tests/test_mdz_copy.py, on Linux. Not verified: links and junctions on Windows.
+
 ## v3.36.154 — 2027-01-01
 
 Pre-edit state: commit `4c2c517d`.
