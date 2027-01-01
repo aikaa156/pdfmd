@@ -1030,7 +1030,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   outside of it, a filter, reader or Word profile outside of it runs only when your own settings name it (`mdz-code-outside`, v3.36.44), git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
   `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
   Such an archive is built from the files that came in it. A picture, a table, a style, a setting, raw HTML or raw LaTeX that names another file of this computer
-  is left out, and the run names it (`mdz-outside-file`): put the file into the archive, or unpack it and build there. What your own settings name is still used, and
+  is left out, and the run names it (`mdz-outside-file`): put the file into the archive, or unpack it and build there. What your own settings name is still used, and so is a kit that you have installed, and
   `--trust-embedded` ends the rule too. TeX Live is told to read nothing else as well; MiKTeX and Tectonic cannot be told, so for a file that you do not
   trust take the page (`--to html`) before the PDF.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
@@ -9196,7 +9196,7 @@ unavailable before copying.
 characters during settlement. `--no-auto preamble` skips discovery and keeps the kit header.
 
 **A kit needs no install.** A chosen kit's folder is put on `TEXINPUTS` and `BIBINPUTS` of the LaTeX run (after the folder
-itself, before TeX's own path; the folders its `carry:` names too, searched recursively, so a logo is found by its bare name),
+itself, before TeX's own path; the folders its `resources:` name as well, and those its `carry:` names, searched recursively, so a logo is found by its bare name),
 so its `.sty` and the library it `\input`s are found without linking anything into the TeX tree. Tectonic reads no `TEXINPUTS`: with `-e tectonic`
 (v3.32.6) each of those folders, and every folder under a `carry:` one, goes to it as `--pdf-engine-opt=-Zsearch-path=DIR` (the option names one
 folder, not a tree), so the class a kit ships is the one that is loaded, not the copy in Tectonic's own bundle. A kit is then one folder: clone it,

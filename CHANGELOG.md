@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.158 — 2027-01-01
+
+Pre-edit state: commit `e824cb9f`.
+
+**The folders that a kit names in `resources:` are on TeX's path.**
+
+A kit needs no install: its folder is on TeX's search path. A kit of format 2 keeps its
+library in a folder that `resources:` names, and that one was not, so a kit that was only
+named in the settings, or lay in `kits/` beside the text, stopped at the first file of its
+library. TeX now searches these folders too, each by itself and not what lies below it.
+
+Tests: tests/test_kit_texinputs.py, and a real kit tried from the settings and from
+`kits/`. On Linux.
+
 ## v3.36.157 — 2027-01-01
 
 Pre-edit state: commit `11c6e2c1`.

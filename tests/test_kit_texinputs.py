@@ -66,6 +66,17 @@ class Search(unittest.TestCase):
             self.assertFalse(any("nothing" in part for part in parts))  # a carried name that is no folder is not a path
             self.assertEqual(parts[-1], "")                           # the default search path follows
 
+    def test_the_resource_folders_of_a_kit_are_on_the_path(self):
+        write(self.kit / ".kit", "kit-format: 2\nkind: template\nname: lab\npackage: labstyle\nresources: [library]\nlatex: ['\\input{compounds}']\n")
+        write(self.kit / "library" / "compounds.tex", "")
+        (self.kit / "library" / "records").mkdir()
+        md = self.document("pdfmd-options: {kit: lab}")
+        env = pdfmd.tex_search_env(md.parent, md.parent, md)
+        for name in ("TEXINPUTS", "BIBINPUTS"):
+            parts = env[name].split(os.pathsep)
+            self.assertIn(str(self.kit / "library"), parts)
+            self.assertNotIn(f"{self.kit / 'library'}//", parts)      # a library may hold thousands of records below it
+
     def test_no_kit_no_environment(self):
         md = self.document("")
         self.assertIsNone(pdfmd.tex_search_env(md.parent, md.parent, md))
