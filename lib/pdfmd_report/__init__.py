@@ -112,6 +112,11 @@ def _run(core, *, records, unread,
     empty, closed = [], []
     files, excluded = report_sources(paths, args.ignore, args.exclude_unnumbered, args.recursive, args.include_never,
                                      unread, empty, closed)
+    if getattr(args, "report_in_order", False):
+        ordered = [path.resolve() for path in paths]
+        if len(ordered) != len(files) or set(ordered) != set(files):
+            raise UsageError("The report needs every selected Markdown chapter. Check for missing, repeated or excluded texts.")
+        files = ordered
     if target_format == ASSEMBLED_FORMAT:
         from pdfmd_assemble.embed import left_assembled
 
