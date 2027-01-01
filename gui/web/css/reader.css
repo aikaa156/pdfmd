@@ -344,3 +344,38 @@
 
 .reader .cglass,.reader .chint { --card:var(--bg); --dim:var(--muted); }
 .reader .cglass[hidden] { display:none; }
+
+.reader .readerParams { width:128px; padding:7px; border-radius:11px; top:46px; left:54px; }
+.reader .readerParams.expanded { width:272px; }
+.reader .readerParams.besideList { left:min(206px,calc(100% - 272px)); }
+.optionTop { display:flex; gap:12px; align-items:center; }
+.optionTop .readerQuick { flex:none; display:block; width:112px; }
+.optionTop .readerColourRow { display:grid; grid-template-columns:repeat(4,28px); gap:0; padding:0; margin:0; }
+.optionTop .readerColourRow:not(:empty) { border-bottom:1px solid var(--line); padding-bottom:5px; margin-bottom:5px; }
+.optionTop .readerColourRow .dot { display:grid; place-items:center; width:28px; height:28px; outline:none; }
+.optionTop .readerColourRow .dot:focus-visible { box-shadow:inset 0 0 0 1px var(--accent); }
+.optionTop .readerColourRow .dot[aria-pressed=true] { background:none; }
+.optionSizes { display:flex; }
+.optionSizes button { width:28px; height:28px; border-radius:6px; color:var(--ink); font-weight:600; }
+.optionSizes .optionExpand { color:var(--fg); }
+.optionSizes .optionExpand[aria-expanded=true] { color:var(--accent); }
+.optionSample { width:128px; border:1px solid var(--line); border-radius:7px; }
+.optionFields { border-top:1px solid var(--line); margin-top:7px; padding:4px; }
+.optionFields .readerColours { margin:0; }
+.optionFields .readerColourLine { height:38px; margin:0; }
+.optionFields .readerColourLine span,.optionFields .optionRow > span { flex:0 0 72px; }
+.optionFields .readerColourLine button { flex:none; width:24px; }
+.optionFields .readerColourLine input { padding:2px; min-width:0; }
+.reader .optionFields .optionRow { display:flex; height:38px; align-items:center; padding:0; gap:4px; }
+.optionRow input { flex:1; min-width:0; height:28px; border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--fg); }
+.reader .optionRow input[type=number] { flex:none; width:46px; appearance:textfield; text-align:center; }
+.optionRow input::-webkit-inner-spin-button { appearance:none; }
+.optionRow small { min-width:16px; color:var(--muted); }
+.optionFields .optionReset { color:var(--accent); padding:6px 0; }
+.optionWarning { color:var(--warn); }
+
+.reader .optionRow input[type=range] { appearance:none; border:0; height:8px; background:transparent; }
+.reader .optionRow input.thickness { background:linear-gradient(90deg,var(--line),var(--muted)) center / 100% 4px no-repeat; }
+.reader .optionRow input.fade { background:linear-gradient(to right,var(--ink),transparent),repeating-conic-gradient(var(--line) 0 25%,var(--bg) 0 50%) 0 0 / 8px 8px; }
+.reader .optionRow input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; border-radius:50%;
+  background:var(--accent-fg); box-shadow:0 0 0 1px var(--line),0 1px 4px var(--line); }

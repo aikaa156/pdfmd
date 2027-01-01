@@ -28,23 +28,6 @@ function readerColours({ words, store, setting, put, el, pipette }) {
     const minus = el("button", "", "−"), plus = el("button", "", "+");
     const row = rows[prefix];
     let picker;
-    const dots = el("div", "readerColourRow");
-    function paintRow() {
-      dots.replaceChildren();
-      for (const hex of row) {
-        const dot = el("button", "readerTint");
-        dot.title = hex;
-        dot.setAttribute("aria-label", title + " " + hex);
-        dot.setAttribute("aria-pressed", String(hex === setting(key)));
-        dot.style.background = hex;
-        dot.onclick = () => {
-          choose(hex);
-          picker?.set(hex);
-          dots.children[row.indexOf(hex)]?.focus();
-        };
-        dots.append(dot);
-      }
-    }
     for (const [b, label] of [[chip, w.choose], [minus, w.removeRow], [plus, w.addRow], [code, title]]) {
       b.title = label;
       b.setAttribute("aria-label", label);
@@ -52,19 +35,19 @@ function readerColours({ words, store, setting, put, el, pipette }) {
     function preview(hex) {
       chip.style.background = hex;
       code.value = hex.slice(1).toUpperCase();
+      section.onpreview?.(hex);
       code.setAttribute("aria-invalid", "false");
     }
     function choose(hex) {
       put(key, hex);
       preview(hex);
       minus.disabled = row.length <= 1 || !row.includes(hex);
-      plus.disabled = row.includes(hex);
-      paintRow();
+      plus.disabled = row.length >= 8 || row.includes(hex);
       refresh();
     }
     plus.onclick = () => {
       const value = setting(key);
-      if (!row.includes(value)) row.push(value);
+      if (!row.includes(value) && row.length < 8) row.push(value);
       persist(prefix); choose(value);
     };
     minus.onclick = () => {
@@ -101,12 +84,24 @@ function readerColours({ words, store, setting, put, el, pipette }) {
     };
     code.onblur = () => preview(setting(key));
     line.append(chip, code, minus, plus);
-    paintRow();
-    section.append(dots, line);
+    section.append(line);
     preview(setting(key));
     minus.disabled = row.length <= 1 || !row.includes(setting(key));
-    plus.disabled = row.includes(setting(key));
+    plus.disabled = row.length >= 8 || row.includes(setting(key));
+    section.select = hex => { choose(hex); picker?.set(hex); };
+    section.closePicker = () => {
+      if (!picker || picker.box.hidden) return false;
+      picker.box.hidden = true;
+      chip.setAttribute("aria-expanded", "false");
+      return true;
+    };
     return section;
   }
-  return { colours, field };
+  function move(prefix, from, to) {
+    const list = rows[prefix];
+    if (!list[from] || !list[to]) return;
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    persist(prefix);
+  }
+  return { colours, field, move };
 }
