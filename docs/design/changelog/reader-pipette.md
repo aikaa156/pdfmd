@@ -1,6 +1,6 @@
 # Reader: take a colour with the pipette
 
-Commit: pending.
+Commit: 33cfe2c8.
 
 The pipette reads the topmost mark before opacity and the PDF before
 darkening. Arrow keys move by a pixel, Shift by ten, Enter picks and
