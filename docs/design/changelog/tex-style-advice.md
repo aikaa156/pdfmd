@@ -1,6 +1,6 @@
 # A missing LaTeX style may come with the template
 
-Commit: pending.
+Commit: `113ccf1a`.
 
 pdfmd guessed a package name from every missing .sty file. The advice
 now gives an installation command only for a file whose package is
