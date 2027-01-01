@@ -1,7 +1,6 @@
 """Crops use fractions of the unrotated visible box from its top left."""
 
-from pypdf import Transformation
-from pypdf.generic import FloatObject, NameObject, RectangleObject
+from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject, RectangleObject, StreamObject
 
 PAPER = {"A4": (210 * 72 / 25.4, 297 * 72 / 25.4), "Letter": (612, 792)}
 
@@ -38,15 +37,18 @@ def fit(page, item):
     if w <= 0 or h <= 0:
         raise ValueError("Empty page box.")
     scale = min(width / w, height / h)
-    transform = (Transformation().translate(-float(box.left), -float(box.bottom)).scale(scale)
-                 .translate((width - w * scale) / 2, (height - h * scale) / 2))
-    content = page.get_contents()
-    if content is not None:
+    x, y = float(box.left), float(box.bottom)
+    content = page.raw_get("/Contents") if "/Contents" in page else None
+    parts = content.get_object() if content is not None else None
+    if isinstance(parts, (ArrayObject, StreamObject)):
+        # Pages can share one text, so it stays as it is, between two small ones of this page's own.
         # A larger paper box must not uncover marks outside an existing crop.
-        rect = [FloatObject(n) for n in (box.left, box.bottom, w, h)]
-        content.operations[:0] = [(rect, b"re"), ([], b"W"), ([], b"n")]
-        page.replace_contents(content)
-        page.add_transformation(transform)
+        begin, end = DecodedStreamObject(), DecodedStreamObject()
+        begin.set_data((f"q {scale:.7f} 0 0 {scale:.7f} {(width - w * scale) / 2 - x * scale:.7f} {(height - h * scale) / 2 - y * scale:.7f} cm\n"
+                        f"{x:.7f} {y:.7f} {w:.7f} {h:.7f} re W n q\n").encode("ascii"))
+        end.set_data(b"\nQ Q\n")
+        add = page.indirect_reference.pdf._add_object
+        page[NameObject("/Contents")] = ArrayObject([add(begin), *(parts if isinstance(parts, ArrayObject) else [content]), add(end)])
     for key in ("/TrimBox", "/ArtBox", "/BleedBox", "/UserUnit"):
         page.pop(NameObject(key), None)
     page.mediabox = RectangleObject((0, 0, width, height))

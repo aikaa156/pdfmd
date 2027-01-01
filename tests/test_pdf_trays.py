@@ -75,6 +75,22 @@ class Trays(unittest.TestCase):
         with self.assertRaises(ValueError):
             compose([(self.a, 0, 0), (self.a, 1, 0)], geometry=[{"paper": "A4"}, {}])
 
+    def test_same_size_leaves_the_other_page_with_the_same_text_alone(self):
+        from pdfmd_trays import compose
+        pdf = document("shared", "")
+        pdf.pages[1][NameObject("/Contents")] = pdf.pages[0].raw_get("/Contents")
+        self.a.write_bytes(data(pdf))
+        pages = [(self.a, 0, 0), (self.a, 1, 0)]
+        plain = [page.get_contents().get_data() for page in PdfReader(io.BytesIO(compose(pages))).pages]
+        for geometry in ([{"paper": "A4"}, {}], [{}, {"paper": "A4"}], [{"paper": "A4"}, {"paper": "A4"}]):
+            made = PdfReader(io.BytesIO(compose(pages, geometry=geometry))).pages
+            for page, item, before in zip(made, geometry, plain):
+                text = page.get_contents().get_data()
+                self.assertEqual(text.count(b" cm"), len(item))
+                self.assertEqual(text.count(b"(shared) Tj"), 1)
+                if not item:
+                    self.assertEqual(text, before)
+
     def test_crop_and_centre_rotated_sheet(self):
         from pdfmd_serve import Core
         studio = Core(self.root)

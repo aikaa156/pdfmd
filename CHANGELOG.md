@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.148 — 2027-01-01
+
+Pre-edit state: commit `c102a275`.
+
+**Same Size no longer spoils a page that shares its text with another** (after pull request 66).
+
+Some PDFs keep one content stream for two pages, as with a form printed twice.
+Same Size rewrote that stream in place, so a page that was not to be resized
+came out empty or moved, and one resized twice lost its picture. The stream
+now stays as it is, between two small ones that belong to the page.
+
+Tests: two pages with one stream, resized one at a time and both, with pypdf
+6.16.0 and 7.4.2; the test fails without the change. Turned, cropped and A4
+pages were drawn with Poppler and lie where they did before.
+
 ## v3.36.147 — 2027-01-01
 
 Pre-edit state: commit `51efa0d7`.
