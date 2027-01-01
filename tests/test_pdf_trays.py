@@ -366,6 +366,43 @@ class Trays(unittest.TestCase):
                 if case is popup:
                     self.assertEqual(made.pages[0]["/Annots"][0].get_object()["/Contents"], "kept note")
 
+    def test_hidden_layers_stay_hidden_and_others_stay_behind(self):
+        from pdfmd_trays import compose
+        name, text = NameObject, TextStringObject
+
+        def layered(base=None):
+            pdf = document("questions", "more", "other")
+            layers = {word: pdf._add_object(DictionaryObject({name("/Type"): name("/OCG"), name("/Name"): text(word)})) for word in ("answers", "notes", "left-out")}
+            for page, words in zip(pdf.pages, (("answers", "notes"), ("answers",), ("left-out",))):
+                page[name("/Resources")] = DictionaryObject({name("/Properties"): DictionaryObject({name("/" + word): layers[word] for word in words})})
+            shown = DictionaryObject({name("/Order"): ArrayObject([text("Lesson"), ArrayObject(layers.values())])})
+            if base:
+                shown.update({name("/BaseState"): name("/OFF"), name("/ON"): ArrayObject([layers["notes"]])})
+            else:
+                shown[name("/OFF")] = ArrayObject([layers["answers"], layers["left-out"]])
+            shown[name("/AS")] = ArrayObject([DictionaryObject({name("/Event"): name("/Print"), name("/OCGs"): ArrayObject([layers["notes"]]),
+                                                                name("/Category"): ArrayObject([name("/Print")])})])
+            pdf.root_object[name("/OCProperties")] = DictionaryObject({name("/OCGs"): ArrayObject(layers.values()), name("/D"): shown})
+            return pdf
+
+        for base in (None, "off"):
+            self.a.write_bytes(data(layered(base)))
+            self.b.write_bytes(data(layered(base)))
+            # the second page twice: its copy may have a layer of its own, which is then off as well
+            made = compose([(self.a, 0, 0), (self.a, 1, 0), (self.a, 1, 0), (self.b, 0, 0)])
+            self.assertNotIn(b"left-out", made)
+            settings = PdfReader(io.BytesIO(made)).root_object["/OCProperties"]
+            off = {ref.idnum for ref in settings["/D"]["/OFF"]}
+            known = {ref.idnum for ref in settings["/OCGs"]}
+            self.assertEqual({ref.get_object()["/Name"] for ref in settings["/D"]["/OFF"]}, {"answers"})
+            for page in PdfReader(io.BytesIO(made)).pages:
+                for word, ref in ((key, page["/Resources"]["/Properties"].raw_get(key)) for key in page["/Resources"]["/Properties"]):
+                    self.assertIn(ref.idnum, known)
+                    self.assertEqual(ref.idnum in off, word == "/answers")
+            self.assertEqual(settings["/D"]["/Order"][0], "Lesson")
+            self.assertEqual([ref.get_object()["/Name"] for ref in settings["/D"]["/AS"][0]["/OCGs"]], ["notes"])
+        self.assertNotIn("/OCProperties", PdfReader(io.BytesIO(compose([(self.a, 0, 0)], sources={self.a: data(document("plain"))}))).root_object)
+
     def test_locked_and_unreadable_sources_are_refused(self):
         from pdfmd_serve import Core
         w = document("locked")

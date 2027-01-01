@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.149 — 2027-01-01
+
+Pre-edit state: commit `0e706f1d`.
+
+**Hidden layers stay hidden in a new PDF** (after pull request 58).
+
+A PDF can hold layers that are switched off, such as the answers of a
+worksheet. The new file had the layers but not the settings that hide them, so
+every viewer showed them. The settings now come along for the layers on the
+chosen pages: off, locked, for print only, their order and their headings. The
+names of layers on pages left out do not.
+
+Tests: a file with a layer off, and one where all are off but one, put
+together from two PDFs with a page used twice, with pypdf 6.16.0 and 7.4.2.
+Poppler drew the hidden layer before the change and no longer does.
+
 ## v3.36.148 — 2027-01-01
 
 Pre-edit state: commit `c102a275`.

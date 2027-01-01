@@ -6,7 +6,7 @@ from collections import Counter
 from io import BytesIO
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, DictionaryObject
+from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
 
 
 def _outline(reader, entries, positions):
@@ -83,6 +83,77 @@ def _forget(reader, keep):
         reader.get_object(page.indirect_reference).clear()
 
 
+def _groups(page):
+    """The layers that a page is drawn with, found through its resources, its pictures and its annotations."""
+    found, seen = [], set()
+    waiting = [page.raw_get(key) for key in ("/Resources", "/Annots") if key in page]
+    while waiting:
+        ref = waiting.pop()
+        if _key(ref) != (None, None):
+            if _key(ref) in seen:
+                continue
+            seen.add(_key(ref))
+        item = ref.get_object() if ref is not None else None
+        if isinstance(item, ArrayObject):
+            waiting.extend(item)
+        elif isinstance(item, DictionaryObject):
+            if item.get("/Type") == "/OCG":
+                found.append(ref)
+            else:
+                waiting.extend(item.raw_get(key) for key in item if key not in ("/Parent", "/P", "/Popup", "/IRT", "/A", "/AA", "/PA", "/Dest"))
+    return found
+
+
+def _keep_layers(writer, reader, numbers):
+    """Layers switched off in a source stay off: without these settings every viewer shows them."""
+    source = reader.root_object.get("/OCProperties")
+    source = source.get_object() if source is not None else None
+    if not isinstance(source, DictionaryObject):
+        return
+    used = {_key(ref): ref for n in numbers for ref in _groups(reader.pages[n])}
+    first = source.get("/D")
+    first = first.get_object() if first is not None else {}
+
+    def only(items):
+        """The same list with the layers that came along, in the numbering of the new file."""
+        items = items.get_object() if items is not None else None
+        kept, any_layer = ArrayObject(), False
+        for item in items if isinstance(items, ArrayObject) else []:
+            if _key(item) in used:
+                kept.append(item.clone(writer))
+                any_layer = True
+            elif isinstance(item.get_object(), ArrayObject):
+                inner = only(item)
+                if inner:
+                    kept.append(inner)
+                    any_layer = True
+            elif isinstance(item, TextStringObject):
+                kept.append(TextStringObject(item))          # the heading of a group in the list
+        return kept if any_layer else ArrayObject()
+
+    if not used:
+        return
+    root = writer.root_object
+    if "/OCProperties" not in root:
+        root[NameObject("/OCProperties")] = DictionaryObject({NameObject("/OCGs"): ArrayObject(), NameObject("/D"): DictionaryObject()})
+    new = root["/OCProperties"]
+    new["/OCGs"].extend(ref.clone(writer) for ref in used.values())
+    parts = {key: only(first.get(key)) for key in ("/OFF", "/Order", "/Locked", "/RBGroups")}
+    if first.get("/BaseState") == "/OFF":
+        shown = {_key(ref) for ref in first.get("/ON", ArrayObject()).get_object()}
+        parts["/OFF"] = ArrayObject(ref.clone(writer) for key, ref in used.items() if key not in shown)
+    parts["/AS"] = ArrayObject()                             # which of them only print, or only show on a screen
+    for event in first.get("/AS", ArrayObject()).get_object():
+        event = event.get_object()
+        groups = only(event.get("/OCGs"))
+        if groups and "/Event" in event and isinstance(event.get("/Category"), ArrayObject):
+            parts["/AS"].append(DictionaryObject({NameObject("/Event"): NameObject(event["/Event"]), NameObject("/OCGs"): groups,
+                                                  NameObject("/Category"): ArrayObject(NameObject(name) for name in event["/Category"])}))
+    for key, items in parts.items():
+        if items:
+            new["/D"].setdefault(NameObject(key), ArrayObject()).extend(items)
+
+
 def inspect(source):
     """Count pages and flag losses before a new file is made."""
     reader = PdfReader(source)
@@ -133,6 +204,7 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
         # Append just the selected pages in one pass per file so cross-page links survive.
         start = len(writer.pages)
         writer.append(reader, pages=numbers, import_outline=False)
+        _keep_layers(writer, reader, numbers)
         for offset, n in enumerate(numbers):
             refs[path, n] = writer.pages[start + offset].indirect_reference
         originals[path] = labelled
@@ -164,6 +236,7 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
             again = read(path)
             _forget(again, {number})
             writer.append(again, pages=[number], import_outline=False)
+            _keep_layers(writer, again, [number])
             ref = writer.pages[-1].indirect_reference
         if turn:
             ref.get_object().rotate(turn % 360)
