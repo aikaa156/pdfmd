@@ -341,3 +341,6 @@
 .reader .readerColours { --card:var(--bg); --dim:var(--muted); --raised:var(--bg); }
 .reader.readerDark .readerColours { --card:var(--field); --raised:var(--selected); --pick:var(--selected); }
 .reader .readerColourLine input { background:var(--card); color:var(--fg); }
+
+.reader .cglass,.reader .chint { --card:var(--bg); --dim:var(--muted); }
+.reader .cglass[hidden] { display:none; }

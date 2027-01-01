@@ -176,7 +176,8 @@ window.openReader = async function (path) {
   const notes = readerNotes(setting, report, text => status.textContent = t(text), t);
   const put = (k, value) => { store.set("reader." + k, value); notes.change(k, value); };
   const words = await api.words();
-  const palette = readerColours({ words, store, setting, put, el });
+  const palette = readerColours({ words, store, setting, put, el,
+    pipette: () => readerPipette(viewer, box, params, words.colour) });
   const url = await api.rawUrl(path);
   const download = blob => {
     const a = el("a", ""), local = blob instanceof Blob ? URL.createObjectURL(blob) : null;

@@ -1,5 +1,5 @@
 // The chosen colour and the editable row are independent preferences.
-function readerColours({ words, store, setting, put, el }) {
+function readerColours({ words, store, setting, put, el, pipette }) {
   const w = words.colour, library = words.colourLibrary;
   AppColour.configure(w);
   const rows = {};
@@ -77,7 +77,7 @@ function readerColours({ words, store, setting, put, el }) {
     };
     chip.onclick = () => {
       if (!picker) {
-        picker = AppColour.picker({ value: setting(key), lang: "en", library, store, input: preview, done: choose });
+        picker = AppColour.picker({ value: setting(key), lang: "en", library, store, pipette, input: preview, done: choose });
         section.append(picker.box);
       } else picker.box.hidden = !picker.box.hidden;
       chip.setAttribute("aria-expanded", String(!picker.box.hidden));
