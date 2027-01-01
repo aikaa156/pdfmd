@@ -1,6 +1,6 @@
 # Studio shows its keyboard shortcuts in Help
 
-Commit: pending.
+Commit: `851d2c5a`.
 
 Help had no list of the keys in use. Keyboard Shortcuts now reads the menu
 table and the current assignments each time it opens. It leaves out cleared
