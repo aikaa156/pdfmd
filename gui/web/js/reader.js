@@ -175,6 +175,8 @@ window.openReader = async function (path) {
   };
   const notes = readerNotes(setting, report, text => status.textContent = t(text), t);
   const put = (k, value) => { store.set("reader." + k, value); notes.change(k, value); };
+  const words = await api.words();
+  const palette = readerColours({ words, store, setting, put, el });
   const url = await api.rawUrl(path);
   const download = blob => {
     const a = el("a", ""), local = blob instanceof Blob ? URL.createObjectURL(blob) : null;
@@ -478,12 +480,7 @@ window.openReader = async function (path) {
     function colourDots() {
       quick.querySelectorAll(".dot").forEach(dot => dot.remove());
       if (!quick.firstChild) quick.append(el("span", "readerSep"));
-      const colours = tool === "highlight" ? ["#ffd60a","#7ee08a","#7cc4ff","#ff9ccb"]
-        : ["#1d1d1f","#d92d20","#1668dc","#1b8a3a"];
-      const custom = setting(prefix + "Custom");
-      const current = setting(prefix + "Colors");
-      if (!colours.includes(current)) colours.push(current);
-      else if (custom && !colours.includes(custom)) colours.push(custom);
+      const colours = palette.colours(prefix);
       let after = quick.firstChild;
       for (const colour of colours) {
         const dot = el("button", "dot");
@@ -514,25 +511,15 @@ window.openReader = async function (path) {
       if (type === "range") { if (key === "pdfPenWidth") input.step = .1; input.min = min; input.max = max; }
       input.value = setting(key); const val = el("span", "readerValue");
       const update = () => { val.textContent = input.value + (label === "opacity" ? "%" : " pt"); };
-      input.oninput = () => { put(key, type === "color" ? input.value : +input.value); update();
-        if (type === "color") {
-          put(prefix + "Custom", input.value);
-          colourDots();
-        }
-        tint();
-      };
+      input.oninput = () => { put(key, +input.value); update(); tint(); };
       const row = el("label", "", t(label[0].toUpperCase() + label.slice(1)));
-      row.append(input); params.append(row);
-      if (type !== "color") { update(); row.append(val); }
-      else {
-        for (const c of [...quick.querySelectorAll(".dot")].map(dot => dot.title)) {
-          const swatch = el("button", "readerTint"); swatch.title = c; swatch.style.background = c;
-          swatch.onclick = () => { input.value = c; input.oninput(); };
-          row.insertBefore(swatch, input);
-        }
-      }
+      update(); row.append(input, val); params.append(row);
     }
-    if (tool !== "eraser") { add("colour", prefix + "Colors", "color"); add("opacity", prefix + "Opacity", "range", 1, 100); }
+    if (tool !== "eraser") {
+      const title = locale() === "en" ? kind + " colour" : t(kind) + " — " + t("Colour");
+      params.append(palette.field(prefix, title, () => { colourDots(); tint(); }));
+      add("opacity", prefix + "Opacity", "range", 1, 100);
+    }
     if (tool === "text") {
       const fonts = el("select", ""); fonts.setAttribute("aria-label", t("Font family"));
       for (const family of new Set([setting("pdfTextFont"), "Arial", "Georgia", "Times New Roman", "Verdana",
@@ -658,7 +645,6 @@ window.openReader = async function (path) {
   });
   pageChanged(reading);
   if (!protectedFile) {
-    const words = (await api.words()).convert;
-    readerPages({ previews, words, path, api, el, status, busy: () => transfer || printing });
+    readerPages({ previews, words: words.convert, path, api, el, status, busy: () => transfer || printing });
   }
 };

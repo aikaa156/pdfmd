@@ -23,6 +23,77 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(process.argv.includes('--colour')){
+  await page.locator('.pdfPage canvas').first().waitFor();
+  assert.ok(await page.evaluate(()=>!!window.AppColour),'The shared picker is available');
+  await page.evaluate(async()=>{
+    const w=await api.words();
+    AppColour.configure(w.colour);
+    const p=AppColour.picker({value:'#7a3cc8',lang:'en',library:w.colourLibrary,store:api.store,input:hex=>window.picked=hex});
+    const holder=document.createElement('div');
+    holder.style.cssText='position:fixed;left:20px;top:80px;z-index:999;padding:12px;background:var(--bg)';
+    holder.append(p.box);document.body.append(holder);
+  });
+  const box=page.locator('.clr');
+  const cells=box.getByRole('gridcell');
+  assert.equal(await cells.count(),96);
+  assert.equal(await box.locator('.cgrid [tabindex="0"]').count(),1);
+  await cells.nth(0).focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>window.picked),(await cells.nth(1).getAttribute('data-hex')).toLowerCase());
+  await box.locator('.cstar').click();
+  assert.equal(await box.locator('.cdot').count(),1);
+  await box.getByText('Exact',{exact:true}).click();
+  await box.locator('.ckind').click();
+  assert.equal(await box.locator('.ccodes input').count(),4);
+  assert.match(await box.locator('.csay').innerText(),/ink and paper/);
+  await box.getByText('Library',{exact:true}).click();
+  const find=box.locator('.cfind input');
+  await find.fill('dark green');
+  await find.press('Enter');
+  assert.ok(await box.locator('.cline').count());
+  assert.equal(await page.evaluate(()=>api.store.get('colours.view')),'library');
+  await page.evaluate(()=>{
+    api.store.set('reader.pdfPenCustom','#A632C9');
+    api.store.set('reader.pdfPenColors','#d92d20');
+  });
+  await page.evaluate(()=>api.store.set('colours.view','grid'));
+  await page.reload();
+  await page.locator('.pdfPage canvas').first().waitFor();
+  await page.locator('button[title="Pen"]').click();
+  const dots=page.locator('.readerQuick .dot');
+  assert.equal(await dots.count(),5);
+  assert.equal(await page.evaluate(()=>api.store.get('reader.pdfPenCustom',null)),null);
+  await dots.last().click();await dots.last().click();
+  const code=page.getByLabel('Pen colour',{exact:true});
+  await code.fill('nope');
+  await code.blur();
+  assert.equal(await code.inputValue(),'A632C9');
+  await code.fill('123456');
+  await code.press('Enter');
+  await page.getByRole('button',{name:'Add to row',exact:true}).click();
+  assert.equal(await dots.count(),6);
+  await page.getByRole('button',{name:'Remove from row',exact:true}).click();
+  assert.equal(await dots.count(),5);
+  await page.getByRole('button',{name:'Choose colour',exact:true}).click();
+  await page.locator('.readerParams .cgrid button').nth(12).click();
+  assert.equal(await page.evaluate(()=>api.store.get('reader.pdfPenColors')),'#'+(await code.inputValue()).toLowerCase());
+  await page.setViewportSize({width:720,height:600});
+  const row=page.locator('.readerColourRow button');
+  assert.equal(await row.count(),5);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForSelector('body.readerDark');
+  await page.locator('.readerParams .cviews button').nth(1).click();
+  const bg=await page.locator('.readerParams .ccodes label').first().evaluate(n=>getComputedStyle(n).backgroundColor);
+  assert.notEqual(bg,'rgb(255, 255, 255)','Exact values respect the dark reader');
+  for(let i=0;i<4;i++){
+    await row.first().click();
+    await page.getByRole('button',{name:'Remove from row',exact:true}).click();
+  }
+  assert.equal(await row.count(),1);
+  assert.ok(await page.getByRole('button',{name:'Remove from row',exact:true}).isDisabled());
+
+  return;
+}
 if(process.argv.includes('--pages')){
   await page.locator('.pdfPage canvas').first().waitFor();
   await page.getByRole("button",{name:"Contents",exact:true}).click();
@@ -528,4 +599,4 @@ if(!layout){
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>process.argv.includes("--pages") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>process.argv.includes("--pages") || process.argv.includes("--colour") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})

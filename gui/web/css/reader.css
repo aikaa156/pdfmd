@@ -325,3 +325,19 @@
   background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:12px; }
 .readerArrange > button { align-self:flex-start; margin:5px 10px; }
 .readerArrange .convertTab { flex:1; min-height:0; }
+
+.reader .readerParams { max-height:calc(100vh - 105px); overflow:auto; max-width:100%; }
+.readerColours { width:248px; margin:6px auto; }
+.readerColourLine { display:flex; align-items:center; gap:4px; margin-bottom:8px; }
+.readerColourLine button { height:28px; width:26px; border:1px solid var(--line); border-radius:6px; }
+.readerColourLine input { width:0; flex:1; height:28px; border:1px solid var(--line); border-radius:6px; padding:4px; }
+.readerColourLine input[aria-invalid=true] { border-color:var(--warn); }
+.readerParams .clr label { padding:0 6px; gap:0; }
+.readerParams .clr[hidden] { display:none; }
+
+.readerColourRow { display:flex; flex-wrap:wrap; gap:7px; padding:3px; margin-bottom:6px; max-height:80px; overflow:auto; }
+.readerColourRow button[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:1px; }
+
+.reader .readerColours { --card:var(--bg); --dim:var(--muted); --raised:var(--bg); }
+.reader.readerDark .readerColours { --card:var(--field); --raised:var(--selected); --pick:var(--selected); }
+.reader .readerColourLine input { background:var(--card); color:var(--fg); }
