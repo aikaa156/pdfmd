@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.146h — 2027-01-01 — Colophon 0.7.49
+
+Pre-edit state: commit `b8f0cc2e`.
+
+**A build can be stopped whatever file is in front** (after pull request 54).
+
+Since Build leaves the title bar with a PDF or a picture in front, its Stop
+went with it: a long build could only be stopped after the way back to the
+text had been found. The button stays while a build or an export is under way.
+
+Tests: a page test starts a build, puts a PDF in front and stops it; it fails
+on the page before this.
+
 ## v3.36.146g — 2027-01-01 — Colophon 0.7.48
 
 Pre-edit state: commit `8f324653`.

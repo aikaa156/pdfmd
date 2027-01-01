@@ -336,6 +336,28 @@ assert.equal(window.appHas("build"), true);
 })().catch(e => { console.error(e); process.exit(1); });
 ''')
 
+    def test_a_build_can_be_stopped_with_a_viewer_in_front(self):
+        self.run_js(r'''
+(async () => {
+  let end, stopped = 0;
+  S.project = {main: "a.md", tree: [{name: "a.md", kind: "markdown"}]}; S.tabs = ["a.md"]; S.cur = "a.md";
+  S.files["a.md"] = {text: "a", saved: "a"}; S.files["a.pdf"] = {view: "pdf"};
+  S.editor = {getText: () => "a", size: () => 1, lineCount: () => 1, selectedSize: () => 0, selection: () => ({from: 0})};
+  context.api.stoppable = async () => true;
+  context.api.build = () => new Promise(done => end = done);
+  context.api.stopBuild = async () => { stopped++; end({ok: false, stopped: true}); };
+  const build = runBuild(), button = document.querySelector("#buildBtn");
+  while (!end) await new Promise(done => setImmediate(done));
+  S.cur = "a.pdf"; buildHint();
+  assert.equal(button.hidden, false, "the only way to stop it"); assert.equal(button.disabled, false);
+  assert.equal(document.querySelector("#buildMore").hidden, true, "nothing else to build here");
+  await COMMANDS["file.build"](); await build;
+  assert.equal(stopped, 1);
+  assert.equal(button.hidden, true, "nothing to stop any more");
+  await COMMANDS["file.build"](); assert.equal(stopped, 1);
+})().catch(e => { console.error(e); process.exit(1); });
+''')
+
     def test_build_makes_the_open_file_and_with_shift_the_whole_document(self):
         self.run_js(r'''
 (async () => {

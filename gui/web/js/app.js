@@ -1014,7 +1014,7 @@
   const viewingFile = () => !!file()?.view;
   const buildTarget = whole => viewingFile() ? null : S.single ? (isDocument(S.cur) ? S.cur : null) : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
   function buildHint() {
-    $("#buildBtn").hidden = $("#buildMore").hidden = hiddenCommands().includes("file.build");
+    const away = hiddenCommands(); $("#buildBtn").hidden = away.includes("file.build"); $("#buildMore").hidden = away.includes("file.export");
     renderHint();
     const one = buildTarget(false), all = buildTarget(true);
     $("#buildBtn").disabled = $("#buildFirst").disabled = !S.building && !one;
@@ -1035,7 +1035,7 @@
   // A build or an export runs, or has ended. A window is told (`building` in its state): it asks before it closes over one.
   function busy(on) { S.building = on; if (!on) S.exporting = S.stoppable = false; reportState(); }
   async function runBuild(whole = false) {
-    if (viewingFile()) return;
+    if (viewingFile() && !S.building) return;
     if (S.building) { if (S.stoppable) { S.stoppable = false; $("#buildBtn").textContent = "Stopping…"; await api.stopBuild(); } return; }
     if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
@@ -1499,7 +1499,8 @@
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
   const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
   const folderCommands = ["file.pack", "file.share", "file.pinMain", "file.buildWhole"];
-  const hiddenCommands = () => viewingFile() || (S.single && !isDocument(S.cur)) ? documentCommands : S.single ? folderCommands : [];
+  // A build under way keeps its button, whatever file is in front: it is the only way to stop it.
+  const hiddenCommands = () => (viewingFile() || (S.single && !isDocument(S.cur)) ? documentCommands : S.single ? folderCommands : []).filter(id => id !== "file.build" || !S.building);
   const ABSENT = {
     ...Object.fromEntries(documentCommands.map(id => [id, () => hiddenCommands().includes(id)])),
     "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
