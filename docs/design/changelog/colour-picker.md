@@ -1,6 +1,6 @@
 # One colour picker
 
-Commits: 64d5a0c0 and the reader integration.
+Commits: 64d5a0c0, bc8f9408.
 
 The reader has an editable row for each tool. The previous custom colour
 moves into the row and the old key stays until the new value reads back.
