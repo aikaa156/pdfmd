@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.143 — 2027-01-01 — Colophon 0.7.38
+
+Pre-edit state: commit `03f63e57`.
+
+**PDF table: Page Labels and Hidden Details** (pull request 64, commit `704188cd`).
+
+Choose how many opening pages to label i, ii and so on. The rest start
+at 1 with an optional prefix. The reader shows the labels beside the
+thumbnails. Hidden Details shows the source document information and
+can leave it out of a new PDF. Comments, text and attachments remain.
+
+Tests: the server refused output options, the model lacked labels and
+the reader showed physical page numbers. Read the saved labels and
+metadata back with pypdf. Edge checks the thumbnail list, the dialogs,
+Cancel, Apply and Undo.
+
 ## v3.36.142 — 2027-01-01 — Colophon 0.7.37
 
 Pre-edit state: commit `0b9f1d67`.
