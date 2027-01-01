@@ -1,6 +1,6 @@
 # Windows: Convert with Colophon for MDZip files in Explorer
 
-Commit: pending.
+Commit: `19fb409e`.
 
 The optional Explorer command and the Windows program still listed the types
 supported before Convert could read MDZip. Selecting an .mdz file now sends it
