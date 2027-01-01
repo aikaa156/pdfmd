@@ -24,9 +24,10 @@ from typing import Iterator
 
 # The Lua that pandoc runs before each filter of a live render. The places come from the environment (no path is written into code).
 GUARD = r"""-- pdfmd --serve: the live view's filters open files only inside the project folder (written by pdfmd_serve/contain.py)
-local ROOT = os.getenv("PDFMD_LIVE_ROOT")
-if not ROOT then return end
-local PYTHON, CHECK = os.getenv("PDFMD_LIVE_PYTHON"), os.getenv("PDFMD_LIVE_CHECK")
+-- On Windows Lua's os.getenv can return local code page bytes. pandoc.pipe expects UTF-8.
+local env = pandoc.system.environment()
+if not env.PDFMD_LIVE_ROOT then return end
+local PYTHON, CHECK = env.PDFMD_LIVE_PYTHON, env.PDFMD_LIVE_CHECK
 local fold = package.config:sub(1, 1) == "\\" or pandoc.system.os == "darwin"
 
 local function absolute(path)
@@ -77,7 +78,7 @@ local function refused(path)
   return path .. ": outside the project folder (pdfmd --serve)"
 end
 
-local rule = os.getenv("PDFMD_MDZ_LATEX")       -- what pdfmd itself wrote down for held_tex.lua, outside the project
+local rule = env.PDFMD_MDZ_LATEX       -- what pdfmd itself wrote down for held_tex.lua, outside the project
 local file = rule and io.open(rule, "r")
 if file then
   pdfmd_mdz_latex = file:read("a")
@@ -202,7 +203,7 @@ CHECK = r"""import os, sys
 def under(path, place):
     path, place = os.path.normcase(path), os.path.normcase(place)
     return path == place or path.startswith(place.rstrip(os.sep) + os.sep)
-real = os.path.realpath(sys.stdin.read())
+real = os.path.realpath(sys.stdin.buffer.read().decode("utf-8"))
 root = os.path.realpath(os.environ["PDFMD_LIVE_ROOT"])
 places = [os.path.realpath(p) for p in os.environ.get("PDFMD_LIVE_TRUSTED", "").split("\n") if p]
 inside = under(real, root) and not under(real, os.path.join(root, ".git"))

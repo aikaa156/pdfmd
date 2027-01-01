@@ -1383,6 +1383,29 @@ class Render(Folder):
         self.assertNotIn(outside.name, str(generated[0]))
 
     @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_live_check_in_a_unicode_temporary_folder(self):
+        from pdfmd_serve.contain import contained
+
+        scratch = self.root.parent / "Проба с пробелом"
+        scratch.mkdir()
+        project = self.root / "Книга"
+        project.mkdir()
+        probe = project / "check-path.lua"
+        probe.write_text("""
+function Pandoc(doc)
+  local function check(name) return tostring(pdfmd_live_project_path(name)) end
+  return pandoc.Pandoc({pandoc.Plain({pandoc.Str(check("inside.csv") .. "/" .. check("../outside.csv"))})})
+end
+""", encoding="utf-8")
+        (project / "inside.csv").write_text("inside", encoding="utf-8")
+        (project.parent / "outside.csv").write_text("outside", encoding="utf-8")
+        command = ["pandoc", "-f", "markdown", "-t", "plain", "--lua-filter", str(probe)]
+        with mock.patch.object(tempfile, "tempdir", str(scratch)), contained(project, command, []) as (args, env):
+            done = subprocess.run([*command, *args], cwd=project, env=env, input=b"check", capture_output=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), b"true/false", done.stderr)
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
     def test_project_images_are_resolved_relative_to_the_document(self):
         (self.root / "figs").mkdir()
         (self.root / "figs" / "bird plot.png").write_bytes(b"image bytes")
