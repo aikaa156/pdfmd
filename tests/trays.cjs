@@ -143,3 +143,12 @@ assert.deepEqual(embedded.attachments(embedded.trays[0]),{'notes.txt':'TQ=='});
 assert.deepEqual(embedded.attachments(embedded.trays[1]),{});
 embedded.undo();embedded.undo();
 assert.equal(embedded.changes().length,0);
+
+const sheets=table();
+sheets.add('scan',2);
+sheets.select(sheets.pages()[1]);
+sheets.geometry(new Map([[sheets.pages()[1].id,{paper:'A4'}]]));
+assert.equal(sheets.pages()[1].geometry.paper,'A4');
+assert.equal(sheets.pages()[0].geometry,undefined);
+sheets.undo();
+assert.equal(sheets.changes().length,0);

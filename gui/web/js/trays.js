@@ -32,7 +32,7 @@
         return part;
       });
     }
-    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide, p.attachmentId]));
+    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide, p.attachmentId, p.geometry]));
     function roman(n) {
       let text = "";
       for (const [value, digit] of [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],
@@ -140,6 +140,9 @@
       },
       labels(front, prefix) {
         applyToTrays((p, i) => ({ ...p, label: i < front ? roman(i + 1) : prefix + (i - front + 1) }));
+      },
+      geometry(updates) {
+        applyToTrays(p => updates.has(p.id) ? { ...p, geometry: { ...p.geometry, ...updates.get(p.id) } } : p);
       },
       hide() { applyToTrays(p => ({ ...p, hide: true })); },
       blank() {
@@ -284,7 +287,9 @@
         [words.own, "↗", model.extract, count],
         [words.copy, "⧉", model.copy, count],
         [words.blank, "□", model.blank, count],
-        [words.reverse, "⇅", model.reverse, count > 1]
+        [words.reverse, "⇅", model.reverse, count > 1],
+        [words.size, "↕", () => trayGeometry(false, details), count],
+        [words.crop, "⌗", () => trayGeometry(true, details), count]
       ]);
       group(words.all, [
         [words.merge, "⇥⇤", model.merge, !merge.disabled],
@@ -295,7 +300,7 @@
           joined = { rows: model.trays, ids };
         }, model.canInterleave()]
       ]);
-      const details = { view, model, docs, words, el, button, draw, cancel: w.cancel };
+      const details = { view, model, docs, words, el, button, draw, cancel: w.cancel, cropPixels: ctx.cropPixels?.() };
       group(words.inside, [
         [words.labels, "i", () => trayDetails(false, details), model.trays.length],
         [words.attach, "⌕", () => trayAttachments(details), model.trays.length],
@@ -408,6 +413,8 @@
     }
     function thumbnail(p) {
       const paper = el("span", "ptPaper");
+      if (p.geometry?.paper) paper.dataset.paper = p.geometry.paper;
+      if (p.geometry?.crop) paper.dataset.cropped = "true";
       const doc = docs.get(p.file);
       const render = async () => {
         const page = await doc.pdf.getPage(p.index + 1);
@@ -416,13 +423,14 @@
         const viewport = page.getViewport({ ...opts, scale: 340 / Math.max(bounds.width, bounds.height) });
         if (p.blank) {
           const sheet = el("span", "ptBlank");
-          sheet.style.aspectRatio = viewport.width + "/" + viewport.height;
+          const size = p.geometry?.paper;
+          sheet.style.aspectRatio = size ? trayPaper[size].join("/") : viewport.width + "/" + viewport.height;
           return sheet;
         }
         const canvas = el("canvas", "");
         canvas.width = viewport.width; canvas.height = viewport.height;
         await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-        return canvas;
+        return trayPreview(canvas, p.geometry, opts.rotation);
       };
       paper.preview = async () => {
         try {
@@ -559,6 +567,7 @@
         options.finish();
         const chapters = changed.map(row => model.chapter(row) ?? null);
         const optionsByTray = changed.map(row => ({
+          geometry: row.map(p => p.geometry || {}),
           labels: row.map(p => p.label || null), hide: row.some(p => p.hide), attachments: model.attachments(row)
         }));
         const request = { trays, chapters, options: optionsByTray };
