@@ -1,0 +1,105 @@
+"""Plan a set of PDF trays, then write new files beside the originals."""
+
+from collections import Counter
+import hashlib
+from io import BytesIO
+import json
+from pathlib import Path
+import tempfile
+
+from .core import ApiError
+from . import results, undo
+
+
+def arrange(studio, body):
+    trays = body.get("trays")
+    if (body.keys() - {"trays", "save", "checked"} or type(body.get("save", False)) is not bool
+            or not isinstance(trays, list) or not trays or not all(isinstance(t, list) and t for t in trays)):
+        raise ApiError(400, "trays", "Choose pages for each PDF.")
+    try:
+        from pdfmd_trays import compose, inspect
+        from pypdf.errors import PyPdfError
+    except ImportError:
+        raise ApiError(501, "pypdf", "PDF tools need pypdf.") from None
+
+    sources, counts, planned, warnings = {}, {}, [], set()
+    stamp = hashlib.sha256(json.dumps(trays).encode())
+    for tray in trays:
+        pages = []
+        for row in tray:
+            if not isinstance(row, list) or len(row) != 3:
+                raise ApiError(400, "page", "Expected a PDF, a page number and a turn.")
+            name, number, turn = row
+            path, _ = studio.resolve(name)
+            if path.suffix.lower() != ".pdf" or not path.is_file():
+                raise ApiError(400, "pdf", "Choose a PDF in the folder.")
+            if path not in sources:
+                sources[path] = path.read_bytes()
+                stamp.update(hashlib.sha256(sources[path]).digest())
+                try:
+                    counts[path], loss = inspect(BytesIO(sources[path]))
+                except (PyPdfError, ValueError, TypeError, IndexError, KeyError, RecursionError):
+                    raise ApiError(400, "pdf", "This PDF is damaged or locked.") from None
+                warnings.update(loss)
+            if type(number) is not int or not 0 <= number < counts[path] or type(turn) is not int or turn % 90:
+                raise ApiError(400, "page", "Choose an existing page and a multiple of 90 degrees.")
+            pages.append((path, number, turn))
+        planned.append(pages)
+
+    plan = {"warnings": sorted(warnings), "checked": stamp.hexdigest()}
+    if not body.get("save"):
+        return 200, plan
+    if (warnings or "checked" in body) and body.get("checked") != plan["checked"]:
+        raise ApiError(409, "check_pdf", "Review the PDF warnings before saving.", **plan)
+
+    # Prepare every tray from the inspected bytes before publishing any of them.
+    try:
+        documents = [compose(pages, sources) for pages in planned]
+    except (PyPdfError, ValueError, TypeError, IndexError, KeyError, RecursionError):
+        raise ApiError(400, "pdf", "These PDF pages could not be combined.") from None
+    outputs, receipts = [], []
+    parents = [Counter(path for path, _, _ in pages).most_common(1)[0][0] for pages in planned]
+    totals, numbers = Counter(parents), Counter()
+    with studio.lock:
+        for source, data in zip(parents, documents):
+            numbers[source] += 1
+            stem = source.stem if totals[source] == 1 else f"{source.stem}-book-{numbers[source]}"
+            try:
+                output = store(studio, source.parent, stem, data)
+            except (OSError, ApiError):
+                if not outputs:
+                    raise
+                raise ApiError(500, "partial", "Only some PDFs could be saved.", outputs=outputs, undo=receipts) from None
+            outputs.append(output.relative_to(studio.root).as_posix())
+            receipt = {}
+            undo.remember(studio, output, receipt)
+            if "undo" in receipt:
+                receipts.append(receipt["undo"])
+    return 200, {**plan, "outputs": outputs, "undo": receipts}
+
+
+def store(studio, folder, stem, data):
+    if folder.resolve() != folder:
+        raise ApiError(409, "path", "The folder has changed.")
+    file = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+    temp = Path(file.name)
+    try:
+        with file:
+            file.write(data)
+        results.usual_rights(temp)
+        number = 1
+        while True:
+            leaf = f"{stem}.pdf" if number == 1 else f"{stem}-{number}.pdf"
+            path = folder / leaf
+            number += 1
+            if path.exists() or path.is_symlink():
+                continue
+            if studio.resolve(path.relative_to(studio.root).as_posix())[0] != path:
+                raise ApiError(409, "path", "The folder has changed.")
+            try:
+                results.publish(temp, path)
+                return path
+            except FileExistsError:
+                continue
+    finally:
+        temp.unlink(missing_ok=True)
