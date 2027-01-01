@@ -1,6 +1,6 @@
 # Paste a picture into a Markdown text
 
-Commit: pending.
+Commits: `7bc9daf3`, `37ddba0d`.
 
 Studio can keep a clipboard picture beside a saved Markdown text. The
 pictureFolder and pictureName settings default to images and
