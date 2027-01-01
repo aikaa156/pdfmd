@@ -176,6 +176,22 @@ internal static class UnsavedSmoke
             firstAfterClose && secondAfterClose &&
             await Smoke.WaitUntilBool(next, "document.querySelectorAll('.convertTab .cvOutside').length === 2", true, Short),
             $"pipe acknowledgements: {firstAfterClose}, {secondAfterClose}");
+        if (Environment.GetEnvironmentVariable("COLOPHON_SMOKE_PDF") is { } fixture)
+        {
+            var pdf = Path.Combine(home, "sample.pdf");
+            var secondPdf = Path.Combine(home, "copy.pdf");
+            File.Copy(fixture, pdf);
+            File.Copy(pdf, secondPdf);
+            await next.ConvertFilesAsync([pdf, secondPdf]);
+            checks.Check("PDF trays: native files arrive as separate documents",
+                await Smoke.WaitUntilBool(next, "document.querySelectorAll('.ptTray').length===2", true, Long),
+                await next.EvalAsync("document.querySelector('.ptNote')?.textContent") ?? "no table");
+            await next.EvalAsync("document.querySelector('.ptJoin')?.click();document.querySelector('.ptHead .cvSave')?.click();0");
+            checks.Check("PDF trays: the result is saved beside the originals",
+                await Smoke.WaitUntilBool(next, "!!document.querySelector('.ptTitle button.cvName')", true, Long) &&
+                File.Exists(Path.Combine(home, "sample-2.pdf")) && File.ReadAllBytes(pdf).SequenceEqual(File.ReadAllBytes(secondPdf)),
+                await next.EvalAsync("document.querySelector('.ptNote')?.textContent") ?? "no table");
+        }
         next.CloseForSmoke();
         await Gone(next);
 

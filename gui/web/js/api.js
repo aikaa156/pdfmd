@@ -395,6 +395,17 @@
       if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, code: answer.code, answer });
       return answer;
     },
+    trays: body => call("POST", "/api/pdf-trays", body),
+    traySource: id => "/api/outside?tray=" + encodeURIComponent(id),
+    trayDownload: id => "/api/result?id=" + encodeURIComponent(id),
+    takeTray: async file => {
+      const response = await fetch("/api/outside?tray=1&name=" + encodeURIComponent(file.name), {
+        method: "POST", credentials: "same-origin", body: file
+      });
+      const answer = await response.json();
+      if (!response.ok) throw Error(answer.error);
+      return answer;
+    },
     outside: () => call("GET", "/api/outside"),
     outsideSample: id => call("GET", "/api/outside?sample=" + encodeURIComponent(id)),
     dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
