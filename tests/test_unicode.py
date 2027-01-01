@@ -366,7 +366,7 @@ class JoinedLetters(unittest.TestCase):
                 doc = self.root / f"{name}.md"
                 doc.write_text(f"---\nmainfont: {main}\npagestyle: empty\nheader-includes: '{plain}'\n---\n\nক্ষ\n",
                                encoding="utf-8")
-                done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(doc), "-e", "lualatex", "-o",
+                done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(doc), "-e", "lualatex", "--no-shrink", "-o",
                                        str(doc.with_suffix(".pdf"))], capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(done.returncode, 0, done.stderr)
                 data = doc.with_suffix(".pdf").read_bytes()

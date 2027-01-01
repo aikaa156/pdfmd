@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.169a — 2027-01-01
+
+Pre-edit state: commit `6d107d49`.
+
+**The test of joined letters builds its PDF without shrinking it.**
+
+Where `qpdf` is installed, pdfmd shrinks the finished PDF, which compresses the page again, and
+the test, which reads the signs in the file, found none. The machines it had been run on have no
+`qpdf`. The build of the test now says `--no-shrink`.
+
+Tests: itself, on a Mac with `qpdf`.
+
 ## v3.36.169 — 2027-01-01
 
 Pre-edit state: commit `99a40164`.
