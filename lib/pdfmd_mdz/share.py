@@ -8,6 +8,7 @@ atomic writing and read-back verification. Strips `share:` from the archived `.p
 
 from __future__ import annotations
 
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -1498,6 +1499,21 @@ def _selected_tex_override(plan: SharePlan, taken: dict[Path, bytes] | None = No
     return entries, package_names
 
 
+def _first_apart(own: str, shared: str) -> str:
+    """Where two texts part for the first time, as a few words of both: the first place where whole words differ, else what the blanks between them do."""
+    words, others = own.split(), shared.split()
+    if "".join(words) == "".join(others):
+        return "only the blanks between its words differ"
+    blocks = difflib.SequenceMatcher(None, words, others, autojunk=False).get_opcodes() if len(words) * len(others) < 4_000_000 else [
+        ("replace", first := next((index for index, (one, two) in enumerate(zip(words, others)) if one != two), min(len(words), len(others))), first + 8, first, first + 8)]
+    for kind, start, end, begin, stop in blocks:
+        if kind != "equal" and "".join(words[start:end]) != "".join(others[begin:stop]):
+            before = " ".join(words[max(0, start - 4):start])
+            yours, its = (" ".join(chosen[:8]) + (" …" if len(chosen) > 8 else "") for chosen in (words[start:end], others[begin:stop]))
+            return f"after “{before}”, yours has {f'“{yours}”' if yours else 'nothing more'}, the copy {f'“{its}”' if its else 'nothing'}"
+    return "only the blanks between its words differ"
+
+
 def _extract_pdf_info(pdf_path: Path) -> tuple[int, str] | None:
     """Return `(page_count, normalised_text)` via pypdf or pdftotext, or None if unavailable."""
     pypdf = getattr(core, "pypdf", None)
@@ -1862,7 +1878,7 @@ def verify_shared_build(
             msg = f"page count differs: original {base_pages}, shared {share_pages}{apart}"
             return failed(msg, share_pages)
         if base_text != share_text:
-            msg = f"extracted text differs between original and shared isolated build{apart}"
+            msg = f"its PDF does not say the same as yours: {_first_apart(base_text, share_text)}{apart}"
             return failed(msg, share_pages)
 
         fonts = {words for (ident, _), words in lost.items() if ident in OWN_FONTS}      # another entry of the record says the same words
@@ -2103,7 +2119,8 @@ def share_command(args) -> int:
              file=sys.stderr, source=source)
         return 1
 
-    emit("result", None, f"OK    {core.display_path(source)} > {core.display_path(out)}")
     if check is not None and not check.ok:
+        emit("result", None, f"WROTE {core.display_path(source)} > {core.display_path(out)}, but it did not pass the check: see the ERROR before you hand it on")
         return 1
+    emit("result", None, f"OK    {core.display_path(source)} > {core.display_path(out)}")
     return 0

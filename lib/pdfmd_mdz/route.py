@@ -283,7 +283,10 @@ def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpac
 
     global_entry = found.find("pdfmd/above/global.yaml") if manifest.ours else None
     if global_entry is not None:
+        from pdfmd_metadata import GLOBAL_OF_ARCHIVE
+
         (above_own / "metadata.yaml").write_bytes(read_file(found, global_entry))
+        (above_own / GLOBAL_OF_ARCHIVE).touch()            # below a kit's defaults, as on the computer where the archive was made
         aliases[above_own / "metadata.yaml"] = global_entry
 
     # Mount manifest metadata above global.yaml (or as the lowest layer for third-party archives)

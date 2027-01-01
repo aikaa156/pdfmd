@@ -821,7 +821,8 @@ def catalogue():
         "Correct the file at the line that is named, or write the `share:` block by hand, then share again with --share-keep. The copy itself is made.")
     add("mdz-share-check-failed",
         "The isolated build of the written shared .mdz failed, lacked something that the document's own build has, or gave another PDF.",
-        "Inspect the written .mdz (kept on disk), include any missing used files or packages, and run --share again.")
+        "The copy is written all the same. Look at the place that the line names: a file or package that the copy lacks can be put in (--share-with), "
+        "and a setting that only your computer has belongs into the document. Then run --share again.")
     add("mdz-share-check-skipped",
         "Neither pypdf nor pdftotext is available, so the isolated build check could not compare PDF page count and text.",
         "Install pypdf or poppler (pdftotext) to verify shared .mdz builds automatically.")

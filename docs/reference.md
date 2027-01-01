@@ -1102,7 +1102,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   and the isolated build check names any file left out of both builds. An unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file is also skipped. After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count
-  and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
+  and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason (for a text, the first place where the two differ, v3.36.167), and
   exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes in a scratch folder,
   whatever was saved meanwhile, so the project is only read (v3.36.26); the PDF beside the document stands in for that build only
   when it is newer than every file of the copy and no code goes in. The check also fails, naming it, when the copy lacks a picture
@@ -1118,7 +1118,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
   stays out is named like any other used file.
 - A kit that came in the archive (v3.36.161) is used when you have none of its name; its filters run only after you allow them, and until then the run says
-  that tables and other parts may look different. When you have the kit, yours is used, nothing of the packed one is asked about, and `mdz-kit-own` says so if the two are
+  that tables and other parts may look different. Its defaults stand above the sender's own global metadata, as at the sender's (v3.36.167). When you have the kit, yours is used, nothing of the packed one is asked about, and `mdz-kit-own` says so if the two are
   not the same. `--mdz-kits packed` uses the packed one for a run, `mdz-kits: packed` in the `options:` of your user config for every archive (it counts nowhere else).
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never

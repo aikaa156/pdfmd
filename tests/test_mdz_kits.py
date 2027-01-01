@@ -230,6 +230,29 @@ class ForTheReader(KitBase):
         self.assertEqual(self.code(), ["pdfmd/kits/demo/demo.lua", "pdfmd/kits/demo/demo.kit"])          # its LaTeX waits with its filter
 
     @PANDOC
+    def test_the_senders_own_defaults_stay_below_those_of_the_kit(self):
+        """A setting of the kit wins over the global metadata of the person who sends, and so it has to for the reader."""
+        style = ('<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><title>{0}</title><id>{0}</id><updated>2026-01-01T00:00:00Z</updated></info>'
+                 '<citation><layout><text value="{0}"/></layout></citation><bibliography><layout><text value="{0}"/></layout></bibliography></style>')
+        home = self.root / "sender"
+        self.write(self.kit / "metadata.yaml", "lang: de\ncsl: kit.csl\nneeds: [notes.txt, extra.tex, logo.png]\n")
+        self.write(self.kit / "kit.csl", style.format("KITSTYLE"))
+        self.write(home / "cfg" / "pdfmd" / "metadata.yaml", f"lang: fr\nkeywords: [mine]\ncsl: {(home / 'mine.csl').as_posix()}\n")
+        self.write(home / "mine.csl", style.format("MYSTYLE"))
+        self.write(self.report, "---\npdfmd-options: {kit: demo}\nreferences:\n- {id: a, title: T}\n---\n\nplain words [@a]\n")
+        self.person("sender", self.kit)
+        self.archive = self.copy()
+        files = self.names(self.archive)
+        self.assertIn("pdfmd/kits/demo/kit.csl", files)
+        self.assertNotIn("csl", json.loads(files["manifest.json"]).get("pandoc", {}))
+        self.assertFalse([name for name in files if name.endswith("mine.csl")])
+        self.person("reader")
+        page, said = self.page()
+        self.assertIn("KITSTYLE", page, said)
+        self.assertIn('lang="de"', page)
+        self.assertIn("mine", page)                                 # what the kit says nothing about comes from the sender's
+
+    @PANDOC
     def test_without_the_kit_the_packed_one_is_used_and_its_filter_waits_for_the_reader(self):
         self.person("reader")
         page, said = self.page()

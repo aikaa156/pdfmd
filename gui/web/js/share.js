@@ -20,7 +20,8 @@
   function why(says) {
     const build = /^(isolated|baseline) build failed:? \(?\s*(.*?)\)?$/s.exec(says);
     if (build) return (build[1] === "baseline" ? "The document itself does not build: " : "") + build[2];
-    if (/^extracted text differs/.test(says)) return "Its PDF does not say the same as yours.";
+    const other = /^its PDF does not say the same as yours: (.*?)(?:; code that is not known .*)?$/s.exec(says);
+    if (other) return `Its PDF does not say the same as yours: ${other[1]}.`;
     const lacks = /^the copy lacks what the document has: (.*?)(?:; code that is not known .*)?$/s.exec(says);
     if (lacks) return "Something is missing in it that your document has: " + lacks[1];
     const pages = /^page count differs: original (\d+), shared (\d+)/.exec(says);

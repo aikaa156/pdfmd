@@ -1,5 +1,27 @@
 # Changelog — pdfmd.py
 
+## v3.36.167 — 2027-01-01
+
+Pre-edit state: commit `e3d5843b`.
+
+**A shared copy keeps the citation style of its kit, not of your own defaults.**
+
+Your global metadata (`pdfmd --setup`) stands below the settings of a kit. In a shared `.mdz`
+it stood above them: a report whose kit asks for IEEE, sent by somebody whose own default is
+APA, cited by author and year at the reader's. The check after `--share` noticed and said only
+that the "extracted text differs", and the next line said OK.
+
+The order is now the same on both sides, for the style and for every other setting, and a
+style that the document does not use no longer travels. Copies that were made before open
+right too, unless the sender's style is named in their manifest; share those again.
+
+When the PDF of the copy does not say what yours says, `--share` shows the first place where
+they part ("yours has “[1]”, the copy “(Halliday et al., 2014)”"), and the last line says that
+the copy was written but did not pass the check, in place of OK. Colophon shows the same.
+
+Tests: tests/test_mdz_kits.py (a sender with defaults of their own), tests/test_mdz_share_check.py,
+tests/test_web_share.py, and a real report. On Linux.
+
 ## v3.36.166 — 2027-01-01 — Colophon 0.7.57
 
 Pre-edit state: commit `65e7e2b3`.

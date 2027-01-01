@@ -927,5 +927,17 @@ class RealCode(Checks):
                 self.assertEqual(".latexmkrc" in result.message, not times)
 
 
+class Apart(unittest.TestCase):
+    def test_the_first_place_where_two_texts_differ(self):
+        say = share._first_apart
+        self.assertEqual(say("the period is [1] and so on", "the period is (Halliday et al., 2014) and so on"), "after “the period is”, yours has “[1]”, the copy “(Halliday et al., 2014)”")
+        self.assertEqual(say("10 m / s here", "10 m/s here"), "only the blanks between its words differ")
+        self.assertEqual(say("5 m / s is [1] fast", "5 m/s is (A) fast"), "after “m / s is”, yours has “[1]”, the copy “(A)”")
+        self.assertEqual(say("a b c", "a b"), "after “a b”, yours has “c”, the copy nothing")
+        self.assertEqual(say("a", "a " + "x " * 20), "after “a”, yours has nothing more, the copy “x x x x x x x x …”")
+        long = "word " * 3000
+        self.assertEqual(say(long + "one", long + "two"), "after “word word word word”, yours has “one”, the copy “two”")
+
+
 if __name__ == "__main__":
     unittest.main()

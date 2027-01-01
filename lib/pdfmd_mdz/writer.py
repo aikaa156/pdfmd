@@ -406,11 +406,16 @@ def _collect_external_used(
     bib_paths: list[str] = []
     csl_path: str | None = None
     ref_doc_path: str | None = None
+    decided: set[str] = set()
 
     for kind, raw, origin in candidates:
+        if kind in decided:
+            continue
         hit = resolve_path(kind, raw, origin)
         if hit is None:
             continue
+        if kind != "bibliography":
+            decided.add(kind)           # a style that is not written here, as one that comes with its kit, gives no place to a weaker one
         if hit in resolved_to_archive:
             arc_path = resolved_to_archive[hit]
         else:
@@ -427,9 +432,9 @@ def _collect_external_used(
         if kind == "bibliography":
             if arc_path not in bib_paths:
                 bib_paths.append(arc_path)
-        elif kind == "csl" and csl_path is None:
+        elif kind == "csl":
             csl_path = arc_path
-        elif kind == "referenceDoc" and ref_doc_path is None:
+        else:
             ref_doc_path = arc_path
 
     pandoc_block: dict = {}
