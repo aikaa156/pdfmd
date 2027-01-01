@@ -1,6 +1,6 @@
 # Live view offers to bring an outside picture into the project
 
-Commit: pending.
+Commit: `5c451ca7`.
 
 A local picture outside the project could disappear without explanation.
 For a direct Markdown image address, the live view names its folder and
