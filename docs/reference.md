@@ -1031,8 +1031,14 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
   Such an archive is built from the files that came in it. A picture, a table, a style, a setting, raw HTML or raw LaTeX that names another file of this computer
   is left out, and the run names it (`mdz-outside-file`): put the file into the archive, or unpack it and build there. What your own settings name is still used, and so is a kit that you have installed, and
-  `--trust-embedded` ends the rule too. TeX Live is told to read nothing else as well; MiKTeX and Tectonic cannot be told, so for a file that you do not
-  trust take the page (`--to html`) before the PDF.
+  `--trust-embedded` ends the rule too.
+- LaTeX that came in such an archive waits for the same yes as its filters (v3.36.166), and so do Typst and groff, since all three can read files of this computer. Until then what is known to be harmless still counts:
+  formulas, `\ce`, `\SI`, text, spacing, page breaks, tables and boxes, pictures of the archive, well-known packages, and macros that the document makes of these. Everything
+  else is left out, in the text, in formulas, in settings (`header-includes`, `geometry`, fonts …), in preambles and templates, and of a packed kit: TikZ drawings, `\input`,
+  packages that came along, the commands of the kit. The result says "[LaTeX left out]" in that place, and the run names it (`mdz-latex-held`). TeX takes no class, package or Lua file of the archive either. An archive whose first
+  file is a `.tex` is not built. The question names these files with the filters, one yes covers both, and a changed command is asked about again, other words in the text are not.
+  After a yes, LaTeX can read files of this computer, so give it only when you trust who sent the archive. What you saved here yourself is built as ever. Tectonic and MiKTeX look for files beside the document whatever
+  they are told: with a `.sty`, `.cls` or `.lua` there they do not start before the yes.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
   For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
   sidecar folder and any generated table-of-contents file whose SHA-256 still matches `pdfmd.generated` (if edited, it is
@@ -1490,7 +1496,7 @@ would find them again stays off. A Lua filter can run any command, so
 an embedded one runs only if this machine's pdfmd wrote it (its SHA-256
 is in `~/.config/pdfmd/trusted-filters.txt`); a file from elsewhere, or one
 whose filter was edited, has the filter skipped with a warning (the
-build still completes) unless --trust-embedded, which also runs the code that came in an `.mdz`. Not carried: the
+build still completes) unless --trust-embedded, which also runs the code and the LaTeX that came in an `.mdz`. Not carried: the
 defaults pdfmd derives per machine (fonts, margins), re-derived on
 build, and -V/command-line options. A document with no front matter and
 a bare leading `# Title` keeps its preamble out of the file (a new
@@ -5140,7 +5146,8 @@ Which file is first is what the archive says, never a guess: with several and no
 archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
 Mermaid's tools would run) is not run unasked for a foreign archive (one with an OS download mark or not recorded locally in
 `mdz-saved.txt`): on a terminal pdfmd prompts `[y] once / [a] always for this file / [n] no` (remembering exact code hashes in
-`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. Such an
+`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. LaTeX that
+can do more than set text, formulas and tables waits for the same yes, and the result shows where it was left out. Such an
 archive is also built from its own files only: what names another file of this computer is left out, with a warning. An archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
 programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,

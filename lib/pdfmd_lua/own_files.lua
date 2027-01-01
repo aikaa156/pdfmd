@@ -178,7 +178,7 @@ local function page_outside(text)
       end
       local tag = form:sub(start, stand)
       name = name:lower()
-      if name == "a" or name == "area" then
+      if (name == "a" or name == "area") and not tag:lower():find("attachment", 1, true) and not tag:lower():find("rel%s*=[^>]*&") then      -- WeasyPrint puts a `rel=attachment` into the PDF
         tag = tag:gsub("([%s\"'/])[hH][rR][eE][fF]%s*=%s*%b\"\"", "%1"):gsub("([%s\"'/])[hH][rR][eE][fF]%s*=%s*%b''", "%1"):gsub("([%s\"'/])[hH][rR][eE][fF]%s*=%s*[^%s\"'>]+", "%1")
       end
       out[#out + 1] = tag
@@ -318,5 +318,9 @@ return {
      end
      return carrier(el)
    end,
-   RawInline = raw, RawBlock = raw, CodeBlock = block, Code = carrier, Div = carrier, Span = carrier, Link = carrier, Header = carrier, Table = carrier, Figure = carrier},
+   RawInline = raw, RawBlock = raw, CodeBlock = block, Code = carrier, Div = carrier, Span = carrier,
+   Link = function(el)
+     if (el.attributes.rel or ""):lower():find("attachment", 1, true) and outside(el.target, true) then left(el.target) el.attributes.rel = nil return el end
+     return carrier(el)
+   end, Header = carrier, Table = carrier, Figure = carrier},
 }

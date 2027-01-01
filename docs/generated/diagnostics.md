@@ -339,6 +339,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-irregular` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-kit-own` | [lib/pdfmd_mdz/kits.py](../../lib/pdfmd_mdz/kits.py) |
 | `mdz-kits-invalid` | [lib/pdfmd_mdz/kits.py](../../lib/pdfmd_mdz/kits.py) |
+| `mdz-latex-held` | [lib/pdfmd_lua/held_tex.lua](../../lib/pdfmd_lua/held_tex.lua), [lib/pdfmd_mdz/confine.py](../../lib/pdfmd_mdz/confine.py) |
 | `mdz-left-out` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-limit-invalid` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-link-loop` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |

@@ -1,5 +1,41 @@
 # Changelog — pdfmd.py
 
+## v3.36.166 — 2027-01-01 — Colophon 0.7.57
+
+Pre-edit state: commit `65e7e2b3`.
+
+**LaTeX that came in somebody else's .mdz waits until you allow it.**
+
+An `.mdz` by somebody else is built from its own files only, and its filters wait for your
+word. LaTeX could still get past the first rule, depending on the version of TeX. Now it waits
+like the filters: in the same question, with the same answers, in the terminal and in Colophon.
+So do Typst and groff, which can read files too.
+
+Until you allow it, the document still builds. What is known to be harmless stays: formulas,
+chemistry, units, text, spacing, page breaks, tables and boxes, the archive's pictures,
+well-known packages, and macros that the document makes of these. Everything else is left out,
+in the text, in formulas and in settings, in preambles and templates and in a packed kit:
+drawings in TikZ, `\input`, packages that came along, a kit's own commands. "[LaTeX left out]"
+stands in its place, and the run names each one (`mdz-latex-held`). TeX takes no class or
+package of the archive by itself either. An archive whose first file is a `.tex` is not built.
+
+One yes covers the filters and the LaTeX of that file as it is. When a command in it changes,
+you are asked again; other words in the text change nothing. After a yes, LaTeX can read files
+of your computer, so give it only when you trust who sent the file. `--trust-embedded` still
+allows all at once. What you saved on this computer, and documents that came in no `.mdz`, are
+built as before.
+
+WeasyPrint puts the file that `<a rel="attachment">` names into the PDF; for somebody else's
+`.mdz` that now has to be a file of the archive. And with an older TeX Live (seen
+with 2023) such an archive gave no PDF when the temporary folder lies behind a link, as on a Mac.
+
+Tests: tests/test_mdz_hold.py holds the rule in Python and the one in the filter together, and
+builds with pdfLaTeX, LuaLaTeX and XeLaTeX, through the cache too. About 2,100 places where an
+archive can put a command were tried one by one: none that waits reaches TeX. Eight reports of
+a kit were built before and after the yes; after it they say the same as at the sender's. On
+Linux with TeX Live 2023 and 2026, Pandoc 3.1.3 and 3.9; Colophon's question in Chromium. Not
+verified: macOS, Windows, MiKTeX, Tectonic.
+
 ## v3.36.165 — 2027-01-01
 
 Pre-edit state: commit `98ed5247`.

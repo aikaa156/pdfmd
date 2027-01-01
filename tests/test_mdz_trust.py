@@ -450,7 +450,7 @@ class DecideTrustPromptTests(TrustBase):
             )
         self.assertFalse(decision3.allowed)
         self.assertEqual(decision3.reason, "declined")
-        self.assertIn("code was declined", out3.getvalue())
+        self.assertIn("declined", out3.getvalue())
 
     def test_prompt_declines_on_n_empty_eof_and_interrupt(self):
         self.use_isolated_env()

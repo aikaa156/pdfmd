@@ -25,10 +25,10 @@ from pathlib import Path
 from pdfmd_base import core
 from pdfmd_log import emit
 
-from . import FOREIGN, HELD
+from . import FOREIGN, HELD, latex
 from .container import Archive, MdzError, contents, open_zip, read, read_file
 from .manifest import NAME, Manifest
-from .named import FRONT, NOTHING, named_code, names_in
+from .named import FRONT, NOTHING, front_and_body, named_code, names_in
 
 SAVED_FILE = "mdz-saved.txt"
 EDITED_FILE = "mdz-edited.txt"
@@ -43,7 +43,7 @@ _ZONE_ID_RE = re.compile(r"(?im)^\s*ZoneId\s*=\s*(\d+)\s*$")
 class CodeItem:
     """One code-bearing entry discovered inside an `.mdz` archive."""
 
-    kind: str       # "quarto" | "auto-run" | "lua"
+    kind: str       # "quarto" | "auto-run" | "lua" | "latex"
     path: str
     sha256: str
     preview: str
@@ -111,7 +111,17 @@ def inspect_code(found: Archive, manifest: Manifest, entry: str, *, everything: 
             else:
                 continue
             items.append(code_item(kind, name, b"".join(contents(archive, found.files[name], name))))
+        for name in sorted(files):
+            if name.casefold().endswith(latex.LOOKED_INTO) and (not is_sidecar(name) or name.startswith((*BESIDE, "pdfmd/above/"))):
+                items += latex_item(name, b"".join(contents(archive, found.files[name], name)))
     return items
+
+
+def latex_item(name: str, raw: bytes) -> list[CodeItem]:
+    """The LaTeX in a file that waits for the reader's word, as one item of the question; none when nothing in it does. It is known by the commands and not by the
+    file, so a word changed beside them asks nothing again."""
+    pieces = latex.pieces(name, raw, lambda text: front_and_body(name, text))
+    return [CodeItem(kind="latex", path=name, sha256=latex.digest(pieces), preview=_preview(pieces[0].encode("utf-8")))] if pieces else []
 
 
 def code_item(kind: str, name: str, raw: bytes) -> CodeItem:
@@ -361,6 +371,16 @@ def forget_trust(path: Path) -> bool:
         return True
 
 
+def what_it_can_do(items: list[CodeItem]) -> str:
+    """What the reader says yes to, in one or two sentences."""
+    said = []
+    if any(item.kind != "latex" for item in items):
+        said.append("Code can do whatever you can do on this computer.")
+    if any(item.kind == "latex" for item in items):
+        said.append("LaTeX can read any of your files and put it into the result.")
+    return " ".join(said)
+
+
 def _foreign_label(reason: str) -> str:
     if reason == "not-saved-here":
         return "not saved on this computer"
@@ -405,10 +425,11 @@ def decide_trust(
         return TrustDecision(allowed=False, reason="non-tty", items=items, code_hash=digest, foreign_reason=foreign_reason)
 
     shown = visible(core.display_path(path))
-    print(f"\n{shown} contains code and is treated as foreign ({_foreign_label(foreign_reason)}):", file=sys.stderr)
+    print(f"\n{shown} is treated as foreign ({_foreign_label(foreign_reason)}). Until you allow it, this is left out:", file=sys.stderr)
     for item in items:
-        print(f"  [{item.kind}] {visible(item.path)}: {item.preview}", file=sys.stderr)
-    prompt = "Run this code? [y] once / [a] always for this file / [n] no [n]: "
+        print(f"  [{'LaTeX' if item.kind == 'latex' else item.kind}] {visible(item.path)}: {item.preview}", file=sys.stderr)
+    print(f"{what_it_can_do(items)} Allow it only when you trust who sent the file.", file=sys.stderr)
+    prompt = "Allow it? [y] once / [a] always for this file / [n] no [n]: "
     try:
         if input_fn is not None:
             answer = input_fn(prompt)
@@ -427,5 +448,5 @@ def decide_trust(
         remember_trust(path, digest, archive_digest(path), [item.path for item in items])
         return TrustDecision(allowed=True, reason="always", items=items, code_hash=digest, foreign_reason=foreign_reason)
 
-    emit("note", "mdz-trust-declined", f"NOTE  {shown}: code was declined and will not run", source=path)
+    emit("note", "mdz-trust-declined", f"NOTE  {shown}: declined, so it is built without that", source=path)
     return TrustDecision(allowed=False, reason="declined", items=items, code_hash=digest, foreign_reason=foreign_reason)

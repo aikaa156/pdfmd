@@ -24,10 +24,11 @@ from .container import BLOCK, MdzError, read, read_file
 from .manifest import MARKDOWN, NAME, Manifest, parse
 from .confine import begin
 from .kits import enter
+from .latex import LOOKED_INTO
 from .named import FRONT, NOTHING, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
-from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, may_edit, record_editing, remember_trust, trusted_bytes
+from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, latex_item, may_edit, record_editing, remember_trust, trusted_bytes
 from .writer import is_working_file
 
 STATE = "workspace.json"
@@ -84,6 +85,7 @@ class Workspace:
         self._digests: dict[Path, tuple] = {}
         self._written: dict[Path, tuple] = {}
         self._named: dict[tuple, tuple] = {}
+        self._written_latex: dict[Path, tuple] = {}
 
     @property
     def archive(self) -> Path:
@@ -149,7 +151,16 @@ class Workspace:
             kind = "auto-run" if runs_by_itself(name) else {".lua": "lua", ".qmd": "quarto"}.get(path.suffix.casefold()) or ("lua" if name in named else None)
             if kind:
                 found[name] = code_item(kind, name, path.read_bytes())
-        return [found[name] for name in sorted(found)]
+        written = [item for name, path in sorted({**above_files, **files}.items()) if name.casefold().endswith(LOOKED_INTO) for item in self._latex(path, name)]
+        return [*(found[name] for name in sorted(found)), *written]
+
+    def _latex(self, path: Path, name: str) -> list[CodeItem]:
+        """The LaTeX of a file that a question would show, remembered while the file stays the same."""
+        found = path.stat()
+        stamp = (found.st_size, found.st_mtime_ns, found.st_ino)
+        if self._written_latex.get(path, (None,))[0] != stamp:
+            self._written_latex[path] = (stamp, latex_item(name, path.read_bytes()))
+        return self._written_latex[path][1]
 
     def _names(self, path: Path, name: str, settings: bool) -> tuple:
         """What the file names as code and as settings. A window asks every few seconds, so a file whose size and time stay is not read again."""
@@ -216,6 +227,11 @@ class Workspace:
         self._keep()
         if os.environ.get(FOREIGN) == str(self.root):
             os.environ.pop(HELD, None)
+            self._confine()
+
+    def _confine(self) -> None:
+        """What a build may use. LaTeX of the archive goes on when the reader allowed it, and not when some came that the question did not show."""
+        begin(self.root, self.folder, self.record.foreign, latex=self._code != "held" and not any(item.kind == "latex" for item in self.waiting()))
 
     def _remember(self, shown: set[str]) -> None:
         """The archive opens with its code allowed from now on, as long as that code stays the same: the bytes in ``shown``, whatever else it holds."""
@@ -231,7 +247,7 @@ class Workspace:
                 os.environ[name] = str(self.root)
             else:
                 os.environ.pop(name, None)
-        begin(self.root, self.folder, self.record.foreign)
+        self._confine()
         enter(self.root / "kits")
         if (self.root / "tex").is_dir():
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), self.root / "tex")

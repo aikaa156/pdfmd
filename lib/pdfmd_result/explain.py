@@ -762,6 +762,9 @@ def catalogue():
     add("mdz-code-held",
         "Code that came in the .mdz (a filter, or a file that a tool runs by itself) was not run.",
         "Read it with pdfmd --unpack FILE.mdz, then add --trust-embedded to run it.")
+    add("mdz-latex-held",
+        "LaTeX that came in somebody else's .mdz was left out, since LaTeX can read any file of the computer that builds it. Formulas, and commands that are known to read nothing, are not affected.",
+        "Read it with pdfmd --unpack FILE.mdz. Then allow it: answer y or a at the question, choose it in Colophon, or add --trust-embedded.")
     add("mdz-trust-remembered",
         "Code in the .mdz ran because its exact code hash was previously trusted for this file.",
         "Remove its entry from trusted-mdz.json in your pdfmd config folder to prompt again.")

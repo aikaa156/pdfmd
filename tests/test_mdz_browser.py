@@ -187,11 +187,27 @@ class InABrowser(unittest.TestCase):
         self.assertIn("latexmkrc", seen["bars"][1])
         self.assertEqual(seen["typed"], "Mine # Hi\n\ntext\n")
         self.assertIn("report.mdz", seen["status"])
-        self.assertIn("Do Not Run It", seen["question"])
+        self.assertIn("Leave It Out", seen["question"])
         self.assertEqual((seen["files"], seen["built"], seen["dirty"]), (1, False, False))
         with zipfile.ZipFile(archive) as zf:
             self.assertEqual(zf.read("report.md"), b"Mine # Hi\n\ntext\n")
             self.assertEqual(zf.read("latexmkrc"), b"system('x');\n")
+
+    def test_latex_that_came_in_it_waits_in_the_same_question(self):
+        archive = self.root / "latex.mdz"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("latex.md", "# Hi\n\nWater $\\ce{H2O}$\n\n\\input{other}\n")
+        seen = self.in_page(archive, '''
+          const S = window.__app, seen = {};
+          press("#mdzBar", "Enable Editing"); await soon(() => !S.mdz.readOnly()); seen.bar = $("#mdzBar").textContent;
+          window.appCommand("file.build"); await soon(() => $("#dialog").open); seen.question = $("#dialog").textContent;
+          press("#dialog", "Allow While Open"); await soon(() => !$("#dialog").open); await soon(() => !/left out/.test($("#mdzBar").textContent || "")); seen.after = $("#mdzBar").hidden ? "" : $("#mdzBar").textContent;
+          return seen;''')
+        self.assertIn("LaTeX", seen["bar"])
+        self.assertIn("left out", seen["bar"])
+        self.assertIn("Allow the LaTeX that came in latex.mdz?", seen["question"])
+        self.assertIn("\\input{other}", seen["question"])
+        self.assertNotIn("left out", seen["after"])
 
     def test_the_choice_for_a_shared_copy(self):
         """The copy itself is tests/test_serve_share.py's: here the server is asked for its plan alone, and what makes the copy is stood in for."""

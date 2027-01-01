@@ -1562,7 +1562,7 @@ def _code_of(archive_path: Path) -> tuple[list[CodeItem], str]:
     found = read(archive_path, limits())
     manifest = parse(read_file(found, NAME))
     entry = entry_of(found, manifest, None)
-    return inspect_code(found, manifest, entry, everything=True), entry
+    return [item for item in inspect_code(found, manifest, entry, everything=True) if item.kind != "latex"], entry
 
 
 def _reason(done: subprocess.CompletedProcess) -> str:

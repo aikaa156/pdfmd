@@ -65,7 +65,7 @@ LUA_WARNING_FILTERS = {"internal-key-ignored": "internal_metadata.lua", "cell-ta
                        "table-height-pin-unavailable": "cellalign.lua", "table-height-shrink-unavailable": "cellalign.lua"}
 # A separate prefix carries the ID without inserting it into the displayed text.
 LUA_WARNING_FILTERS.update({
-    "mdz-outside-file": "own_files.lua",
+    "mdz-outside-file": "own_files.lua", "mdz-latex-held": "held_tex.lua",
     "alias-key-conflict": "citation_aliases.lua",
     "alias-target-missing": "citation_aliases.lua",
     "appendix-unsupported": "markup.lua",
@@ -205,7 +205,7 @@ def _lua_warning_scripts(command, cwd):
                 defaults_option(value, directory, command, seen, "filters", inspect=inspect, budget=budget)
             except (UsageError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                 continue
-    scripts = set()
+    scripts = {"own_files.lua", "held_tex.lua"} if "PDFMD_MDZ_CONFINED" in os.environ else set()       # added to a command on its way to Pandoc
     for value in paths:
         path = directory / value
         if path.name not in LUA_WARNING_FILTERS.values():
@@ -253,7 +253,7 @@ def lua_warnings(result, command=(), *, cwd=None, prepass=False) -> None:
         # run owns these messages, including genuine repeats in the source.
         if prefix and prepass and result.returncode == 0:
             continue
-        if name == "mdz-outside-file" and not core.load_package("pdfmd_mdz.confine").first_said(clean):
+        if name in ("mdz-outside-file", "mdz-latex-held") and not core.load_package("pdfmd_mdz.confine").first_said(clean):
             continue
         level = "note" if clean.startswith("NOTE ") else "warning"
         # Citation aliases already went to stderr via pdfmd_cite.aliases.show_warnings.

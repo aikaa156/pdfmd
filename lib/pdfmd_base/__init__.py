@@ -421,7 +421,7 @@ def pandoc_run(command, *, prepass=False, **kwargs):
         env = kwargs.get("env")
         kwargs["env"] = {**(os.environ if env is None else env), "PDFMD_LUA_IDS": "1"}
     if "PDFMD_MDZ_CONFINED" in os.environ:                       # an .mdz by somebody else: a build uses its files only
-        command, kwargs["env"] = core.load_package("pdfmd_mdz.confine").command(command, kwargs.get("env") or dict(os.environ))
+        command, kwargs["env"] = core.load_package("pdfmd_mdz.confine").command(command, kwargs.get("env") or dict(os.environ), kwargs.get("cwd"))
     header = next((index for index in range(len(command) - 1, 0, -1)
                    if command[index - 1] == "-V" and isinstance(command[index], str)
                    and command[index].startswith("pdfmd-header-files=")), None)

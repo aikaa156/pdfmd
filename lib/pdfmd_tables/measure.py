@@ -254,10 +254,13 @@ def prepare(command: list[str], engine: str, sources: list[Path], metadata: list
             if cached:
                 result_event("cache_hit", "table-widths")
             if data is None:
+                confine = core.load_package("pdfmd_mdz.confine") if "PDFMD_MDZ_CONFINED" in os.environ else None
                 if engine == "typst":
                     root = [] if any(item == "--root" or item.startswith("--root=") for item in options) else ["--root", str(document.anchor)]
                     compile_command = [executable, "query", *options, *root, str(source), "<pdfmd-measure>", "--field", "value"]
                 elif engine == "tectonic":
+                    if confine is not None and confine.confined().get("latex") is not True:
+                        confine.searches_nothing_else([executable], cwd)
                     compile_command = [executable, *options, "--outfmt=xdv", "--keep-logs", "--keep-intermediates", "--outdir", str(scratch), str(source)]
                 else:
                     # By a relative name in the scratch folder, as Pandoc runs its engine: a path on the command line is
@@ -267,6 +270,8 @@ def prepare(command: list[str], engine: str, sources: list[Path], metadata: list
                     tex_env = dict(env if env is not None else os.environ)
                     folders = dict.fromkeys([str(cwd), *(str(item.parent) for item in sources)])
                     tex_env["TEXINPUTS"] = os.pathsep.join(folders) + os.pathsep + tex_env.get("TEXINPUTS", "")
+                    if confine is not None:             # of somebody else's .mdz TeX finds the pictures alone
+                        tex_env = confine.engine_environment(tex_env, scratch / "measure.pdf", source, scratch)
                 if engine in ("typst", "tectonic"):
                     result = run(compile_command, cwd, env, verbose)
                 else:

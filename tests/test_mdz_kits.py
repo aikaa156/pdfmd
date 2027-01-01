@@ -219,15 +219,15 @@ class ForTheReader(KitBase):
 
     def test_the_filters_of_a_packed_kit_are_listed_in_the_question(self):
         self.person("reader")
-        self.assertEqual(self.code(), ["pdfmd/kits/demo/demo.lua"])
+        self.assertEqual(self.code(), ["pdfmd/kits/demo/demo.lua", "pdfmd/kits/demo/demo.kit"])          # its LaTeX waits with its filter
 
     def test_a_kit_that_the_reader_has_is_not_asked_about(self):
         self.make_kit(self.theirs / "demo", "demo", "2.0", "OWN")
         self.person("reader", self.theirs)
         self.assertEqual(self.code(), [])
-        self.assertEqual([item.path for item in trust.inspect_code(*self.opened(), "report.md", everything=True)], ["pdfmd/kits/demo/demo.lua"])
+        self.assertEqual([item.path for item in trust.inspect_code(*self.opened(), "report.md", everything=True)], ["pdfmd/kits/demo/demo.lua", "pdfmd/kits/demo/demo.kit"])
         self.person("reader", self.theirs, **{"mdz-kits": "packed"})
-        self.assertEqual(self.code(), ["pdfmd/kits/demo/demo.lua"])
+        self.assertEqual(self.code(), ["pdfmd/kits/demo/demo.lua", "pdfmd/kits/demo/demo.kit"])          # its LaTeX waits with its filter
 
     @PANDOC
     def test_without_the_kit_the_packed_one_is_used_and_its_filter_waits_for_the_reader(self):
@@ -292,7 +292,7 @@ class ForTheReader(KitBase):
         self.person("reader")
         place = self.root / "studio"
         made = workspace.open_archive(self.archive, place)
-        self.assertEqual((made.code_state(), [item.path for item in made.code()]), ("held", ["pdfmd/kits/demo/demo.lua"]))
+        self.assertEqual((made.code_state(), [item.path for item in made.code()]), ("held", ["pdfmd/kits/demo/demo.lua", "pdfmd/kits/demo/demo.kit"]))
         made.enter()
         found = pdfmd.find_kit("demo", made.folder)
         self.assertEqual((found.source, found.path), ("the .mdz", made.root / "kits" / "demo" / "demo.kit"))
@@ -322,7 +322,7 @@ class ForTheReader(KitBase):
         self.person("reader")                                       # the kit is not installed any more, so the packed one would run
         last = workspace.open_archive(self.archive, place)
         self.addCleanup(last.unlock)
-        self.assertEqual((last.code_state(), [item.path for item in last.waiting()]), ("held", ["pdfmd/kits/demo/demo.lua", "report.lua"]))
+        self.assertEqual((last.code_state(), [item.path for item in last.waiting()]), ("held", ["pdfmd/kits/demo/demo.lua", "report.lua", "pdfmd/kits/demo/demo.kit"]))
 
     def test_a_copy_of_an_opened_archive_keeps_the_kit(self):
         self.person("reader")

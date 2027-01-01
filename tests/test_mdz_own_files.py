@@ -65,6 +65,13 @@ class OwnFiles(unittest.TestCase):
             text += base64.b64decode(packed).decode("utf-8", "replace")
         return text, said
 
+    def allow(self, path: Path) -> None:
+        """What a yes for good does: the code and the LaTeX of this archive may run, and it still has only its own files."""
+        script = ("import sys; from pathlib import Path; sys.path[:0] = [sys.argv[1]]; import pdfmd; from pdfmd_mdz import container, manifest, trust; path = Path(sys.argv[2]); "
+                  "found = container.read(path, container.Limits()); said = manifest.parse(container.read_file(found, manifest.NAME)) if found.find(manifest.NAME) else manifest.Manifest(); "
+                  "items = trust.inspect_code(found, said, ''); assert items; trust.remember_trust(path, trust.code_digest(items), trust.archive_digest(path), [item.path for item in items])")
+        subprocess.run([sys.executable, "-c", script, str(ROOT), str(path)], env={**self.env, "PYTHONDONTWRITEBYTECODE": "1"}, check=True)
+
     def assertOwn(self, made: str, said: str, what: str) -> None:
         self.assertNotIn("FARTEXT", made, what)
         self.assertNotIn(base64.b64encode(PICTURE).decode().rstrip("=")[:80], made, what)
@@ -148,12 +155,16 @@ class OwnFiles(unittest.TestCase):
             packed.writestr("docs/index.md", "![x](../p/in.png)\n\n\\includegraphics{../p/in.png}\n\n\\input{../t.tex}\n")
             packed.writestr("p/in.png", OWN)
             packed.writestr("t.tex", "Nearby\n")
-        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(path), "--entry", "docs/index.md", "--pdf-engine=pdflatex", "-o", str(self.root / "o.pdf")],
-                              env=self.env, cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertNotIn("left out", done.stdout + done.stderr)
+        for asked in ("waits", "allowed"):
+            with self.subTest(asked):
+                done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(path), "--entry", "docs/index.md", "--pdf-engine=pdflatex", "-o", str(self.root / "o.pdf")],
+                                      env=self.env, cwd=self.root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(re.findall(r"raw LaTeX (.*?): left out", done.stdout + done.stderr), ["\\input{../t.tex}"] if asked == "waits" else [])
+                self.assertNotIn("is not in the .mdz", done.stdout + done.stderr)
+                self.allow(path)
 
-    def pdf(self, body: str, engine: str, options: str = "") -> tuple[subprocess.CompletedProcess, str]:
+    def pdf(self, body: str, engine: str, options: str = "", allowed: bool = False) -> tuple[subprocess.CompletedProcess, str]:
         """A PDF of an archive whose text keeps LaTeX's files in the cache, which lies in a folder with a dot before its name as `~/.cache` does."""
         path, out = self.root / "x.mdz", self.root / "o.pdf"
         out.unlink(missing_ok=True)
@@ -161,6 +172,8 @@ class OwnFiles(unittest.TestCase):
             packed.writestr("index.md", f"---\npdfmd-options: {{cache: {{aux: true}}, pdf-engine: {engine}{options}}}\n---\n\n{body}\n")
             packed.writestr("t.tex", "Nearby\n")
             packed.writestr("in.png", OWN)
+        if allowed:
+            self.allow(path)
         done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(path), "-o", str(out)], env={**self.env, "XDG_CACHE_HOME": str(self.root / ".k")}, cwd=self.root,
                               capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
         text = subprocess.run(["pdftotext", str(out), "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout if out.is_file() else ""
@@ -174,7 +187,7 @@ class OwnFiles(unittest.TestCase):
         for engine in ("pdflatex", "lualatex"):
             for run in ("first", "again"):
                 with self.subTest(engine=engine, run=run):
-                    done, text = self.pdf("Hello\n\n![x](in.png)\n\n\\input{t.tex}", engine)
+                    done, text = self.pdf("Hello\n\n![x](in.png)\n\n\\input{t.tex}", engine, allowed=True)
                     self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                     self.assertIn("Nearby", text)
                     self.assertNotIn("left out", done.stdout + done.stderr)
@@ -218,7 +231,7 @@ class OwnFiles(unittest.TestCase):
                 self.assertNotIn("FARTEXT", made, said)
         for kind, options in (("article", ", kit: labkit"), ("beamer", ", kit: labkit, presentation: true")):
             with self.subTest(kind=kind):
-                done, text = self.pdf("\\kitwords{} A [@s].", "pdflatex", options)
+                done, text = self.pdf("\\kitwords{} A [@s].", "pdflatex", options, allowed=True)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("KITWORDS", text)
 
@@ -251,7 +264,7 @@ class Rule(unittest.TestCase):
         for text in ("/r/askscience", "A / B", "1/2", "and/or", "// a remark", "see ../a for more"):
             self.assertFalse(self.places.outside(text), text)
 
-    PAGES = {'<a href="/x/y">a</a>': False, '<img src="a.png" alt="x = 1">': False, "<p style='color:red'>": False, '<img alt="<a " src=/x/y.png>': True, "<use xlink:href='/x/y.svg#a'/>": True,
+    PAGES = {'<a href="/x/y">a</a>': False, '<a rel="nofollow" href="/x/y">a</a>': False, '<a rel="attachment" href="/x/y">a</a>': True, '<a rel=\'a Attach&#109;ent\' href=/x/y>': True, '<img src="a.png" alt="x = 1">': False, "<p style='color:red'>": False, '<img alt="<a " src=/x/y.png>': True, "<use xlink:href='/x/y.svg#a'/>": True,
              '<p style="background:url(/x/y.png)">': True, '<video poster="a.png" src="/x/y.mp4">': True, '<img srcset="a.png 1x, /x/y.png 2x">': True}
     TEX = {"\\tikzset{/tikz/thick}": False, "\\foreach \\x/\\y in {1/2,3/4}{}": False, "\\input{a}\\includegraphics[width=\\linewidth]{b.png}": False, "\\input{/x/y}": True,
            "\\input /x/y ": True, "\\graphicspath{{/x/y/}}": True, "\\input{../../../../a}": True}

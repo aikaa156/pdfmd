@@ -1,19 +1,25 @@
 // An opened .mdz (pdfmd --serve FILE.mdz): the line over the window, and when the archive is written. It draws nothing itself: app.js shows `bar()`.
 //   start({ state (project().mdz), api, ask(title, body, [[word, label]]), toast(text), draw(), allowed("editing" | "code" | "first"), saveTexts() (true: every
-//   open text is in the folder), files(list) (the body of the question about code) })
-// Two permissions, asked for apart: to edit, and to run the code that came in the file. The server keeps both; this only asks. A text that is saved by itself
+//   open text is in the folder), files(list, means) (the body of the question about code and LaTeX) })
+// Two permissions, asked for apart: to edit, and to use the code and the LaTeX that came in the file (one question for both). The server keeps both; this only asks. A text that is saved by itself
 // goes into the working folder; the .mdz is written by Save and by closing alone.
 window.AppMdz = { start(o) {
   "use strict";
   let now = o.state, note = null, without = false, saving = null, written = 0, orders = 0, looked = !now.recovered, outsideSeen = false;
   const KEEP = [["keep", "Keep Them"], ["remove", "Leave Them Out"], ["regular", "Make Text Files of Them"]];
-  const ANSWERS = [["without", "Do Not Run It"], ["once", "Run It While Open"], ["always", "Always Run It for This File"]];
+  const ANSWERS = [["without", "Leave It Out"], ["once", "Allow While Open"], ["always", "Always Allow for This File"]];
   const held = () => now.code.state === "held", dirty = () => now.changed === "text" || now.gone && !now.protected;
   function take(state) { now = state; if (!now.outside) outsideSeen = false; o.draw(); }
   // What changes the archive's state at the server. A question that was under way meanwhile may bring the state from before, also after this answer.
   async function order(call) { orders++; try { return await call; } finally { orders++; } }
   const sorry = e => (e.status ? e.message.replace(/\.$/, "") : `${now.file} was not saved: pdfmd's server does not answer`);
 
+  // what a yes lets in: pdfmd_mdz/trust.py says the same at the terminal
+  function means(files) {
+    const latex = files.some(f => f.kind === "latex"), code = files.some(f => f.kind !== "latex");
+    return [code && "Code can do whatever you can do on this computer.", latex && "LaTeX can read any of your files and put it into the result. Until you allow it, the document shows where it was left out."].filter(Boolean).join(" ");
+  }
+  const what = files => files.every(f => f.kind === "latex") ? "LaTeX" : files.some(f => f.kind === "latex") ? "Code and LaTeX" : "Code";
   // names of files for a sentence, those of a kit that came along counted together
   function inShort(paths) {
     const kits = new Map(), plain = paths.filter(p => { const kit = /^pdfmd\/kits\/([^/]+)\//.exec(p)?.[1]; if (kit) kits.set(kit, (kits.get(kit) || 0) + 1); return !kit; });
@@ -28,14 +34,14 @@ window.AppMdz = { start(o) {
     if (now.gone) return { kind: "gone", says: `${file} is not on the disk any more: it was moved, renamed or deleted.`, buttons: [["Write It Again", save]] };
     if (!looked && dirty()) return { kind: "recovered", says: `Your changes from last time are here. They are not in ${file} yet.`, buttons: [["Save Now", save], ["Got It", seen(() => { looked = true; })]] };
     if (now.outside && !outsideSeen) return { kind: "outside", says: `Another program changed ${file} since you opened it. Save puts your version beside it, as a second file.`, buttons: [["Got It", seen(() => { outsideSeen = true; })]] };
-    if (held()) return { kind: "code", says: `Code that came in ${file} is not run: ${inShort(now.code.files.map(f => f.path))}`, buttons: [["Decide…", decide]] };
+    if (held()) return { kind: "code", says: `${what(now.code.files)} that came in ${file} is left out: ${inShort([...new Set(now.code.files.map(f => f.path))])}`, buttons: [["Decide…", decide]] };
     return null;
   }
   async function edit() {
     try { take(await order(o.api.allowMdz({ editing: true }))); o.allowed("editing"); } catch (e) { o.toast(e.message); }
   }
   async function decide() {
-    const shown = now.code.shown, said = await o.ask(`Run the code that came in ${now.file}?`, o.files(now.code.files), ANSWERS);
+    const shown = now.code.shown, said = await o.ask(`Allow the ${what(now.code.files).replace(/^C/, "c")} that came in ${now.file}?`, o.files(now.code.files, means(now.code.files)), ANSWERS);
     if (said === "without") without = true;
     else if (said) try { take(await order(o.api.allowMdz({ code: said, shown }))); o.allowed("code"); } catch (e) {
       o.toast(e.message);

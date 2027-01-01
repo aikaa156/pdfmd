@@ -222,6 +222,10 @@ def template_args(writer: str, command: list[str], directory: Path | None = None
         folder = core.cache_root() / "typst"
         if custom is not None:
             template, origin = template_source(custom, directory, command, check_path=check)
+            if "PDFMD_MDZ_CONFINED" in os.environ:
+                confine = core.load_package("pdfmd_mdz.confine")
+                if confine.latex_waits() and confine.of_archive(Path(origin)):
+                    return []                       # a copy of it would pass for pdfmd's own; the template itself is left out and named there
         if os.name == "nt":
             folder = staged or local_folder(folder)
         folder.mkdir(parents=True, exist_ok=True)

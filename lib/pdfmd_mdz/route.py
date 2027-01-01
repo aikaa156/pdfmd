@@ -126,6 +126,8 @@ def refusal(path: Path, error: MdzError) -> int:
     advice = ""
     if error.code in ("ERR_ENTRYPOINT_UNRESOLVED", "ERR_ENTRYPOINT_MISSING", "ERR_ENTRYPOINT_INVALID") and error.candidates:
         advice = ". --entry NAME opens one: " + ", ".join(error.candidates)
+    elif "--trust-embedded" in str(error):
+        pass                                        # it says what to do itself
     elif error.code in ("ERR_ENTRYPOINT_INVALID", "ERR_MODE_UNSUPPORTED", "ERR_VERSION_UNSUPPORTED", "ERR_MANIFEST_INVALID"):
         advice = ". --mdz-lenient reads it as if it had no manifest"
     elif error.code in ("ERR_PATH_INVALID", "ERR_DUPLICATE_PATH", "ERR_PATH_CONFLICT"):
@@ -377,6 +379,9 @@ def route(args) -> int | None:
         trust_allowed = decision.allowed
         if Path(entry).suffix.casefold() == ".qmd" and not trust_allowed:
             raise MdzError("ERR_ENTRYPOINT_INVALID", f"{entry} is a Quarto file, whose code would run. Read it first (--unpack), then add --trust-embedded")
+        foreign = decision.reason != "flag" and is_foreign(path)[0]
+        if Path(entry).suffix.casefold() in (".tex", ".ltx") and foreign and not trust_allowed and checking() is None:
+            raise MdzError("ERR_ENTRYPOINT_INVALID", f"{entry} is a LaTeX document, which can read files of this computer. Read it first (--unpack), then add --trust-embedded")
         tell(path, found, manifest)
         scratch = Path(mkdtemp(prefix="pdfmd-mdz-")).resolve()
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
@@ -403,7 +408,7 @@ def route(args) -> int | None:
                 os.environ[FOREIGN] = str(scratch)  # what this run packs again is still somebody else's
                 if shown is not None:
                     allow_only(scratch, shown)      # what the question did not show stays held, and so does an archive that changed since
-        begin(scratch, folder, decision.reason != "flag" and is_foreign(path)[0])
+        begin(scratch, folder, foreign, latex=trust_allowed)
         kits.enter(layout.kits_dir)
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)

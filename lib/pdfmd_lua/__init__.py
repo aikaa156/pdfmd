@@ -11,9 +11,9 @@ from pathlib import Path
 FILTERS = Path(__file__).resolve().parent
 
 
-def path(name: str) -> Path | None:
+def path(name: str, ending: str = ".lua") -> Path | None:
     """The file of filter `name` (`table_width`), or None when it is not there."""
-    candidate = FILTERS / f"{name}.lua"
+    candidate = FILTERS / f"{name}{ending}"
     return candidate if candidate.is_file() else None
 
 

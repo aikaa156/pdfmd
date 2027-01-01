@@ -15,6 +15,7 @@ Moved out of `pdfmd.py` unchanged (v3.33.22). `core` is the `pdfmd` module, boun
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from pathlib import Path
 
@@ -333,17 +334,20 @@ def kit_header_settle(document: Path, kits: list, places: list[tuple[Path, str, 
         own = tuple(mode.options) if mode else ()
         foreign = frozenset(option for other in kit.modes.values() if other is not mode for option in other.options) - frozenset(own)
         lines = [*kit.latex, *(mode.latex if mode else ())]
+        waits = False
+        if "PDFMD_MDZ_CONFINED" in os.environ:                 # an .mdz by somebody else: the LaTeX of a kit that came in it waits for the reader's word
+            lines, waits = core.load_package("pdfmd_mdz.confine").kit_lines(kit.folder, kit.name, lines)
         label = f"{kit.name}" + (f" {kit.version}" if kit.version else "") + (f" (mode {mode.name})" if mode else "")
         sources = [preamble.Source(name, text, explicit) for text, (_, name, explicit) in zip(texts, places)]
         try:
-            result = preamble.resolve(label, kit.package, own, foreign, preamble.kit_inputs(lines), sources,
+            result = preamble.resolve(label, None if waits else kit.package, own, foreign, preamble.kit_inputs(lines), sources,
                                       annotate=annotate)
         except preamble.PreambleClash as error:
             raise UsageError(f"{document.name}: {error}")
         texts = result.texts
         events += result.events
         blocks.append("\n".join([f"% pdfmd: kit {label}; written by pdfmd, edit the kit, not this file",
-                                *([preamble.package_line(kit.package, result.options)] if kit.package else []), *lines]))
+                                *([preamble.package_line(kit.package, result.options)] if kit.package and not waits else []), *lines]))
     return "\n".join(blocks) + "\n", texts, events
 
 

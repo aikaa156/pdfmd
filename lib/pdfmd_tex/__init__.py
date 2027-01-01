@@ -437,8 +437,8 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
 
     if "PDFMD_MDZ_CONFINED" in os.environ:                     # an .mdz by somebody else: TeX reads its files only
         confine = core.load_package("pdfmd_mdz.confine")
-        if confine.refused(tex_path):
-            return False, f"{tex_path.name} names a file that is not in the .mdz. {confine.ADVICE}"
+        if why := confine.refused(tex_path):
+            return False, why
         env = confine.engine_environment(env, output_dir, tex_path, work_dir)
     engine_env = core.load_package("pdfmd_tex.repair").engine_env(engine, env)          # TeX self-repair (v3.33.219)
     cmd = latex_engine_command(engine, tex_path, output_dir,

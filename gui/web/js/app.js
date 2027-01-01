@@ -486,8 +486,8 @@
   function openArchive(state) {
     S.mdz = state ? AppMdz.start({ state, api, ask, toast, draw: showArchive,
       saveTexts: async () => { const f = file(); if (f && !f.view && !await saveText(S.cur, f)) return false; await saveAll(); await saveMarks(); return !anyDirty() && !S.tabs.some(p => S.files[p]?.lost || unsavedMarks(p)); },
-      files: list => el("div", {}, "A build can run it, and it can do whatever you can do on this computer. Let it run only when you trust who sent the file.",
-        el("div", { className: "codeFiles" }, list.map(f => el("details", {}, el("summary", {}, f.path), el("pre", {}, f.preview))))),
+      files: (list, means) => el("div", {}, means + " Allow it only when you trust who sent the file.",
+        el("div", { className: "codeFiles" }, list.map(f => el("details", {}, el("summary", {}, (f.kind === "latex" ? "LaTeX in " : "") + f.path), el("pre", {}, f.preview))))),
       allowed: async what => {
         S.editor.setReadOnly?.(S.mdz.readOnly());
         if (what !== "editing") { S.project = await api.project().catch(() => S.project); renderSide(); }          // files that a program runs by itself are in the folder only now; or the save named another first file
