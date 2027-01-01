@@ -1,5 +1,16 @@
 # Changelog — pdfmd.py
 
+## v3.36.150b — 2027-01-01 — Colophon 0.7.51
+
+Pre-edit state: commit `77bc7d53`.
+
+**The demo page starts again** (after pull requests 60 to 72).
+
+Opened from disk, the page reads its words from `fixtures/fixtures.js`, which
+had none of those for the PDF table, the colour picker and the tool options.
+It stopped at the first colour. The file is made again from the word tables,
+and a test now compares all of them and no longer only those of Find.
+
 ## v3.36.150a — 2027-01-01
 
 Pre-edit state: commit `d82b958b`.

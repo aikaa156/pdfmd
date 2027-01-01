@@ -1012,6 +1012,8 @@ class FindBar(unittest.TestCase):
         fixtures_text = (WEB / "fixtures" / "fixtures.js").read_text(encoding="utf-8")
         fixtures = json.loads(fixtures_text[fixtures_text.index("{"):-2])
         self.assertEqual(fixtures["words"]["en"]["find"], find_words, "run python3 gui/web/tools/sync_syntax_fixture.py")
+        words = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (WEB / "words").glob("*.json")}
+        self.assertEqual(fixtures["words"], words, "the demo page stops at a word it lacks: run python3 gui/web/tools/sync_syntax_fixture.py")
 
     @unittest.skipUnless(NODE, "needs node")
     def test_findbar_behaviour_ticks_5000_kazakh_and_long_failing_regex(self):
