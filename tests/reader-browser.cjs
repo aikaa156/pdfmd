@@ -23,6 +23,60 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(process.argv.includes('--pipette')){
+  const canvas=page.locator('.pdfPage canvas').first();
+  await canvas.waitFor();
+  const r=await canvas.boundingBox();
+  const x=Math.round(r.x+r.width/2), y=Math.round(r.y+100);
+  const pen=page.locator('button[title="Pen"]');
+  await pen.click({button:'right'});
+  const code=page.getByLabel('Pen colour',{exact:true});
+  await code.fill('7a3cc8');
+  await page.getByLabel('Pen opacity',{exact:true}).fill('40');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(x-50,y);await page.mouse.down();await page.mouse.move(x+50,y,{steps:10});await page.mouse.up();
+  await page.waitForFunction(()=>window.appDirty());
+  await page.locator('.readerQuick .dot[aria-pressed=true]').click();
+  await code.fill('c62233');
+  await page.getByRole('button',{name:'Choose colour',exact:true}).click();
+  const pip=page.locator('.clr button[title^="Pipette"]');
+  assert.ok(await pip.isVisible(),'The picker offers the pipette');
+  await pip.click();
+  await page.mouse.move(x,y);
+  await page.locator('.ctag small').waitFor();
+  const hint=await page.locator('.chint').boundingBox();
+  const toolbar=await page.locator('.pdfBar').boundingBox();
+  assert.ok(hint.y>=toolbar.y+toolbar.height,'The hint clears the toolbar');
+  assert.ok(await page.locator('.cglass canvas').evaluate(c=>{
+    const rgb=c.getContext('2d').getImageData(22,49,1,1).data;
+    return rgb[0]===122&&rgb[1]===60&&rgb[2]===200;
+  }),'The magnifier follows the stroke across neighbouring pixels');
+  assert.match(await page.locator('.ctag').innerText(),/7A3CC8/i);
+  await page.mouse.click(x,y);
+  assert.equal(await code.inputValue(),'7A3CC8');
+  await pip.click();await page.keyboard.press('Escape');
+  assert.equal(await code.inputValue(),'7A3CC8');
+  await page.evaluate(()=>{window.EyeDropper=class {async open(){return {sRGBHex:'#20ad58'}}}});
+  await pip.click();
+  await page.getByRole('button',{name:'Whole screen'}).click();
+  assert.equal(await code.inputValue(),'20AD58');
+  await page.evaluate(()=>{window.EyeDropper=class {async open(){throw new DOMException('Cancelled','AbortError')}}});
+  await pip.click();
+  await page.getByRole('button',{name:'Whole screen'}).click();
+  assert.equal(await code.inputValue(),'20AD58');
+  await page.evaluate(()=>{delete window.EyeDropper});
+  await page.emulateMedia({colorScheme:'dark'});
+  await pip.click();
+  assert.equal(await page.getByRole('button',{name:'Whole screen'}).count(),0);
+  await page.mouse.move(x,y+20);
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Enter');
+  assert.equal(await code.inputValue(),'FFFFFF');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.evaluate(()=>window.appDirty()),false,'Sampling must never draw');
+  return;
+}
 if(process.argv.includes('--colour')){
   await page.locator('.pdfPage canvas').first().waitFor();
   assert.ok(await page.evaluate(()=>!!window.AppColour),'The shared picker is available');
@@ -599,4 +653,4 @@ if(!layout){
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>process.argv.includes("--pages") || process.argv.includes("--colour") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>process.argv.includes("--pages") || process.argv.includes("--colour") || process.argv.includes("--pipette") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})

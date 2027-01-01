@@ -560,6 +560,25 @@
     showBar(); const ready = start();
     return {
       box, ready, dirty, save, copy, sheets, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
+      sample(x, y) {
+        const p = [...near].find(p => {
+          const rect = p.box.getBoundingClientRect();
+          return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+        });
+        if (!p) return null;
+        if (!p.canvas || !p.view) { draw(p); return null; }
+        const rect = p.canvas.getBoundingClientRect();
+        const at = point(p, { clientX: x, clientY: y });
+        const marks = there(p).reverse().filter(m => m.color);
+        const ink = (pt, radius) => marks.find(m => root.AppMarks.touches(m, pt, pt, radius))?.color;
+        const centre = p.view.convertToViewportPoint(...at);
+        const pixel = (dx, dy) => marks.length ? ink(p.view.convertToPdfPoint(
+          centre[0] + dx * p.view.width / p.canvas.width,
+          centre[1] + dy * p.view.height / p.canvas.height), 0) : null;
+        return { canvas: p.canvas, mark: ink(at, p.view.width / rect.width), pixel,
+          x: Math.floor((x - rect.left) * p.canvas.width / rect.width),
+          y: Math.floor((y - rect.top) * p.canvas.height / rect.height) };
+      },
       pageLabels: () => doc?.getPageLabels(),
       outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
