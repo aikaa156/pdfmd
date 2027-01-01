@@ -48,7 +48,7 @@ def inspect(source):
     return len(reader.pages), warnings
 
 
-def compose(pages, sources=None, *, labels=None, hide=False):
+def compose(pages, sources=None, *, labels=None, hide=False, attachments=None):
     """Return bytes without ever opening the input files for writing."""
     files, blanks = {}, {}
     for index, (path, number, turn) in enumerate(pages):
@@ -122,6 +122,8 @@ def compose(pages, sources=None, *, labels=None, hide=False):
         if labels and labels[index]:
             label = labels[index]
         writer.set_page_label(index, index, prefix=label)
+    for name, content in (attachments or {}).items():
+        writer.add_attachment(name, content)
     if hide:
         writer.metadata = None
     _bookmarks(writer, bookmarks)

@@ -133,3 +133,13 @@ details.undo();
 assert.ok(details.pages().every(p=>!p.hide));
 details.undo();
 assert.equal(details.changes().length,0);
+
+const embedded=table();
+embedded.add('source',3);
+embedded.attach({'notes.txt':'TQ=='});
+assert.equal(embedded.changes().length,1);
+embedded.cut(0,1);
+assert.deepEqual(embedded.attachments(embedded.trays[0]),{'notes.txt':'TQ=='});
+assert.deepEqual(embedded.attachments(embedded.trays[1]),{});
+embedded.undo();embedded.undo();
+assert.equal(embedded.changes().length,0);

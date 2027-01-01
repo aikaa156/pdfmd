@@ -32,7 +32,7 @@
         return part;
       });
     }
-    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide]));
+    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide, p.attachmentId]));
     function roman(n) {
       let text = "";
       for (const [value, digit] of [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],
@@ -124,6 +124,20 @@
           return rest;
         }));
       },
+      attachments(row) {
+        const files = new Map();
+        for (const p of row) for (const [name, data] of Object.entries(p.files || {})) {
+          let leaf = name, i = 2;
+          while (files.has(leaf)) leaf = i++ + "-" + name;
+          files.set(leaf, data);
+        }
+        return Object.fromEntries(files);
+      },
+      attach(files) {
+        applyToTrays((p, i) => i ? p : {
+          ...p, files: t.attachments([p, { files }]), attachmentId: ++sequence
+        });
+      },
       labels(front, prefix) {
         applyToTrays((p, i) => ({ ...p, label: i < front ? roman(i + 1) : prefix + (i - front + 1) }));
       },
@@ -132,13 +146,13 @@
         change(t.trays.map(row => {
           const at = row.findLastIndex(chosen);
           if (at < 0) return row;
-          const blank = { ...row[at], blank: true, id: ++sequence };
+          const blank = { ...row[at], blank: true, id: ++sequence, files: undefined, attachmentId: undefined };
           return [...row.slice(0, at + 1), blank, ...row.slice(at + 1)];
         }));
       },
       copy() {
         change(t.trays.map(row => {
-          const copies = row.filter(chosen).map(p => ({ ...p, id: ++sequence }));
+          const copies = row.filter(chosen).map(p => ({ ...p, id: ++sequence, files: undefined, attachmentId: undefined }));
           if (!copies.length) return row;
           const at = row.findLastIndex(chosen) + 1;
           return [...row.slice(0, at), ...copies, ...row.slice(at)];
@@ -284,6 +298,7 @@
       const details = { view, model, docs, words, el, button, draw, cancel: w.cancel };
       group(words.inside, [
         [words.labels, "i", () => trayDetails(false, details), model.trays.length],
+        [words.attach, "⌕", () => trayAttachments(details), model.trays.length],
         [words.details, "ⓘ", () => trayDetails(true, details), model.trays.length]
       ]);
       if (!list.length) return;
@@ -445,6 +460,8 @@
           title.append(el("strong", "", label));
         }
         title.append(el("small", "", label(row)));
+        const names = Object.keys(model.attachments(row));
+        if (names.length) title.append(el("small", "ptNames", names.join(", ")));
         if (row.some(p => p.hide)) title.append(el("small", "", words.hidden));
         if (result) title.append(el("small", "ptSaved", words.saved));
         const strip = el("div", "ptStrip");
@@ -542,7 +559,7 @@
         options.finish();
         const chapters = changed.map(row => model.chapter(row) ?? null);
         const optionsByTray = changed.map(row => ({
-          labels: row.map(p => p.label || null), hide: row.some(p => p.hide)
+          labels: row.map(p => p.label || null), hide: row.some(p => p.hide), attachments: model.attachments(row)
         }));
         const request = { trays, chapters, options: optionsByTray };
         const plan = await api.trays(request);

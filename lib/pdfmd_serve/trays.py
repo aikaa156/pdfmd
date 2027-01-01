@@ -1,5 +1,7 @@
 """Plan a set of PDF trays, then write new files beside the originals."""
 
+import base64
+import binascii
 from collections import Counter
 import hashlib
 from io import BytesIO
@@ -34,10 +36,24 @@ def arrange(studio, body):
     options = body.get("options", [{} for _ in trays])
     if not isinstance(options, list) or len(options) != len(trays):
         raise ApiError(400, "options", "Expected one set of options per tray.")
+    decoded = []
     for option, tray in zip(options, trays):
-        if (not isinstance(option, dict) or option.keys() - {"labels", "hide"}
+        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments"}
                 or type(option.get("hide", False)) is not bool):
             raise ApiError(400, "options", "Choose PDF options.")
+        payload = option.get("attachments", {})
+        if not isinstance(payload, dict):
+            raise ApiError(400, "attachments", "Expected named files.")
+        files = {}
+        for name, content in payload.items():
+            if (not isinstance(name, str) or not name.strip(" .") or re.search(r"[\\/:\x00-\x1f]", name)
+                    or not isinstance(content, str)):
+                raise ApiError(400, "attachments", "Expected a filename without a path.")
+            try:
+                files[name] = base64.b64decode(content, validate=True)
+            except (ValueError, binascii.Error):
+                raise ApiError(400, "attachments", "Expected file contents.") from None
+        decoded.append(dict(option, attachments=files))
         if "labels" in option:
             labels = option["labels"]
             if (not isinstance(labels, list) or len(labels) != len(tray)
@@ -79,7 +95,7 @@ def arrange(studio, body):
 
     # Prepare every tray from the inspected bytes before publishing any of them.
     try:
-        documents = [compose(pages, sources, **option) for pages, option in zip(planned, options)]
+        documents = [compose(pages, sources, **option) for pages, option in zip(planned, decoded)]
     except (PyPdfError, ValueError, TypeError, IndexError, KeyError, RecursionError):
         raise ApiError(400, "pdf", "These PDF pages could not be combined.") from None
     outputs, receipts = [], []

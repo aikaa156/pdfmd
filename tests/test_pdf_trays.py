@@ -43,6 +43,22 @@ class Trays(unittest.TestCase):
         self.a.write_bytes(data(document("first", "removed-statement", "last")))
         self.b.write_bytes(data(document("middle")))
 
+    def test_new_attachment_is_data_and_never_a_path(self):
+        from pdfmd_serve import Core
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        def write(items):
+            return studio.handle("POST", "/api/pdf-trays", {"trays": [[["a.pdf", 0, 0]]],
+                "options": [{"attachments": items}], "save": True})
+        for bad in [{"../a": "TQ=="}, {"x:y": ""}, {"a": "wrong"}, ["file"], {"": ""}]:
+            self.assertEqual(write(bad)[0], 400)
+        status, answer = write({"notes.txt": "TQ==", "empty.txt": ""})
+        self.assertEqual(status, 200, answer)
+        pdf = PdfReader(self.root / answer["outputs"][0])
+        self.assertEqual(pdf.attachments["notes.txt"], [b"M"])
+        self.assertEqual(pdf.attachments["empty.txt"], [b""])
+        self.assertFalse((self.root / "notes.txt").exists())
+
     def test_labels_and_removing_document_details(self):
         from pdfmd_serve import Core
         source = document("front", "start", "end")

@@ -237,6 +237,15 @@ if(process.argv.includes('--trays')){
   assert.equal(await pages.nth(1).innerText(),'1');
   await pages.nth(1).click();
   await tool('More').click();
+  await more.getByRole('button',{name:'Attachments…',exact:true}).click();
+  const attachments=table.locator('.ptAttachments');
+  await attachments.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('hello')});
+  await attachments.getByText('notes.txt',{exact:true}).waitFor();
+  await tool('Apply').click();
+  assert.ok(await table.locator('.ptNames').filter({hasText:'notes.txt'}).isVisible());
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
   await more.locator('input').fill('cop');
   await more.locator('input').press('Enter');
   assert.equal(await pages.count(),7);
@@ -301,12 +310,21 @@ import sys
 w=PdfWriter()
 for i in range(36): w.add_page(PdfReader(sys.argv[1]).pages[0])
 for i,title in enumerate(['Sea','Lake','Rivers','Shores','Ships','Dam'],1): w.add_outline_item(title,i)
+w.add_attachment('../note.txt', b'original')
 w.write(sys.argv[2])`,path.resolve('gui/web/fixtures/report.pdf'),book]);
   await table.locator('input[type=file]').setInputFiles(book);
   const fold=table.locator('.ptFold');
   await fold.waitFor();
   assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),4);
   await fold.locator('canvas').waitFor();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Attachments…',exact:true}).click();
+  const extracted=page.waitForEvent('download');
+  await attachments.locator('a[download]').first().click();
+  const note=await extracted;
+  assert.equal(note.suggestedFilename(),'note.txt');
+  assert.equal(fs.readFileSync(await note.path(),'utf8'),'original');
+  await tool('Cancel').click();
   await fold.press('Enter');
   assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),36);
   await pages.nth(3).click();
