@@ -1,6 +1,6 @@
 # Live view can check paths in a Cyrillic temporary folder on Windows
 
-Commits: `063e5334`, pending.
+Commits: `063e5334`, `5207f60f`.
 
 Lua read the helper filename in the Windows code page and passed it to
 Pandoc as UTF-8. The helper could not start. Even with the right name,
