@@ -1,6 +1,9 @@
 {
   "app": "Colophon",
   "colour": {
+    "choose": "Choose colour",
+    "addRow": "Add to row",
+    "removeRow": "Remove from row",
     "grid": "Grid",
     "exact": "Exact",
     "library": "Library",

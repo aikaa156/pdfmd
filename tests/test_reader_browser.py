@@ -41,6 +41,12 @@ class Reader(unittest.TestCase):
     def test_scans_and_locked_files_can_be_printed(self):
         self.script("reader-print.cjs")
 
+    def test_colour_calculations(self):
+        self.script("colour.cjs", browser=False)
+
+    def test_colour_picker(self):
+        self.script("reader-browser.cjs", args=("", "--colour"))
+
     def test_reader_page_menu(self):
         self.script("reader-browser.cjs", args=("", "--pages"))
 
