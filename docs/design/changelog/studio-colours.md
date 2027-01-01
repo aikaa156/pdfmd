@@ -1,6 +1,6 @@
 # Settings and Studio: the shared colour picker
 
-Commit: pending.
+Commit: 100eb548.
 
 Choose colours for the light and dark themes in Settings. The pen and
 highlighter beside a PDF in Studio can use a colour outside their row.
