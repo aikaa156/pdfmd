@@ -115,7 +115,7 @@ class BlankTests(TrustBase):
         self.assertFalse(trust.was_saved_here(copy))
         self.assertEqual(trust.is_foreign(copy), (False, "blank"))
         self.assertTrue(trust.may_edit(copy))
-        self.assertEqual(trust.is_foreign(self.pack({"manifest.json": self.MADE, "untitled.md": b""})), (False, "blank"), "made by another version of pdfmd")
+        self.assertEqual(trust.is_foreign(self.pack({"manifest.json": self.MADE, "untitled.md": b""})), (False, "blank"), "made by an older pdfmd, which did not name itself")
         with mock.patch.object(trust, "has_system_mark", return_value="com.apple.quarantine"):
             self.assertEqual(trust.is_foreign(copy), (True, "com.apple.quarantine"), "a mark always wins")
 
@@ -135,6 +135,7 @@ class BlankTests(TrustBase):
             "a title": {"manifest.json": {**made, "title": "Invoice"}, **text},
             "another entry": {"manifest.json": {**made, "entryPoint": "b.md"}, **text},
             "more of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "generated": {"a": "b"}}}, **text},
+            "another program": {"manifest.json": {**made, "producer": {"application": {"name": "another", "version": "3.0.0"}}}, **text},
             "a key of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "x": 1}}, **text},
             "a version that is no text": {"manifest.json": {**made, "pdfmd": {**ours, "pdfmdVersion": {"x": 1}}}, **text},
             "a list": {"manifest.json": b"[]", **text},

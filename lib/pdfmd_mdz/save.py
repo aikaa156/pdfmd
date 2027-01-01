@@ -33,9 +33,9 @@ from pdfmd_log import emit
 
 from .container import Archive, MdzError, contents, name_problem, open_zip, read, stored_name, unpack
 from .manifest import MARKDOWN, NAME, Manifest, dump, merge_manifest, parse
-from .route import entry_of, is_sidecar, limits, place
+from .route import entry_of, is_sidecar, limits, place, title_from_text
 from .trust import archive_digest, code_digest, inspect_code, is_foreign, is_trusted_code, record_editing, record_saved, remember_trust
-from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, is_working_file, verify_archive
+from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, is_working_file, producer, title_of, verify_archive
 
 RECORD_VERSION = 1
 RESULT_SUFFIXES = (".pdf", ".html", ".docx", ".pptx", ".epub", ".odt")      # what a build writes beside its document
@@ -744,13 +744,14 @@ def save_back(
         new_data: dict = {
             "spec": {"version": SPEC_VERSION},
             "mode": "document",
+            "producer": producer(),
         }
         if manifest_updates:
             new_data = merge_manifest(new_data, manifest_updates)
         manifest_bytes = dump(new_data)
         manifest_created = True
 
-    manifest_bytes = _with_first(manifest_bytes, output_regular, record.entry, first, manifest_created)
+    manifest_bytes = _with_title(_with_first(manifest_bytes, output_regular, record.entry, first, manifest_created), work_dir, output_regular)
     manifest_sha = _sha256(manifest_bytes)
     manifest_reason = None if manifest_unpacked else "manifest"
     new_entries[NAME] = asdict(EntryRecord(
@@ -897,6 +898,21 @@ def save_back(
         symlinks_repaired=symlinks_repaired,
         manifest_created=manifest_created,
     )
+
+
+def _with_title(manifest_bytes: bytes, work_dir: Path, files) -> bytes:
+    """A title that pdfmd took from the text goes with the text."""
+    found = parse(manifest_bytes).data
+    main = found["pdfmd"].get("main") if title_from_text(found) else None
+    if not isinstance(main, str) or main not in files or not main.lower().endswith(MARKDOWN):
+        return manifest_bytes
+    try:
+        title = title_of((work_dir / main).read_bytes().decode("utf-8-sig"), main)
+    except (OSError, UnicodeDecodeError):
+        return manifest_bytes
+    if not title or title == found["title"]:
+        return manifest_bytes
+    return dump({**found, "title": title, "pdfmd": {**found["pdfmd"], "title": title}})
 
 
 def _register(record: OpenRecord, dest: Path, digest: str) -> None:

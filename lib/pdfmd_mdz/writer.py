@@ -30,7 +30,7 @@ from pdfmd_log import emit
 from . import SUFFIX
 from .container import MdzError, open_zip, read, read_file
 from .manifest import MARKDOWN, NAME, dump, first_file, merge_manifest, parse
-from .route import limits
+from .route import limits, title_from_text
 
 SPEC_VERSION = "1.2.2"
 SKIP_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
@@ -43,6 +43,9 @@ STORED_SUFFIXES = frozenset({
 DOC_SUFFIXES = (".md", ".markdown", ".tex", ".typ", ".qmd")
 HEADING_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
 DEFAULT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+HOMEPAGE = "https://github.com/aliperdehan/pdfmd"
 
 
 def link_target_of(link: Path) -> str:
@@ -96,8 +99,33 @@ def is_working_file(name: str) -> bool:
     return _WORKING.fullmatch(name) is not None
 
 
+def producer() -> dict:
+    """What a new manifest says of the program that wrote it [5.3, 14.1]."""
+    return {"application": {"name": "pdfmd", "version": core.PDFMD_VERSION, "url": HOMEPAGE}}
+
+
+def title_of(text: str, name: str) -> str | None:
+    """A title for a text that names none: its first heading, else the file's name. None for an empty one."""
+    from pdfmd_check.lint import mask_code
+
+    front = core.LEADING_FRONT_MATTER_RE.match(text)
+    body = text[front.end():] if front else text
+    if not body.strip():
+        return None
+    visible, _ = mask_code(re.sub(r"(?s)<!--.*?-->", lambda found: re.sub(r"[^\n]", " ", found[0]), body))
+    found = re.search(r"(?m)^ {0,3}#{1,6}[ \t]+(\S.*?)[ \t]*$|^(?![ \t]*(?:[-+*>|:#]|\d+[.)][ \t]))[ \t]*(\S[^\n]*)\n(?:=+|-+)[ \t]*$", visible)
+    if found:
+        heading = body[slice(*found.span(1 if found[1] else 2))]
+        heading = re.sub(r"[ \t]+#+$|[ \t]*\{[^{}]*\}$", "", re.sub(r"[ \t]*\{[^{}]*\}$", "", heading))
+        heading = re.sub(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", heading)
+        heading = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", re.sub(r"(?<![\\\w])([*_`~]{1,3})(\S(?:.*?\S)?)\1(?!\w)", r"\2", heading)).strip()
+        if heading:
+            return heading
+    return Path(name).stem
+
+
 def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | None, dict[str, bytes]]:
-    """Existing manifest dict (from `base/manifest.json` or existing `output`), plus any TOC bytes from `output`."""
+    """Existing manifest dict (from `base/manifest.json`, the archive that ``base`` was unpacked from, or existing `output`), plus any TOC bytes from `output`."""
     archived_files: dict[str, bytes] = {}
     disk_manifest = base / NAME
     if disk_manifest.is_file():
@@ -106,6 +134,9 @@ def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | Non
             return parsed.data, archived_files
         except (MdzError, OSError):
             pass
+    opened = opened_manifest(base)
+    if opened is not None:
+        return opened, archived_files
     if output is not None and output.is_file():
         try:
             with open_zip(output) as zf:
@@ -120,6 +151,26 @@ def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | Non
         except (MdzError, OSError, zipfile.BadZipFile):
             pass
     return None, archived_files
+
+
+def opened_manifest(base: Path) -> dict | None:
+    """What manifest.json says of the archive that is unpacked in ``base``, for a run (`route`) or in Colophon (`save`): it is kept beside the folder, not in it."""
+    from .save import preserved_path_for
+
+    for folder in (base, *base.parents):
+        try:
+            if (kept := manifest_beside(folder)).is_file():
+                return parse(kept.read_bytes()).data
+            if (kept := preserved_path_for(folder)).is_file():
+                with open_zip(kept) as held:
+                    return parse(held.read(NAME)).data if NAME in held.namelist() else None
+        except (MdzError, OSError, zipfile.BadZipFile):
+            return None
+    return None
+
+
+def manifest_beside(folder: Path) -> Path:
+    return folder.parent / f".{folder.name}.mdz-manifest.json"
 
 
 def _recorded_pages(manifest: dict | None) -> dict:
@@ -814,6 +865,7 @@ def write_mdz(
         "spec": {"version": SPEC_VERSION},
         "mode": existing_manifest.get("mode", "document") if isinstance(existing_manifest, dict) and existing_manifest.get("mode") in ("document", "project") else "document",
         "entryPoint": entry_point,
+        "producer": producer(),
         "pdfmd": pdfmd_block,
     }
     if isinstance(meta.get("title"), str) and meta["title"].strip():
@@ -839,10 +891,20 @@ def write_mdz(
     if pandoc_block:
         updates["pandoc"] = pandoc_block
 
+    earlier = {key: value for key, value in existing_manifest.items() if key != "producer"} if isinstance(existing_manifest, dict) else {}
+    if title_from_text(earlier):
+        del earlier["title"]
+    if "title" not in updates and not earlier.get("title") and main_arc.lower().endswith(MARKDOWN) and main_arc in archive_entries:
+        if title := title_of(archive_entries[main_arc][0].decode("utf-8-sig", errors="replace"), main_arc):
+            updates["title"] = pdfmd_block["title"] = title         # said twice, for `title_from_text()`
+
     if isinstance(existing_manifest, dict):
-        manifest_data = merge_manifest(existing_manifest, updates)
+        manifest_data = merge_manifest(earlier, updates)
+        cover = manifest_data.get("cover")
+        if isinstance(cover, str) and cover.removeprefix("./") not in archive_entries:
+            del manifest_data["cover"]          # its file does not go into this copy
         # Replace freshly computed collections inside pdfmd rather than keeping stale deleted entries.
-        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix"):
+        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix", "title"):
             if key in pdfmd_block:
                 manifest_data["pdfmd"][key] = pdfmd_block[key]
             else:

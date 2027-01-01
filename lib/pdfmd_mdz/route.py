@@ -178,11 +178,17 @@ def write_out(found: Archive, folder: Path) -> None:
         emit("warning", "mdz-not-unpacked", f"WARN  {core.display_path(found.path)}: {name} stays in the archive: {why}", file=sys.stderr, source=found.path)
 
 
+def title_from_text(manifest: dict) -> bool:
+    """Whether pdfmd took the manifest's title from the text (`writer.title_of`). It stands there already, so a build doesn't put it above the text once more."""
+    ours = manifest.get("pdfmd")
+    return isinstance(ours, dict) and isinstance(ours.get("title"), str) and ours["title"] == manifest.get("title")
+
+
 def below_everything(manifest: Manifest, folder: Path, *, used_dir: Path | None = None) -> dict:
     """What the manifest says as metadata, for the lowest layer: MDZip's own fields and `pandoc`, the field of mdzip-pandoc."""
     meta: dict = {}
     for key, name in (("title", "title"), ("language", "lang"), ("description", "description")):
-        if manifest.text(key):
+        if manifest.text(key) and not (key == "title" and title_from_text(manifest.data)):
             meta[name] = manifest.text(key)
     author = manifest.data.get("author")
     if isinstance(author, dict) and isinstance(author.get("name"), str) and author["name"].strip():
@@ -381,6 +387,10 @@ def route(args) -> int | None:
             withhold(found, shown or ())
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
+        if manifest.present:
+            from .writer import manifest_beside
+
+            manifest_beside(folder).write_bytes(read_file(found, NAME))         # for a copy that this run writes
         if not trust_allowed or check is not None:  # `holds()` knows what of a checked copy may run
             os.environ[HELD] = str(scratch)         # with what lies beside the project; a second pdfmd that this run starts (for a Word file) holds it back too
         else:

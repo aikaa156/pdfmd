@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.154 — 2027-01-01
+
+Pre-edit state: commit `4c2c517d`.
+
+**A copy of an `.mdz` keeps what its manifest says, and a new one has a title.**
+
+Save as and Save for Sharing in Colophon, and `--to mdz` and `--share` on an opened
+archive, wrote a manifest of their own: a file of the mode `project` became a `document`,
+and the author, version, licence, dates and the fields of other programs were lost. The
+manifest is kept beside the folder that the archive is unpacked to, and the writer looked
+only inside. It now looks beside it too. `producer` is pdfmd's own in each copy and not a
+mixture with the earlier program's; `cover` goes when its picture stays out.
+
+A new manifest had no title unless the metadata gave one, and never said what wrote it. It
+now takes the first heading of the text, else the file's name, and names pdfmd with its
+version (MDZip's specification, 5.3 and 14.1). Such a title goes with the heading at every
+save, and a build doesn't put it above the text a second time. An empty new document has
+no title. The manifest that Colophon's save makes for an archive without one names pdfmd
+and has no title, so the document looks as it did. A manifest that somebody else wrote is
+not changed by a save.
+
+Tests: tests/test_mdz_copy.py (by the command line and the server) and `BlankTests` in
+tests/test_mdz_trust.py, for the empty document that the Explorer's New makes. On Linux.
+Not verified: Windows and macOS.
+
 ## v3.36.153 — 2027-01-01
 
 Pre-edit state: commit `16adc27a`.

@@ -274,6 +274,7 @@ def is_blank(path: Path) -> bool:
     """Whether the archive is an empty document and nothing else, as the Explorer's New makes one: one Markdown text without a byte, and exactly the
     manifest that pdfmd writes for it. It goes by the content alone, never by the file's name or place."""
     from .route import limits
+    from .writer import HOMEPAGE
 
     try:
         found = read(path, limits())
@@ -285,6 +286,10 @@ def is_blank(path: Path) -> bool:
             return False
         manifest = json.loads(read_file(found, NAME))
         spec, version = manifest["spec"]["version"], manifest["pdfmd"]["pdfmdVersion"]
+        made = {"application": {"name": "pdfmd", "version": version, "url": HOMEPAGE}}
+        if manifest.get("producer", made) != made:          # an older pdfmd did not write it
+            return False
+        manifest.pop("producer", None)
     except (MdzError, OSError, ValueError, KeyError, TypeError, RecursionError):
         return False
     return isinstance(spec, str) and isinstance(version, str) and manifest == {

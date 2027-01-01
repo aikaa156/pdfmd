@@ -1047,6 +1047,10 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `pdfmd/tex/`. Writes go to a sibling `.part` temp file, are read back and verified, preserve extended attributes on macOS
   (written before restoring file mode; `mdz-save-quarantine` warns if `com.apple.quarantine` cannot be restored, and conflict copies keep the opened archive's marks)
   (such as Finder tags and `com.apple.quarantine`), then replace the destination atomically.
+- The manifest of a new `.mdz` names the program (`producer`) and has a title: that of the metadata, else the text's first
+  heading, else the file's name (none for an empty text). A copy of an opened `.mdz` (Save as, Save for Sharing, `--to mdz`,
+  `--share`) keeps what its manifest says: `mode`, `author`, `version`, `license`, `created` and the fields that pdfmd doesn't
+  know. Only `producer` is new in each copy, and `cover` goes when its file stays out.
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.
