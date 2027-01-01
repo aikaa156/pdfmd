@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.145 — 2027-01-01 — Colophon 0.7.40
+
+Pre-edit state: commit `8c187804`.
+
+**PDF table: Same Size and Crop Margins** (pull request 66, commit `abfaf375`).
+
+Same Size fits chosen pages on A4 or Letter, centred with the aspect
+ratio kept. Pages with annotations stay out until their positions can be
+transformed too. Crop Margins detects white space from a page image and
+sets the crop box. It hides content without removing it.
+
+Tests: the model lacked geometry and the service refused it. Python checks
+a rotated sheet, invalid bounds, clipping and links. Edge previews both
+operations and Undo. Real scans and unusual page boxes still need trials.
+
 ## v3.36.144 — 2027-01-01 — Colophon 0.7.39
 
 Pre-edit state: commit `28ee60dd`.
