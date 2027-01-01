@@ -15,7 +15,7 @@ class Order(Folder):
         self.root.mkdir()
         self.files = ["z.md", "c.md", "a.md"]
         for name in self.files:
-            (self.root / name).write_text("Chapter " + name, encoding="utf8")
+            (self.root / name).write_text(f"---\nchapter: {sorted(self.files).index(name) + 1}\n---\n\nChapter {name}", encoding="utf8")
         self.core = Core(self.root, build_command=command)
         self.addCleanup(self.core.close)
 
