@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.141a — 2027-01-01 — Colophon 0.7.36
+
+Pre-edit state: commit `d6414563`.
+
+**PDF table: More and page order** (pull request 62, commit `eb4c738a`).
+
+More searches the available page tools. Copy inserts the selection after
+the last selected page in each tray. Reverse swaps the chosen positions.
+Fronts and Backs takes two trays. The first holds the fronts and may have
+one extra page. The second holds the backs in reverse order. Choose The
+backs are in order to switch. One Undo brings both trays back.
+
+Tests: the model first lacked interleave and Edge found no More button.
+The model checks odd and even stacks, copies and reversal. The browser
+checks the two stack orders and using Enter to copy without reopening More.
+
 ## v3.36.141 — 2027-01-01 — Colophon 0.7.35
 
 Pre-edit state: commit `29ac5607`.
