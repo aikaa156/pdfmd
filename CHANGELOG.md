@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.168 — 2027-01-01
+
+Pre-edit state: commit `1f8d0522`.
+
+**The test of joined letters looks at the page, not at the font's entry.**
+
+With Apple's Bangla font LuaLaTeX writes the font's entries into the PDF in another layout, and
+the test that `ক্ষ` is one joined sign failed although it was. It now counts the signs that the
+page sets, which has to be one, and looks up which letters the PDF says it stands for.
+
+Tests: itself, with Noto's font and with one in the layout of Apple's, with TeX Live 2023 and 2026;
+letters that are not joined still fail it. Not verified: on a Mac.
+
 ## v3.36.167 — 2027-01-01
 
 Pre-edit state: commit `e3d5843b`.

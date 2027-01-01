@@ -354,7 +354,7 @@ class JoinedLetters(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pandoc") and shutil.which("lualatex"), "Pandoc or LuaLaTeX not installed")
     def test_the_letters_are_joined_in_the_pdf(self):
-        """ক্ষ is three characters and one glyph; the font's own table of widths in the PDF lists the glyphs that were set."""
+        """ক্ষ is three characters and one glyph: the page sets a single one, and the PDF says that these three are what it stands for."""
         family = next((name for name in ("Noto Serif Bengali", "Noto Sans Bengali", "Kohinoor Bangla")
                        if pdfmd.font_index().regular(name)), None)
         latin = next((name for name in ("DejaVu Serif", "Noto Serif", "Times New Roman") if pdfmd.font_index().regular(name)), None)
@@ -370,11 +370,10 @@ class JoinedLetters(unittest.TestCase):
                                        str(doc.with_suffix(".pdf"))], capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(done.returncode, 0, done.stderr)
                 data = doc.with_suffix(".pdf").read_bytes()
-                font = re.search(rb"/BaseFont /[A-Z]{6}\+[A-Za-z]*(?:Bengali|Bangla)[^>]*?/W (\d+) 0 R", data, re.DOTALL)
-                self.assertTrue(font, "the Bangla font is not in the PDF")
-                widths = re.search(rb"\n%s 0 obj\s*\[(.*?)\]\s*endobj" % font.group(1), data, re.DOTALL).group(1)
-                glyphs = sum(len(item.split()) for item in re.findall(rb"\[([^\]]*)\]", widths))
-                self.assertEqual(glyphs, 1, widths)
+                lines = re.findall(rb"\[((?:<[0-9A-Fa-f]+>|[-\d.\s])+)\]\s*TJ|(<[0-9A-Fa-f]+>)\s*Tj", data)
+                glyphs = [code[at:at + 4] for line in lines for code in re.findall(rb"<([0-9A-Fa-f]+)>", b"".join(line)) for at in range(0, len(code), 4)]
+                self.assertEqual(len(glyphs), 1, (glyphs, sorted(set(re.findall(rb"/BaseFont /\S+", data)))))
+                self.assertRegex(data.upper(), rb"<(?:FEFF)?099509CD09B7>")          # in the font's own list of its letters, or beside them on the page
 
 
 class Emoji(unittest.TestCase):
