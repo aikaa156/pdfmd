@@ -47,7 +47,7 @@ from __future__ import annotations
 # (2026-09-16, the author's call) as an honest baseline: this is where real
 # changelog tracking begins, not a claim about how many changes preceded it.
 
-PDFMD_VERSION = "3.36.152"
+PDFMD_VERSION = "3.36.153"
 import importlib.util
 import json  # noqa: F401 -- retained for the unchanged start-up module set (phase 2 move 17)
 import platform  # noqa: F401 -- preserve startup and the public module attribute
@@ -405,7 +405,7 @@ names("pdfmd_config", "frontmatter_no_auto no_auto_from_value has_embedded_pream
                       "option_flag FOLDER_WARNED FOLDER_DIR folder_file_data folder_walk folder_layer_files "
                       "folder_metadata_files is_folder_metadata is_setup_layer folder_layers option_sources "
                       "first_pdfmd_option resolve_strip_comments merge_option_dicts option_flag_number "
-                      "front_matter_dict")
+                      "front_matter_dict own_files_only")
 
 # --- Finishing the built PDF: bookmarks, running header/footer, linked files ----------------
 # Ideas from mdpdf (MIT, github.com/normanlorrain/mdpdf): a small Markdown-to-PDF tool whose own

@@ -352,7 +352,7 @@ def frontmatter_pdfmd_options(md_path: Path, *, text: str | None = None) -> dict
         return {}
     from pdfmd_config.limits import project_options
 
-    data = project_options(md_path, data)
+    data = project_options(md_path, core.own_files_only(data))
     return project_options(md_path, core.load_package("pdfmd_args.options").from_mapping(data, md_path))
 
 
@@ -1007,7 +1007,7 @@ def document_header_includes(text: str) -> str | None:
             except core.yaml.YAMLError:
                 data = None
             if isinstance(data, dict):
-                value = data.get("header-includes")
+                value = core.own_files_only(data).get("header-includes")
                 if isinstance(value, list):
                     lines_out = [raw_latex_only(str(item)).strip() for item in value if item is not None]
                     return "\n".join(line for line in lines_out if line).strip() or None

@@ -1029,7 +1029,10 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   A yes, for once or always, is for the code files that were shown (v3.36.43): the archive still names no program by its path and no file
   outside of it, a filter, reader or Word profile outside of it runs only when your own settings name it (`mdz-code-outside`, v3.36.44), git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
   `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
-  Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
+  Such an archive is built from the files that came in it. A picture, a table, a style, a setting, raw HTML or raw LaTeX that names another file of this computer
+  is left out, and the run names it (`mdz-outside-file`): put the file into the archive, or unpack it and build there. What your own settings name is still used, and
+  `--trust-embedded` ends the rule too. TeX Live is told to read nothing else as well; MiKTeX and Tectonic cannot be told, so for a file that you do not
+  trust take the page (`--to html`) before the PDF.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
   For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
   sidecar folder and any generated table-of-contents file whose SHA-256 still matches `pdfmd.generated` (if edited, it is
@@ -5119,8 +5122,8 @@ Which file is first is what the archive says, never a guess: with several and no
 archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
 Mermaid's tools would run) is not run unasked for a foreign archive (one with an OS download mark or not recorded locally in
 `mdz-saved.txt`): on a terminal pdfmd prompts `[y] once / [a] always for this file / [n] no` (remembering exact code hashes in
-`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. An
-archive that would unpack to very
+`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. Such an
+archive is also built from its own files only: what names another file of this computer is left out, with a warning. An archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
 programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,
 `pdfmd/used/` and `pdfmd/tex/` beside it, and verifies the archive by reading it back before replacing the destination.

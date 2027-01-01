@@ -813,6 +813,9 @@ def catalogue():
     add("mdz-git-kept",
         "The folder in which an .mdz was edited holds a git repository, which does not travel in the archive yet, so the folder was not removed.",
         "Copy the repository out of the folder if you need it; the archive itself is complete without it.")
+    add("mdz-outside-file",
+        "An .mdz that was not saved on this computer names a file that is not in it. A build of such an archive uses its own files only, so the named one was left out.",
+        "Ask the sender to put the file into the .mdz. If you trust the archive, build it with --trust-embedded.")
     add("mdz-save-symlinks",
         "Saving back into the .mdz kept existing symbolic link entries from the original archive without following them or adding new ones.",
         "Save with symlink_policy='remove' or symlink_policy='regular' to repair the archive with the user's agreement.")

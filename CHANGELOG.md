@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.153 — 2027-01-01
+
+Pre-edit state: commit `16adc27a`.
+
+**An `.mdz` by somebody else is built from its own files.**
+
+A build of an `.mdz` that was not saved on this computer now uses the files that came in
+it. Where its text, settings, tables, style sheets, drawings, raw HTML or raw LaTeX name
+another file of the computer, that piece is left out and the run names it
+(`mdz-outside-file`): put the file into the archive, or unpack it (`--unpack`) and build
+there. It holds in Colophon and on the command line, for every output format, and for the
+renderers that work without Pandoc.
+
+What the person's own settings name is used as before, and so is everything in a folder
+or in an archive that was saved here. `--trust-embedded` ends the rule for one run.
+
+TeX Live is told the same by its own setting, for what no check of a text can see. MiKTeX
+and Tectonic have no such setting: for a file that you do not trust, take the page before
+the PDF.
+
+Tests: tests/test_mdz_own_files.py (every kind of place once, as HTML, Word and LaTeX,
+and a build from the window; the same table of names through Python and through the
+filter; the archive's own files from any of its folders still go in). On Linux, with
+Pandoc 3.1.3 and 3.15 and TeX Live 2023. Not run: MiKTeX, Tectonic, a Mac, Windows.
+
 ## v3.36.152 — 2027-01-01 — Colophon 0.7.53
 
 Pre-edit state: commit `5c91a62a`.

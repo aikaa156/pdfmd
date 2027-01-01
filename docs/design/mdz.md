@@ -354,11 +354,15 @@ it goes as there, in two steps that are kept apart:
 - What this computer saved is known by a list kept here, never by what the file says of itself.
 - **Editing and running are two permissions, kept in two lists** (3.36.14). A foreign archive that was edited and saved here goes into `mdz-edited.txt` (`trust.may_edit()`), not into `mdz-saved.txt`: it opens
   for editing again, and its code is still asked about. Code that was allowed for good stays allowed when the person changes it here (`OpenRecord.foreign`, `OpenRecord.code_trusted`).
-- **Raw TeX** can read files of the computer. The page (HTML) view comes first for a foreign file; a PDF is built when asked.
+- **A foreign archive is built from its own files** (`lib/pdfmd_mdz/confine.py`, `lib/pdfmd_lua/own_files.lua`). Pictures, style sheets, tables, settings, raw HTML and raw LaTeX that name a file
+  which did not come in the archive are left out, and the run names each one (`mdz-outside-file`). The same rule stands in Python, for what pdfmd reads itself and for the renderers without Pandoc, and in a
+  filter that runs first, last and after each filter that reads text of its own. What the person's own settings name stays theirs to use; `--trust-embedded` or unpacking the archive ends the rule, and an archive
+  that was saved here never had it. TeX has more ways to name a file than a text shows, so TeX Live is told by its own setting too (`openin_any`). MiKTeX and Tectonic have no such setting. So the page (HTML)
+  view comes first for a foreign file, and a PDF is built when asked.
 - **Paths.** Absolute names, `..`, reserved characters, equal names after NFC, a file that is also a folder: refused as a whole, with the name. On a Mac and on Windows also names that differ only in case:
   reported, not overwritten. A symbolic link is never made.
 - **Links out of the archive** lead nowhere by default. An unpacked folder has neighbours, though: a bibliography at `../outside.bib` was read when tried. So each archive lies alone, deeper than the two folders
-  that pdfmd looks up, and the outside check applies as for a project without trust.
+  that pdfmd looks up, the outside check applies as for a project without trust, and a foreign archive is held to its own files (above).
 - **Size.** Settings with the specification's values as defaults: 1 GiB for one file, 4 GiB in all, 100,000 files, 1000:1 above 1 MiB. What comes out is counted, since a declared size can lie.
 - Pages from the web and remote pictures: not loaded by themselves. HTML scripts are off in the preview, as they are.
 - `AGENTS.md` in a foreign archive is content, no instruction to an assistant.

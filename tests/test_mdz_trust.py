@@ -809,7 +809,7 @@ class AYesIsForTheFilesThatWereShownTests(TrustBase):
                     target = ["--to", "docx"] if "office" in options else []
                     (self.root / "mine.lua.RAN").unlink(missing_ok=True)
                     said = self.answered({"index.md": f"---\npdfmd-options:\n  {options}\n---\n\n# Hi\n"}, answer, *target)
-                    self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options and "yaml" not in options else [], said)
+                    self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options else [], said)
 
     def test_a_file_in_the_persons_own_places_is_not_strange(self):
         self.use_isolated_env()

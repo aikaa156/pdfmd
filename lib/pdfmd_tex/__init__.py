@@ -435,6 +435,11 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
         record_tex(result.stdout + "\n" + result.stderr)
         return without_font_paths(result, verbose)
 
+    if "PDFMD_MDZ_CONFINED" in os.environ:                     # an .mdz by somebody else: TeX reads its files only
+        confine = core.load_package("pdfmd_mdz.confine")
+        if confine.refused(tex_path):
+            return False, f"{tex_path.name} names a file that is not in the .mdz. {confine.ADVICE}"
+        env = confine.engine_environment(env, output_dir, tex_path, work_dir)
     engine_env = core.load_package("pdfmd_tex.repair").engine_env(engine, env)          # TeX self-repair (v3.33.219)
     cmd = latex_engine_command(engine, tex_path, output_dir,
                                [folder for folder in (engine_env or {}).get(core.TECTONIC_SEARCH_ENV, "").split(os.pathsep) if folder],
@@ -585,6 +590,8 @@ def render_plot_requests(requests: dict[str, tuple[str, str, str]], plot_dir: Pa
     aliases = aliases or {}
     import json
     from concurrent.futures import ThreadPoolExecutor
+    if "PDFMD_MDZ_CONFINED" in os.environ:
+        env = core.load_package("pdfmd_mdz.confine").engine_environment(env, plot_dir)
     todo = {key: value for key, value in requests.items()
             if not (plot_dir / f"{key}.dim").exists()}
     if not todo:

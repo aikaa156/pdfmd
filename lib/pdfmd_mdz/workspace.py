@@ -22,6 +22,7 @@ from pdfmd_base import core
 from . import FOREIGN, HELD, allow_only, allowed_in
 from .container import BLOCK, MdzError, read, read_file
 from .manifest import MARKDOWN, NAME, Manifest, parse
+from .confine import begin
 from .named import FRONT, NOTHING, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
@@ -229,6 +230,7 @@ class Workspace:
                 os.environ[name] = str(self.root)
             else:
                 os.environ.pop(name, None)
+        begin(self.root, self.folder, self.record.foreign)
         if (self.root / "tex").is_dir():
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), self.root / "tex")
 

@@ -360,7 +360,8 @@ def route(args) -> int | None:
         if args.unpack:
             return unpack_command(path, found, manifest, args)
         entry = entry_of(found, manifest, args.entry)
-        from .trust import decide_trust
+        from .confine import begin
+        from .trust import decide_trust, is_foreign
 
         decision = decide_trust(path, found, manifest, entry, args)
         trust_allowed = decision.allowed
@@ -388,6 +389,7 @@ def route(args) -> int | None:
                 os.environ[FOREIGN] = str(scratch)  # what this run packs again is still somebody else's
                 if shown is not None:
                     allow_only(scratch, shown)      # what the question did not show stays held, and so does an archive that changed since
+        begin(scratch, folder, decision.reason != "flag" and is_foreign(path)[0])
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:
