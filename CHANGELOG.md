@@ -1,5 +1,17 @@
 # Changelog — pdfmd.py
 
+## v3.36.156a — 2027-01-01
+
+Pre-edit state: commit `f16ab6cc`.
+
+**The tests of a stopped program wait until its child is gone.**
+
+Two tests stop a run of LibreOffice and of a diagram program, and looked after
+half a second whether the child had died with it. Where the system takes
+longer to collect a dead process, as some containers do, the child still had
+its number and the tests failed. They now look for up to 15 seconds; the child
+would run for 60 by itself.
+
 ## v3.36.156 — 2027-01-01 — Colophon 0.7.54
 
 Pre-edit state: commit `5251124f`.
