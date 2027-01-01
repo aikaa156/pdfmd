@@ -220,6 +220,12 @@ def take(studio, query: dict, body) -> tuple[int, dict]:
 def listed(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`GET /api/outside`: the files that Convert holds, for a page that was loaded again."""
     with studio.lock:
+        if "sample" in query:
+            item = find(studio, query["sample"])
+            if item.path.suffix.lower() in _kinds()[0]:
+                with item.path.open("rb") as source:
+                    return 200, {"text": source.read(4096).decode("utf-8-sig", errors="replace")}
+            return 200, {"text": ""}
         return 200, {"files": [item.told(ident) for ident, item in studio.outside.items()]}
 
 

@@ -244,7 +244,12 @@ def packed(result):
 def fetch(studio, query):
     with studio.lock:
         result = find(studio, query)
-        if query.get("zip") == "1":
+        # The desktop chooses a destination by upload id. Never pair a result with another upload.
+        desktop = query.get("desktop")
+        if desktop is not None and (not result.outside or result.source.parent.name != desktop):
+            raise ApiError(404, "no_result", "No result for this file.")
+        bundle = result.files or (result.output.parent / "media").is_dir() if desktop is not None else False
+        if query.get("zip") == "1" or bundle:
             file = packed(result)
             size = os.fstat(file.fileno()).st_size
             return 200, Download(file, 0, size, size, False, name=result.output.stem + ".zip")

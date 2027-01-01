@@ -211,3 +211,30 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvEmpty { display:grid; justify-items:center; gap:14px; text-align:center; max-width:min(390px,90%); }
 .cvEmpty strong { font-size:20px; }
 .cvEmpty span { color:var(--dim); line-height:1.5; }
+
+.cvSaves,.cvSaveTo { display:flex; gap:6px; position:relative; }
+.cvSaves:empty { display:none; }
+.cvSaves { margin-left:auto; }
+.cvHead.cvHasSaved > button:has(+ input[type=file]),.cvHead.cvHasSaved > input[type=file] + button { display:none; }
+.cvHead.cvHasSaved { flex-wrap:wrap; }
+.cvHead.cvHasSaved .cvStatus { flex:1 1 220px; max-width:none; white-space:normal; overflow-wrap:anywhere; }
+.cvDestinations { position:absolute; right:0; top:calc(100% + 6px); z-index:6; background:var(--paper,Canvas);
+  border:1px solid var(--line); border-radius:var(--r); padding:6px; box-shadow:0 6px 20px #0002; }
+.cvDestinations button { display:block; text-align:left; white-space:nowrap; padding:7px 16px 7px 26px; width:100%; }
+.cvDestinations button[aria-pressed=true]::before { content:'✓'; position:absolute; left:12px; }
+.cvDestinations button:last-child { margin-top:6px; border-top:1px solid var(--line); }
+.cvAlone .cvHead > .cvSaveTo { display:flex; position:absolute; right:14px; }
+
+.cvPair .cvCaption { align-self:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvPair .cvPage > button.cvPaper { padding:0; background:var(--raised); cursor:default; opacity:1; }
+.convertTab:has(.cvPair) .cvHead > .cvAction { display:none; }
+.convertTab:has(.cvHasSaved) { grid-template-rows:minmax(46px,auto) auto minmax(0,1fr) 134px; }
+.cvHead.cvHasSaved:has(.cvWriter) .cvStatus { max-width:none; }
+.cvHasSaved .cvStatus { line-height:1.5; }
+.cvHasSaved .cvStatus .cvName { vertical-align:baseline; }
+.cvHasSaved .cvViews { margin-right:auto; }
+@media(max-width:800px) {
+  .cvHead.cvHasSaved .cvStatus { flex-basis:100%; }
+  .cvHead.cvHasSaved { padding:6px; }
+  .cvHead.cvHasSaved .cvViews { position:static; transform:none; }
+}
