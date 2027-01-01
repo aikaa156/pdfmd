@@ -188,6 +188,7 @@ if(process.argv.includes('--trays')){
   const table=tab.locator('.ptTable');
   const tool=name=>table.getByRole('button',{name,exact:true});
   assert.ok(await tool('Turn').isDisabled());
+  assert.ok(await tool('Split…').isVisible(),'Split belongs with Merge All');
   const inputs=[];
   for(const [name,count] of [['cover',1],['lake',3],['map',2]]){
     const doc=await browser.newPage();
@@ -248,6 +249,47 @@ if(process.argv.includes('--trays')){
   await tool('existing-2.pdf').waitFor();
   assert.deepEqual(fs.readFileSync(path.join(project,'existing.pdf')),inputs[1].buffer);
   assert.ok(fs.existsSync(path.join(project,'existing-2.pdf')));
+  await tool('Split…').click();
+  assert.equal(await tool('At each chapter').count(),0);
+  await tool('Every page').click();
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await tool('Tools').click();
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),1);
+  const book=path.join(scratch,'atlas.pdf');
+  cp.execFileSync(py,['-c',`from pypdf import PdfWriter, PdfReader
+import sys
+w=PdfWriter()
+for i in range(36): w.add_page(PdfReader(sys.argv[1]).pages[0])
+for i,title in enumerate(['Sea','Lake','Rivers','Shores','Ships','Dam'],1): w.add_outline_item(title,i)
+w.write(sys.argv[2])`,path.resolve('gui/web/fixtures/report.pdf'),book]);
+  await table.locator('input[type=file]').setInputFiles(book);
+  const fold=table.locator('.ptFold');
+  await fold.waitFor();
+  assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),4);
+  await fold.locator('canvas').waitFor();
+  await fold.press('Enter');
+  assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),36);
+  await pages.nth(3).click();
+  await tool('Split…').click();
+  await table.getByLabel('Pages per PDF').fill('10');
+  assert.equal(await table.locator('.ptTray').count(),5);
+  await table.getByLabel('Ranges').fill('1-2, 4-36');
+  assert.equal(await table.getByLabel('Ranges').getAttribute('aria-invalid'),'true');
+  assert.ok(await table.locator('.cvSave').isDisabled());
+  await table.getByLabel('Ranges').fill('1-2, 3-36');
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await tool('At each chapter').click();
+  assert.equal(await table.locator('.ptTray').count(),8);
+  assert.ok(await table.getByText('3-lake.pdf',{exact:true}).isVisible());
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),2);
+  await table.locator('.ptTray').last().locator('.ptPage').first().click();
+  await tool('Split…').click();
+  await tool('At each chapter').click();
+  await tool('Save 7 PDFs').click();
+  await table.getByRole('link',{name:'3-lake.pdf'}).waitFor();
+  assert.equal(await table.locator('a[download]').count(),7);
   assert.deepEqual(errors,[]);
   return;
 }

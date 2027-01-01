@@ -169,6 +169,23 @@ class Trays(unittest.TestCase):
         reader = PdfReader(io.BytesIO(compose([(self.a, 0, 0), (self.b, 0, 0), (self.b, 0, 90)])))
         self.assertEqual(reader.metadata.title, "Long")
 
+    def test_chapter_names_stay_in_a_fresh_folder(self):
+        from pdfmd_serve import Core
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        call = lambda body: studio.handle("POST", "/api/pdf-trays", body)
+        (self.root / "a").mkdir()
+        body = {"trays": [[["a.pdf", i, 0]] for i in range(3)], "chapters": ["start", "../Lake / Two", "Map"]}
+        status, plan = call(body)
+        self.assertEqual(status, 200, plan)
+        self.assertFalse((self.root / "a-2").exists())
+        self.assertEqual(call(dict(body, save=True, checked=plan["checked"], chapters=["changed"] * 3))[0], 409)
+        self.assertEqual(call(dict(body, chapters=["short"]))[0], 400)
+        status, done = call(dict(body, save=True, checked=plan["checked"]))
+        self.assertEqual(status, 200, done)
+        self.assertEqual(done["outputs"], ["a-2/1-start.pdf", "a-2/2-lake-two.pdf", "a-2/3-map.pdf"])
+        self.assertEqual(len(done["undo"]), 3)
+
     def test_a_full_disk_reports_what_was_already_saved(self):
         from unittest.mock import patch
         from pdfmd_serve import Core, trays

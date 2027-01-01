@@ -38,6 +38,7 @@
     scrollTogether: ["Scroll with the text", "Whichever of the two is moved, the other one follows. Also in the View menu."],
     mirrorSource: ["Highlight the source", "A block under the pointer marks its lines in the text, and a selection marks its part of the live view. Also in the View menu."],
     mirrorRestMs: ["Pause after scrolling before that (ms)"],
+    pdfFoldAfter: ["Fold PDF trays after this many pages", "Zero shows every page."],
     pdfHighlightColors: ["Highlighter's colours", "As #rrggbb, with commas between them."], pdfPenColors: ["Pen's colours", "Written the same way."], pdfPenWidth: ["Pen (pt)"], pdfHighlightWidth: ["Highlighter where there is no text (pt)"],
     pdfHighlightOpacity: ["Strength of the highlighter (%)"], pdfEraserSize: ["Eraser (pt)", "It takes every mark it touches."],
     theme: ["Light theme"], themeDark: ["Dark theme"], themeWindow: ["Window follows the theme", "Dark around a dark theme and light around a light one, whatever the system has."],
@@ -49,7 +50,7 @@
     fileText: "File list: texts", fileData: "File list: data and pictures", fileStyle: "File list: settings and styles", fileResult: "File list: results" };
   // the groups of a page by title; what none names stands first, or behind Advanced
   const GROUPS = {
-    PDF: [["Highlighter", ["pdfHighlightColors"]], ["Pen and eraser", ["pdfPenColors", "pdfPenWidth", "pdfEraserSize"]]],
+    PDF: [["PDF table", ["pdfFoldAfter"]], ["Highlighter", ["pdfHighlightColors"]], ["Pen and eraser", ["pdfPenColors", "pdfPenWidth", "pdfEraserSize"]]],
     Colours: [["Theme", ["theme", "themeDark", "themeWindow"]]],
     Editor: [["Text", ["fontSize", "tabWidth", "tabSpaces", "symbolInsert"]], ["Marks", ["markBrackets", "markSameWords"]], ["File list", ["fileIcons"]], ["Tabs", ["tabNameMin"]], ["Convert", ["convertLayout", "convertMost"]], ["Pictures and tables", ["pictureFolder", "pictureName", "tableFolder", "tableName", "tableGridColumns", "tableGridRows", "tableAskCells"]], ["When another program changes the file", ["outsideMarks"]], ["Opening a folder", ["reopenTabs", "mainDocument"]], ["Focus mode", ["focusHint", "focusLeaveButton"]]],
   };
