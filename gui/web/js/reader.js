@@ -637,7 +637,9 @@ window.openReader = async function (path) {
       if (item.items?.length) { const sub = el("div", "readerSub"); parent.append(sub); outline(item.items, sub); }
     }
   }
-  const entries = await viewer.outline()?.catch(() => null);
+  const [entries, pageLabels] = await Promise.all([
+    viewer.outline()?.catch(() => null), viewer.pageLabels()?.catch(() => null)
+  ]);
   if (entries?.length) outline(entries, outlineTree);
   else bookmarks.hidden = true;
   panel(!entries?.length); side.append(outlineTree, previews);
@@ -650,7 +652,7 @@ window.openReader = async function (path) {
     }
   }, { root: side, rootMargin: "220px" });
   viewer.pages.forEach((p, i) => {
-    const b = el("button", "readerThumb", String(i + 1));
+    const b = el("button", "readerThumb", pageLabels?.[i] || String(i + 1));
     b.dataset.index = i; b.onclick = () => viewer.go([i, { name: "Fit" }]);
     previews.append(b); visible.observe(b);
   });

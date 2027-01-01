@@ -560,6 +560,7 @@
     showBar(); const ready = start();
     return {
       box, ready, dirty, save, copy, sheets, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
+      pageLabels: () => doc?.getPageLabels(),
       outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);

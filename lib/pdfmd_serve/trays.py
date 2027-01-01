@@ -16,7 +16,7 @@ from . import outside, results, share, undo
 
 def arrange(studio, body):
     trays = body.get("trays")
-    if (body.keys() - {"trays", "save", "checked", "chapters"} or type(body.get("save", False)) is not bool
+    if (body.keys() - {"trays", "save", "checked", "chapters", "options"} or type(body.get("save", False)) is not bool
             or not isinstance(trays, list) or not trays or not all(isinstance(t, list) and t for t in trays)):
         raise ApiError(400, "trays", "Choose pages for each PDF.")
     try:
@@ -31,7 +31,19 @@ def arrange(studio, body):
     if (not isinstance(chapters, list) or len(chapters) != len(trays)
             or any(title is not None and not isinstance(title, str) for title in chapters)):
         raise ApiError(400, "chapters", "Expected one chapter title per tray.")
-    stamp = hashlib.sha256(json.dumps([trays, chapters]).encode())
+    options = body.get("options", [{} for _ in trays])
+    if not isinstance(options, list) or len(options) != len(trays):
+        raise ApiError(400, "options", "Expected one set of options per tray.")
+    for option, tray in zip(options, trays):
+        if (not isinstance(option, dict) or option.keys() - {"labels", "hide"}
+                or type(option.get("hide", False)) is not bool):
+            raise ApiError(400, "options", "Choose PDF options.")
+        if "labels" in option:
+            labels = option["labels"]
+            if (not isinstance(labels, list) or len(labels) != len(tray)
+                    or any(label is not None and (not isinstance(label, str) or not label) for label in labels)):
+                raise ApiError(400, "labels", "Expected one label per page.")
+    stamp = hashlib.sha256(json.dumps([trays, chapters, options]).encode())
     for tray in trays:
         pages = []
         for row in tray:
@@ -67,7 +79,7 @@ def arrange(studio, body):
 
     # Prepare every tray from the inspected bytes before publishing any of them.
     try:
-        documents = [compose(pages, sources) for pages in planned]
+        documents = [compose(pages, sources, **option) for pages, option in zip(planned, options)]
     except (PyPdfError, ValueError, TypeError, IndexError, KeyError, RecursionError):
         raise ApiError(400, "pdf", "These PDF pages could not be combined.") from None
     outputs, receipts = [], []

@@ -122,3 +122,14 @@ pad.blank();
 assert.deepEqual(pad.changes()[0],[['a.pdf',0,0],['a.pdf',{blank:0},0],['a.pdf',1,0]]);
 pad.undo();
 assert.equal(pad.changes().length,0);
+
+const details=table();
+details.add('notes.pdf',4);
+details.labels(2,'A-');
+assert.deepEqual(details.trays[0].map(p=>p.label),['i','ii','A-1','A-2']);
+details.hide();
+assert.ok(details.pages().every(p=>p.hide));
+details.undo();
+assert.ok(details.pages().every(p=>!p.hide));
+details.undo();
+assert.equal(details.changes().length,0);

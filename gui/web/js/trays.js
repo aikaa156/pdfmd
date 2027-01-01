@@ -32,7 +32,24 @@
         return part;
       });
     }
-    const key = row => row.map(p => p.id + ":" + p.turn).join(",");
+    const key = row => JSON.stringify(row.map(p => [p.id, p.turn, p.label, p.hide]));
+    function roman(n) {
+      let text = "";
+      for (const [value, digit] of [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],
+        [50,"l"],[40,"xl"],[10,"x"],[9,"ix"],[5,"v"],[4,"iv"],[1,"i"]]) {
+        while (n >= value) { text += digit; n -= value; }
+      }
+      return text;
+    }
+    function applyToTrays(transform) {
+      const group = new Set(t.affected());
+      change(t.trays.map(row => {
+        if (!group.has(row)) return row;
+        const next = row.map(transform);
+        if (chapters.has(row)) chapters.set(next, chapters.get(row));
+        return next;
+      }));
+    }
     const pages = () => t.trays.flat();
     const chosen = p => selected.has(p.id);
     const clear = () => { selected.clear(); anchor = null; };
@@ -107,6 +124,10 @@
           return rest;
         }));
       },
+      labels(front, prefix) {
+        applyToTrays((p, i) => ({ ...p, label: i < front ? roman(i + 1) : prefix + (i - front + 1) }));
+      },
+      hide() { applyToTrays(p => ({ ...p, hide: true })); },
       blank() {
         change(t.trays.map(row => {
           const at = row.findLastIndex(chosen);
@@ -260,6 +281,11 @@
           joined = { rows: model.trays, ids };
         }, model.canInterleave()]
       ]);
+      const details = { view, model, docs, words, el, button, draw, cancel: w.cancel };
+      group(words.inside, [
+        [words.labels, "i", () => trayDetails(false, details), model.trays.length],
+        [words.details, "ⓘ", () => trayDetails(true, details), model.trays.length]
+      ]);
       if (!list.length) return;
       search.oninput = () => {
         for (const { b, title } of list) b.hidden = !title.toLowerCase().includes(search.value.trim().toLowerCase());
@@ -288,7 +314,7 @@
       reveal.hidden = !desktopFiles.length;
       split.disabled = !model.affected().some(row => row.length > 1);
       merge.disabled = model.affected().length < 2;
-      more.disabled = merge.disabled && split.disabled && !model.selected.size;
+      more.disabled = !model.trays.length;
       ordered.hidden = joined?.rows !== model.trays || !model.canUndo;
       caption.textContent = model.selected.size ? words.chosen : words.choose;
       turn.disabled = remove.disabled = own.disabled = !model.selected.size;
@@ -336,10 +362,10 @@
       }
     }, { root: stage, rootMargin: "300px" });
     function leaf(p, i, j) {
-      const b = button("ptPage", String(j + 1), event => { model.select(p, event); update(); });
+      const b = button("ptPage", p.label || String(j + 1), event => { model.select(p, event); update(); });
       b.dataset.id = p.id;
       b.title = words.move;
-      b.setAttribute("aria-label", p.blank ? words.blank : name(p.file) + ", " + (p.index + 1));
+      b.setAttribute("aria-label", p.blank ? words.blank : name(p.file) + ", " + (p.label || p.index + 1));
       b.onkeydown = e => key(e, p, i, j);
       b.draggable = true;
       b.ondragstart = e => {
@@ -419,6 +445,7 @@
           title.append(el("strong", "", label));
         }
         title.append(el("small", "", label(row)));
+        if (row.some(p => p.hide)) title.append(el("small", "", words.hidden));
         if (result) title.append(el("small", "ptSaved", words.saved));
         const strip = el("div", "ptStrip");
         const tray = el("div", "ptTray", title, strip);
@@ -514,9 +541,13 @@
         const changed = model.trays.filter(model.changed), trays = model.changes();
         options.finish();
         const chapters = changed.map(row => model.chapter(row) ?? null);
-        const plan = await api.trays({ trays, chapters });
+        const optionsByTray = changed.map(row => ({
+          labels: row.map(p => p.label || null), hide: row.some(p => p.hide)
+        }));
+        const request = { trays, chapters, options: optionsByTray };
+        const plan = await api.trays(request);
         if (plan.warnings.length && !window.confirm(plan.warnings.map(key => words[key]).join("\n"))) return;
-        const done = await api.trays({ trays, chapters, save: true, checked: plan.checked });
+        const done = await api.trays({ ...request, save: true, checked: plan.checked });
         desktopFiles = [];
         const saved = done.downloads || done.outputs;
         const run = crypto.randomUUID();

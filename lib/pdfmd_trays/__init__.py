@@ -48,7 +48,7 @@ def inspect(source):
     return len(reader.pages), warnings
 
 
-def compose(pages, sources=None):
+def compose(pages, sources=None, *, labels=None, hide=False):
     """Return bytes without ever opening the input files for writing."""
     files, blanks = {}, {}
     for index, (path, number, turn) in enumerate(pages):
@@ -69,7 +69,7 @@ def compose(pages, sources=None):
     contributions = Counter(path for path, n, _ in pages if type(n) is int)
     primary = contributions.most_common(1)[0][0] if contributions else None
     writer = PdfWriter()
-    refs, labels, bookmarks, fields = {}, {}, [], set()
+    refs, originals, bookmarks, fields = {}, {}, [], set()
     for part, (path, positions) in enumerate(files.items(), 1):
         reader = read(path)
         names = set(reader.get_fields() or {})
@@ -84,12 +84,12 @@ def compose(pages, sources=None):
         writer.append(reader, pages=numbers, import_outline=False)
         for offset, n in enumerate(numbers):
             refs[path, n] = writer.pages[start + offset].indirect_reference
-        labels[path] = reader.page_labels
+        originals[path] = reader.page_labels
         bookmarks.extend(_outline(reader, reader.outline, positions))
         for name, contents in reader.attachments.items():
             for data in contents if isinstance(contents, list) else [contents]:
                 writer.add_attachment(name, data)
-        if path == primary and reader.metadata:
+        if not hide and path == primary and reader.metadata:
             writer.add_metadata({k: v for k, v in reader.metadata.items() if k in ("/Title", "/Author", "/Subject", "/Keywords")})
 
     order, templates = [], {}
@@ -118,8 +118,12 @@ def compose(pages, sources=None):
     kids[:] = order
     writer.flattened_pages = None
     for index, (path, number, _) in enumerate(pages):
-        label = str(index + 1) if index in blanks else labels[path][number]
+        label = str(index + 1) if index in blanks else originals[path][number]
+        if labels and labels[index]:
+            label = labels[index]
         writer.set_page_label(index, index, prefix=label)
+    if hide:
+        writer.metadata = None
     _bookmarks(writer, bookmarks)
     out = BytesIO()
     writer.write(out)

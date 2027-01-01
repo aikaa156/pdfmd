@@ -6,7 +6,7 @@ const py=process.argv[2]||'python',out=process.argv[3];
 const scratch=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reader-'));
 const project=path.join(scratch,'project');fs.mkdirSync(project);
 const file='Сынақ & 1.PDF', pdf=path.join(project,file);
-if(layout) cp.execFileSync(py,['-c',"from pypdf import PdfReader,PdfWriter;import sys;d=PdfReader('gui/web/fixtures/report.pdf');w=PdfWriter();[w.append(d) for _ in range(5)];w.write(sys.argv[1])",pdf]);
+if(layout) cp.execFileSync(py,['-c',"from pypdf import PdfReader,PdfWriter;import sys;d=PdfReader('gui/web/fixtures/report.pdf');w=PdfWriter();[w.append(d) for _ in range(5)];w.set_page_label(0,1,style='/r');w.set_page_label(2,4,style='/D',prefix='A-');w.write(sys.argv[1])",pdf]);
 else fs.copyFileSync('gui/web/fixtures/report.pdf',pdf);
 fs.copyFileSync(pdf,path.join(project,'neighbour.pdf'));
 fs.writeFileSync(path.join(project,'Other notes.md'),'# Other notes\n\nA separate document.');
@@ -28,6 +28,8 @@ if(process.argv.includes('--pages')){
   await page.getByRole("button",{name:"Contents",exact:true}).click();
   await page.getByRole('button',{name:'Pages',exact:true}).click();
   const thumbs=page.locator('.readerThumb');
+  await thumbs.first().waitFor();
+  assert.deepEqual(await thumbs.allTextContents(),['i','ii','A-1','A-2','A-3']);
   await thumbs.nth(1).click({button:'right'});
   const menu=page.locator('.readerPageMenu');
   assert.ok(await menu.isVisible(),'Right-click on a thumbnail offers PDF actions');
