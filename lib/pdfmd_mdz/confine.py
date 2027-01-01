@@ -249,9 +249,9 @@ def clean(data, path: Path | None = None):
     told = confined()
     if told is None or not isinstance(data, (dict, list)):
         return data
+    if path is not None and not (_plain(str(Path(path).resolve())) + "/").startswith(_plain(told["top"]) + "/"):
+        return data                             # before `_Places`, which reads the person's own settings
     places = _Places(told)
-    if path is not None and not (_plain(str(Path(path).resolve())) + "/").startswith(places.top + "/"):
-        return data
     held = set(reaching(told, places).values())
 
     def bad(text: str) -> str:

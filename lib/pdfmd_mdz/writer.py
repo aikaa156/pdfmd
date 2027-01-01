@@ -29,6 +29,7 @@ from pdfmd_log import emit
 
 from . import SUFFIX
 from .container import MdzError, open_zip, read, read_file
+from .kits import UNPACKED, outside_kits
 from .manifest import MARKDOWN, NAME, dump, first_file, merge_manifest, parse
 from .route import is_sidecar, limits, title_from_text
 
@@ -573,6 +574,11 @@ def _collect_tex_packages(
     return entries, package_names
 
 
+def levels_up(files: list[Path], base: Path) -> int:
+    """How many folders above ``base`` the one lies that holds all ``files`` too; 0: none of the two above does, or there are no files."""
+    return next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in files)), 0) if files else 0
+
+
 def _find_sibling_files(
     source: Path,
     parts: list[Path],
@@ -619,7 +625,7 @@ def _find_sibling_files(
                 seen.add(candidate)
     if not siblings:
         return [], 0
-    up = next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
+    up = levels_up(siblings, base)
     if not up:
         return [], 0
     return siblings, up
@@ -651,13 +657,14 @@ def write_mdz(
     skip_used=None,
     transform_entry=None,
     tex_entries_override: tuple[dict[str, bytes], list[str]] | None = None,
+    kits_override: tuple[dict[str, bytes], dict[str, dict]] | None = None,
     skip_toc: bool = False,
     override_main_bytes: bytes | None = None,
     skip_parts_files: bool = False,
     taken: dict[Path, bytes] | None = None,
 ) -> Path:
     """Write the project containing ``source`` into ``output`` atomically and verify it. ``taken`` is filled with the bytes of each file as they were read,
-    before a transformation."""
+    before a transformation. ``kits_override``: the files of the kits that go in and what the manifest says of them; else only those that an opened archive brought."""
     source = Path(os.path.abspath(source))
     if not source.is_file():
         raise UsageError(f"{source}: no such file")
@@ -693,10 +700,7 @@ def write_mdz(
     siblings, _up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
     if skip_sibling is not None and siblings:
         siblings = [sib for sib in siblings if not skip_sibling(sib)]
-    up = (
-        next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
-        if siblings else 0
-    )
+    up = levels_up(siblings, base)
     archive_root = base.parents[up - 1] if up else base
     root_prefix = base.relative_to(archive_root).as_posix() if up else ""
     skipped_part_paths = {Path(os.path.abspath(p)) for p in parts} if skip_parts_files and parts else set()
@@ -792,7 +796,7 @@ def write_mdz(
             generated[chosen_arc] = hashlib.sha256(page).hexdigest()
         entry_point = contents = chosen_arc
 
-    # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/
+    # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/, pdfmd/kits/
     above_entries = _collect_above(base, source, metadata_files)
     for arc_path, payload in above_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
@@ -811,6 +815,13 @@ def write_mdz(
             source, parts, base, metadata_files, no_auto, pandoc_options, meta,
         )
     for arc_path, payload in tex_entries.items():
+        archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
+    if kits_override is None:
+        brought = [kit for kit in outside_kits(source, base, metadata_files, no_auto) if kit.brought] if os.environ.get(UNPACKED) else []
+        kits_override = {name: raw for kit in brought for name, raw in kit.entries({}).items()}, {kit.name: kit.told() for kit in brought}
+    kit_entries, packed_kits = kits_override
+    for arc_path, payload in kit_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
 
     if transform_entry is not None:
@@ -873,6 +884,8 @@ def write_mdz(
         pdfmd_block["packages"] = bundled_packages
     if kits:
         pdfmd_block["kits"] = kits
+    if packed_kits:
+        pdfmd_block["packedKits"] = packed_kits
     if symlinks:
         pdfmd_block["symlinks"] = symlinks
     if used_meta:
@@ -923,7 +936,7 @@ def write_mdz(
         if isinstance(cover, str) and cover.removeprefix("./") not in archive_entries:
             del manifest_data["cover"]          # its file does not go into this copy
         # Replace freshly computed collections inside pdfmd rather than keeping stale deleted entries.
-        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix", "title"):
+        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "packedKits", "rootPrefix", "title"):
             if key in pdfmd_block:
                 manifest_data["pdfmd"][key] = pdfmd_block[key]
             else:

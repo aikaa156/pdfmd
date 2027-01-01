@@ -83,6 +83,17 @@ def kit_path_like(text: str) -> bool:
     return "/" in text or "\\" in text or text.startswith(("~", "."))
 
 
+def installed_kit(name: str, no_auto: list[str] | None = None):
+    """pdfmd_kits.Found for the person's own kit of this name, as a folder's settings find one; None when there is none or two answer to it."""
+    from pdfmd_kits import KitError, find
+    searching = not core.auto_disabled(no_auto, "kit")
+    lookup = core.installed_package_folder if searching and not core.auto_disabled(no_auto, "kpsewhich") else None
+    try:
+        return find(name, kit_locations(None, no_auto, project=False), lookup, kit_cache() if lookup else None)
+    except KitError:
+        return None
+
+
 def find_kit(reference: str, base: Path | None = None, no_auto: list[str] | None = None, named_only: bool = False, *,
              include_bundled: bool = False):
     """pdfmd_kits.Found for a kit named by ``reference`` (a name, or a path to its folder or `.kit` file); raises
@@ -91,6 +102,10 @@ def find_kit(reference: str, base: Path | None = None, no_auto: list[str] | None
     from pdfmd_kits.discovery import bundled_card_location, kit_files
     base = (base or Path.cwd()).resolve()
     reference = str(reference).strip()
+    packed = None
+    if os.environ.get("PDFMD_MDZ_KITS"):                # an .mdz is open that brought kits
+        from pdfmd_mdz.kits import packed_kit, packed_name
+        packed = packed_kit(reference) if not kit_path_like(reference) else None
     if named_only and kit_path_like(reference):
         raise KitError(f"`{reference}` is a path, and a folder's `kit:` names a kit (a folder's options cannot name code); "
                        "register the kit under `kits:` of the config file, or select it by path in the document")
@@ -98,10 +113,14 @@ def find_kit(reference: str, base: Path | None = None, no_auto: list[str] | None
         path = Path(os.path.expandvars(reference)).expanduser()
         path = Path(os.path.normpath(path if path.is_absolute() else base / path))
         files = [path] if path.is_file() else kit_files(path) if path.is_dir() else []
+        if not files and os.environ.get("PDFMD_MDZ_KITS") and (name := packed_name(reference)) is not None:
+            return find_kit(name, base, no_auto, named_only=True)
         if len(files) != 1:
             raise KitError(f"no kit at {core.display_path(path)}: a kit is a folder with a `.kit` file in it"
                            + (f" (it holds {len(files)})" if len(files) > 1 else ""))
         found = Found(files[0], "a path")
+    elif packed is not None:
+        found = packed
     else:
         searching = not core.auto_disabled(no_auto, "kit")
         lookup = core.installed_package_folder if searching and not core.auto_disabled(no_auto, "kpsewhich") else None

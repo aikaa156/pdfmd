@@ -945,7 +945,7 @@ class NarrowedShareErrorHandlers(ShareBase):
         # Handler 3: _discover_packages -> document_preambles
         with mock.patch.object(core, "document_preambles",
                                side_effect=UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")):
-            by_stem, default_in, used_pkgs = share._discover_packages(doc, [], proj, [], None, (), {}, set())
+            by_stem, default_in, used_pkgs, _needs = share._discover_packages(doc, [], proj, [], None, (), {}, set())
             self.assertEqual((by_stem, default_in, used_pkgs), ({}, set(), set()))
 
         # Handlers 4, 5, 6: _resolve_context -> effective_no_auto, scaffold_metadata_files, plan_scaffold

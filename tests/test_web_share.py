@@ -44,6 +44,13 @@ class SaveForSharing(unittest.TestCase):
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_the_row_of_a_kit_says_what_it_is_and_which_licences_go_along(self):
+        self.run_js(r'''
+const kit = (more = {}) => window.AppShare.describe(row("kit:demo", "kit", "in", {files: ["demo.kit", "LICENSE"], ...more}));
+assert.deepEqual(plain(kit({licence: "with LICENSE"})), {label: "The kit demo", note: "with LICENSE", nothing: false});
+assert.equal(kit({note: "No licence file was found for it."}).note, "No licence file was found for it.");
+''')
+
     def test_the_choices_are_sent_in_the_commands_words(self):
         self.run_js(r'''run(async () => {
   const m = make(); await m.ask(); assert.deepEqual(sent, [["plan", {file: "report.md", with: [], without: []}]]);

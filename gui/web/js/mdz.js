@@ -14,6 +14,12 @@ window.AppMdz = { start(o) {
   async function order(call) { orders++; try { return await call; } finally { orders++; } }
   const sorry = e => (e.status ? e.message.replace(/\.$/, "") : `${now.file} was not saved: pdfmd's server does not answer`);
 
+  // names of files for a sentence, those of a kit that came along counted together
+  function inShort(paths) {
+    const kits = new Map(), plain = paths.filter(p => { const kit = /^pdfmd\/kits\/([^/]+)\//.exec(p)?.[1]; if (kit) kits.set(kit, (kits.get(kit) || 0) + 1); return !kit; });
+    const all = [...plain, ...[...kits].map(([kit, n]) => `${n} ${n === 1 ? "file" : "files"} of the kit ${kit}`)].join(", ") + ".";
+    return kits.size ? all + " Without it tables and other parts may look different." : all;
+  }
   function bar() {
     const file = now.file, seen = run => () => { run(); o.draw(); };
     if (note?.failed) return { kind: "failed", says: note.failed + ".", buttons: [["Try Again", save]] };
@@ -22,7 +28,7 @@ window.AppMdz = { start(o) {
     if (now.gone) return { kind: "gone", says: `${file} is not on the disk any more: it was moved, renamed or deleted.`, buttons: [["Write It Again", save]] };
     if (!looked && dirty()) return { kind: "recovered", says: `Your changes from last time are here. They are not in ${file} yet.`, buttons: [["Save Now", save], ["Got It", seen(() => { looked = true; })]] };
     if (now.outside && !outsideSeen) return { kind: "outside", says: `Another program changed ${file} since you opened it. Save puts your version beside it, as a second file.`, buttons: [["Got It", seen(() => { outsideSeen = true; })]] };
-    if (held()) return { kind: "code", says: `Code that came in ${file} is not run: ${now.code.files.map(f => f.path).join(", ")}.`, buttons: [["Decide…", decide]] };
+    if (held()) return { kind: "code", says: `Code that came in ${file} is not run: ${inShort(now.code.files.map(f => f.path))}`, buttons: [["Decide…", decide]] };
     return null;
   }
   async function edit() {

@@ -101,6 +101,7 @@ report.mdz
 - **`pdfmd/used/`: the citation style and the bibliography** when they were found on this computer (Pandoc's data folder) or on the net. Without them hardly any report builds elsewhere.
 - **`pdfmd/tex/`: the person's own packages**, only those that are named (`bundle-packages` knows only yes, for all of them, and no today; a list of names is new). On TeX's search path after the project, never beside the document: a packed file must not win against the project's own of
   the same name.
+- **`pdfmd/kits/` and `pdfmd/licences/`: the document's kit**, in a copy for sharing only ("A kit goes along").
 - **The manifest's `pdfmd` field** says what files cannot: the layout's version, the main document and the other documents of the folder, the generated files with their hashes, the versions of pdfmd and
   the engine, the names of fonts, packages and kits, and which settings of this computer took part.
 - **The main document is always written down** (`entryPoint`): one folder in four had more than one document (a pre-lab, a short version, a statement).
@@ -121,6 +122,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py` (tests in `tests/test_mdz_share.py`).
 | History, old builds, backups | inside | outside |
 | Newest PDF | inside | inside |
 | Own packages | the named ones | the named ones; their licence is the person's to know, said once |
+| The kit | named in the manifest | inside, with its licence files and the packages that it needs |
 | Before writing | nothing asked | what goes in, already chosen, to be changed ("The choice for a shared copy") |
 | After writing | read again and compared | also built once from the copy, away from the project, and compared with the original |
 
@@ -147,12 +149,28 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 | Files beside the document (`./`), those with a row of their own set aside | in, save those of an assistant | in, out; opened up, each file. The document itself always goes in |
 | Files outside the folder that the build reads | in | in, out, one by one |
 | The person's own packages | the named ones, and those that came in the opened archive | each package that the build loaded, with its licence line where it has one |
+| The kit of the document, when it lies outside the folder (3.36.161) | in | in, out; its files are listed |
 | History | out | out, in |
 | Backups and old builds | out | out, in |
 | Newest PDF | in | in, out |
 | Parts | as they are | as they are; joined into one text |
 | Comments and hidden text | as `--attach-source` has them | in, out |
 
+- **A kit goes along** (3.36.161, decided by the author on 1 January 2027; `lib/pdfmd_mdz/kits.py`, `tests/test_mdz_kits.py`). Without its kit a document stops, so a copy for others has it; an ordinary save, which is the
+  person's own, only names it. Nothing in the code knows a kit by its name.
+  - **What of it travels**: the kit's own published files. In a git repository these are the tracked ones without those marked `export-ignore`, as a download from GitHub has them; of a kit that `--install` fetched, all of
+    its folder; of a folder that neither vouches for, only what the `.kit` file names and what that names in turn, since anything may lie beside it. Changes that are not committed go in and are named, files that git
+    does not know stay out and are named, and so is a file with the home folder written in it. What a repository or an assistant keeps for itself, what a program starts by itself and links out of the kit stay out.
+  - **Licences**: a kit is often one folder of a repository whose licence lies above it, and what a notice says of one file (a logo that is not free) is only said there. So the licence and notice files of the folders above
+    go to `pdfmd/licences/NAME/`, those of a package that the kit loads too, and `--install` copies them beside a kit that it fetches. A kit has no word of its own for "this file must not travel": `export-ignore` is the one
+    there is, and it takes the file out of installs as well.
+  - **What it needs from others**: the packages in its `dependencies:` and those that its styles load from the person's TeX tree go to `pdfmd/tex/`, as rows of their own. What belongs to TeX Live does not travel.
+  - **The reader who has the kit** gets their own: it is trusted already, and the packed one is neither asked about nor unpacked. A note names both versions when it is not the same kit (`mdz-kit-own`). `--mdz-kits packed`, or
+    `mdz-kits: packed` in the options of the user config, takes the one that came. Which it is, is settled when the archive is opened. Looked at and left: the newer version wins (a newer kit can look different just as well,
+    and a stranger's file would decide which code runs).
+  - **The reader without it** gets the packed one, whose settings and LaTeX count at once, as those of the document do, while its filters wait for the question about code like any other that came. Until then the run and
+    the window say that tables and other parts may look different without the kit's filters.
+  - A kit that the document names by a path is found by that path (`packedKits` in the manifest); a copy that is made of an opened archive keeps the kit that came.
 - "Only those the document uses" is what the engine opened in the last build (`pdfmd_attach.opened`) and what the text names. For an engine that gives no list it is the text alone, and the row says so.
 - Each row shows its size, and the whole its sum, so a folder of photographs is seen before it is sent. A file that the build used and that is left out is named: the check of the copy would fail on it.
 - **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not

@@ -1016,7 +1016,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 - From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
   mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
 - The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
-- Not run without trust (v3.36.9; also in `pdfmd/used/` and `pdfmd/tex/` since v3.36.21): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
+- Not run without trust (v3.36.9; also in `pdfmd/used/` and `pdfmd/tex/` since v3.36.21, and in a packed kit): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
   build would run by itself (`.latexmkrc`, `.puppeteerrc*`, `puppeteer.config.*`, `.git/config` and hooks (v3.36.16), Windows programs
   and scripts), which are left out of the
   build. Archives saved locally by pdfmd (`mdz-saved.txt`, checked by SHA-256 and never by `manifest.json`) run without
@@ -1083,6 +1083,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   what `-o FILE.mdz` writes, history, backups, assistant folders and the remembered choices included, `--share-without backups` or
   `--share-with pictures=used` leaves something out, and nothing is built as a check. `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
+  **The kit goes along** (v3.36.161): when the document's kit lies outside its folder, the copy has it in `pdfmd/kits/NAME/` (row `kit:NAME`, `in` at
+  first; `--share-without kit:NAME` leaves it out) with the licence and notice files above it in its repository (`pdfmd/licences/NAME/`) and the packages
+  of your TeX tree that it loads (`pdfmd/tex/`). `mdz-share-kit` says what went in. Of a kit in a git repository the tracked files go in, without
+  those marked `export-ignore` in `.gitattributes`; of one that `--install` fetched, all of its folder; of any other, the files that the `.kit` names.
+  `mdz-share-kit-state` names changes that are not committed, files that git does not track (they stay out) and files that hold the path of your home
+  folder. `-o FILE.mdz` and `--share-whole` only name the kit.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). A settings file in the
   project (`.pdfmd/config.yaml`, `.pdfmd/metadata.yaml`, `metadata.yaml`, `metadata.yml`, or a named metadata file) that cannot be
   read (invalid YAML, duplicate keys, not UTF-8, not a mapping, or unreadable) is left out of the shared copy with `mdz-share-settings-unreadable`
@@ -1105,6 +1111,9 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   Programs that settings name by their path start only with the permission `allow-document-tool-paths`, or when every settings file of the copy lies in a folder that you trust (v3.36.29).
   A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
   stays out is named like any other used file.
+- A kit that came in the archive (v3.36.161) is used when you have none of its name; its filters run only after you allow them, and until then the run says
+  that tables and other parts may look different. When you have the kit, yours is used, nothing of the packed one is asked about, and `mdz-kit-own` says so if the two are
+  not the same. `--mdz-kits packed` uses the packed one for a run, `mdz-kits: packed` in the `options:` of your user config for every archive (it counts nowhere else).
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.
@@ -4473,7 +4482,7 @@ counted, never removed. `--setup` has the row ("Built PDFs kept per document").
 A kit is a folder with a `.kit` (or `NAME.kit`) file that packs a pipeline: a LaTeX class or package, its Lua filter,
 default metadata, a citation style. `--kit NAME[:MODE]` or `pdfmd-options: {kit: ...}` chooses one; its folder is on
 TEXINPUTS (for Tectonic, -Zsearch-path, v3.32.6), so nothing is installed into TeX. `pdfmd --install kit:owner/repo`
-fetches the kits of any repository (v3.32.7; nothing in it is run), `--kits` lists them. A kit may switch off pdfmd's own
+fetches the kits of any repository (v3.32.7; nothing in it is run) with the licence files that lie above them there (v3.36.161), `--kits` lists them. A kit may switch off pdfmd's own
 margin, font or table-width defaults with `no-auto:` (v3.32.8), and a kind of universal markup with `markup-off:`
 (v3.33.68). The README's Kits section is the full description.
 
@@ -5132,7 +5141,7 @@ Mermaid's tools would run) is not run unasked for a foreign archive (one with an
 archive is also built from its own files only: what names another file of this computer is left out, with a warning. An archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
 programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,
-`pdfmd/used/` and `pdfmd/tex/` beside it, and verifies the archive by reading it back before replacing the destination.
+`pdfmd/used/` and `pdfmd/tex/` beside it (and the kit in a copy for sharing), and verifies the archive by reading it back before replacing the destination.
 
 An ebook can be the input too (v3.29): `pdfmd book.epub` builds `book.pdf` beside it, `pdfmd book.mobi -o book.md` writes its
 Markdown (with its pictures in `media/`) for you to edit, `pdfmd book.azw3 --to docx` a Word file. An EPUB is read by Pandoc;

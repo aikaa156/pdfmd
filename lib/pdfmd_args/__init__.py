@@ -704,18 +704,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mdz-lenient", action="store_true",
                         help="with an .mdz: open it although its manifest cannot be read (as if it had none) or a file name in it is "
                              "not allowed (that file is left out). Each case is named")
+    parser.add_argument("--mdz-kits", choices=("own", "packed"), default=None,
+                        help="with an .mdz that brought a kit which you have installed too: use yours (own, the default) or the one in "
+                             "the archive (packed). Yours is trusted already; a packed one's filters run only after you allow them. For "
+                             "every archive: mdz-kits in the options of the user config")
     parser.add_argument("--share", nargs="?", const="", default=None, metavar="FILE",
-                        help="save a project as an .mdz for sharing, omitting history, backups and assistant folders by default "
+                        help="save a project as an .mdz for sharing, with the kit it uses, omitting history, backups and assistant folders by default "
                              "(options.mdz-share-exclude), stripping share: from the archived .pdfmd/config.yaml, and verifying "
                              "the result with an isolated build check (default output: NAME.mdz or -o FILE)")
     parser.add_argument("--share-list", action="store_true",
                         help="show the rows, choices, sizes, total size and warnings for --share without writing an archive "
                              "(add --json for machine-readable output)")
     parser.add_argument("--share-with", action="append", default=[], metavar="NAME",
-                        help="with --share or --share-list: include a row, folder, file, outside file or package, or set a mode "
+                        help="with --share or --share-list: include a row, folder, file, outside file, package or kit, or set a mode "
                              "(pictures=used, parts=joined); repeat as needed")
     parser.add_argument("--share-without", action="append", default=[], metavar="NAME",
-                        help="with --share or --share-list: exclude a row, folder, file, outside file or package; repeat as needed")
+                        help="with --share or --share-list: exclude a row, folder, file, outside file, package or kit; repeat as needed")
     parser.add_argument("--share-whole", action="store_true",
                         help="with --share or --share-list: start from everything in the folder, as -o FILE.mdz writes it, for a copy of "
                              "your own: history, backups and assistant folders are in, --share-without leaves something out, and nothing is built as a check")

@@ -29,6 +29,7 @@ from pdfmd_yaml_support import safe_load_settings
 
 from . import ALLOWED, CHECKED, FOREIGN, HELD, SUFFIX
 from .container import MdzError, read, read_file
+from .kits import FOLDER as KITS, LICENCES, PackedKit, in_short, licences_of, outside_kits
 from .manifest import MARKDOWN, NAME, parse
 from .route import PICTURES, RUN_NAMES, entry_of, limits, readable, runs_by_itself
 from .trust import CodeItem, inspect_code
@@ -41,6 +42,7 @@ from .writer import (
     _find_sibling_files,
     _is_relative_to,
     is_working_file,
+    levels_up,
     _load_existing_manifest,
     project_walk,
     _recorded_pages,
@@ -72,6 +74,7 @@ LICENCE_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 LICENCE_SCAN_LINES = 40
+KIT_LICENCE_NOTE = "No licence file was found for it."
 LICENCE_NOTE = "Package licence compliance is the sender's responsibility."
 CODE_NOTE = "it holds code ({names}): whoever opens it is asked before it runs"
 NO_OPENED_LIST_NOTE = "No engine opened-file list from the last build; text references alone are used."
@@ -158,6 +161,9 @@ class SharePlan:
     excluded_siblings: list[Path] = field(default_factory=list)
     included_used_paths: list[Path] = field(default_factory=list)
     excluded_used_paths: list[Path] = field(default_factory=list)
+    kits: list[PackedKit] = field(default_factory=list)                   # those that go in, with their files
+    kit_needs: set[str] = field(default_factory=set)    # the packages that they load: their licence files go in too
+    kit_used_paths: list[Path] = field(default_factory=list)            # files of the document that lie in such a kit
     package_deps: dict[str, list[dict]] = field(default_factory=dict)
     selected_packages: set[str] = field(default_factory=set)
     archive_root: Path | None = None
@@ -272,7 +278,7 @@ def _strip_share_key_from_config(payload: bytes) -> bytes | None:
 
 
 def _parse_toggle(token: str) -> tuple[str, str | None]:
-    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:` prefixes). Only `pictures` and `parts` have a value, and only the ones they
+    """Parse `name`, `name=value`, or `name:value` (preserving `outside:`/`package:`/`kit:` prefixes). Only `pictures` and `parts` have a value, and only the ones they
     know: `a=b.png` is a file and `pictures=x` can be a folder."""
     raw = token.strip()
     for sign in ("=", ":"):
@@ -283,8 +289,8 @@ def _parse_toggle(token: str) -> tuple[str, str | None]:
 
 
 def _like_a_row(name: str) -> bool:
-    """Whether the name of a file or folder means something else as a choice: a row, a mode, a file from outside or a package."""
-    return name in RESERVED_ROWS or name == "outside" or name.startswith(("outside:", "package:")) or _parse_toggle(name)[1] is not None
+    """Whether the name of a file or folder means something else as a choice: a row, a mode, a file from outside, a package or a kit."""
+    return name in RESERVED_ROWS or name == "outside" or name.startswith(("outside:", "package:", "kit:")) or _parse_toggle(name)[1] is not None
 
 
 def _file_word(rel: str) -> str:
@@ -537,8 +543,10 @@ def _discover_packages(
     pandoc_options: list[str] | tuple[str, ...],
     meta: dict,
     opened_tree: set[Path],
-) -> tuple[dict[str, list[dict]], set[str], set[str]]:
-    """Personal TeX packages loaded or named by the build, mapped by stem -> list of dep dicts, those that go in at first, and those that the build uses."""
+    kits: list[PackedKit] = (),
+) -> tuple[dict[str, list[dict]], set[str], set[str], set[str]]:
+    """Personal TeX packages loaded or named by the build, mapped by stem -> list of dep dicts, those that go in at first, those that the build uses, and those that
+    ``kits`` need, which go in at first too. The files of these kits are no packages of their own."""
     enabled, named = pdfmd_attach.bundle_package_names(source, metadata_files)
     named_set = {Path(pkg).stem for pkg in named} if named else set()
 
@@ -568,11 +576,15 @@ def _discover_packages(
 
     def record(dep: dict) -> None:
         resolved = dep["path"].resolve()
-        if resolved in seen_paths or _is_relative_to(resolved, base):
+        if resolved in seen_paths or _is_relative_to(resolved, base) or any(kit.holds(resolved) for kit in kits):
             return
         seen_paths.add(resolved)
         all_deps.append(dep)
 
+    for dep in pdfmd_attach.tex_tree_dependencies([path for kit in kits for name, path in kit.files.items() if path.suffix.casefold() in (".sty", ".cls")],
+                                                  [f"\\usepackage{{{name}}}" for kit in kits for name in kit.dependencies], base):
+        record(dep)
+    needed = set(seen_paths)
     for dep in pdfmd_attach.tex_tree_dependencies(scan_sources, extra_texts, base, include_local=False):
         record(dep)
     from_text = set(seen_paths)
@@ -642,6 +654,8 @@ def _discover_packages(
             default_in = {stem for stem in by_stem if stem in named_set}
         else:
             default_in = set(by_stem)
+    needs = {stem for stem, deps in by_stem.items() if any(dep["path"].resolve() in needed for dep in deps if dep["kind"] in ("package", "class"))}
+    default_in |= needs
     packed = _packed_tex(base)
     loaded = from_text | {path.resolve() for path in opened_tree}
     used: set[str] = set()
@@ -651,7 +665,7 @@ def _discover_packages(
             used.add(stem)
             if packed is not None and any(_is_relative_to(path, packed.resolve()) for path in mine):
                 default_in.add(stem)                    # it travels with the archive already
-    return by_stem, default_in, used
+    return by_stem, default_in, used, needs
 
 
 def _resolve_context(source: Path, metadata_files, no_auto, parts):
@@ -783,6 +797,17 @@ def _external_used_paths(
     return [(name, path) for name, path in result if name in expected_names]
 
 
+def _kit_choices(kits: list[PackedKit], kept, turned_on, turned_off, whole: bool) -> tuple[dict[str, str], dict[str, str]]:
+    """(what is chosen for each kit, what it is at first). A copy of one's own names its kits; one that the opened archive brought travels on."""
+    at_first = {kit.name: "in" if not whole or kit.brought else "out" for kit in kits}
+    chosen = dict(at_first)
+    if isinstance(kept, dict):
+        chosen.update({name: state for name, state in kept.items() if name in chosen and state in ("in", "out")})
+    for tokens, state in ((turned_on, "in"), (turned_off, "out")):
+        chosen.update({name: state for token in tokens if (name := token.strip().removeprefix("kit:")) in chosen and token.strip().startswith("kit:")})
+    return chosen, at_first
+
+
 def plan_share(
     source: Path,
     *,
@@ -825,9 +850,16 @@ def plan_share(
     used_files, opened_tree, has_opened_list = _referenced_and_opened(
         source, parts, base, output_abs, metadata_files, no_auto, pandoc_options,
     )
+    all_kits = outside_kits(source, base, metadata_files, no_auto, leave_out=lambda name: _matches_exclude(name, DEFAULT_SHARE_EXCLUDE))
+    kit_choices, default_kits = _kit_choices(all_kits, kept.get("kits"), share_with, share_without, whole)
+    kits = [kit for kit in all_kits if kit_choices[kit.name] == "in"]
     siblings, up = _find_sibling_files(
         source, parts, base, output_abs or source.with_suffix(SUFFIX), metadata_files, no_auto, pandoc_options,
     )
+    kit_used_paths = [path for path in siblings if any(kit.holds(path) for kit in kits)]
+    if kit_used_paths:
+        siblings = [path for path in siblings if path not in kit_used_paths]
+        up = levels_up(siblings, base)
     archive_root = base.parents[up - 1] if up else base
     root_prefix = base.relative_to(archive_root).as_posix() if up else ""
     sibling_labels: list[tuple[str, Path]] = []
@@ -840,10 +872,11 @@ def plan_share(
 
     ext_used = _external_used_paths(source, base, metadata_files, pandoc_options)
     sibling_resolved = {Path(os.path.abspath(s)) for s in siblings}
-    ext_used_items = [(label, path) for label, path in ext_used if Path(os.path.abspath(path)) not in sibling_resolved]
+    kit_used_paths += [path for _label, path in ext_used if any(kit.holds(path) for kit in kits)]
+    ext_used_items = [(label, path) for label, path in ext_used if Path(os.path.abspath(path)) not in sibling_resolved and path not in kit_used_paths]
 
-    pkg_deps, pkg_default_in, pkg_used = _discover_packages(
-        source, parts, base, metadata_files, no_auto, pandoc_options, meta, opened_tree,
+    pkg_deps, pkg_default_in, pkg_used, kit_needs = _discover_packages(
+        source, parts, base, metadata_files, no_auto, pandoc_options, meta, opened_tree, kits,
     )
 
     # Defaults
@@ -982,6 +1015,8 @@ def plan_share(
             nonlocal comments_mode
             comments_mode = state
             return
+        if key.startswith("kit:"):
+            return                              # chosen before the other rows, since they show what no kit holds
         if key == "outside":
             for label in outside_choices:
                 outside_choices[label] = state
@@ -1174,6 +1209,21 @@ def plan_share(
             files=(label,),
         ))
 
+    for kit in all_kits:
+        state = kit_choices[kit.name]
+        licences = kit.licence_names()
+        rows.append(ShareRow(
+            name=f"kit:{kit.name}",
+            kind="kit",
+            default=default_kits[kit.name],
+            choice=state,
+            options=("in", "out"),
+            size_bytes=sum(map(_file_size, {*kit.files.values(), *kit.licences.values()})) if state == "in" else 0,
+            files=(*kit.files, *kit.licences),
+            note="" if licences else KIT_LICENCE_NOTE,
+            licence=f"with {', '.join(licences)}" if licences else "",
+        ))
+
     for stem in sorted(pkg_deps):
         deps = pkg_deps[stem]
         main_dep = next((d for d in deps if d["kind"] in ("package", "class")), deps[0])
@@ -1247,6 +1297,7 @@ def plan_share(
     total_bytes = sum(file_sizes[r] for r in included_project_rels) + page_size
     total_bytes += sum(_file_size(p) for p in included_siblings)
     total_bytes += sum(_file_size(p) for p in included_used_paths)
+    total_bytes += sum(map(_file_size, {path for kit in kits for path in (*kit.files.values(), *kit.licences.values())}))
     for stem in selected_packages:
         total_bytes += sum(_file_size(d["path"]) for d in pkg_deps.get(stem, ()))
 
@@ -1277,11 +1328,17 @@ def plan_share(
         name = next(dep["name"] for dep in pkg_deps[stem] if dep["kind"] in ("package", "class"))
         excluded_used.append(name)
         warnings.append(f"{name} is used by the build but excluded; the isolated check may fail on it")
+    for kit in all_kits:
+        if kit_choices[kit.name] == "out" and not whole:
+            excluded_used.append(f"the kit {kit.name}")
+            warnings.append(f"the kit {kit.name} is used by the build but excluded; whoever opens the copy needs it installed, and the isolated check will fail without it")
+    kit_warnings = [warning for kit in kits for warning in kit.warnings]
+    warnings += kit_warnings
     for rel, reason in left_out_unreadable:
         warnings.append(_unreadable_warning(rel, reason))
 
     code = sorted(rel for rel in included_project_rels
-                  if rel.casefold().endswith(".lua") or runs_by_itself(rel) or rel == source.name and source.suffix.casefold() == ".qmd")
+                  if rel.casefold().endswith(".lua") or runs_by_itself(rel) or rel == source.name and source.suffix.casefold() == ".qmd") + [f"the filters of the kit {kit.name}" for kit in kits if kit.filters]
 
     deltas = _compute_deltas(
         pictures_mode=pictures_mode, default_pictures=default_pictures,
@@ -1294,6 +1351,7 @@ def plan_share(
         file_overrides=file_overrides,
         outside_choices=outside_choices, default_outside=default_outside,
         package_choices=package_choices, default_packages=default_packages,
+        kit_choices=kit_choices, default_kits=default_kits,
     )
 
     return SharePlan(
@@ -1325,6 +1383,9 @@ def plan_share(
         excluded_siblings=excluded_siblings,
         included_used_paths=included_used_paths,
         excluded_used_paths=excluded_used_paths,
+        kits=kits,
+        kit_needs=kit_needs,
+        kit_used_paths=kit_used_paths,
         package_deps=pkg_deps,
         selected_packages=selected_packages,
         archive_root=archive_root,
@@ -1347,6 +1408,7 @@ def _compute_deltas(
     file_overrides: dict[str, str],
     outside_choices: dict[str, str], default_outside: dict[str, str],
     package_choices: dict[str, str], default_packages: dict[str, str],
+    kit_choices: dict[str, str], default_kits: dict[str, str],
 ) -> dict:
     deltas: dict = {}
     if pictures_mode != default_pictures:
@@ -1372,6 +1434,8 @@ def _compute_deltas(
     pkg_deltas = {k: v for k, v in package_choices.items() if v != default_packages.get(k)}
     if pkg_deltas:
         deltas["packages"] = pkg_deltas
+    if kit_deltas := {k: v for k, v in kit_choices.items() if v != default_kits.get(k)}:
+        deltas["kits"] = kit_deltas
     return deltas
 
 
@@ -1498,7 +1562,7 @@ def _code_of(archive_path: Path) -> tuple[list[CodeItem], str]:
     found = read(archive_path, limits())
     manifest = parse(read_file(found, NAME))
     entry = entry_of(found, manifest, None)
-    return inspect_code(found, manifest, entry), entry
+    return inspect_code(found, manifest, entry, everything=True), entry
 
 
 def _reason(done: subprocess.CompletedProcess) -> str:
@@ -1647,18 +1711,19 @@ def verify_shared_build(
     pandoc_options: list[str] | tuple[str, ...] = (),
     taken: dict[Path, bytes] | None = None,
     tex_taken: dict[Path, bytes] | None = None,
+    kit_taken: dict[Path, bytes] | None = None,
     left_out: list[Path] | tuple[Path, ...] = (),
     skip_baseline: list[Path] | tuple[Path, ...] = (),
     unreadable: list[tuple[str, str]] | tuple[tuple[str, str], ...] = (),
 ) -> VerifyResult:
     """Build the shared `.mdz` in an isolated environment and compare it with a build of the document. ``taken`` holds the bytes of each file that went into the copy
-    (``tex_taken`` those of the packages): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
+    (``tex_taken`` those of the packages, ``kit_taken`` those of the kits): the build it is compared with is made of the same ones, in a scratch folder, so the project is only read. A file of
     code runs in the copy only when that build says it ran it: never while the code of an opened archive is held, nor when the person's settings switch it off."""
     from pdfmd_config.limits import TOOL_PATHS, granted, trusted_roots, trusted_source
 
     source = Path(os.path.abspath(source))
     archive_path = Path(os.path.abspath(archive_path))
-    taken, tex_taken = dict(taken or {}), dict(tex_taken or {})
+    taken, tex_taken, kit_taken = dict(taken or {}), dict(tex_taken or {}), dict(kit_taken or {})
     pdfmd_py = Path(__file__).resolve().parents[2] / "pdfmd.py"
     held = bool(os.environ.get(HELD))
 
@@ -1723,7 +1788,7 @@ def verify_shared_build(
                 skipped_names.append(rel)
         settings = [path for layer in core.folder_walk(str(source.parent.resolve())) for path in (layer[0] / "config.yaml", layer[2])
                     if path is not None and path.is_file() and Path(os.path.abspath(path)) not in skip_abs]
-        files = [path for path in (source, *(parts or ()), *taken, *tex_taken, *settings) if Path(os.path.abspath(path)) not in skip_abs]
+        files = [path for path in (source, *(parts or ()), *taken, *tex_taken, *kit_taken, *settings) if Path(os.path.abspath(path)) not in skip_abs]
         # For the document a trusted folder counts for the settings that lie in it. The copy has one answer for all of its files, so each has to have that trust.
         roots = trusted_roots(source)
         tools = granted(TOOL_PATHS) or bool(roots) and all(trusted_source(path, roots) for path in (source, *settings, *(parts or ()), *taken) if not _is_picture_rel(path.name, None))
@@ -1733,7 +1798,7 @@ def verify_shared_build(
                 shutil.copyfile(beside, baseline_pdf)
             except OSError:
                 fresh = False
-        fresh = fresh and not _changed({**taken, **tex_taken})
+        fresh = fresh and not _changed({**taken, **tex_taken, **kit_taken})
         try:
             own_record = {} if fresh else ended("baseline", baseline_pdf, compared)
             ran = _that_ran(own_record, items, entry)
@@ -1778,7 +1843,7 @@ def verify_shared_build(
         names = (str(archive_path), archive_path.name, source.name)
         lost, had = _losses(shared_record, names), _losses(own_record, names)
         unseen = [item.path for item in items if item.sha256 not in ran]
-        apart = f"; code that is not known to have run for the document was not part of the check: {', '.join(unseen)}" if unseen else ""
+        apart = f"; code that is not known to have run for the document was not part of the check: {', '.join(in_short(unseen))}" if unseen else ""
         folders = list(dict.fromkeys(Path(os.path.abspath(path)).parent for path in (source, *(parts or ()))))
         if missing := list(dict.fromkeys(words for key, words in lost.items() if key not in had or tops and _lies_there(had[key], folders, laid_out, tops[-1]))):
             return failed(f"the copy lacks what the document has: {'; '.join(missing)}")
@@ -1831,22 +1896,25 @@ def write_shared_mdz(
     output = Path(os.path.abspath(output))
 
     unreadable_msgs = {_unreadable_warning(rel, reason) for rel, reason in plan.unreadable_settings}
+    kit_warnings = {warning for kit in plan.kits for warning in kit.warnings}
     for rel, reason in plan.unreadable_settings:
         emit("warning", "mdz-share-settings-unreadable",
              f"WARN  {core.display_path(plan.base / rel)}: cannot be read ({reason}); left out of the shared copy",
              file=sys.stderr, source=plan.base / rel)
     for warning in plan.warnings:
-        if warning not in unreadable_msgs:
+        if warning in kit_warnings:
+            emit("warning", "mdz-share-kit-state", f"WARN  {warning}", file=sys.stderr, source=plan.source)
+        elif warning not in unreadable_msgs:
             emit("warning", "mdz-share-used-excluded", f"WARN  {warning}", file=sys.stderr, source=plan.source)
 
     excluded_sib_abs = {Path(os.path.abspath(p)) for p in plan.excluded_siblings}
-    excluded_used_abs = {Path(os.path.abspath(p)) for p in plan.excluded_used_paths}
+    excluded_used_abs = {Path(os.path.abspath(p)) for p in (*plan.excluded_used_paths, *plan.kit_used_paths)}
 
     def skip_file(rel: str, _full: Path) -> bool:
         return rel in plan.excluded_project_rels
 
     def skip_sibling(path: Path) -> bool:
-        return Path(os.path.abspath(path)) in excluded_sib_abs
+        return Path(os.path.abspath(path)) in excluded_sib_abs or path in plan.kit_used_paths
 
     def skip_used(path: Path) -> bool:
         return Path(os.path.abspath(path)) in excluded_used_abs
@@ -1856,7 +1924,7 @@ def write_shared_mdz(
         norm = arc_path.replace("\\", "/")
         if not plan.whole and (norm == ".pdfmd/config.yaml" or plan.root_prefix and norm == f"{plan.root_prefix}/.pdfmd/config.yaml"):
             return _strip_share_key_from_config(payload)
-        if plan.comments_mode == "out" and Path(norm).suffix.lower() in MARKDOWN:
+        if plan.comments_mode == "out" and not norm.startswith(KITS) and Path(norm).suffix.lower() in MARKDOWN:
             try:
                 text = payload.decode("utf-8-sig")
                 return core.strip_markdown_comments(text).encode("utf-8")
@@ -1867,7 +1935,12 @@ def write_shared_mdz(
     joined_bytes = _build_joined_main(plan) if (plan.parts_mode == "joined" and plan.parts) else None
     taken: dict[Path, bytes] = {}
     tex_taken: dict[Path, bytes] = {}
+    kit_taken: dict[Path, bytes] = {}
     tex_override = _selected_tex_override(plan, tex_taken)
+    kit_entries = {name: raw for kit in plan.kits for name, raw in kit.entries(kit_taken).items()}
+    for stem in sorted(plan.kit_needs & plan.selected_packages):
+        main = next(dep["path"] for dep in plan.package_deps[stem] if dep["kind"] in ("package", "class"))
+        kit_entries.update({f"{LICENCES}{stem}/{name}": path.read_bytes() for name, path in licences_of(main).items()})
 
     write_mdz(
         plan.source,
@@ -1881,11 +1954,16 @@ def write_shared_mdz(
         skip_used=skip_used,
         transform_entry=transform_entry,
         tex_entries_override=tex_override,
+        kits_override=(kit_entries, {kit.name: kit.told() for kit in plan.kits}),
         skip_toc=bool(joined_bytes is not None),
         override_main_bytes=joined_bytes,
         skip_parts_files=bool(joined_bytes is not None),
         taken=taken,
     )
+    for kit in plan.kits:
+        needs = f", and what it needs: {', '.join(sorted(plan.kit_needs & plan.selected_packages))}" if plan.kit_needs & plan.selected_packages else ""
+        licences = f", {', '.join(kit.licence_names())} among them" if kit.licence_names() else f". {KIT_LICENCE_NOTE}"
+        emit("note", "mdz-share-kit", f"NOTE  {core.display_path(output)}: the kit {kit.title} went in ({len(kit.files) + len(kit.licences)} files{licences}){needs}", source=output)
     if plan.code and not plan.whole:
         emit("note", "mdz-share-code", f"NOTE  {core.display_path(output)}: {CODE_NOTE.format(names=', '.join(plan.code))}", source=output)
 
@@ -1894,7 +1972,7 @@ def write_shared_mdz(
         if joined_bytes is not None:            # their text is in the copy, though the files are not
             for part in plan.parts:
                 taken.setdefault(part, part.read_bytes())
-        check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options, taken=taken, tex_taken=tex_taken,
+        check = verify_shared_build(plan.source, output, parts=plan.parts, pandoc_options=plan.pandoc_options, taken=taken, tex_taken=tex_taken, kit_taken=kit_taken,
                                     left_out=[*plan.excluded_siblings, *plan.excluded_used_paths],
                                     skip_baseline=[plan.base / rel for rel, _ in plan.unreadable_settings],
                                     unreadable=plan.unreadable_settings)

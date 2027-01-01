@@ -337,10 +337,12 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-dead-link` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `mdz-git-kept` | [lib/pdfmd_mdz/save.py](../../lib/pdfmd_mdz/save.py) |
 | `mdz-irregular` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-kit-own` | [lib/pdfmd_mdz/kits.py](../../lib/pdfmd_mdz/kits.py) |
+| `mdz-kits-invalid` | [lib/pdfmd_mdz/kits.py](../../lib/pdfmd_mdz/kits.py) |
 | `mdz-left-out` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-limit-invalid` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-link-loop` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
-| `mdz-not-unpacked` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
+| `mdz-not-unpacked` | [lib/pdfmd_mdz/kits.py](../../lib/pdfmd_mdz/kits.py), [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
 | `mdz-not-utf8` | [lib/pdfmd_mdz/writer.py](../../lib/pdfmd_mdz/writer.py) |
 | `mdz-outside-file` | [lib/pdfmd_lua/own_files.lua](../../lib/pdfmd_lua/own_files.lua), [lib/pdfmd_mdz/confine.py](../../lib/pdfmd_mdz/confine.py) |
 | `mdz-pictures-stay` | [lib/pdfmd_mdz/route.py](../../lib/pdfmd_mdz/route.py) |
@@ -354,6 +356,8 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `mdz-share-check-failed` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-check-skipped` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-code` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-share-kit` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
+| `mdz-share-kit-state` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-not-kept` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-settings-unreadable` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |
 | `mdz-share-used-excluded` | [lib/pdfmd_mdz/share.py](../../lib/pdfmd_mdz/share.py) |

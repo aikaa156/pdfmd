@@ -82,20 +82,24 @@ def _preview(raw: bytes, limit: int = PREVIEW_LIMIT) -> str:
     return "(empty)"
 
 
-def inspect_code(found: Archive, manifest: Manifest, entry: str) -> list[CodeItem]:
-    """Detect code surfaces inside ``found``: `.qmd` entry, auto-run tool files, `.lua` files and what is named as a filter, of the project and of what is unpacked beside it."""
+def inspect_code(found: Archive, manifest: Manifest, entry: str, *, everything: bool = False) -> list[CodeItem]:
+    """Detect code surfaces inside ``found``: `.qmd` entry, auto-run tool files, `.lua` files and what is named as a filter, of the project and of what is unpacked beside it.
+    A packed kit for which the person's own is used does not count, unless ``everything`` is asked for."""
+    from .kits import belongs_to, own_ones
     from .route import BESIDE, is_sidecar, runs_by_itself
 
     del manifest  # reserved for future manifest-level code checks
     items: list[CodeItem] = []
+    own = {} if everything else own_ones(found)
+    files = [name for name in found.files if not belongs_to(name, own)]
     with open_zip(found.path) as archive:
         def names_of(name: str, settings: bool):
             blocks = contents(archive, found.files[name], name)
             start = next(blocks, b"")
             return names_in(name, start + b"".join(blocks), settings=settings) if settings or FRONT.match(start) else NOTHING
 
-        named = named_code(found.files, names_of)
-        for name in sorted(found.files):
+        named = named_code(files, names_of)
+        for name in sorted(files):
             if name.casefold().endswith(".qmd"):
                 kind = "quarto"                     # also one that is not the first file: a window builds any of them
             elif name not in named and is_sidecar(name) and not name.startswith(BESIDE):

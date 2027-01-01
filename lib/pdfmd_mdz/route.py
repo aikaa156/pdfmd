@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import FOREIGN, HELD, SUFFIX, allow_only, checking
+from . import FOREIGN, HELD, SUFFIX, allow_only, checking, kits
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -81,7 +81,7 @@ def opened(path: Path, args) -> tuple[Archive, Manifest]:
     return found, manifest
 
 
-BESIDE = ("pdfmd/used/", "pdfmd/tex/")              # unpacked beside the project (`unpack_build_layout()`), where a document can name a file by its path
+BESIDE = ("pdfmd/used/", "pdfmd/tex/", "pdfmd/kits/")       # unpacked beside the project (`unpack_build_layout()`), where a document can name a file by its path
 
 
 def is_sidecar(name: str) -> bool:
@@ -165,7 +165,8 @@ def withhold(found: Archive, allowed=()) -> None:
     build what was ``allowed``, by its SHA-256."""
     check = checking()
     ran = (check or {}).get("ran") or allowed
-    names = [name for name in found.files if runs_by_itself(name) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
+    own = kits.own_ones(found)
+    names = [name for name in found.files if runs_by_itself(name) and not kits.belongs_to(name, own) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
     for name in names:
         del found.files[name]
     if names:
@@ -231,6 +232,7 @@ class BuildLayout:
     project_dir: Path
     used_dir: Path | None = None
     tex_dir: Path | None = None
+    kits_dir: Path | None = None
     aliases: dict[Path, str] = field(default_factory=dict)
 
 
@@ -264,11 +266,12 @@ def _write_sidecar_subdir(found: Archive, prefix: str, target_root: Path) -> Pat
 
 
 def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpack_project=None) -> BuildLayout:
-    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`) into separate scratch trees. ``unpack_project(folder)``
+    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, `pdfmd/kits/`) into separate scratch trees. ``unpack_project(folder)``
     puts the project there itself (Colophon's working folder, which keeps a record)."""
     above_root = scratch / "mdz" / "above"
     used_dir = _write_sidecar_subdir(found, "pdfmd/used/", scratch / "used")
     tex_dir = _write_sidecar_subdir(found, "pdfmd/tex/", scratch / "tex")
+    kits_dir = kits.unpack_kits(found, scratch)
 
     aliases: dict[Path, str] = {}
     above_own = above_root / ".pdfmd"
@@ -332,7 +335,7 @@ def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpac
         meta_path.write_text(core.yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
         aliases[meta_path] = NAME if manifest.present else ""
 
-    return BuildLayout(above_dir=above_root, project_dir=project_dir, used_dir=used_dir, tex_dir=tex_dir, aliases=aliases)
+    return BuildLayout(above_dir=above_root, project_dir=project_dir, used_dir=used_dir, tex_dir=tex_dir, kits_dir=kits_dir, aliases=aliases)
 
 
 def settings_above(folder: Path, manifest: Manifest, *, used_dir: Path | None = None) -> None:
@@ -359,6 +362,7 @@ def route(args) -> int | None:
     if command:
         raise UsageError(f"--{command.replace('_', '-')} does not work inside an .mdz. Unpack it first: pdfmd --unpack {paths[0]}")
     path = paths[0]
+    kits.asked = getattr(args, "mdz_kits", None)
     try:
         found, manifest = opened(path, args)
         if args.list_only or args.check:
@@ -400,6 +404,7 @@ def route(args) -> int | None:
                 if shown is not None:
                     allow_only(scratch, shown)      # what the question did not show stays held, and so does an archive that changed since
         begin(scratch, folder, decision.reason != "flag" and is_foreign(path)[0])
+        kits.enter(layout.kits_dir)
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:

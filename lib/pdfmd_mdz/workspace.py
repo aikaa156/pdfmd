@@ -1,7 +1,7 @@
 """The folder in which an opened `.mdz` is edited (docs/design/mdz.md, "The working folder").
 
 Each opened archive has a folder of its own in pdfmd's data folder (`studio/mdz/`), outside the cloud, with the surroundings that `pdfmd x.mdz` gives a build:
-the settings that travel in the archive above the project, `used/` and `tex/` beside it. `save` keeps the record and the entries that were not unpacked beside
+the settings that travel in the archive above the project, `used/`, `tex/` and `kits/` beside it. `save` keeps the record and the entries that were not unpacked beside
 the project; this module adds what belongs to one opening: whether it is protected, whether its code may run, and that a program has it open. The lock is the
 system's own, so it ends with the program: a folder without one, with something in it that was not saved, was left by a crash.
 
@@ -23,6 +23,7 @@ from . import FOREIGN, HELD, allow_only, allowed_in
 from .container import BLOCK, MdzError, read, read_file
 from .manifest import MARKDOWN, NAME, Manifest, parse
 from .confine import begin
+from .kits import enter
 from .named import FRONT, NOTHING, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
@@ -136,7 +137,7 @@ class Workspace:
         for name, entry in self.record.entries.items():
             if entry.get("reason") == "held":
                 found[name] = code_item("auto-run", name, self.record.held(name))
-        for top, above in ((self.root / "used", BESIDE[0]), (self.root / "tex", BESIDE[1]), (self.folder, "")):
+        for top, above in (*((self.root / name.split("/")[1], name) for name in BESIDE), (self.folder, "")):
             for path in sorted(top.rglob("*")):
                 if path.is_file() and not path.is_symlink():
                     files[above + path.relative_to(top).as_posix()] = path
@@ -231,6 +232,7 @@ class Workspace:
             else:
                 os.environ.pop(name, None)
         begin(self.root, self.folder, self.record.foreign)
+        enter(self.root / "kits")
         if (self.root / "tex").is_dir():
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), self.root / "tex")
 

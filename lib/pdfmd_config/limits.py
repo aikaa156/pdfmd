@@ -31,7 +31,7 @@ RETAINED_METADATA_CAP = "retained-global-metadata-max-bytes"
 RETAINED_METADATA_DEFAULT = 1048576
 USER_ONLY = ("outside-project-bibliography", "tex-safe-cache-dir", "project-template-symlink",
              "engine-error-scan-kib", "office-profile-fallback", "include-linked", RETAINED_METADATA_CAP,
-             "mdz-max-files", "mdz-max-file-mb", "mdz-max-total-mb", "mdz-max-ratio", "mdz-ratio-from-mb", "mdz-max-manifest-mb",
+             "mdz-max-files", "mdz-max-file-mb", "mdz-max-total-mb", "mdz-max-ratio", "mdz-ratio-from-mb", "mdz-max-manifest-mb", "mdz-kits",
              "install-max-mb", "install-tree-max-mb", "install-tree-max-files", "install-probe-timeout",
              "install-part-days", "install-chunk-kib", "install-read-timeout",
              "git-path", "tectonic-path")

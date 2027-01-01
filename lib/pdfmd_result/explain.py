@@ -801,6 +801,18 @@ def catalogue():
     add("mdz-share-code",
         "The shared .mdz holds files that a build runs: Lua filters, a Quarto document, or settings that a tool runs by itself.",
         "Whoever opens the copy is asked before they run. Leave them out with --share-without NAME if the copy is to be read only.")
+    add("mdz-share-kit",
+        "The kit that the document uses went into the shared .mdz with its licence files, so a reader without it gets the same pages.",
+        "Nothing. --share-without kit:NAME leaves it out, for readers who have it.")
+    add("mdz-share-kit-state",
+        "The kit in the shared .mdz is not as it was published (changes that are not committed, files left out), or a file of it names a folder of your computer.",
+        "Commit or undo the changes, or correct the named file, and share again. --share-without kit:NAME leaves the kit out.")
+    add("mdz-kit-own",
+        "The .mdz brought a kit that you have installed in another state. Yours was used, so pages may look different from the sender's.",
+        "Add --mdz-kits packed to use the one that came, or set mdz-kits: packed in the options of your config.")
+    add("mdz-kits-invalid",
+        "The option mdz-kits says neither own nor packed, so your own kit is used where you have one.",
+        "Write mdz-kits: own or mdz-kits: packed in the options of your config.")
     add("mdz-share-not-kept",
         "--share-keep could not write the choices into .pdfmd/config.yaml: it is read-only, cannot be read, or cannot be changed without touching other lines. It is unchanged.",
         "Correct the file at the line that is named, or write the `share:` block by hand, then share again with --share-keep. The copy itself is made.")

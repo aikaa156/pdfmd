@@ -1,5 +1,35 @@
 # Changelog — pdfmd.py
 
+## v3.36.161 — 2027-01-01 — Colophon 0.7.56
+
+Pre-edit state: commit `b56efd67`.
+
+**A copy for sharing takes the document's kit along.**
+
+A document that uses a kit stops on a computer without it, so a copy for others had to be sent
+with the advice to install the kit first. `--share` and Save for Sharing now take it along, for
+any kit: its own published files, the licence and notice files that lie above it in its
+repository, and the packages of the person's TeX tree that it loads. The list before writing
+shows it as a row of its own (`kit:NAME`), which can be switched off. Changes in the kit that are
+not committed, files that git does not know and files that hold the path of the home folder are
+named. An ordinary save only names the kit, as before.
+
+Whoever has the kit gets their own, with a note when it is not the same one; `--mdz-kits packed`,
+or the option `mdz-kits` in the user config, takes the one that came. Whoever has not gets the
+packed one. Its filters are asked about like any code that came in an archive, and until they may
+run, the run and the window say that tables and other parts may look different.
+
+`--install kit:` also copies the licence files that lie above a kit in its repository.
+
+Opening somebody else's archive read the person's own config again and again when nothing
+had read it before, and then without its settings. It is read once.
+
+Tests: tests/test_mdz_kits.py (two people, one with the kit and one without),
+test_kit_install, test_web_share. Eight reports of one real kit and a paper of another
+were shared and built as somebody without the kit: same words, and no page that looks
+different, from the command line and from the folder in which Colophon builds. On Linux,
+TeX Live 2023. Not verified: macOS, Windows, a browser.
+
 ## v3.36.160 — 2027-01-01
 
 Pre-edit state: commit `010337dd`.

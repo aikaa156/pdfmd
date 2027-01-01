@@ -96,6 +96,7 @@ UNSET = {
     "options.engine-error-scan-kib": "64 KiB at each end",
     "options.mdz-max-files": "100000", "options.mdz-max-file-mb": "1024 MB", "options.mdz-max-total-mb": "4096 MB",
     "options.mdz-max-ratio": "1000", "options.mdz-ratio-from-mb": "1 MB", "options.mdz-max-manifest-mb": "16 MB",
+    "options.mdz-kits": "own",
     "options.mdz-share-exclude": ".backups, *.hst, *.bak, .claude, .gemini, .cursor, .codex, .windsurf, .aider, .aider*, CLAUDE.md, GEMINI.md, AGENTS.md",
     "options.tex-repair": "auto: a broken TeX installation is mended for the run, with a NOTE",
     "options.html.self-contained": "off", "options.html.math": "MathML", "options.css-scope": "html", "options.css": "none",
@@ -157,7 +158,7 @@ MACHINE = frozenset({*(f"options.{key}" for key in INSTALL_DIRS),
                      "options.tex-safe-cache-dir", "options.download-tls-fallback", "options.project-template-symlink", "options.engine-error-scan-kib",
                      "options.office-profile-fallback", "options.include-linked", f"options.{RETAINED_METADATA_CAP}",
                      "options.mdz-max-files", "options.mdz-max-file-mb", "options.mdz-max-total-mb", "options.mdz-max-ratio",
-                     "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb", "options.install-max-mb",
+                     "options.mdz-ratio-from-mb", "options.mdz-max-manifest-mb", "options.mdz-kits", "options.install-max-mb",
                      "options.install-tree-max-mb", "options.install-tree-max-files", "options.install-probe-timeout",
                      "options.install-part-days", "options.install-chunk-kib", "options.install-read-timeout",
                      "options.git-path", "options.tectonic-path"})
@@ -1179,6 +1180,10 @@ def _settings(choice, text, no_auto_kinds, setup_ui_choices, on_off) -> list[Set
              "Checks and limits", "config", "number"),
         text("options.mdz-max-manifest-mb", "Largest manifest.json of an .mdz (MB)", "A number, default 16; 0 is no limit.",
              "Checks and limits", "config", "number"),
+        choice("options.mdz-kits", "Whose kit an opened .mdz uses", (("own", "yours, when you have one"), ("packed", "the one that came in the archive")), "own",
+               "An .mdz for sharing brings the kit of its document. own (the default): yours, when you have one of that name; a note says when it is "
+               "not the same. packed: the one that came, whose filters run only after you allow them. Without one of your own the packed one is used "
+               "in any case. Per run: --mdz-kits.", "Checks and limits"),
         text("options.mdz-share-exclude", "Paths left out of a shared .mdz by default",
              "Comma-separated glob patterns (default: .backups, *.hst, *.bak, .claude, .gemini, .cursor, .codex, "
              ".windsurf, .aider, .aider*, CLAUDE.md, GEMINI.md, AGENTS.md). Used by --share and --share-list.",
