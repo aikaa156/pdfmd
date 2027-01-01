@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.165 — 2027-01-01
+
+Pre-edit state: commit `98ed5247`.
+
+**The source inside a PDF no longer names the home folder.**
+
+A PDF holds its own source, with a list of where each file lay, seen from the document. For a
+document outside the home folder, and so for every opened `.mdz`, that way led down into the
+home folder by its name: a kit's settings are kept in pdfmd's cache there. The name is now
+left out of the way. `--restore` never wrote these files.
+
+Tests: tests/test_attach.py, and the PDFs of eight reports from `.mdz` files looked
+through. On Linux.
+
 ## v3.36.164 — 2027-01-01
 
 Pre-edit state: commit `9386354b`.

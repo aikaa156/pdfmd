@@ -218,6 +218,9 @@ def layout_path(base: Path, item: Path) -> str:
                 return core.relative_posix(base, candidate)
         except OSError:
             pass
+    home = Path.home()
+    if item.is_relative_to(home) and not base.is_relative_to(home):     # a way down into the home folder holds its name, which is the person's
+        return "../" * inside.split("/").count("..") + item.relative_to(home).as_posix()
     return inside
 
 
