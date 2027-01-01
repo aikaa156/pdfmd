@@ -99,7 +99,9 @@ class Layers(unittest.TestCase):
         self.layer("a", "options:\n  fallback: char\n")
         pdfmd.folder_walk.cache_clear()
         err = io.StringIO()
-        with mock.patch.object(pdfmd.os, "getuid", lambda: os.stat(self.root).st_uid + 12345), contextlib.redirect_stderr(err):
+        if os.getuid() == 0:                                # root's own files are read by everybody, so root gives this one away
+            os.chown(self.root / "a" / ".pdfmd" / "config.yaml", 12345, -1)
+        with mock.patch.object(pdfmd.os, "getuid", lambda: 23456), contextlib.redirect_stderr(err):
             self.assertEqual(self.value("fallback"), "global")
         self.assertIn("belongs to another user", err.getvalue())
 

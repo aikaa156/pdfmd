@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.156b — 2027-01-01
+
+Pre-edit state: commit `9969c8bd`.
+
+**The test of somebody else's settings file also holds as root.**
+
+Settings in a folder are read only when the file belongs to the person or to
+root. The test played another person, but as root its own file was root's, and
+was rightly read. As root it now gives the file to another user first.
+
 ## v3.36.156a — 2027-01-01
 
 Pre-edit state: commit `f16ab6cc`.
