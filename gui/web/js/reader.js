@@ -56,7 +56,10 @@ window.openReader = async function (path) {
   if (native) {
     preferences.append(check);
     tabs.id = "topbar";
-    window.appFrame = frame => tabs.style.paddingRight = frame.right + "px";
+    window.appFrame = frame => {
+      body.style.setProperty("--frameRight", frame.right + "px");
+      tabs.style.paddingRight = frame.right + "px";
+    };
     window.appFrame(window.__colophonFrame || {right: 138});
     body.classList.add("framed");
     tabs.onmousedown = e => {
@@ -488,6 +491,7 @@ window.openReader = async function (path) {
   function tintTools() {
     tools.style.setProperty("--highlight", setting("pdfHighlightColors"));
     tools.style.setProperty("--pen", setting("pdfPenColors"));
+    tools.style.setProperty("--text", setting("pdfTextColors"));
   }
   const toolButtons = [...tools.children];
   tools.insertBefore(toolButtons[4], toolButtons[3]);
@@ -513,6 +517,7 @@ window.openReader = async function (path) {
   bind(undo, undo.title, "title"); bind(undo, "Undo the last mark", "aria-label");
   placeZoom();
   tools.addEventListener("click", () => controls(viewer.tool));
+  readerSidePens({ body, bar, box, tools, undo, redo, showSide, preferences, store, el, labelEl, words: words.toolOptions, viewer, controls });
   controls("select");
   window.appCloseMenus = () => { params.hidden = preferences.hidden = menu.hidden = saveMenu.hidden = true; };
   window.readerVisible = viewer.readerVisible;

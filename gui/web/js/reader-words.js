@@ -1,6 +1,7 @@
 // English source strings double as fallback keys.
 window.readerWords = {
   "ru": {
+    "Pens at the side": "Инструменты сбоку",
     "Opening": "Открытие",
     "Language": "Язык",
     "As the system": "Как в системе",
@@ -168,6 +169,7 @@ window.readerWords = {
     "Repeat test sheet": "Повторить проверку"
   },
   "kk": {
+    "Pens at the side": "Құралдар бүйірде",
     "Transparency": "Мөлдірлік",
     "Size": "Өлшем",
     "Back to how it was": "Бастапқы күйге қайтару",

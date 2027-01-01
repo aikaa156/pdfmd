@@ -379,3 +379,37 @@
 .reader .optionRow input.fade { background:linear-gradient(to right,var(--ink),transparent),repeating-conic-gradient(var(--line) 0 25%,var(--bg) 0 50%) 0 0 / 8px 8px; }
 .reader .optionRow input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; border-radius:50%;
   background:var(--accent-fg); box-shadow:0 0 0 1px var(--line),0 1px 4px var(--line); }
+
+.reader.pensOn { --toolsStart:clamp(132px,42vw,calc(100vw - 386px - var(--frameRight,0px))); }
+.reader.pensOn .readerTabs,.reader.pensOn #topbar.readerTabs { width:var(--toolsStart); padding-right:4px!important; z-index:4; }
+.pensOn .readerSurface { margin-top:-40px; }
+.pensOn .pdfBox .pdfBar { padding:0 var(--frameRight,6px) 0 var(--toolsStart); height:40px; min-height:40px; background:var(--bg2); }
+.pensOn .pdfBar .zooms { position:static; transform:none; margin:0; }
+.pensOn .readerActions { margin-left:auto; }
+.sidePens { position:absolute; top:40px; left:0; z-index:11; width:0; height:calc(100% - 40px);
+  --bodyffffff:#fff; --bodyfdfdfe:#fdfdfe; --bodyf4f4f7:#f4f4f7; --bodyd6d7df:#d6d7df;
+  --bodyc6c8d2:#c6c8d2; --bodyececf1:#ececf1; --bodyd3d5de:#d3d5de; --bodyeff0f4:#eff0f4; }
+.readerDark .sidePens { --bodyffffff:#f1f1f4; --bodyfdfdfe:#f1f1f4; --bodyf4f4f7:#d6d6de; --bodyd6d7df:#a5a5b0;
+  --bodyc6c8d2:#90909c; --bodyececf1:#c9c9d2; --bodyd3d5de:#a5a5b0; --bodyeff0f4:#d6d6de; }
+.sidePens .seg button { position:absolute; left:-60px; width:124px; height:30px; transition:transform 160ms;
+  filter:drop-shadow(0 1px 1px #14142824) drop-shadow(0 5px 9px #14142829); }
+.sidePens .seg button:is(:hover,.on,[aria-pressed=true]) { background:none; }
+.sidePens .seg button.on { transform:translateX(40px); }
+.sidePens.drawing .seg button { transform:translateX(-40px); }
+.sidePens .seg svg { display:block; }
+.sidePens [data-control=highlight] { top:118px; }
+.sidePens [data-control=pen] { top:168px; }
+.sidePens [data-control=text] { top:214px; height:38px; }
+.sidePens [data-control=eraser] { top:268px; }
+.sideUndo { display:flex; position:absolute; top:334px; left:8px; }
+.sideUndo button { width:30px; height:28px; display:grid; place-items:center; }
+.pensOn .readerParams { left:112px; top:min(var(--penTop),calc(100% - 100px)); max-height:calc(100% - var(--penTop) - 8px); }
+.pensOn .readerParams[data-kind=highlight] { --penTop:158px; }
+.pensOn .readerParams[data-kind=pen] { --penTop:208px; }
+.pensOn .readerParams[data-kind=text] { --penTop:254px; }
+.pensOn .readerParams[data-kind=eraser] { --penTop:308px; }
+@media (max-height:460px) {
+  .sidePens { transform:translateY(-92px); }
+  .pensOn .readerParams { top:48px; max-height:calc(100% - 58px); }
+}
+@media (prefers-reduced-motion:reduce) { .sidePens .seg button { transition:none; } }

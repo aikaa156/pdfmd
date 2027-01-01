@@ -23,6 +23,41 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 u.searchParams.set('open',file);u.searchParams.set('reader','1');
 await page.goto(u.href);page.on('pageerror',e=>console.log(e.message));
+if(process.argv.includes('--side-pens')){
+  await page.locator('.pdfPage canvas').first().waitFor();
+  const settings=page.getByRole('button',{name:'Reader settings'});
+  await settings.click();
+  const side=page.getByLabel('Pens at the side');
+  assert.ok(await side.isVisible(),'The side pens are optional');
+  assert.equal(await side.isChecked(),false);
+  await side.check();
+  const pen=page.locator('[data-control=pen]'), options=page.locator('.readerParams');
+  await page.waitForTimeout(200);
+  assert.equal(Math.round((await pen.boundingBox()).x),-60);
+  await pen.click({position:{x:100,y:14}});
+  await page.waitForTimeout(200);
+  assert.equal(Math.round((await pen.boundingBox()).x),-20);
+  assert.equal(Math.round((await options.boundingBox()).x),112);
+  assert.equal((await options.boundingBox()).width,128);
+  await options.locator('.optionExpand').click();
+  assert.equal((await options.boundingBox()).width,272);
+  await page.keyboard.press('Escape');
+  assert.equal(await options.isVisible(),false);
+  await page.reload();
+  await page.locator('.pdfPage canvas').first().waitFor();
+  assert.ok(await page.locator('.sidePens [data-control=pen]').isVisible());
+  await pen.focus();await page.keyboard.press('Enter');
+  assert.equal((await options.boundingBox()).width,272);
+  await page.mouse.move(650,350);await page.mouse.down();
+  await page.waitForTimeout(220);
+  assert.equal(Math.round((await pen.boundingBox()).x),-100);
+  await page.mouse.move(770,360,{steps:5});await page.mouse.up();
+  await page.keyboard.press('Control+z');
+  await page.setViewportSize({width:720,height:600});
+  await settings.click();await side.uncheck();
+  assert.ok(await page.locator('.pdfBar [data-control=pen]').isVisible());
+  return;
+}
 if(process.argv.includes('--options')){
   await page.locator('.pdfPage canvas').first().waitFor();
   const box=page.locator('.readerParams'), pen=page.locator('[data-control=pen]');
@@ -688,4 +723,4 @@ if(!layout){
 console.log('Reader controls passed');
 }finally{if(browser)await browser.close();server.kill()}
 }
-test(true).then(()=>process.argv.includes("--pages") || process.argv.includes("--colour") || process.argv.includes("--pipette") || process.argv.includes("--options") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})
+test(true).then(()=>process.argv.includes("--pages") || process.argv.includes("--colour") || process.argv.includes("--pipette") || process.argv.includes("--options") || process.argv.includes("--side-pens") || test(false)).catch(e=>{console.error(e.stack.split('http')[0].slice(0,500));process.exitCode=1})
