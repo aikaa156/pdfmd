@@ -44,6 +44,45 @@ if(viewer){
   await page.setContent('<h1>Hydrolysis</h1>');
   await page.pdf({path:path.join(project,'report.pdf')});
 }
+if(process.argv.includes('--beside')){
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  const toggle=page.locator('#viewSeg [data-view=convert]');
+  assert.ok(await toggle.isVisible(),'Convert belongs beside Live and PDF');
+  await toggle.click();
+  const pane=page.locator('#convertView');
+  const plain=pane.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).first();
+  assert.match(await pane.innerText(),/How else should it look/);
+  await plain.click();
+  await pane.locator('.cvPages').getByText('report-3.txt',{exact:true}).waitFor();
+  assert.equal(await page.locator('#tabs .tab.on').innerText().then(t=>t.includes(file)),true);
+  if(process.platform==='win32')assert.ok(await pane.getByRole('button',{name:'Undo',exact:true}).isVisible());
+  const saved=path.join(project,'report-3.txt');
+  const edit=async words=>page.evaluate(words=>{
+    const e=window.__app.editor;e.setSelection(0);e.replaceSelection(words+'\n\n');
+  },words);
+  const again=pane.getByRole('button',{name:'Make It Again'});
+  await edit('Second');
+  assert.ok(await pane.locator('.cvStale').isVisible());
+  await again.click();
+  await page.waitForFunction(()=>!document.querySelector('#convertView .cvBar').inert);
+  await again.waitFor({state:'hidden'});
+  assert.match(fs.readFileSync(saved,'utf8'),/Second/);
+  fs.writeFileSync(saved,'my edit');
+  await edit('Third');
+  await again.click();
+  await pane.locator('.cvPages').getByText('report-4.txt',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(saved,'utf8'),'my edit');
+  assert.match(fs.readFileSync(path.join(project,'report-4.txt'),'utf8'),/Third/);
+  await page.setViewportSize({width:650,height:850});
+  assert.ok(await plain.isVisible());
+  await page.setViewportSize({width:1440,height:900});
+  await pane.locator('.cvStrip .cvFormat').filter({hasText:'PDF'}).first().click();
+  await page.locator('#viewSeg [data-view=pdf].on').waitFor({timeout:60000});
+  assert.deepEqual(fs.readdirSync(project).filter(x=>x.endsWith('.pdf')),['report.pdf']);
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(process.argv.includes('--drops')){
   u.searchParams.set('open',file);
   await page.goto(u.href);
@@ -274,7 +313,7 @@ if(!many && !inspecting && !programs){
 }
 if(many)await page.evaluate(()=>window.appOpen('report.md'));
 await page.locator('#menus').getByText('File',{exact:true}).click();
-await page.getByText('Convert',{exact:true}).click({timeout:3000});
+await page.getByRole('menu').getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
 if(process.argv.includes('--keep')){
@@ -363,7 +402,7 @@ if(process.argv.includes('--outside')){
   await page.locator('#tabs .tab.on').waitFor();
   if(!await tab.isVisible()){
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await tab.getByText('Outside the project',{exact:true}).first().waitFor();
   await tab.getByRole('button',{name:/Remove report.md/}).click();
@@ -502,7 +541,7 @@ if(programs){
   await page.evaluate(()=>{const kept=window.api.store.get('convertPrograms',{});kept.pdf='typst';kept.odt='gone';window.api.store.set('convertPrograms',kept)});
   await page.reload();
   await page.locator('#side .row').filter({hasText:'letter.docx'}).first().click({button:'right'});
-  await page.getByText('Convert',{exact:true}).last().click();
+  await page.getByRole('menu').getByText('Convert',{exact:true}).last().click();
   await tab.getByText('letter.docx',{exact:true}).first().waitFor();
   requests.length=0;
   await tab.getByRole('button',{name:'Map',exact:true}).click();
@@ -585,7 +624,7 @@ if(inspecting){
   if(!await tab.isVisible()){
     await page.evaluate(()=>window.appOpen('report.md'));
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await view.click();
   assert.ok(await tab.locator('.cvCards [data-format]').count()>60);
@@ -704,7 +743,7 @@ if(out)await page.screenshot({path:path.join(out,'convert-35.png')});
 await tab.getByText('report.txt was there already and stays',{exact:true}).waitFor();
 await tab.locator('[role=status] button').click();
 await page.locator('#tabs .tab.on').getByText('report-3.txt').waitFor();
-await page.locator('.tab').getByText('Convert').click();
+await page.locator('#tabs .tab').getByText('Convert').click();
 assert.equal(await tab.locator('.cvPaper').count(),2);
 const more=tab.getByText('More',{exact:true});
 await more.click({timeout:2000});

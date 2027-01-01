@@ -592,7 +592,7 @@
   }
   function onEdit() {
     const f = file(); if (!f) return; f.ahead = true; changedHere();
-    S.edits++; showAge();
+    S.edits++; showAge(); besidePanel?.changed();
     f.anew = null;                                // the offer to put back a file that was written anew: it would take this edit out too
     renderTabs(); saveSoon(); S.find?.edited();
     countText();
@@ -1190,11 +1190,11 @@
   }
   const convertTab = "/Convert";
   window.appConvertOutside = ids => convert("", ids);
-  async function convert(path = S.cur, ids = null, input = null) {
-    if (S.mdz?.refuse()) return;
-    const labels = (await api.words()).convert;
+  function conversionPanel(beside = null) {
+    const labels = S.words.convert;
     const words = S.single ? { ...labels, ...labels.single } : labels;
-    const panel = S.files[convertTab]?.panel || AppConvert.panel({
+    return AppConvert.panel({
+      beside,
       api, words, alone: S.alone, tree: () => S.project.tree, syntaxes: S.syntaxes, formats: S.exports, limit: () => num("convertMost"), cards: () => setting("convertLayout") === "cards",
       text: p => S.files[p] && !S.files[p].view ? S.files[p].text : null,
       open: p => opensFiles() && AppConvert.binary(p) ? openInItsApp(p) : window.appOpen(p),
@@ -1211,6 +1211,10 @@
         } finally { busy(false); buildHint(); }
       }
     });
+  }
+  async function convert(path = S.cur, ids = null, input = null) {
+    if (S.mdz?.refuse()) return;
+    const panel = S.files[convertTab]?.panel || conversionPanel();
     S.files[convertTab] = { view: "convert", panel, text: "", saved: "", original: "", sel: 0 };
     await openFile(convertTab);
     if (input) await panel.takeDrop(input);
@@ -1391,7 +1395,32 @@
     $("#pdfEmpty span").textContent = S.building && !S.exporting ? "The PDF is being made…" : "No PDF yet."; $("#buildFirst").hidden = S.building;
     $("#logEmpty").hidden = !!$("#log").textContent; $("#logEmpty").textContent = S.exporting ? "The file is being made…" : S.building ? "The PDF is being made…" : "Nothing has been built yet."; showAge();
   }
-  function setView(v) { S.view = v; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
+  let besidePanel;
+  const conversions = new WeakMap();
+  function followConversion() {
+    const button = $("#viewSeg [data-view=convert]"), current = file();
+    const eligible = current && !current.view && window.AppConvert && S.exports && isDocument(S.cur) && AppConvert.choices(S.exports, S.cur).length;
+    button.hidden = !eligible;
+    if (besidePanel && (besidePanel.owner !== current || S.view !== "convert" || !eligible)) {
+      besidePanel.dispose();
+      besidePanel = null;
+    }
+    if (S.view !== "convert") return;
+    if (!eligible) { setView("html"); return; }
+    if (besidePanel) { besidePanel.changed(); return; }
+    if (!conversions.has(current)) conversions.set(current, {});
+    const source = S.cur;
+    besidePanel = conversionPanel({
+      source, state: conversions.get(current), pdf: () => runBuild(),
+      text: () => file() === current ? S.editor.getText() : current.text,
+      occupied: path => S.files[path] && !S.files[path].view && isDirty(S.files[path])
+    });
+    besidePanel.owner = current;
+    besidePanel.id = "convertView";
+    $("#previewBody").append(besidePanel);
+    besidePanel.choose(source, S.project.tree);
+  }
+  function setView(v) { S.view = v; followConversion(); if (S.view !== v) return; document.body.classList.toggle("first-view", v === "html"); $("#viewSeg [data-view=log]").hidden = v !== "log" && !$("#log").textContent; showEmpty(); $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v)); $("#liveView").hidden = v !== "html"; $("#pdfView").hidden = v !== "pdf"; $("#logView").hidden = v !== "log"; showPdf(); S.together?.followText(); S.find?.layoutChanged?.(); }
   // A menu of commands.json, with the commands that this page has and can do where it runs. What the Mac keeps in the Colophon menu stands at the end
   // of another one here (`noAppMenu`).
   function menuItems(id) {
@@ -1425,7 +1454,7 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = (S.single && S.cur && S.cur !== convertTab ? S.cur : S.project.name) + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { followConversion(); wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = (S.single && S.cur && S.cur !== convertTab ? S.cur : S.project.name) + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
@@ -1889,6 +1918,7 @@
     if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
     AppConvert.drops(S.words.front, input => openDrop(input).catch(e => toast(e.message, 5000)));
     takeCommands(commands);
+    $("#viewSeg [data-view=convert]").textContent = titleOf("file.convert");
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
     const asks = AppAttach.start({ api, setting, num, ask, toast, dialog: $("#dialog"), document: () => S.cur, place, added: listAnew,

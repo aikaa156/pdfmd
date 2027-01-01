@@ -351,9 +351,20 @@ def publish_folder(temp, output):
 def save(studio, body):
     with studio.lock:
         result = find(studio, body)
-        if body.keys() != {"id", "output"}:
+        from . import undo
+        again = body.get("again", "")
+        if body.keys() - {"again"} != {"id", "output"} or not isinstance(again, str) or result.outside and "again" in body:
             raise ApiError(400, "body", "Save takes an id and an output name.")
         source = result.source
+        prior = studio.remakes.get(again)
+
+        def matches(path):
+            if not prior or prior[:3] != (source, result.format, path) or result.files:
+                return False
+            try:
+                return prior[3] == undo.fingerprint(path, ())
+            except (OSError, ValueError, RuntimeError):
+                return False
 
         def check():
             if result.outside:                  # the copy may be off the list by now; the result is what it is
@@ -364,7 +375,11 @@ def save(studio, body):
             request = {"file": source.relative_to(studio.root).as_posix(), "format": result.format, "output": body["output"]}
             if not source.is_file() or source.resolve() != source or digest(source) != result.original:
                 raise ApiError(409, "source_changed", "The source has changed. Make the preview again.")
+            if prior:
+                request["replace"] = True
             target = studio.build_request(request)[2]["output"]
+            if prior and not matches(target):
+                raise ApiError(409, "exists", "The earlier result has changed.", exists=body["output"])
             if (studio.root / body["output"]).is_symlink():
                 raise ApiError(409, "exists", "The file is there already.", exists=body["output"])
             return target
@@ -391,7 +406,12 @@ def save(studio, body):
                     publish_folder(temp, output)
                     temp = None
                 else:
-                    publish(temp, output)
+                    if prior:
+                        os.replace(temp, output)
+                        temp = None
+                        del studio.remakes[again]
+                    else:
+                        publish(temp, output)
                     if os.name == "nt":
                         temp = None  # rename consumed the temporary name
             except FileExistsError:
@@ -406,7 +426,16 @@ def save(studio, body):
         if media is not None:
             from pdfmd_routing.office import copy_media_beside
             copy_media_beside(result.output.parent, output.parent, copied=copied)
-        from . import undo
         answer = {"file": output.relative_to(studio.root).as_posix()}
+        # Only the adjacent Convert view requests a remake. A folder of pages always gets a fresh name.
+        if "again" in body and not result.files:
+            try:
+                stamp = undo.fingerprint(output, ())
+            except (OSError, ValueError, RuntimeError):
+                pass
+            else:
+                token = secrets.token_hex(16)
+                studio.remakes[token] = (source, result.format, output, stamp)
+                answer["again"] = token
         undo.remember(studio, output, answer, result.files, copied)
         return 200, answer

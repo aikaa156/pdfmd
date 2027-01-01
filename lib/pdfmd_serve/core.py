@@ -417,6 +417,7 @@ class Core:
         self.outside_seconds = outside_seconds
         self.outside_files, self.outside_bytes = outside_files, outside_bytes       # the most of them, pictures counted, and of their bytes (None: any)
         self.receipts = {}
+        self.remakes = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):
             from . import share
             share._tidy(self)
@@ -1080,6 +1081,7 @@ class Core:
             self.results.clear()
             self.outside.clear()
             self.receipts.clear()
+            self.remakes.clear()
             self.removed.clear()
             if self.share_home is not None:
                 from .share import end

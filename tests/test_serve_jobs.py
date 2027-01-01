@@ -189,6 +189,29 @@ class Jobs(unittest.TestCase):
         self.core.build_command = lambda source, engine, words, output: [sys.executable, "-c", script, str(output)]
         return self.events(self.start("report.md", format="txt", keep=False))[-1][2]["result"]
 
+    def test_make_again_preserves_other_work(self):
+        def save(result, again="", output="report.txt"):
+            return self.ask("POST", "/api/result", {"id": result["id"], "output": output, "again": again})[:2]
+
+        target = self.root / "report.txt"
+        status, first = save(self.sample_result())
+        self.assertEqual(status, 200, first)
+        (self.root / "report.md").write_text("second", encoding="utf-8")
+        result = self.sample_result()
+        self.assertEqual(save(result, "unknown")[0], 409)
+        other = self.root / "other.txt"
+        other.write_bytes(b"mine")
+        self.assertEqual(save(result, first["again"], other.name)[0], 409)
+        self.assertEqual(other.read_bytes(), b"mine")
+        status, second = save(result, first["again"])
+        self.assertEqual(status, 200, second)
+        self.assertNotEqual(first["again"], second["again"])
+        self.assertEqual(save(result, first["again"])[0], 409)
+        target.write_bytes(b"edited")
+        self.assertEqual(save(result, second["again"])[0], 409)
+        self.assertEqual(target.read_bytes(), b"edited")
+        self.assertEqual(save(result, "", "report-2.txt")[0], 200)
+
     def test_save_private_result(self):
         from unittest.mock import patch
         result = self.sample_result()

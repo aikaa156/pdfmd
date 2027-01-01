@@ -4846,6 +4846,11 @@ window.FIXTURES = {
      "missing": "no longer there",
      "changed": "changed or replaced"
     },
+    "again": "Make It Again",
+    "changedText": "The text has changed",
+    "pickTitle": "How else should it look?",
+    "pickOne": "Choose a format. The file is saved beside the text, and you see it here.",
+    "beside": "saved beside it",
     "chooseFiles": "Choose Files…",
     "saveTo": "Save To",
     "showFolder": "Show in Folder",
