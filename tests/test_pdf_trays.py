@@ -366,6 +366,23 @@ class Trays(unittest.TestCase):
                 if case is popup:
                     self.assertEqual(made.pages[0]["/Annots"][0].get_object()["/Contents"], "kept note")
 
+    def test_copies_share_what_they_show_and_nothing_else(self):
+        from pdfmd_trays import compose
+        pdf = document("often", "once")
+        pdf.pages[0]["/Contents"].get_object().set_data(b"(often) Tj " + bytes(range(256)) * 400)
+        self.a.write_bytes(data(pdf))
+        one = compose([(self.a, 0, 0), (self.a, 1, 0)])
+        pages = [(self.a, 0, 0), (self.a, 1, 0), (self.a, 0, 90), (self.a, 0, 0), (self.a, 0, 180)]
+        made = compose(pages)
+        self.assertLess(len(made), len(one) + 3000, "the page's text is there once")
+        reader = PdfReader(io.BytesIO(made))
+        self.assertEqual([page.rotation for page in reader.pages], [0, 0, 90, 0, 180])
+        self.assertEqual(reader.root_object["/Pages"]["/Count"], 5)
+        self.assertEqual([b"often" in page.get_contents().get_data() for page in reader.pages], [True, False, True, True, True])
+        sized = PdfReader(io.BytesIO(compose(pages, geometry=[{"paper": "A4"}, {}, {}, {"crop": [0, 0, 0.5, 1]}, {"paper": "Letter"}]))).pages
+        self.assertEqual([round(float(page.cropbox.width)) for page in sized], [595, 300, 300, 150, 612])
+        self.assertEqual([page.get_contents().get_data().count(b" cm") for page in sized], [1, 0, 0, 0, 1])
+
     def test_hidden_layers_stay_hidden_and_others_stay_behind(self):
         from pdfmd_trays import compose
         name, text = NameObject, TextStringObject

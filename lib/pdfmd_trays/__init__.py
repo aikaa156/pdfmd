@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from io import BytesIO
 
-from pypdf import PdfReader, PdfWriter
+from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
 
 
@@ -189,7 +189,8 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
     contributions = Counter(path for path, n, _ in pages if type(n) is int)
     primary = contributions.most_common(1)[0][0] if contributions else None
     writer = PdfWriter()
-    refs, originals, bookmarks, fields = {}, {}, [], set()
+    refs, originals, bookmarks, fields, plain = {}, {}, [], set(), {}
+    times = Counter((path, n) for path, n, _ in pages if type(n) is int)
     for part, (path, positions) in enumerate(files.items(), 1):
         reader = read(path)
         numbers = sorted(positions)
@@ -206,7 +207,10 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
         writer.append(reader, pages=numbers, import_outline=False)
         _keep_layers(writer, reader, numbers)
         for offset, n in enumerate(numbers):
-            refs[path, n] = writer.pages[start + offset].indirect_reference
+            page = writer.pages[start + offset]
+            refs[path, n] = page.indirect_reference
+            if times[path, n] > 1 and not page.get("/Annots"):
+                plain[path, n] = {key: page.raw_get(key) for key in page if key not in ("/B", "/StructParents")}
         originals[path] = labelled
         bookmarks.extend(headings)
         for name, contents in attached.items():
@@ -231,8 +235,13 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
             ref = empty.indirect_reference
         elif files[path][number] == index:
             ref = refs[path, number]
+        elif (path, number) in plain:
+            # Only the page is new: its text, pictures and fonts are in the file once, however often it is used.
+            copy = PageObject(writer)
+            copy.update(plain[path, number])
+            ref = writer._add_object(copy)
         else:
-            # A copy needs a distinct object, including its own rotation.
+            # Links, notes and fields belong to one page, so a copy with any is read once more.
             again = read(path)
             _forget(again, {number})
             writer.append(again, pages=[number], import_outline=False)
@@ -247,8 +256,9 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
         order.append(ref)
 
     # The writer appends to a flat page tree. Reorder its references without cloning the original page tree.
-    kids = writer._pages.get_object()["/Kids"]
-    kids[:] = order
+    tree = writer._pages.get_object()
+    tree["/Kids"][:] = order
+    tree[NameObject("/Count")] = NumberObject(len(order))
     writer.flattened_pages = None
     for index, (path, number, _) in enumerate(pages):
         label = str(index + 1) if index in blanks else originals[path][number]

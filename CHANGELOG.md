@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.150 — 2027-01-01
+
+Pre-edit state: commit `7c541149`.
+
+**A page used several times is in the PDF once** (after pull request 62).
+
+Each copy of a page brought its pictures and fonts again: 60 copies of a 4 MB
+sheet came to some 240 MB. Copies now share what they show, and each
+still has its own turn, size and watermark. A page with links, notes or form
+fields is copied whole as before, as those belong to one page.
+
+Tests: five times the same 20 pages take 4 MB where they took 20, and 60
+copies take 0.1 s where they took 1.4, with pypdf 6.16.0 and 7.4.2.
+
 ## v3.36.149 — 2027-01-01
 
 Pre-edit state: commit `0e706f1d`.
