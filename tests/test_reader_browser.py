@@ -41,6 +41,12 @@ class Reader(unittest.TestCase):
     def test_scans_and_locked_files_can_be_printed(self):
         self.script("reader-print.cjs")
 
+    def test_no_native_colour_inputs(self):
+        for folder in ("js", "css"):
+            for path in (ROOT / "gui/web" / folder).glob("*." + folder):
+                self.assertNotRegex(path.read_text(encoding="utf8"), r"""type\s*[:=]\s*["']?color\b""", path.name)
+        self.assertNotRegex((ROOT / "gui/web/index.html").read_text(encoding="utf8"), r"""type\s*=\s*["']?color\b""")
+
     def test_colour_calculations(self):
         self.script("colour.cjs", browser=False)
 

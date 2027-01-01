@@ -195,12 +195,29 @@
       const p = picker({ ...o, input: hex => { chip.style.background = hex; if (document.activeElement !== code) code.value = hex.slice(1).toUpperCase(); o.input(hex); } });
       const row = el("label", { className: "ccode" }, chip, code), top = el("div", { className: "chow" }, el("span", { textContent: o.title }), row), pop = el("div", { className: "cpop clr", aria: { role: "dialog", label: o.title } }, top, p.box);
       code.onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); const hex = read(code.value, o.library.colours, cssColour); row.classList.toggle("bad", !hex); if (hex) { p.set(hex); chip.style.background = hex; code.value = hex.slice(1); code.select(); o.input(hex.toLowerCase()); o.done?.(hex.toLowerCase()); } };
+      code.onblur = () => { code.value = p.value.slice(1); row.classList.remove("bad"); };
       document.body.append(pop); const a = anchor.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth;
       pop.style.left = clamp(a.left + a.width / 2 - w / 2, 8, innerWidth - w - 8) + "px"; pop.style.top = (a.bottom + 6 + h <= innerHeight - 8 ? a.bottom + 6 : Math.max(8, a.top - 6 - h)) + "px";
       const close = () => { pop.remove(); removeEventListener("pointerdown", out, true); removeEventListener("keydown", esc, true); anchor.focus?.(); o.closed?.(); }, out = e => { if (!pop.contains(e.target) && !document.documentElement.classList.contains("cpicking")) close(); }, esc = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
       addEventListener("pointerdown", out, true); addEventListener("keydown", esc, true); code.focus(); return { ...p, close, pop };
     }
-    Object.assign(root.AppColour, { picker, popover, cssColour });
+    function well({ title, value, store, words }) {
+      const button = el("button", { type: "button", className: "colourWell", title, aria: { label: title, haspopup: "dialog" } });
+      button.setColour = hex => { button.value = hex; button.style.backgroundColor = hex; };
+      button.setColour(value);
+      button.onclick = () => {
+        const original = button.value;
+        let settled = original;
+        popover(button, {
+          value: original, title, store, lang: "en", library: words.colourLibrary,
+          input: hex => { button.style.backgroundColor = hex; },
+          done: hex => { settled = hex; button.setColour(hex); button.onchange?.(); },
+          closed: () => button.setColour(settled)
+        });
+      };
+      return button;
+    }
+    Object.assign(root.AppColour, { picker, popover, cssColour, well });
   }
   root.AppColour = { configure };
 })(typeof window === "undefined" ? globalThis : window);

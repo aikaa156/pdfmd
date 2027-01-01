@@ -92,7 +92,7 @@
 .readerHeading { display:flex; align-items:center; justify-content:space-between; font-weight:600; padding:0 6px 6px; }
 .readerSub { padding-left:16px; }
 .readerSide .bookmark { display:block; text-align:left; padding:8px 10px; width:100%; overflow-wrap:anywhere; }
-.readerParams input[type=color] { width:30px; height:28px; border:0; padding:0; }
+
 .readerParams input[type=range] { width:72px; }
 .readerValue,.readerStatus { font-size:12px; color:var(--muted); }
 .readerValue { width:38px; }
