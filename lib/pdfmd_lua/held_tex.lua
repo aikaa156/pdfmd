@@ -385,7 +385,7 @@ return function(mode)
     return found
   end
 
-  return {{Pandoc = function(doc)
+  local function look(doc)
     local state = doc.meta[MARK] and pandoc.utils.type(doc.meta[MARK]) == "table" and doc.meta[MARK] or {}
     local known = state.token and pandoc.utils.stringify(state.token) == rule.token
     if mode == "first" and known then return nil end
@@ -410,5 +410,15 @@ return function(mode)
     local meta = doc.meta
     meta[MARK] = {token = rule.token}
     return pandoc.Pandoc(blocks, meta)
+  end
+
+  -- Lua's %a, %w and %s ask the C library, and Pandoc runs in the reader's locale: on macOS single bytes of a UTF-8 letter then count as letters and as spaces
+  -- (the second byte of Р is a space), which cuts names and messages apart. The rule is about ASCII, as latex.py has it, so it is read in the C locale.
+  return {{Pandoc = function(doc)
+    local before = os.setlocale(nil, "ctype")
+    os.setlocale("C", "ctype")
+    local now = look(doc)
+    os.setlocale(before, "ctype")
+    return now
   end}}
 end

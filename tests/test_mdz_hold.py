@@ -91,6 +91,19 @@ class Rule(unittest.TestCase):
             self.assertEqual(block["c"][1] if block["t"] == "RawBlock" else None, latex.checked(piece, own)[0], (piece, done.stderr))
 
 
+    @needs_pandoc(3, 1, 3)
+    def test_the_filter_says_other_letters_whole(self):
+        """On macOS Lua's %a and %s count single bytes of a letter as letters and as spaces (Р is d0 a0, and a0 is a space there), and Pandoc runs its filters
+        in the reader's locale."""
+        for piece in ("\\input{Рисунок é}", "\\texté{a}"):
+            tree = {"pandoc-api-version": [1, 23], "meta": {}, "blocks": [{"t": "RawBlock", "c": ["latex", piece]}]}
+            words, environment = confine.command(["pandoc", "-f", "json", "-t", "latex"], {**os.environ, "LC_ALL": "en_US.UTF-8"})
+            first = next(str(word) for word in words if str(word).endswith("held_tex_first.lua"))
+            done = subprocess.run(["pandoc", "-f", "json", "-t", "json", "--lua-filter", first], input=json.dumps(tree).encode(), env=environment, cwd=self.folder, capture_output=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            said = done.stderr.decode("utf-8")
+            self.assertIn(f"raw LaTeX {piece}: left out", said)
+
 class Held(unittest.TestCase):
     """Whole builds of an archive that came from somewhere else."""
 

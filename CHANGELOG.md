@@ -1,5 +1,23 @@
 # Changelog — pdfmd.py
 
+## v3.36.169 — 2027-01-01
+
+Pre-edit state: commit `99a40164`.
+
+**On a Mac the rule for held LaTeX cut letters of other scripts apart.**
+
+Pandoc runs its Lua filters in the reader's locale, and Lua's `%a`, `%w` and `%s` ask the C
+library. On macOS with a UTF-8 locale they count single bytes of a UTF-8 letter as letters and
+as spaces (the second byte of `Р` is a space there), so `held_tex.lua` broke names apart and
+wrote messages that were no valid UTF-8. The rule is about ASCII, as `latex.py` has it, so the
+filter now reads it in the C locale and puts the reader's locale back afterwards. Linux was not
+affected.
+
+Tests: `test_mdz_hold`, with a new test for a Cyrillic and an accented letter; it and
+`test_the_filter_has_the_same_rule` failed on a Mac before. `test_mdz_own_files`,
+`test_mdz_trust`. Not verified: Windows, where the C library has tables of its own; other
+filters that use these classes.
+
 ## v3.36.168 — 2027-01-01
 
 Pre-edit state: commit `1f8d0522`.
