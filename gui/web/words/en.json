@@ -1,6 +1,7 @@
 {
   "app": "Colophon",
   "toolOptions": {
+    "side": "Pens at the side",
     "reset": "Back to how it was",
     "transparency": "Transparency",
     "size": "Size",
