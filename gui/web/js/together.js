@@ -11,11 +11,15 @@
   // lines that the view does not show (a comment, the settings at the top) or the view a gap that is no line. A block that stands elsewhere (a footnote) is left out.
   function ways(view, blocks) {
     const zero = view.getBoundingClientRect().top - view.scrollTop, all = [];
-    for (const b of blocks) { const r = b.node.getBoundingClientRect(); if (r.height) all.push([r.top - zero, b.lines[0]], [r.top - zero + r.height, b.lines[1] + 1]); }
+    for (const b of blocks) {
+      const r = b.node.getBoundingClientRect(), title = !!b.node.closest?.("#title-block-header");
+      if (r.height) all.push([r.top - zero, b.lines[0], title], [r.top - zero + r.height, b.lines[1] + 1, title]);
+    }
     const out = [[0, 1]];
     for (const p of all.sort((a, b) => a[0] - b[0] || a[1] - b[1])) if (p[1] >= out[out.length - 1][1]) out.push(p);
     // Lines above the first block (the settings of the document) have next to no height in the view: they get what they would have there, at most half a window, or one turn of the wheel would leap over them all.
-    const top = out.find(p => p[1] > 1), last = out[out.length - 1], room = top ? Math.min(view.clientHeight / 2, (top[1] - 1) * last[0] / last[1]) : 0;
+    // A title drawn from the settings stands above them and has its own line near the start, so the first block of the body is what counts.
+    const top = out.find(p => p[1] > 1 && !p[2]), last = out[out.length - 1], room = top ? Math.min(view.clientHeight / 2, (top[1] - 1) * last[0] / last[1]) : 0;
     return top && top[0] < room ? [[0, 1], [room, along(out, room, 0, 1)], ...out.filter(p => p[0] > room)] : out;
   }
   // What belongs to `x` on that way; `from` and `to`: 0 for the height, 1 for the line.

@@ -509,6 +509,10 @@ for (let top = 1, last = 1; top < 700; top += 3) { view.scrollTop = top; const p
 show(view, [...blocks, block(4, 4, 800, 20)], 19); near(view.scrollTop, 650, "with a footnote");
 // many lines that the view does not show: no more of the text goes by in a step than the way over half a window gives
 const settings = [block(40, 40, 0, 20), block(42, 60, 30, 600)]; view.scrollTop = 50; const half = placeOf(view, settings); assert.ok(half > 42); view.scrollTop = 5; near(placeOf(view, settings), 1 + (half - 1) / 10, "the settings");
+// a title from the front matter has its line, but the settings stand under it: they are spread the same way
+const titled = (first, y, height, head) => ({ lines: [first, first === 36 ? 60 : first], node: { closest: () => head ? {} : null, getBoundingClientRect: () => ({ top: 50 + y - view.scrollTop, height }) } });
+const withTitle = [titled(2, 5, 10, true), titled(35, 25, 10), titled(36, 40, 600)];
+for (let top = 1, last = 1; top <= 50; top++) { view.scrollTop = top; const place = placeOf(view, withTitle); assert.ok(place - last < 1, `a leap of ${place - last} lines at ${top}`); last = place; }
 // the end: the last screenful draws the one that follows to its own end
 for (const [top, drawn] of [[0, 0], [800, 0], [850, 0.5], [900, 1]]) { view.scrollTop = top; near(pull(view), drawn, "pull at " + top); }
 assert.equal(pull({ scrollTop: 0, clientHeight: 100, scrollHeight: 90 }), 0); show(view, blocks, 17, 0.5); near(view.scrollTop, 750, "half drawn");

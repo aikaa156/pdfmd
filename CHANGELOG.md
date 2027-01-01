@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.169c — 2027-01-01 — Colophon 0.7.59
+
+Pre-edit state: commit `dc433f46`.
+
+**With a title and long settings at the top, the text and the live view jumped.**
+
+`together.js` spreads the settings at the top of a text over up to half a window, as the view
+has next to nothing of them. Since 3.36.127c the title heading of the view knows its line in the
+settings, so it counted as the first block and the rule covered line 1 alone: the rest stood
+between the title and the first heading, and one turn of the wheel moved the text by hundreds of
+points. The rule now starts from the first block of the body. The page and the Mac's window.
+
+Tests: `test_web` (a title block above long settings; failed before) and `--smoke-live`, whose
+two scroll checks had failed since 3.36.127c. Not verified by hand: a real trackpad.
+
 ## v3.36.169b — 2027-01-01 — Colophon 0.7.58
 
 Pre-edit state: commit `6a3a2d8a`.

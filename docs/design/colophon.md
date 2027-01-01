@@ -443,8 +443,8 @@ Small and clear, first:
   caret moves (find, Go to Line); a double click in the view leaves the view where it is; while one types the view does not move. View > Scroll Together turns it off (`scrollTogether`).
 - Built (Colophon 0.5.101): the same in the Mac's text window, both ways (`studioFollow`, the same line in View); pandoc's own page, without a server, still only follows the text.
 - Built (Colophon 0.6.28): the two move evenly. The one that follows goes along while the other is moved, at most one step per `studioScrollDelayMs` in the Mac's window, never only after a
-  pause; the Mac's window knows which side leads instead of guessing it. Between two blocks the way is interpolated, lines above the first block (the document's settings) get up to half a
-  window, and over the last screenful the follower is drawn to its own end (`ways`, `pull` in `js/together.js`). A long comment in the middle is still passed in one step: the view has
+  pause; the Mac's window knows which side leads instead of guessing it. Between two blocks the way is interpolated, lines above the first block of the body (the document's settings; a title drawn
+  from them is no such block) get up to half a window, and over the last screenful the follower is drawn to its own end (`ways`, `pull` in `js/together.js`). A long comment in the middle is still passed in one step: the view has
   nothing of it. Nothing is marked while the view scrolls (`mirrorRestMs` in the page). One quiet button (⋯) over the live view holds both switches, Scroll Together and Highlight the
   Source (`view.markSource`; `mirrorSource` in the page, `studioMark` in the Mac's window), which are in View too: the author wants no row of buttons there.
 - Built (Colophon 0.6.24): pandoc's own page reads only the document's folder, for a file in `parts/` the project's folder above it, and loads nothing from the net
