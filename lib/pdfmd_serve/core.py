@@ -960,6 +960,11 @@ class Core:
         from . import undo
         return undo.take_back(self, body)
 
+    def paste_picture(self, query, body):
+        from .pictures import paste
+        with self.lock:
+            return paste(self, query, body)
+
     def outside_take(self, query, body):
         from . import outside
         return outside.take(self, query, body)
@@ -1369,6 +1374,7 @@ ROUTES: dict = {
     ("POST", "/api/render"): Core.render,
     ("POST", "/api/build"): Core.start_build,
     ("GET", "/api/outside"): Core.outside_list,
+    ("POST", "/api/paste-picture"): Core.paste_picture,
     ("POST", "/api/outside"): Core.outside_take,
     ("DELETE", "/api/outside"): Core.outside_drop,
     ("GET", "/api/result"): Core.result_fetch,
@@ -1394,7 +1400,7 @@ PROGRAM_ROUTES = frozenset({
     ("PUT", "/api/programs/folder"),
 })
 HINT_NAME = re.compile(r"[a-z0-9-]{1,64}")
-TAKES_BYTES = frozenset({("POST", "/api/outside")})      # the body is a file, not JSON
+TAKES_BYTES = frozenset({("POST", "/api/outside"), ("POST", "/api/paste-picture")})      # the body is a file, not JSON
 JOB_ROUTE = re.compile(r"/api/job/([0-9a-f]+)")      # `/events` below it is a stream, which only the HTTP shell can answer
 JOB_METHODS = {"GET": Core.job_state, "DELETE": Core.stop_job}
 

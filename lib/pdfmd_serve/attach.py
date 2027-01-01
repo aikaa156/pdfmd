@@ -42,10 +42,11 @@ def _there(studio, name: str, data: bytes, first: Path) -> Path | None:
     return min(found, key=lambda path: (path.parent != first, len(path.parts), str(path)), default=None)
 
 
-def _free(folder: Path, pattern: str, document: str, name: str) -> Path:
+def _free(folder: Path, pattern: str, document: str, name: str, reserved=()) -> Path:
     """The first name of the pattern that no file has, whatever its ending: notes-1.png and notes-1.jpg would be told apart by nobody."""
     stem, ending = os.path.splitext(name)
     taken = {os.path.splitext(entry.name)[0].casefold() for entry in folder.iterdir()} if folder.is_dir() else set()
+    taken.update(reserved)
     for number in count(1):
         numbered = pattern if "{number}" in pattern or number == 1 else pattern + "-{number}"
         made = FIELDS.sub(lambda field: {"document": document, "name": stem, "number": str(number)}[field[1]], numbered)
