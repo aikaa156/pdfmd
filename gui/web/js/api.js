@@ -388,8 +388,8 @@
     },
     resultZip: id => "/api/result?zip=1&id=" + encodeURIComponent(id),      // the result with its pictures or pages, for a link that downloads
     // Files from outside the project: a File of the browser goes to the server as its bytes. With `id` it is a picture for that Markdown file.
-    takeOutside: async (file, name = file.name, id = "") => {
-      const query = new URLSearchParams(id ? { name, id } : { name });
+    takeOutside: async (file, name = file.name, id = "", copy = false) => {
+      const query = new URLSearchParams(copy ? { name, copy: "1" } : id ? { name, id } : { name });
       const response = await fetch("/api/outside?" + query, { method: "POST", credentials: "same-origin", body: file });
       const answer = await response.json();
       if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, code: answer.code, answer });

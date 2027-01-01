@@ -4790,6 +4790,13 @@ window.FIXTURES = {
   "en": {
    "app": "Colophon",
    "front": {
+    "folder": "Folder",
+    "drop": "Drop to open",
+    "copy": "Open a Copy",
+    "copyHere": "Open {{file}} in {{folder}}?",
+    "copyWhy": "The browser can only open a copy. It will be saved under a free name in this folder. Only open documents you trust.",
+    "dropPdf": "Drop the PDF to read and mark it",
+    "dropMany": "Drop to convert",
     "openText": "Open the Text",
     "close": "Close",
     "word": "Word file",
@@ -4840,6 +4847,15 @@ window.FIXTURES = {
      "changed": "changed or replaced"
     },
     "chooseFiles": "Choose Files…",
+    "single": {
+     "outside": "From this computer",
+     "saveProject": "Save in This Folder",
+     "projectFiles": "Folder Files…",
+     "root": "this folder",
+     "pick": "Choose a file in this folder",
+     "empty": "Drop files here",
+     "kinds": "Word, OpenDocument, Rich Text, Markdown and MDZip from anywhere on your computer"
+    },
     "outside": "Outside the project",
     "remove": "Remove {name}",
     "download": "Download",

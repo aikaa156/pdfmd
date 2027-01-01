@@ -116,7 +116,9 @@ public partial class App : Application
             return;
         }
         var conversions = new ConvertHub();
-        if (conversions.ForwardOrListen(target.Conversion))
+        // Only explicit Explorer conversions use the restricted --convert listener.
+        bool selection = target.Conversion.Length > 0 && e.Args.FirstOrDefault() != "--convert";
+        if (conversions.ForwardOrListen(selection ? Array.Empty<string>() : target.Conversion))
         {
             Shutdown();
             return;
@@ -140,7 +142,8 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnLastWindowClose;      // texts and archives of a crash may come in windows of their own, and each asks when it is closed
         if (first is not null) _ = first.WatchAsync(window.SayInstalling);
         await window.StartAsync(left);
-        conversions.Ready(window, target.Conversion);
+        conversions.Ready(window, selection ? Array.Empty<string>() : target.Conversion);
+        if (selection && !window.HasNoServer) await window.ConvertFilesAsync(target.Conversion);
         if (target.Conversion.Length > 0) return;
         await window.ReopenTextsAsync();
         await window.ReopenArchivesAsync();      // after its own server: pdfmd looks into every folder for a moment, and a server that starts then would find it in use

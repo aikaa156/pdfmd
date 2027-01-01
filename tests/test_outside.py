@@ -524,6 +524,24 @@ class Api(Folder):
 
         return self.ask("POST", f"/api/outside?name={quote(name)}" + (f"&id={ident}" if ident else ""), data)
 
+    def test_open_copy(self):
+        def copy(name, data=b"example"):
+            return self.ask("POST", "/api/outside?copy=1&name=" + name, data)
+
+        for name in ("letter.docx", "notes.md", "notes.txt", "proof.pdf"):
+            path = self.root / name
+            path.write_bytes(b"keep")
+            status, answer = copy(name)
+            self.assertEqual(status, 201, answer)
+            self.assertEqual(answer["path"], path.stem + "-2" + path.suffix)
+            self.assertEqual((self.root / answer["path"]).read_bytes(), b"example")
+            self.assertEqual(path.read_bytes(), b"keep")
+        for name in ("../bad.md", "sub/bad.md", ".hidden.md", "run.exe", "run.lua", "foo.mdz"):
+            self.assertGreaterEqual(copy(name)[0], 400)
+        self.assertEqual(copy("large.md", b"x" * 1001)[0], 413)
+        self.assertFalse((self.root / "large.md").exists())
+        self.assertFalse(self.ask("GET", "/api/outside")[1]["files"])
+
     @PANDOC
     def test_explorer_picture_names(self):
         data = """![one](./a.png) ![two][id] ![](a.png) ![](missing.jpg)

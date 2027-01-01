@@ -32,6 +32,9 @@ class Convert(unittest.TestCase):
     def test_viewer_layout_and_pdf_source(self):
         self.open_tab("", "--viewer")
 
+    def test_file_drops_and_single_launch(self):
+        self.open_tab("", "--drops")
+
     def test_word_actions(self):
         self.open_tab("", "--word")
 

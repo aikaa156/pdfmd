@@ -113,7 +113,9 @@ internal static class UnsavedSmoke
         var next = Window("--convert", report);
         next.Show();
         await next.StartAsync();
-        await Smoke.WaitUntil(() => next.CurrentFile == "untitled.md", Long);
+        checks.Check("Explorer: Convert opens alone and needs no save before a selection arrives",
+            await Smoke.WaitUntilBool(next, "!!document.querySelector('.cvEmpty') && document.body.dataset.side === 'off' && " +
+                "window.__app.tabs.length === 1 && !window.appDirty()", true, Long), "the empty Convert tab was not ready");
         converter.CloseForSmoke();
         await Gone(converter);
         var firstAfterClose = await Task.Run(() => new ConvertHub().ForwardOrListen([report], channel));

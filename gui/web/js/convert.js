@@ -1058,6 +1058,8 @@
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();
         return tab.choose("", ctx.tree());
       }
+      tab.classList.remove("cvAlone");
+      formatsView.disabled = mapView.disabled = false;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); chosen.clear();
       for (const file of selectedFiles) chosen.add(file);
@@ -1161,6 +1163,7 @@
     }).catch(e => { status.textContent = e.message; });
     // Files of the right-click menu may come at any moment. A list that is being converted, saved or looked at is not drawn anew under it.
     let arriving = Promise.resolve();
+    tab.takeDrop = async input => { await restored; await take(input); };
     tab.acceptOutside = ids => arriving = arriving.then(() => takeIn(ids)).catch(e => { status.textContent = e.message; });
     async function takeIn(ids) {
       await restored;
@@ -1173,13 +1176,70 @@
       if (running) return;
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);
       if (source) return;
+      if (ctx.alone) {
+        tab.classList.add("cvAlone");
+        views.hidden = false;
+        formatsView.disabled = mapView.disabled = true;
+        status.replaceChildren();
+        pages.classList.remove("cvMany");
+        pages.replaceChildren(el("div", "cvEmpty", el("strong", "", w.empty), el("span", "", w.kinds),
+          button("cvAction", w.chooseFiles, () => picker.click())));
+        const samples = ["pdf", "md", "txt", "html"].map(id => ctx.formats.find(f => f.id === id)).filter(Boolean);
+        bar.replaceChildren(...samples.map(f => {
+          const icon = new Image();
+          icon.alt = ""; icon.src = "convert/" + f.id + ".svg";
+          return el("div", "cvFormat", icon, title(f));
+        }), el("div", "cvFormat", el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))), w.more));
+        return;
+      }
       status.replaceChildren(w.pick);
       pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
         .map(n => button("cvName", n.name, () => showFiles([n.name, ...outside.keys()])))));
     };
     return tab;
   }
-  const api = { panel, binary, choices, common, row, make, draggable, batch, targets };
+  // Capture before the editor can insert a file as text. Convert has more specific
+  // targets of its own, including missing pictures and whole directories.
+  function drops(words, receive) {
+    const hint = document.createElement("div");
+    hint.className = "fileDropHint";
+    hint.hidden = true;
+    hint.setAttribute("role", "status");
+    const clear = () => { hint.hidden = true; };
+    const over = e => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (e.target.closest?.(".convertTab")) return clear();
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = "copy";
+      const items = Array.from(e.dataTransfer.items).filter(item => item.kind === "file");
+      const pdf = items.length === 1 && items[0].type === "application/pdf";
+      const label = pdf ? words.dropPdf : items.length > 1 ? words.dropMany : words.drop;
+      if (hint.textContent !== label) hint.textContent = label;
+      hint.classList.toggle("pdf", pdf);
+      if (hint.hidden) {
+        const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom || 0;
+        hint.style.setProperty("--drop-top", Math.ceil(top) + "px");
+      }
+      if (!hint.isConnected) document.body.append(hint);
+      hint.hidden = false;
+    };
+    window.addEventListener("dragenter", over, true);
+    window.addEventListener("dragover", over, true);
+    window.addEventListener("dragleave", e => { if (!e.relatedTarget) clear(); }, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    window.addEventListener("drop", e => {
+      clear();
+      const data = e.dataTransfer;
+      if (!data?.types.includes("Files") || e.target.closest?.(".convertTab")) return;
+      e.preventDefault(); e.stopPropagation();
+      const files = Array.from(data.files);
+      if (files.length && window.__colophonHost?.dropFiles && !Array.from(data.items).some(i => i.webkitGetAsEntry?.()?.isDirectory))
+        window.__colophonHost.dropFiles(files);
+      else if (receive) receive(dropped(data));
+    }, true);
+  }
+  const api = { drops, panel, binary, choices, common, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);
