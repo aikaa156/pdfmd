@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.146c — 2027-01-01 — Colophon 0.7.44
+
+Pre-edit state: commit `3ea6526e`.
+
+**Settings and Studio: the shared colour picker** (pull request 70, commit `100eb548`).
+
+Choose colours for the light and dark themes in Settings. The pen and
+highlighter beside a PDF in Studio can use a colour outside their row.
+Both use the same picker as the reader.
+
+Tests: Edge first found no shared well. It now changes and resets the
+heading colour and chooses a custom pen colour in the Studio PDF view.
+A source check covers Colophon's scripts, CSS and index. Vendor code
+is unchanged.
+
 ## v3.36.146b — 2027-01-01 — Colophon 0.7.43
 
 Pre-edit state: commit `d05724f6`.
