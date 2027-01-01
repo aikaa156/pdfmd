@@ -1,5 +1,6 @@
 {
   "app": "Colophon",
+  "keyHelp": {"close": "Close", "empty": "No keyboard shortcuts are assigned."},
   "toolOptions": {
     "side": "Pens at the side",
     "reset": "Back to how it was",

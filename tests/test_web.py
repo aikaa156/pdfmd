@@ -481,7 +481,20 @@ S.project = {main: "a.md", tree: []}; S.exports = []; S.settings = {scrollTogeth
 const mac = process.env.PLATFORM === "MacIntel", rows = id => menuItems(id).map(r => r === "-" ? r : r.label + (r.keys ? " " + r.keys : "") + (r.check ? " ✓" : "")).join("|");
 assert.equal(rows("file"), mac ? "New Tab|-|Close Tab|Save ⌘S|-|Convert|Export As|Save as .mdz…|Save for Sharing…|Print PDF… ⌘P|-|Build ⌘↩|Build the Whole Document ⇧⌘↩|Pin as the Main Document|-|Settings… ⌘,"
   : "New Tab|-|Close Tab|Save Ctrl+S|-|Convert|Export As|Save as .mdz…|Save for Sharing…|Print PDF… Ctrl+P|-|Build Ctrl+Enter|Build the Whole Document Ctrl+Shift+Enter|Pin as the Main Document|-|Settings… Ctrl+,", "a browser keeps the keys of a new tab and of closing one for itself");
-assert.equal(rows("help"), "About Colophon");
+assert.equal(rows("help"), "Keyboard Shortcuts|-|About Colophon");
+const dialog = document.querySelector("#dialog");
+dialog.showModal = () => { dialog.open = true; };
+dialog.close = () => { dialog.open = false; };
+const content = n => typeof n === "string" ? n : [n.textContent, ...n.children.map(content)].join(" ");
+const showKeys = () => { menuItems("help")[0].run(); assert.ok(dialog.open); return content(dialog); };
+assert.ok(showKeys().includes(mac ? "⌘S" : "Ctrl+S"));
+assert.ok(!content(dialog).includes("Colophon"), "Settings is in File on the page");
+assert.ok(!content(dialog).includes("New Tab"), "browser reserves this key");
+useKeys({"file.save": "none", "format.bold": mac ? "⌥⌘9" : "Ctrl+Alt+9"});
+const changed = showKeys();
+assert.ok(!dialog.children[1].children.some(row => row.children[0]?.children?.[0] === "Save"), "cleared key");
+assert.ok(changed.includes(mac ? "⌥⌘9" : "Ctrl+Alt+9"), changed);
+useKeys({});
 assert.equal(rows("format").split("|").slice(0, 4).join("|"), mac ? "Bold ⌘B|Italic ⌘I|Code ⇧⌘E|-" : "Bold Ctrl+B|Italic Ctrl+I|Code Ctrl+Shift+E|-");
 assert.match(rows("view"), /^Editor and Result\|Editor Only\|Result Only\|Result in a Browser Tab\|Focus Mode ✓\|-\|Sidebar (⌥⌘S|Ctrl\+\\) ✓\|Files and Outline ✓\|Scroll Together ✓\|Highlight the Source ✓\|-\|Reload/);
 for (const id of ["file", "edit", "view", "insert", "format", "help"]) assert.doesNotMatch(rows(id), /^-|-\|-|-$/, "no line at an end, no two in a row");

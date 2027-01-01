@@ -3623,10 +3623,18 @@ window.FIXTURES = {
    {
     "id": "help",
     "title": "Help",
-    "items": []
+    "items": [
+     "help.keys"
+    ]
    }
   ],
   "commands": {
+   "help.keys": {
+    "title": "Keyboard Shortcuts",
+    "in": [
+     "studio"
+    ]
+   },
    "app.about": {
     "title": "About Colophon"
    },
@@ -4789,6 +4797,10 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "keyHelp": {
+    "close": "Close",
+    "empty": "No keyboard shortcuts are assigned."
+   },
    "front": {
     "folder": "Folder",
     "drop": "Drop to open",

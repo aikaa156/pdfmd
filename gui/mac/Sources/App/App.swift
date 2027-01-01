@@ -395,11 +395,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 plusItem.allowsKeyEquivalentWhenHidden = true
                 menu.addItem(plusItem)
             }
+            if one.items.contains("help.keys") { NSApp.helpMenu = menu }
             if one.items.contains("window.tabs") { NSApp.windowsMenu = menu }
         }
-        // Help is empty: macOS puts its search over all menu rows into it
-        let top = NSMenuItem(), help = NSMenu(title: table.menus.last?.title ?? "Help")
-        top.submenu = help; main.addItem(top); NSApp.helpMenu = help
         showCommands(for: CommandTable.kind(of: NSApp.mainWindow))
     }
 
