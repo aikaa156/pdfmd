@@ -244,7 +244,7 @@ enum PdfmdTool {
     static func run(_ script: String, command: String, interactive: Bool, timeout: Double, arguments: [String] = [], folder: URL? = nil) -> String {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = [interactive ? "-lic" : "-lc", script] + (arguments.isEmpty ? [] : ["pdfmd"] + arguments)
+        p.arguments = (interactive ? ["+m", "-lic"] : ["-lc"]) + [script] + (arguments.isEmpty ? [] : ["pdfmd"] + arguments)
         var env = ProcessInfo.processInfo.environment
         env["PDFMD_CMD"] = command
         p.environment = env

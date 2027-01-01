@@ -74,7 +74,7 @@ final class StudioServer {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         let mark = "colophon-\(UUID().uuidString)"          // what the shell's own start says on stderr is no answer of pdfmd's
-        p.arguments = archive.map { ["-lic", #"print -u2 -r -- "$2"; eval "$PDFMD_CMD --serve \"\$1\"""#, "pdfmd", $0.path, mark] } ?? folder.map { ["-lic", #"eval "$PDFMD_CMD --serve \"\$@\"""#, "pdfmd", $0.path] } ?? ["-lic", #"eval "$PDFMD_CMD --serve-new""#]
+        p.arguments = archive.map { ["+m", "-lic", #"print -u2 -r -- "$2"; eval "$PDFMD_CMD --serve \"\$1\"""#, "pdfmd", $0.path, mark] } ?? folder.map { ["+m", "-lic", #"eval "$PDFMD_CMD --serve \"\$@\"""#, "pdfmd", $0.path] } ?? ["+m", "-lic", #"eval "$PDFMD_CMD --serve-new""#]
         var env = ProcessInfo.processInfo.environment
         env["PDFMD_CMD"] = command
         env["PDFMD_SERVE_PARENT"] = String(ProcessInfo.processInfo.processIdentifier)   // pdfmd stops when this process is gone

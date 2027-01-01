@@ -103,7 +103,7 @@ enum PdfmdBuild {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         // `extra` (an export's `-t docx -o OUT`) follows the file as arguments of the shell, never inside the script: a path with a quote stays a path
-        p.arguments = ["-lic", #"eval "$PDFMD_CMD $PDFMD_ARGS \"\$@\"""#, "pdfmd", file.path] + extra
+        p.arguments = ["+m", "-lic", #"eval "$PDFMD_CMD $PDFMD_ARGS \"\$@\"""#, "pdfmd", file.path] + extra
         var env = ProcessInfo.processInfo.environment
         env["PDFMD_CMD"] = command
         env["PDFMD_ARGS"] = asksRecord ? "--json " + arguments : arguments

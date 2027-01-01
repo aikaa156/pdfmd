@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.169b — 2027-01-01 — Colophon 0.7.58
+
+Pre-edit state: commit `6a3a2d8a`.
+
+**The Mac app no longer hangs on pdfmd when it was started from a Terminal.**
+
+The app asks an interactive `zsh` for the person's PATH and aliases, and Foundation starts it in
+a process group of its own. With a terminal attached, such a shell reaches for the terminal and
+the system stops it, so pdfmd never started: an `.mdz` window gave up after the server's wait,
+the live view stayed at "Starting pdfmd…", and so did `--smoke-mdz` and `--smoke-live` run in
+Terminal. Opened from Finder or the Dock there is no terminal. The shells now run without job
+control (`+m`), which leaves the terminal alone and reads the same start files.
+
+Tests: `test_colophon_terminal` (new): no interactive shell without `+m`, and on a Mac such a
+shell runs under a terminal where `-lic` alone is stopped. `--smoke-mdz` and `--smoke-preview`
+with a terminal attached: all ok. Not verified by hand: the app's windows.
+
 ## v3.36.169a — 2027-01-01
 
 Pre-edit state: commit `6d107d49`.
