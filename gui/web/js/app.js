@@ -168,7 +168,7 @@
   // The page's own viewer (js/pdfview.js), kept with its tab: its marks can be undone as long as the tab is open. Not enumerable: a checkpoint is JSON.
   function openPdf(path, url) {
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
-    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, words: S.words.front, openText: p => window.appOpen(p), store: api.store,
+    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, pickerWords: S.words, words: S.words.front, openText: p => window.appOpen(p), store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
       changed: () => { if (f.pdf?.dirty()) changedHere(); if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;
@@ -1288,8 +1288,11 @@
   // One role of the colouring: its colour while the window's system is light and while it is dark, and the way back to the theme's.
   function colourRow(s) {
     const role = s.key.slice(6), row = el("div", { className: "field wells" }, el("label", { title: s.key }, AppSettings.label(s))), now = dark => { if (S.fileIcons.colours[role]) return AppFileIcons.colours(S.fileIcons, role, setting)[+dark]; const c = AppColours.resolve(S.syntaxes, api.themes, setting, dark); return (role === "lineNumbers" ? c.numbers : c.roles[role]) || c.text || (dark ? "#e6e6e8" : "#1d1d1f"); };
-    const wells = [false, true].map(dark => { const w = el("input", { type: "color", value: now(dark), title: dark ? "Dark" : "Light" }); w.setAttribute("aria-label", AppSettings.label(s) + (dark ? ", dark" : ", light")); return w; });
-    const back = el("button", { className: "link", textContent: "Reset", title: "Back to the theme's colour", onclick: () => { api.clearSetting(s.key); S.settings[s.key] = ""; applySetting(s.key); wells.forEach((w, i) => { w.value = now(!!i); }); back.style.visibility = "hidden"; } });
+    const wells = [false, true].map(dark => AppColour.well({
+      value: now(dark), title: AppSettings.label(s) + (dark ? ", dark" : ", light"),
+      store: api.store, words: S.words
+    }));
+    const back = el("button", { className: "link", textContent: "Reset", title: "Back to the theme's colour", onclick: () => { api.clearSetting(s.key); S.settings[s.key] = ""; applySetting(s.key); wells.forEach((w, i) => { w.setColour(now(!!i)); }); back.style.visibility = "hidden"; } });
     const own = () => { back.style.visibility = setting(s.key) ? "" : "hidden"; };         // its place is kept
     for (const w of wells) w.onchange = async () => { const r = await api.setSetting(s.key, wells.map(x => x.value).join(",")); if (r.value) { S.settings[s.key] = r.value; applySetting(s.key); own(); } };
     row.append(...wells, back); row.dataset.key = s.key; own(); return row;
@@ -1912,6 +1915,7 @@
     S.channel = new BroadcastChannel("app-preview"); S.channel.onmessage = e => { if (e.data.hello && S.lastHtml) S.channel.postMessage({ html: S.lastHtml }); };
     let commands;
     [S.project, S.schema, S.settings, S.exports, S.syntaxes, S.fileIcons, commands, S.words] = await Promise.all([api.project(), api.settingsSchema(), api.settings(), api.exports(), api.syntaxes(), api.fileIcons(), api.commands(), api.words()]);
+    AppColour.configure(S.words.colour);
     const asked = launch && launch.get("open");
     S.alone = !asked && !!launch && launch.get("convert") === "1" && !S.project.mdz;
     S.single = S.alone || (!!asked && !S.project.unsaved && !S.project.mdz);

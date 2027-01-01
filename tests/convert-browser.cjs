@@ -44,6 +44,36 @@ if(viewer){
   await page.setContent('<h1>Hydrolysis</h1>');
   await page.pdf({path:path.join(project,'report.pdf')});
 }
+if(process.argv.includes('--studio-colours')){
+  fs.copyFileSync('gui/web/fixtures/report.pdf',path.join(project,'sample.pdf'));
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  await page.locator('#rail [data-panel=settings]').click();
+  await page.locator('#side .stabs').getByText('Colours',{exact:true}).click();
+  const row=page.locator('#side .field[data-key="color.heading"]');
+  await row.waitFor();
+  const well=row.locator('.colourWell').first();
+  assert.ok(await well.isVisible(),'Settings uses Colophon colour wells');
+  await well.click();
+  const pop=page.locator('.cpop'),code=pop.locator('.ccode input');
+  await code.fill('102030');await code.press('Enter');
+  await page.keyboard.press('Escape');
+  await row.locator('.link').waitFor();
+  assert.equal(await well.evaluate(w=>w.value),'#102030');
+  await row.locator('.link').click();
+  assert.notEqual(await well.evaluate(w=>w.value),'#102030');
+  await page.evaluate(()=>window.appOpen('sample.pdf'));
+  await page.locator('.pdfPage canvas').first().waitFor();
+  await page.locator('.pdfBar button[title="Pen"]').click();
+  const extra=page.locator('.swatches .colourWell');
+  await extra.click();
+  await code.fill('123456');await code.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await extra.evaluate(w=>w.value),'#123456');
+  assert.equal(await page.evaluate(()=>api.store.get('pdf.colour.pen')),'#123456');
+  assert.deepEqual(errors,[]);
+  return;
+}
 if(process.argv.includes('--beside')){
   await page.goto(u.href);
   await page.locator('#tabs .tab.on').waitFor();
