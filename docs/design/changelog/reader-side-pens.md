@@ -1,6 +1,6 @@
 # Reader: pens at the side
 
-Commit: pending.
+Commit: 8a18fb44.
 
 The reader can put the four drawing tools on the left and keep a single
 row above the page. The option starts off. The supplied drawings use
