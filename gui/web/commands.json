@@ -31,9 +31,10 @@
       "window.minimise", "window.zoom", "-", "window.tabBar", "window.allTabs", "window.mergeWindows",
       "window.tabToWindow", "window.nextTab", "window.previousTab", "window.tabs", "-", "window.switchMode",
       "-", "window.equation", "-", "window.front"]},
-    {"id": "help", "title": "Help", "items": []}
+    {"id": "help", "title": "Help", "items": ["help.keys"]}
   ],
   "commands": {
+    "help.keys": {"title": "Keyboard Shortcuts", "in": ["studio"]},
     "app.about": {"title": "About Colophon"},
     "app.settings": {"title": "Settings…", "mac": "⌘,"},
     "app.hide": {"title": "Hide Colophon", "mac": "⌘H"},

@@ -1404,6 +1404,7 @@
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
   // Everything the page does, by its name in commands.json.
   const COMMANDS = {
+    "help.keys": () => window.showKeyHelp($("#dialog"), el, S.commands, keyLabel, titleOf, S.words.keyHelp),
     "file.convert": () => convert().catch(e => toast(e.message)),
     "app.about": about, "app.settings": () => setPanel("settings"),
     "file.openFolder": () => window.NATIVE.post({ type: "command", command: "openFolder" }), "file.open": () => window.NATIVE.post({ type: "command", command: "openFile" }), "file.newTab": () => newFile().catch(e => toast(e.message)),

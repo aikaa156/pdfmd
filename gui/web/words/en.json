@@ -1,5 +1,6 @@
 {
   "app": "Colophon",
+  "keyHelp": {"close": "Close", "empty": "No keyboard shortcuts are assigned."},
   "convert": {
     "one": "1 file",
     "files": "Files",
