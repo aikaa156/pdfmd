@@ -325,7 +325,7 @@ function Pandoc(doc)
     if doc.meta["pdfmd-live-verbose"] then
       io.stderr:write(os.getenv("PDFMD_LUA_IDS") and "[pdfmd-lua:diagram.lua:diagram-cache-outside] " or "", "NOTE  live view: diagram cache " .. cache_dir .. " is outside the project folder; using the per-render folder\n")
     end
-    cache_dir = os.getenv("TMPDIR") .. "/diagrams"
+    cache_dir = pandoc.system.environment().TMPDIR .. "/diagrams"
   end
   cache_rel = config["pdfmd-raw-rel"]
   flat = variables["pdfmd-flat"] ~= nil

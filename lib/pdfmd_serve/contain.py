@@ -49,7 +49,14 @@ local function key(path)
 end
 
 local verdicts = {}
-local function permitted(path)
+local function permitted(path, utf)
+  -- Lua file operations use native bytes, including the names converted by files.lua.
+  -- Decode before adding the working directory, which Pandoc already supplies in UTF-8.
+  if not utf and package.config:sub(1, 1) == "\\" and path:find("[\128-\255]") then
+    local ok, decoded = pcall(pandoc.text.fromencoding, path)
+    if not ok or pandoc.text.toencoding(decoded) ~= path then return false end
+    path = decoded
+  end
   local full = absolute(path)
   if verdicts[full] ~= nil then return verdicts[full] end
   local ok = false
@@ -78,7 +85,7 @@ local function refused(path)
   return path .. ": outside the project folder (pdfmd --serve)"
 end
 
-local rule = env.PDFMD_MDZ_LATEX       -- what pdfmd itself wrote down for held_tex.lua, outside the project
+local rule = os.getenv("PDFMD_MDZ_LATEX")       -- what pdfmd itself wrote down for held_tex.lua, outside the project
 local file = rule and io.open(rule, "r")
 if file then
   pdfmd_mdz_latex = file:read("a")
@@ -141,15 +148,14 @@ local function latex_inputs(text, seen, directory)
         for _, folder in ipairs(folders) do
           local path = (name:match("^/") or name:match("^%a:[/\\]")) and name or (folder .. "/" .. name)
           for _, candidate in ipairs({path, path .. ".tex"}) do
-            if not permitted(candidate) then error(refused(candidate), 2) end
-            local identity = key(absolute(candidate))
-            if not seen[identity] then
-              seen[identity] = true
-              local handle = open(candidate, "rb")
-              if handle then
-                local contents = handle:read("a"); handle:close()
-                latex_inputs(contents, seen, candidate:match("^(.*)[/\\]") or folder)
-              end
+            -- The native reader uses Unicode paths. Have the same helper check and read
+            -- each include so that a failed code-page conversion cannot hide a nested one.
+            local full = absolute(candidate)
+            if not seen[full] then
+              seen[full] = true
+              local ok, answer = pcall(pandoc.pipe, PYTHON, {"-I", "-S", CHECK, "--include"}, full)
+              if not ok or answer:sub(1, 3) ~= "yes" then error(refused(candidate), 2) end
+              if #answer > 3 then latex_inputs(answer:sub(4), seen, candidate:match("^(.*)[/\\]") or folder) end
             end
           end
         end
@@ -190,7 +196,7 @@ if pandoc.mediabag and pandoc.mediabag.fetch then
         if package.config:sub(1, 1) == "\\" and path:match("^/%a:/") then path = path:sub(2) end
       end
       local network = source:match("^%a[%w+.-]*://") and (scheme == "http" or scheme == "https" or scheme == "ftp" or scheme == "ftps")
-      if not network and not permitted(path) then error(refused(path), 2) end
+      if not network and not permitted(path, true) then error(refused(path), 2) end
     end
     return fetch(source, ...)
   end
@@ -208,7 +214,11 @@ root = os.path.realpath(os.environ["PDFMD_LIVE_ROOT"])
 places = [os.path.realpath(p) for p in os.environ.get("PDFMD_LIVE_TRUSTED", "").split("\n") if p]
 inside = under(real, root) and not under(real, os.path.join(root, ".git"))
 allowed = inside if "--project" in sys.argv[1:] else inside or any(under(real, p) for p in places)
-sys.stdout.write("yes" if allowed else "no")
+if allowed and "--include" in sys.argv[1:] and os.path.isfile(real):
+    with open(real, "rb") as source:
+        sys.stdout.buffer.write(b"yes" + source.read())
+else:
+    sys.stdout.write("yes" if allowed else "no")
 """
 
 

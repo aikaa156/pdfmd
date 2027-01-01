@@ -1537,8 +1537,10 @@ end
         secret.write_text("SECRET-OUTSIDE", encoding="utf-8")
         (self.root / "inside.tex").write_text("inside-value", encoding="utf-8")
         (self.root / "nested.tex").write_text(r"\input{../outside.tex}", encoding="utf-8")
+        (self.root / "Книга").mkdir()
+        (self.root / "Книга/part.tex").write_text(r"\input{../../outside.tex}", encoding="utf-8")
         for command, name, expected in (("input", "../outside.tex", False), ("include", str(secret), False),
-                                        ("input", "nested", False), ("input", "inside", True),
+                                        ("input", "nested", False), ("input", "Книга/part", False), ("input", "inside", True),
                                         ("input", r"\outside", False), ("input", " ../outside.tex ", False),
                                         ("input", " inside.tex ", True)):
             with self.subTest(command=command, name=name):
@@ -1629,7 +1631,7 @@ end
     def test_document_diagram_cache_is_project_local_or_temporary(self):
         probe = self.root / "probe.lua"
         probe.write_text('''function Pandoc(doc)
-  local ok = pcall(pandoc.system.list_directory, os.getenv("TMPDIR") .. "/diagrams")
+  local ok = pcall(pandoc.system.list_directory, pandoc.system.environment().TMPDIR .. "/diagrams")
   return pandoc.Pandoc({pandoc.Para({pandoc.Str(ok and "temporary-cache" or "project-cache")})})
 end
 ''', encoding="utf-8")
