@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.147 — 2027-01-01
+
+Pre-edit state: commit `51efa0d7`.
+
+**A page left out of a new PDF is really gone** (after pull request 58).
+
+A page taken out on the table could stay inside the saved file, unseen and
+easy to read back with any PDF tool. The writer copies whatever a kept page
+leads to, and some of those ways were open: an action run when the page opens,
+a button, the second action of a link, a note whose popup names the other
+page, and with pypdf 6.16 the values of a form whose fields are in groups. A
+form made with LiveCycle kept all its values a second time. Now the pages left
+out are emptied, in memory only, before anything is copied. A link to such a
+page stays and leads nowhere.
+
+Tests: six PDFs, one for each way, are read back object by object, with pypdf
+6.16.0 and 7.4.2. Without the change five of them still held the text. LaTeX
+files keep their links, bookmarks and names, and qpdf finds no fault in them.
+
 ## v3.36.146i — 2027-01-01 — Colophon 0.7.50
 
 Pre-edit state: commit `76f2b4d8`.

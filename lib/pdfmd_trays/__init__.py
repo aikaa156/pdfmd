@@ -6,6 +6,7 @@ from collections import Counter
 from io import BytesIO
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DictionaryObject
 
 
 def _outline(reader, entries, positions):
@@ -32,6 +33,54 @@ def _bookmarks(writer, entries, parent=None):
     for index, title, children in sorted(entries, key=lambda item: item[0]):
         node = writer.add_outline_item(title, index, parent=parent)
         _bookmarks(writer, children, node)
+
+
+def _key(item):
+    return getattr(item, "idnum", None), getattr(item, "generation", None)
+
+
+def _forget(reader, keep):
+    """Empty the pages left out, in memory only.
+
+    A kept page can still lead to one of them: by the action of a button, by the popup of a note, by a form field on
+    both. The writer copies whatever it can reach, so nothing may be left there to copy.
+    """
+    def annotations(page):
+        found = page.get("/Annots")
+        found = found.get_object() if found is not None else None
+        return found if isinstance(found, ArrayObject) else []
+
+    pages = list(reader.pages)
+    shown = {_key(item) for n in keep for item in annotations(pages[n])}
+    form = reader.root_object.get("/AcroForm")
+    form = form.get_object() if form is not None else None
+    if isinstance(form, DictionaryObject):
+        form.pop("/XFA", None)         # the same form once more, with every value of it
+    else:
+        form = {}
+
+    def drop(ref):
+        """A field goes with the last of its boxes, and so does the group it was in."""
+        field = ref.get_object()
+        if not isinstance(field, DictionaryObject):
+            return
+        above = field.get("/Parent")
+        field.clear()
+        home = above.get_object() if above is not None else None
+        kids = (home.get("/Kids") if isinstance(home, DictionaryObject) else form.get("/Fields"))
+        kids = kids.get_object() if kids is not None else None
+        if isinstance(kids, ArrayObject):
+            kids[:] = [kid for kid in kids if _key(kid) != _key(ref)]
+            if not kids and isinstance(home, DictionaryObject) and _key(above) != (None, None):
+                drop(above)
+
+    for n, page in enumerate(pages):
+        if n in keep:
+            continue
+        for item in annotations(page):
+            if _key(item) != (None, None) and _key(item) not in shown:
+                drop(item)
+        reader.get_object(page.indirect_reference).clear()
 
 
 def inspect(source):
@@ -72,21 +121,23 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
     refs, originals, bookmarks, fields = {}, {}, [], set()
     for part, (path, positions) in enumerate(files.items(), 1):
         reader = read(path)
+        numbers = sorted(positions)
+        if numbers[-1] >= len(reader.pages):
+            raise ValueError("No such page.")
+        labelled, headings, attached = reader.page_labels, _outline(reader, reader.outline, positions), reader.attachments
+        _forget(reader, set(numbers))
         names = set(reader.get_fields() or {})
         if names & fields:
             reader.add_form_topname(f"part{part}")
         fields.update(names)
-        numbers = sorted(positions)
-        if numbers[-1] >= len(reader.pages):
-            raise ValueError("No such page.")
         # Append just the selected pages in one pass per file so cross-page links survive.
         start = len(writer.pages)
         writer.append(reader, pages=numbers, import_outline=False)
         for offset, n in enumerate(numbers):
             refs[path, n] = writer.pages[start + offset].indirect_reference
-        originals[path] = reader.page_labels
-        bookmarks.extend(_outline(reader, reader.outline, positions))
-        for name, contents in reader.attachments.items():
+        originals[path] = labelled
+        bookmarks.extend(headings)
+        for name, contents in attached.items():
             for data in contents if isinstance(contents, list) else [contents]:
                 writer.add_attachment(name, data)
         if not hide and path == primary and reader.metadata:
@@ -110,7 +161,9 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
             ref = refs[path, number]
         else:
             # A copy needs a distinct object, including its own rotation.
-            writer.append(read(path), pages=[number], import_outline=False)
+            again = read(path)
+            _forget(again, {number})
+            writer.append(again, pages=[number], import_outline=False)
             ref = writer.pages[-1].indirect_reference
         if turn:
             ref.get_object().rotate(turn % 360)

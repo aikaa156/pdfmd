@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 HAS_PYPDF = importlib.util.find_spec("pypdf") is not None
 if HAS_PYPDF:
     from pypdf import PdfReader, PdfWriter
-    from pypdf.generic import DecodedStreamObject, NameObject, StreamObject
+    from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, StreamObject,
+                               TextStringObject)
 
 
 def document(*words):
@@ -276,6 +277,78 @@ class Trays(unittest.TestCase):
         w.add_annotation(0, Link(rect=(0, 0, 10, 10), target_page_index=1))
         self.a.write_bytes(data(w))
         self.assertNotIn(b"private-page", compose([(self.a, 0, 0)]))
+
+    def everything(self, pdf):
+        """All that the file holds, whether or not a page shows it."""
+        from pdfmd_trays import compose
+        made = compose([(self.a, 0, 0)], sources={self.a: data(pdf)})
+        reader = PdfReader(io.BytesIO(made))
+        found = [made]
+        for generation in reader.xref:
+            for number in reader.xref[generation]:
+                item = reader.get_object(number)
+                found.append(repr(item).encode())
+                if isinstance(item, StreamObject):
+                    found.append(item.get_data())
+        for number in reader.xref_objStm:
+            found.append(repr(reader.get_object(number)).encode())
+        return reader, b"\n".join(found)
+
+    def test_nothing_on_a_kept_page_brings_back_a_removed_one(self):
+        name, text = NameObject, TextStringObject
+        box = ArrayObject([NumberObject(n) for n in (10, 10, 90, 40)])
+
+        def go(pdf):
+            return DictionaryObject({name("/S"): name("/GoTo"), name("/D"): ArrayObject([pdf.pages[1].indirect_reference, name("/Fit")])})
+
+        def mark(pdf, page, subtype, **more):
+            item = DictionaryObject({name("/Type"): name("/Annot"), name("/Subtype"): name(subtype), name("/Rect"): box})
+            item.update({name("/" + key): value for key, value in more.items()})
+            ref = pdf._add_object(item)
+            pdf.pages[page].setdefault(name("/Annots"), ArrayObject()).append(ref)
+            return ref
+
+        def form(pdf, *fields, **more):
+            pdf.root_object[name("/AcroForm")] = DictionaryObject({name("/Fields"): ArrayObject(fields), **{name("/" + key): value for key, value in more.items()}})
+
+        def opened(pdf):
+            pdf.pages[0][name("/AA")] = DictionaryObject({name("/O"): go(pdf)})
+
+        def button(pdf):
+            form(pdf, mark(pdf, 0, "/Widget", FT=name("/Btn"), T=text("next"), A=go(pdf)))
+
+        def second_action(pdf):
+            mark(pdf, 0, "/Link", A=DictionaryObject({name("/S"): name("/URI"), name("/URI"): text("https://example.org"), name("/Next"): go(pdf)}))
+
+        def popup(pdf):
+            note = pdf._add_object(DictionaryObject({name("/Type"): name("/Annot"), name("/Subtype"): name("/Popup"), name("/Rect"): box,
+                                                     name("/P"): pdf.pages[1].indirect_reference}))
+            mark(pdf, 0, "/Text", Contents=text("kept note"), Popup=note)
+
+        def group(pdf):
+            above = pdf._add_object(DictionaryObject({name("/T"): text("person"), name("/Kids"): ArrayObject()}))
+            inner = pdf._add_object(DictionaryObject({name("/T"): text("bank"), name("/Parent"): above, name("/FT"): name("/Tx"),
+                                                      name("/V"): text("hidden-statement"), name("/Kids"): ArrayObject()}))
+            inner.get_object()["/Kids"].append(mark(pdf, 1, "/Widget", Parent=inner))
+            above.get_object()["/Kids"].extend([mark(pdf, 0, "/Widget", Parent=above, T=text("name"), FT=name("/Tx"), V=text("kept value")), inner])
+            form(pdf, above)
+
+        def xml_form(pdf):
+            form(pdf, mark(pdf, 0, "/Widget", FT=name("/Tx"), T=text("name"), V=text("kept value")), XFA=text("hidden-statement"))
+
+        for case in (opened, button, second_action, popup, group, xml_form):
+            with self.subTest(case.__name__):
+                pdf = document("kept", "hidden-statement")
+                case(pdf)
+                self.assertIn(b"hidden-statement", data(pdf))
+                made, found = self.everything(pdf)
+                self.assertEqual(len(made.pages), 1)
+                self.assertIn(b"kept", found)
+                self.assertNotIn(b"hidden-statement", found)
+                if case is group:
+                    self.assertEqual({key: field.get("/V") for key, field in made.get_fields().items() if "/V" in field}, {"person.name": "kept value"})
+                if case is popup:
+                    self.assertEqual(made.pages[0]["/Annots"][0].get_object()["/Contents"], "kept note")
 
     def test_locked_and_unreadable_sources_are_refused(self):
         from pdfmd_serve import Core
