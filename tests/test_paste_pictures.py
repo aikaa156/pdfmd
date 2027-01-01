@@ -38,6 +38,12 @@ class Paste(Folder):
         self.assertEqual(self.paste()["text"], "![](images/notes-2.png)")
         self.assertEqual(self.paste(pattern="{name}")["text"], "![](images/picture.png)")
 
+    def test_included_text_links_from_the_document(self):
+        self.core.document_of = lambda note: self.root / "book.md"
+        result = self.paste()
+        self.assertEqual(result["path"], "images/notes-1.png")
+        self.assertEqual(result["text"], "![](images/notes-1.png)")
+
     def test_settings_and_escaped_links(self):
         result = self.paste(folder="My pics", pattern="({number}) {document}")
         self.assertEqual(result["text"], "![](My%20pics/%281%29%20notes.png)")
@@ -64,6 +70,13 @@ class Paste(Folder):
             result = self.paste()
             self.assertEqual(result["path"], expected + result["text"][3:-2])
             self.assertTrue((self.root / result["path"]).is_file())
+
+    def test_vault_cannot_write_outside(self):
+        config = self.root / ".obsidian"
+        config.mkdir()
+        (config / "app.json").write_text('{"attachmentFolderPath":"../escape"}', encoding="utf-8")
+        self.paste(status=400)
+        self.assertFalse((self.top / "escape").exists())
 
     def test_protected_archive(self):
         self.core.archive = SimpleNamespace(protected=True, archive=self.root / "book.mdz")

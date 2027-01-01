@@ -2,10 +2,11 @@
 import json
 import re
 from datetime import datetime
-from .attach import _free
 from urllib.parse import quote
 
 from pdfmd_routing.outside import MARKDOWN
+
+from .attach import _free
 from .core import ApiError, PROJECT_PRIVATE_DIRS, writing
 
 
@@ -44,10 +45,12 @@ def destination(studio, note, query):
             except ValueError:
                 raise ApiError(400, "vault", "Check the attachment folder in Obsidian settings.") from None
             relative = folder.startswith("./")
-            return (here if relative else parent), (folder[2:] if relative else folder.strip("/")), "Pasted image {time}", True
+            return (here if relative else parent), (folder[2:] if relative else "" if folder == "/" else folder), "Pasted image {time}", True
         if parent == studio.root:
             break
-    return here, query.get("folder", "images"), query.get("pattern", "{document}-{number}"), False
+    # Insert Image and the builder resolve links in included chapters from the main document.
+    home, _ = studio.resolve(str(studio.document_of(note) or note))
+    return home.parent, query.get("folder", "images"), query.get("pattern", "{document}-{number}"), False
 
 
 def paste(studio, query, data):
@@ -87,5 +90,5 @@ def paste(studio, query, data):
             except OSError:
                 path.unlink(missing_ok=True)
                 raise
-            link = f"![[{path.name}]]" if vault else f"![]({quote(path.relative_to(note.parent).as_posix())})"
+            link = f"![[{path.name}]]" if vault else f"![]({quote(path.relative_to(base).as_posix())})"
             return 201, {"path": path.relative_to(studio.root).as_posix(), "text": link}

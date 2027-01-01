@@ -1854,6 +1854,7 @@
     takeCommands(commands);
     useKeys(window.__colophonKeys || api.store.get("shortcuts", {}));
     window.appKeys = own => { useKeys(own); tips(); buildHint(); };
+    window.pastePictures($("#editor"), { api, setting, toast, file, state: S, added: listAnew });
     const asks = AppAttach.start({ api, setting, num, ask, toast, dialog: $("#dialog"), document: () => S.cur, place, added: listAnew,
       selected: () => { const { from, to } = S.editor.selection(); return S.editor.getText().slice(from, to); } });
     S.asks = { "insert.image": asks.image, "insert.table": asks.table };

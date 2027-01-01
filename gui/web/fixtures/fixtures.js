@@ -4789,6 +4789,12 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "pastePicture": {
+    "save": "Save the document before pasting a picture.",
+    "changed": "The selection changed. Picture saved as {{path}}. No link inserted.",
+    "failed": "Could not paste the picture. {{reason}}",
+    "one": "Paste one picture at a time."
+   },
    "convert": {
     "one": "1 file",
     "files": "Files",

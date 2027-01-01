@@ -29,6 +29,12 @@ const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(process.argv.includes('--paste')){
+  await require('./paste-picture-browser.cjs')(page,project);
+  assert.deepEqual(errors,[]);
+  console.log('Picture paste passed');
+  return;
+}
 if(process.argv.includes('--explorer')){
   const tab=page.locator('.convertTab');
   const send=async names=>page.evaluate(async names=>{
