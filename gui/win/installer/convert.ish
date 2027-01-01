@@ -11,6 +11,7 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.{#Ext}\shell\Colop
 #expr Ext = "mkd", ConvertFile
 #expr Ext = "mkdn", ConvertFile
 #expr Ext = "mdwn", ConvertFile
+#expr Ext = "mdz", ConvertFile
 #expr Ext = "doc", ConvertFile
 #expr Ext = "docx", ConvertFile
 #expr Ext = "docm", ConvertFile
