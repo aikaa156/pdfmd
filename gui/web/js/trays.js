@@ -107,6 +107,29 @@
           return rest;
         }));
       },
+      copy() {
+        change(t.trays.map(row => {
+          const copies = row.filter(chosen).map(p => ({ ...p, id: ++sequence }));
+          if (!copies.length) return row;
+          const at = row.findLastIndex(chosen) + 1;
+          return [...row.slice(0, at), ...copies, ...row.slice(at)];
+        }));
+      },
+      reverse() {
+        const picked = pages().filter(chosen);
+        change(t.trays.map(row => row.map(p => chosen(p) ? picked.pop() : p)));
+      },
+      canInterleave() {
+        const group = t.affected();
+        return group.length === 2 && [0, 1].includes(group[0].length - group[1].length);
+      },
+      interleave(inOrder = false) {
+        if (!t.canInterleave()) return;
+        const [fronts, backs] = t.affected();
+        const back = inOrder ? backs : [...backs].reverse();
+        const joined = fronts.flatMap((p, i) => back[i] ? [p, back[i]] : [p]);
+        change(t.trays.map(row => row === fronts ? joined : row === backs ? [] : row));
+      },
       extract() {
         const rows = t.trays.map(row => row.filter(p => !chosen(p)));
         rows.splice(t.trays.findIndex(row => row.some(chosen)) + 1, 0, pages().filter(chosen));
@@ -170,8 +193,79 @@
     const turn = control(words.turn, "↻", model.turn);
     const remove = control(words.out, "−", model.remove);
     const own = control(words.own, "↗", model.extract);
+    const more = button("ptMoreButton", words.more, showMore);
+    const grid = el("i", "", "⠿");
+    grid.setAttribute("aria-hidden", "true");
+    more.prepend(grid);
     const caption = el("small", "");
-    tools.append(el("div", "", el("small", "", words.all), merge, split), el("div", "", caption, turn, remove, own));
+    tools.append(el("div", "", el("small", "", words.all), merge, split), el("div", "", caption, turn, remove, own), more);
+    let joined;
+    const ordered = button("cvAction", words.ordered, () => {
+      if (model.trays !== joined.rows) return;
+      model.undo();
+      for (const id of joined.ids) model.selected.add(id);
+      model.interleave(true);
+      draw();
+    });
+    header.insertBefore(ordered, undo);
+    function showMore() {
+      const dialog = el("dialog", "ptMore"), search = el("input", "");
+      search.placeholder = words.find;
+      search.setAttribute("aria-label", words.find);
+      dialog.setAttribute("aria-label", words.more);
+      dialog.append(search);
+      const list = [];
+      function group(label, items) {
+        const section = el("section", "", el("small", "", label));
+        for (const [title, symbol, action, enabled] of items) {
+          if (!enabled) continue;
+          const b = button("", title, () => {
+            dialog.close();
+            if (action === options.open) { options.open(); return; }
+            action();
+            draw();
+          });
+          const icon = el("i", "", symbol);
+          icon.setAttribute("aria-hidden", "true");
+          b.prepend(icon);
+          list.push({ b, title });
+          section.append(b);
+        }
+        if (section.childElementCount > 1) dialog.append(section);
+      }
+      const count = model.selected.size;
+      group(words.chosen, [
+        [words.right, "↻", () => model.turn(), count],
+        [words.left, "↺", () => model.turn(-90), count],
+        [words.out, "−", model.remove, count],
+        [words.own, "↗", model.extract, count],
+        [words.copy, "⧉", model.copy, count],
+        [words.reverse, "⇅", model.reverse, count > 1]
+      ]);
+      group(words.all, [
+        [words.merge, "⇥⇤", model.merge, !merge.disabled],
+        [words.split, "✂", options.open, !split.disabled],
+        [words.interleave, "⇵", () => {
+          const ids = [...model.selected];
+          model.interleave();
+          joined = { rows: model.trays, ids };
+        }, model.canInterleave()]
+      ]);
+      if (!list.length) return;
+      search.oninput = () => {
+        for (const { b, title } of list) b.hidden = !title.toLowerCase().includes(search.value.trim().toLowerCase());
+      };
+      search.onkeydown = e => {
+        const first = list.find(item => !item.b.hidden)?.b;
+        if (e.key === "Enter") { e.preventDefault(); first?.click(); }
+        if (e.key === "ArrowDown") first?.focus();
+      };
+      dialog.onclose = () => dialog.remove();
+      dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+      view.append(dialog);
+      dialog.showModal();
+      search.focus();
+    }
     const name = file => docs.get(file).name;
     const label = row => row.length === 1 ? words.one : words.pages.replace("{n}", row.length);
     function update() {
@@ -185,6 +279,8 @@
       reveal.hidden = !desktopFiles.length;
       split.disabled = !model.affected().some(row => row.length > 1);
       merge.disabled = model.affected().length < 2;
+      more.disabled = merge.disabled && split.disabled && !model.selected.size;
+      ordered.hidden = joined?.rows !== model.trays || !model.canUndo;
       caption.textContent = model.selected.size ? words.chosen : words.choose;
       turn.disabled = remove.disabled = own.disabled = !model.selected.size;
       for (const b of stage.querySelectorAll(".ptPage")) b.setAttribute("aria-pressed", model.selected.has(+b.dataset.id));
@@ -420,7 +516,7 @@
         }
         changed.forEach((row, i) => links.set(row, saved[i]));
         receipts = done.undo;
-        model.saved(); draw();
+        joined = null; model.saved(); draw();
         message(desktopFiles.some(r => r.fallback) ? w.usedDownloads :
           desktopFiles.length === saved.length ? w.savedIn.replace("{folder}", desktopFiles.at(-1).folder) :
           done.downloads ? words.download : words.beside);
