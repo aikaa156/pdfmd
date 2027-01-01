@@ -1,5 +1,33 @@
 # Changelog — pdfmd.py
 
+## v3.36.163 — 2027-01-01
+
+Pre-edit state: commit `bb140252`.
+
+**LuaLaTeX joins the letters of Bangla, Hindi and fourteen other scripts.**
+
+With LuaLaTeX, the engine pdfmd tries first, `ক্ষ` came out as three separate signs, and some
+vowel signs stood on the wrong side of their letter. LuaTeX's own font loader doesn't know the
+rules of these scripts: it has to hand the text to HarfBuzz, and pdfmd never asked for that.
+XeLaTeX always uses it. `--check-fonts` was right that the font has every character, so nothing
+warned. A reader of the Pandoc forum pointed it out.
+
+The fallback fonts for Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Khmer, Lao, Malayalam,
+Mongolian, Myanmar, Oriya, Sinhala, Tamil, Telugu, Thai and Tibetan now ask for HarfBuzz. XeLaTeX
+and a LuaTeX that has none get the line they always had. A `mainfont`, `sansfont` or `monofont` of
+the document (or `-f`) that draws such a script gets the same option with its `Script`, also in a
+`.tex` file. Options that the document gives its font stay, and a `Renderer` it names itself wins.
+
+Arabic, Hebrew, Syriac, Thaana, N'Ko, Korean, Chinese, Greek and Cyrillic are not touched: the
+pages look as before, and as XeLaTeX's. Text copied from the PDF is right more often too: in a page
+of 24 scripts, 18 lines came back as typed (11 before, 4 with XeLaTeX). The build takes as long.
+
+Tests: tests/test_unicode.py (`JoinedLetters`, which also counts the glyphs in a built PDF: three
+before, one now). Compared by eye with XeLaTeX for all these scripts on Linux with TeX Live 2023
+and the Noto fonts, and built as a document, a report, slides and `.tex`; with Pandoc 3.1.3 and
+3.9. A LuaTeX without HarfBuzz was tried by hand: it builds, and leaves the letters unjoined. Not
+verified: the fonts of macOS and Windows, and a newer TeX Live.
+
 ## v3.36.162 — 2027-01-01
 
 Pre-edit state: commit `ee0eee09`.

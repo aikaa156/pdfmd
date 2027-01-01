@@ -141,6 +141,58 @@ def document_font_args(md_paths: list[Path], metadata_files: list[Path], variabl
     return args
 
 
+def font_options(kind: str, md_paths: list[Path], metadata_files: list[Path]) -> list[str]:
+    """The fontspec options of ``kind`` (`mainfontoptions:`, a text or a list) in the document, else in its metadata files."""
+    for path in [*md_paths[:1], *core.metadata_files_by_priority(metadata_files)]:
+        try:
+            data = (core.front_matter_dict(path.read_text(encoding="utf-8-sig"))
+                    if path.suffix.lower() in (".md", ".markdown", ".txt", "") else core.metadata_file_yaml(path))
+        except (OSError, UnicodeDecodeError):
+            continue
+        value = data.get(f"{kind}options") if isinstance(data, dict) else None
+        if value:
+            return [str(item) for item in (value if isinstance(value, list) else [value])]
+    return []
+
+
+def shaping_args(md_paths: list[Path], metadata_files: list[Path], variables: list[str], main_font: str | None,
+                 engine: str | None) -> list[str]:
+    """`-V mainfontoptions=Renderer=HarfBuzz` (and its `Script`) when the document's own main, sans or code font draws text in a
+    script that LuaLaTeX shapes only through HarfBuzz (scripts.SHAPED_SCRIPTS): what a font of the per-script fallback gets in
+    its own line (plan.py). ``main_font`` is the one pdfmd passes, None for the document's. For lualatex, and for a LaTeX file
+    that any engine builds (``engine`` None: XeTeX ignores the option with a warning). Options of the document stay, and one
+    that names a renderer itself is left alone. A variable hides the metadata's value, so that is handed on beside it."""
+    module = unicode_module()
+    if module is None or engine not in (None, "lualatex"):
+        return []
+    fonts = {kind: (main_font if kind == "mainfont" and main_font
+                    else document_font_setting(kind, md_paths, metadata_files, variables))
+             for kind in ("mainfont", "sansfont", "monofont")}
+    if not any(fonts.values()):
+        return []
+    text = "\n".join(item.read_text(encoding="utf-8-sig", errors="replace") for item in [*md_paths, *metadata_files]
+                     if item.is_file())
+    if not any(module.script_of(ord(character)) in module.SHAPED_SCRIPTS for character in set(text)):
+        return []                                    # nearly every document: no font is looked for
+    index = core.font_index()
+    args: list[str] = []
+    for kind, family in fonts.items():
+        script = module.shaped_script(text, family, index) if family and index is not None else None
+        if script is None:
+            continue
+        given = [variable.split("=", 1)[1] for variable in variables if variable.startswith(f"{kind}options=")]
+        own = [] if given else font_options(kind, md_paths, metadata_files)
+        named = ",".join([*given, *own])
+        if "Renderer" in named:
+            continue
+        options = [*own, "Renderer=HarfBuzz"]
+        if "Script" not in named:
+            options.append(f"Script={module.FONTSPEC_SCRIPTS[script]}")
+        for option in options:
+            args += ["-V", f"{kind}options={option}"]
+    return args
+
+
 def font_index():
     """The installed fonts (and pdfmd's own), read once per run."""
     if core._FONT_INDEX is None:

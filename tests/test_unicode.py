@@ -6,6 +6,7 @@ table, and name them after the families the registry looks for.
 
 from __future__ import annotations
 
+import re
 import shutil
 import struct
 import subprocess
@@ -276,6 +277,104 @@ class Planning(unittest.TestCase):
         self.assertIn("margin=2cm", written)
         self.assertIn("\\title{\\pdfmdrun{A}{Title} القدر}", written)
         self.assertIn("\\pdfmdrun{A}{body} القدر", written)
+
+
+class JoinedLetters(unittest.TestCase):
+    """Scripts whose letters join or change places: LuaLaTeX shapes them only through HarfBuzz (SHAPED_SCRIPTS)."""
+
+    def setUp(self):
+        self._directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._directory.cleanup)
+        self.root = Path(self._directory.name)
+        latin = [(0x20, 0x7E)]
+        make_font(self.root / "main.ttf", "Main Test", latin)
+        make_font(self.root / "bangla.ttf", "Noto Serif Bengali", latin + [(0x964, 0x965), (0x980, 0x9FF)])
+        make_font(self.root / "amiri.ttf", "Amiri", latin + [(0x600, 0x6FF)])
+        make_font(self.root / "broad.ttf", "DejaVu Sans", latin + [(0x900, 0x97F), (0x980, 0x9FF), (0x4E00, 0x4E10)])
+        self.index = pu.FontIndex(self.root, use_system=False)
+
+    def test_the_fallback_of_such_a_script_asks_for_harfbuzz_where_the_engine_has_it(self):
+        header = pu.plan_text("শিক্ষা القدر", "Main Test", self.index).latex_header()
+        self.assertRegex(header, r"\\pdfmd@shapedfont\{\\pdfmdf[AB]\}\{Script=Bengali,[^\n]*\}\{bangla\.ttf\}")
+        self.assertRegex(header, r"\\newfontfamily\\pdfmdf[AB]\[Script=Arabic,")         # right as it is: left alone
+        self.assertEqual(header.count("Renderer=HarfBuzz"), 1)                          # in the macro only ...
+        self.assertIn("\\ifnum\\pdfmd@shaper=1 \\newfontfamily#1[Renderer=HarfBuzz,#2]{#3}", header)
+        before = header[:header.index("\\directlua{tex.sprint")]
+        self.assertIn("\\newcommand{\\pdfmd@shaper}{0}\n\\ifdefined\\directlua", before)  # ... and never in XeTeX
+
+    def test_a_document_without_such_a_script_gets_the_header_it_always_had(self):
+        self.assertNotIn("shaper", pu.plan_text("القدر", "Main Test", self.index).latex_header())
+
+    def test_fontspec_has_a_name_for_every_such_script(self):
+        self.assertLessEqual(pu.SHAPED_SCRIPTS, set(pu.FONTSPEC_SCRIPTS))
+
+    def test_the_script_a_font_has_to_shape(self):
+        shaped = lambda text, family: pu.shaped_script(text, family, self.index)        # noqa: E731
+        self.assertEqual(shaped("word শিক্ষা", "Noto Serif Bengali"), "Beng")
+        self.assertEqual(shaped("শি हिन्दी", "DejaVu Sans"), "Deva")                       # the one it draws most of
+        self.assertEqual(shaped("শি हिन्दी", "Noto Serif Bengali"), "Beng")
+        self.assertIsNone(shaped("word শিক্ষা", "Main Test"))                             # the fallback's work
+        self.assertIsNone(shaped("word القدر", "Amiri"))
+        self.assertEqual(shaped("a শিক্ষা ভাষা", "Mine.ttf"), "Beng")                       # not installed: a Bangla text
+        self.assertIsNone(shaped("An English text with one শি", "Mine.ttf"))
+
+    def options(self, front, engine="lualatex", variables=(), main=None, text="শিক্ষা"):
+        from unittest import mock
+        doc = self.root / "doc.md"
+        doc.write_text(f"---\n{front}\n---\n\n{text}\n", encoding="utf-8")
+        with mock.patch.object(pdfmd, "font_index", lambda: self.index):
+            return pdfmd.shaping_args([doc], [], list(variables), main, engine)[1::2]
+
+    def test_a_document_s_own_font_gets_the_option_too(self):
+        plain = ["Renderer=HarfBuzz", "Script=Bengali"]
+        bangla = "font: Noto Serif Bengali"
+        for kind in ("main", "sans", "mono"):
+            self.assertEqual(self.options(kind + bangla), [f"{kind}fontoptions={option}" for option in plain])
+        main = [f"mainfontoptions={option}" for option in plain]
+        self.assertEqual(self.options("title: x", main="Noto Serif Bengali"), main)     # -f
+        self.assertEqual(self.options("title: x", variables=["mainfont=Noto Serif Bengali"]), main)
+        self.assertEqual(self.options("main" + bangla, engine=None), main)              # a .tex file that any engine builds
+
+    def test_what_the_document_says_about_its_font_stays(self):
+        bangla = "mainfont: Noto Serif Bengali\nmainfontoptions: "
+        ours = ["mainfontoptions=Renderer=HarfBuzz", "mainfontoptions=Script=Bengali"]
+        self.assertEqual(self.options(bangla + "Scale=0.9"), ["mainfontoptions=Scale=0.9", *ours])
+        self.assertEqual(self.options(bangla + "[Scale=0.9, Color=red]"),
+                         ["mainfontoptions=Scale=0.9", "mainfontoptions=Color=red", *ours])
+        self.assertEqual(self.options(bangla + "Renderer=Node"), [])
+        self.assertEqual(self.options(bangla + "Script=Default"), ["mainfontoptions=Script=Default", ours[0]])
+        self.assertEqual(self.options(bangla + "Scale=0.9", variables=["mainfontoptions=Scale=2"]), ours)   # -V hides it anyway
+
+    def test_no_option_where_none_is_needed(self):
+        self.assertEqual(self.options("mainfont: Noto Serif Bengali", engine="xelatex"), [])
+        self.assertEqual(self.options("mainfont: Noto Serif Bengali", engine="tectonic"), [])
+        self.assertEqual(self.options("mainfont: Main Test"), [])
+        self.assertEqual(self.options("mainfont: Amiri", text="القدر"), [])
+        self.assertEqual(self.options("title: x"), [])
+
+    @unittest.skipUnless(shutil.which("pandoc") and shutil.which("lualatex"), "Pandoc or LuaLaTeX not installed")
+    def test_the_letters_are_joined_in_the_pdf(self):
+        """ক্ষ is three characters and one glyph; the font's own table of widths in the PDF lists the glyphs that were set."""
+        family = next((name for name in ("Noto Serif Bengali", "Noto Sans Bengali", "Kohinoor Bangla")
+                       if pdfmd.font_index().regular(name)), None)
+        latin = next((name for name in ("DejaVu Serif", "Noto Serif", "Times New Roman") if pdfmd.font_index().regular(name)), None)
+        if family is None or latin is None:
+            self.skipTest("no Bangla font installed")
+        plain = "\\pdfvariable compresslevel=0 \\pdfvariable objcompresslevel=0"
+        for name, main in (("fallback", latin), ("main", family)):
+            with self.subTest(name):
+                doc = self.root / f"{name}.md"
+                doc.write_text(f"---\nmainfont: {main}\npagestyle: empty\nheader-includes: '{plain}'\n---\n\nক্ষ\n",
+                               encoding="utf-8")
+                done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(doc), "-e", "lualatex", "-o",
+                                       str(doc.with_suffix(".pdf"))], capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                data = doc.with_suffix(".pdf").read_bytes()
+                font = re.search(rb"/BaseFont /[A-Z]{6}\+[A-Za-z]*(?:Bengali|Bangla)[^>]*?/W (\d+) 0 R", data, re.DOTALL)
+                self.assertTrue(font, "the Bangla font is not in the PDF")
+                widths = re.search(rb"\n%s 0 obj\s*\[(.*?)\]\s*endobj" % font.group(1), data, re.DOTALL).group(1)
+                glyphs = sum(len(item.split()) for item in re.findall(rb"\[([^\]]*)\]", widths))
+                self.assertEqual(glyphs, 1, widths)
 
 
 class Emoji(unittest.TestCase):

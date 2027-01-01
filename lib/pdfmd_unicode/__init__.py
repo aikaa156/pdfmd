@@ -13,7 +13,8 @@ their `core` and are not imported here.
 
 from . import translit
 from .fonts import Face, FontIndex, coverage
-from .plan import Plan, choose_document_font, choose_main_font, plan_text
-from .scripts import SCRIPT_NAMES, han_language, script_of
+from .plan import Plan, choose_document_font, choose_main_font, plan_text, shaped_script
+from .scripts import FONTSPEC_SCRIPTS, SCRIPT_NAMES, SHAPED_SCRIPTS, han_language, script_of
 
-__all__ = ["translit", "Face", "FontIndex", "Plan", "SCRIPT_NAMES", "choose_document_font", "choose_main_font", "coverage", "han_language", "plan_text", "script_of"]
+__all__ = ["translit", "Face", "FONTSPEC_SCRIPTS", "FontIndex", "Plan", "SCRIPT_NAMES", "SHAPED_SCRIPTS", "choose_document_font", "choose_main_font", "coverage", "han_language", "plan_text",
+           "script_of", "shaped_script"]

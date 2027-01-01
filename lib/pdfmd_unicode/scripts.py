@@ -42,6 +42,11 @@ FONTSPEC_SCRIPTS = {
     "Mong": "Mongolian", "Mymr": "Myanmar", "Orya": "Oriya", "Sinh": "Sinhala", "Syrc": "Syriac",
     "Taml": "Tamil", "Telu": "Telugu", "Thaa": "Thaana", "Thai": "Thai", "Tibt": "Tibetan",
 }
+# Scripts whose letters join, stack or change places by rules that LuaTeX's own font loader does not know: LuaLaTeX sets them
+# right only through HarfBuzz (fontspec's `Renderer=HarfBuzz`). XeTeX always shapes with it. Arabic, Hebrew, Syriac, Thaana,
+# N'Ko and Korean come out the same either way and stay with LuaTeX's loader, as every other script.
+SHAPED_SCRIPTS = frozenset({"Beng", "Deva", "Gujr", "Guru", "Khmr", "Knda", "Laoo", "Mlym", "Mong", "Mymr", "Orya", "Sinh",
+                            "Taml", "Telu", "Thai", "Tibt"})
 
 # -- the fonts tried for a character, best first ----------------------------------
 # Families are looked up by name among the installed fonts (and pdfmd's own folder);

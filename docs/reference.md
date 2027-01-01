@@ -1200,7 +1200,9 @@ bibliography files, code excluded -- that the main font cannot draw, and
 sets each run of them in the first installed font of its script's list
 (Arabic and Hebrew right-to-left, Han in the Chinese, Japanese or Korean
 flavour the text or its `lang:` points to, symbols and punctuation in the
-font of the text beside them). How much changes is `pdfmd-options: {fallback: MODE}`
+font of the text beside them). Scripts whose letters join or change places
+(Bangla, Hindi, Tamil, Khmer ...) are shaped by HarfBuzz in lualatex, as
+xelatex always does, in a main, sans or code font of your own too. How much changes is `pdfmd-options: {fallback: MODE}`
 (--fallback, the config file): word (default: the whole word in one
 fallback font, so no word mixes two fonts), char (just those characters),
 document (the installed font that draws most of the document becomes the
@@ -8578,6 +8580,13 @@ flavour the text (kana, hangul) or `lang:` points to, punctuation and marks in
 the font of the text beside them. Characters that no installed font has are
 named in a warning, never dropped or swapped for something else. `-v` shows
 which font each script got.
+
+In Bangla, Hindi and the other scripts of India, in Sinhala, Khmer, Myanmar, Lao, Thai, Tibetan and Mongolian, letters join,
+stack or change places: `ক্ষ` is three characters and one shape. xelatex does that by itself. lualatex needs HarfBuzz for it,
+and pdfmd asks for it (`Renderer=HarfBuzz`, v3.36.163) in the fallback fonts and in a `mainfont`, `sansfont` or `monofont`
+that draws such text, with the `Script` it is in. An option of your own stays: name a `Renderer` or a `Script` in
+`mainfontoptions` and pdfmd leaves it as it is. A `mainfontfallback` you write yourself needs it in each entry
+(`"Noto Serif Bengali:mode=harf;script=bng2"`).
 
 **How much changes is up to you** (`pdfmd-options: {fallback: MODE}`, `--fallback MODE`,
 or the config file's `options:`):

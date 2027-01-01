@@ -677,6 +677,7 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                         cmd += core.mathfont_args(first_font, md_path, metadata_files, variables, font or None, no_auto, None, note)
                     else:
                         cmd += core.document_font_args([md_path, *parts_inputs], metadata_files, variables)
+                    cmd += core.shaping_args([md_path, *parts_inputs], metadata_files, variables, first_font, None)
                     if geometry_needed:
                         cmd += ["-V", f"geometry:margin={core.DEFAULT_MARGIN}"]
                     elif margin_options:
@@ -1040,6 +1041,8 @@ def _convert_one_core(md_path: Path, out_dir: Path | None, presentation: bool, f
                                              engine, note, typst_fonts=typst_fonts)
                     elif engine in core.LATEX_ENGINES:
                         cmd += core.document_font_args([md_path, *parts_inputs], metadata_files, variables)
+                    if engine == "lualatex":
+                        cmd += core.shaping_args([md_path, *parts_inputs], metadata_files, variables, selected_font, engine)
                     if fallback and not any(variable.startswith("mainfontfallback=") for variable in variables):
                         cmd += ["-V", f"mainfontfallback={core.fallback_font()}"]
                     if geometry_needed and engine in core.LATEX_ENGINES:

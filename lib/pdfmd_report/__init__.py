@@ -470,6 +470,7 @@ def _run(core, *, records, unread,
                                              report_no_auto, None, report_note)
                     else:
                         cmd += document_font_args(list(files), metadata_files, variables)
+                    cmd += core.shaping_args(list(files), metadata_files, variables, report_first_font, None)
                     if report_geometry_needed:
                         cmd += ["-V", f"geometry:margin={DEFAULT_MARGIN}"]
                     elif report_margin_options:
@@ -677,6 +678,8 @@ def _run(core, *, records, unread,
                                                  report_no_auto, None, report_note)
                         else:
                             cmd += document_font_args(list(files), metadata_files, variables)
+                    if engine == "lualatex":
+                        cmd += core.shaping_args(list(files), metadata_files, variables, pdf_font, engine)
                     for variable in paper_variables(files[0], metadata_files, variables, None,
                                                     paper_kind(engine, report_no_auto))[0]:
                         cmd += ["-V", variable]

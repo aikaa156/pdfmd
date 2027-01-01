@@ -17,8 +17,8 @@ from pathlib import Path
 
 from .emoji import can_be_emoji, is_emoji_code_point, KEYCAP, VARIATION_EMOJI
 from .fonts import Face, FontIndex, coverage
-from .scripts import (COMMON, FONTSPEC_SCRIPTS, RTL_SCRIPTS, SCRIPT_NAMES, chain_for, han_language,
-                      is_neutral, script_of)
+from .scripts import (COMMON, FONTSPEC_SCRIPTS, RTL_SCRIPTS, SCRIPT_NAMES, SHAPED_SCRIPTS, chain_for,
+                      han_language, is_neutral, script_of)
 
 
 CJK_SCRIPTS = frozenset({"Hani", "Hira", "Kana", "Hang", "Bopo"})
@@ -120,6 +120,16 @@ class Plan:
             r"  \newcommand{\pdfmd@rtl}[1]{\beginR #1\endR}",
             r"\fi",
         ]
+        if any(choice.script in SHAPED_SCRIPTS for choice in self.choices.values()):
+            lines += [
+                "% letters that join or change places: LuaLaTeX needs HarfBuzz for them (XeLaTeX always uses it)",
+                r"\newcommand{\pdfmd@shaper}{0}",
+                r"\ifdefined\directlua",
+                r"  \edef\pdfmd@shaper{\directlua{tex.sprint(luaotfload and luaotfload.harfbuzz and 1 or 0)}}",
+                r"\fi",
+                r"\newcommand{\pdfmd@shapedfont}[3]{\ifnum\pdfmd@shaper=1 \newfontfamily#1[Renderer=HarfBuzz,#2]{#3}"
+                r"\else\newfontfamily#1[#2]{#3}\fi}",
+            ]
         for choice in self.choices.values():
             lines.append(_font_line(choice))
         if self.boxes or self.code_boxes:
@@ -183,6 +193,21 @@ def dominant_script(text: str) -> str | None:
             script = script_of(ord(character))
             counts[script] = counts.get(script, 0) + 1
     return max(counts, key=counts.get) if counts else None
+
+
+def shaped_script(text: str, family: str, index: FontIndex) -> str | None:
+    """The script LuaLaTeX has to shape with HarfBuzz when ``family`` sets ``text``: of SHAPED_SCRIPTS, the one most of the
+    characters are in that the font draws; None when it draws none of them. What a font that is not among the installed ones
+    (a file beside the document) draws is not known: it counts only for a text that is mostly in such a script."""
+    counts: dict[str, int] = {}
+    face = index.regular(family)
+    drawn = coverage(face.path, face.index) if face is not None else None
+    for character in text:
+        script = script_of(ord(character)) if ord(character) > 0x7F else "Latn"
+        if script in SHAPED_SCRIPTS and (drawn is None or ord(character) in drawn):
+            counts[script] = counts.get(script, 0) + 1
+    found = max(counts, key=counts.get) if counts else None
+    return found if found is None or face is not None or found == dominant_script(text) else None
 
 
 def choose_main_font(text: str, preferred: str, index: FontIndex) -> str:
@@ -265,6 +290,8 @@ def _font_line(choice: Choice) -> str:
         name = Path(face.path).name
     else:
         name = choice.family
+    if choice.script in SHAPED_SCRIPTS:
+        return rf"\pdfmd@shapedfont{{\pdfmdf{choice.key}}}{{{','.join(options)}}}{{{name}}}"
     return rf"\newfontfamily\pdfmdf{choice.key}[{','.join(options)}]{{{name}}}"
 
 
