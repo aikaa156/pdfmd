@@ -259,6 +259,22 @@ if(process.argv.includes('--trays')){
   await tool('Undo').click();
   await pages.nth(1).click();
   await tool('More').click();
+  await more.getByRole('button',{name:'Watermark…',exact:true}).click();
+  await table.getByLabel('Watermark text').fill('DRAFT');
+  await tool('Apply').click();
+  await table.locator('[data-mark] canvas').first().waitFor();
+  assert.equal(await table.locator('[data-mark]').count(),3);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Letterhead…',exact:true}).click();
+  await table.locator('.ptDetails input[type=file]').setInputFiles(inputs[0]);
+  await tool('Apply').click();
+  await table.locator('[data-letter] canvas').first().waitFor();
+  assert.equal(await table.locator('[data-letter]').count(),3);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
   await more.locator('input').fill('cop');
   await more.locator('input').press('Enter');
   assert.equal(await pages.count(),7);
@@ -280,6 +296,17 @@ if(process.argv.includes('--trays')){
   await table.locator('.ptJoin').first().click();
   assert.equal(await table.locator('.ptTray').count(),2);
   assert.deepEqual(fs.readdirSync(project),initial);
+  await pages.first().click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Watermark…',exact:true}).click();
+  await table.getByLabel('Watermark text').fill('Sample');
+  await tool('Apply').click();
+  await pages.first().click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Letterhead…',exact:true}).click();
+  await table.locator('.ptDetails input[type=file]').setInputFiles(inputs[0]);
+  await tool('Apply').click();
+  await table.locator('[data-letter][data-mark] canvas').first().waitFor();
   await tool('Save 1 PDF').click();
   const link=table.getByRole('link',{name:'lake-2.pdf'});
   await link.waitFor();
@@ -287,6 +314,15 @@ if(process.argv.includes('--trays')){
   await link.click();
   const result=await download;
   assert.equal(result.suggestedFilename(),'lake-2.pdf');
+  cp.execFileSync(py,['-c',`from pypdf import PdfReader
+import sys
+pages = PdfReader(sys.argv[1]).pages
+assert len(pages) == 4
+for p in pages:
+    content = p.get_contents().get_data()
+    assert content.index(b'/Letter Do') < content.index(b'BT') < content.index(b'/Mark Do')
+    assert p.extract_text().strip()
+`, await result.path()]);
   assert.equal(await result.failure(),null);
   assert.deepEqual(fs.readdirSync(project),initial);
   await page.setViewportSize({width:720,height:810});

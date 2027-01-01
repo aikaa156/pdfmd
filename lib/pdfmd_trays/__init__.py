@@ -48,7 +48,7 @@ def inspect(source):
     return len(reader.pages), warnings
 
 
-def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, geometry=None):
+def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, geometry=None, layers=None):
     """Return bytes without ever opening the input files for writing."""
     files, blanks = {}, {}
     for index, (path, number, turn) in enumerate(pages):
@@ -93,6 +93,8 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
             writer.add_metadata({k: v for k, v in reader.metadata.items() if k in ("/Title", "/Author", "/Subject", "/Keywords")})
 
     from .geometry import fit
+    from .layers import paint, prepare
+    artwork = prepare(writer, layers or {})
     order, templates = [], {}
     for index, (path, number, turn) in enumerate(pages):
         if index in blanks:
@@ -114,6 +116,8 @@ def compose(pages, sources=None, *, labels=None, hide=False, attachments=None, g
             ref.get_object().rotate(turn % 360)
         if geometry and geometry[index]:
             fit(ref.get_object(), geometry[index])
+        if artwork:
+            paint(ref.get_object(), artwork, index)
         order.append(ref)
 
     # The writer appends to a flat page tree. Reorder its references without cloning the original page tree.

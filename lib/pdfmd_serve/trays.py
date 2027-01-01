@@ -24,6 +24,7 @@ def arrange(studio, body):
     try:
         from pdfmd_trays import compose, inspect
         from pdfmd_trays.geometry import valid
+        from pdfmd_trays.layers import decode
         from pypdf.errors import PyPdfError
     except ImportError:
         raise ApiError(501, "pypdf", "PDF tools need pypdf.") from None
@@ -39,7 +40,7 @@ def arrange(studio, body):
         raise ApiError(400, "options", "Expected one set of options per tray.")
     decoded = []
     for option, tray in zip(options, trays):
-        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments", "geometry"}
+        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments", "geometry", "layers"}
                 or type(option.get("hide", False)) is not bool):
             raise ApiError(400, "options", "Choose PDF options.")
         if "geometry" in option:
@@ -59,7 +60,11 @@ def arrange(studio, body):
                 files[name] = base64.b64decode(content, validate=True)
             except (ValueError, binascii.Error):
                 raise ApiError(400, "attachments", "Expected file contents.") from None
-        decoded.append(dict(option, attachments=files))
+        try:
+            layers = decode(option.get("layers", {}), len(tray))
+        except (ValueError, binascii.Error):
+            raise ApiError(400, "layers", "Choose a watermark or a letterhead.") from None
+        decoded.append(dict(option, attachments=files, layers=layers))
         if "labels" in option:
             labels = option["labels"]
             if (not isinstance(labels, list) or len(labels) != len(tray)
