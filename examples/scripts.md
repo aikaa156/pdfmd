@@ -12,6 +12,7 @@ pdfmd sets each script in a font that has it, and finds the document by name too
 | Japanese | エントロピーは乱雑さの尺度です | kana set in the Japanese flavour |
 | Korean | 엔트로피는 무질서의 척도입니다 | `pdfmd unmyeong` finds `운명.md` |
 | Hindi | एन्ट्रॉपी अव्यवस्था की माप है | Devanagari |
+| Bangla | এনট্রপি বিশৃঙ্খলার পরিমাপ; ক্ষ স্ত্র কি কৌ ০১২৩৪৫৬৭৮৯ | conjuncts, vowel signs, digits |
 
 Emoji are pictures, not boxes: 🚀 ✅ 🧪 🇰🇿 👩‍🔬 👍🏽.
 
