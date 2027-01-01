@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.160 — 2027-01-01
+
+Pre-edit state: commit `010337dd`.
+
+**A Word file's properties no longer name the folder of its citation style.**
+
+Pandoc writes metadata that it does not know into the properties of a Word, PowerPoint or
+OpenDocument file. For a citation style from a kit or from Pandoc's data folder that was its
+whole path, the name of the home folder in it, for anyone who opens the properties. pdfmd
+takes its own settings out already; `csl`, `citation-style` and `bibliography` now go too.
+
+Tests: tests/test_office_latex.py, for Word and OpenDocument. On Linux.
+
 ## v3.36.159 — 2027-01-01 — Colophon 0.7.55
 
 Pre-edit state: commit `7a820623`.
