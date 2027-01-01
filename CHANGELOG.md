@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.146i — 2027-01-01 — Colophon 0.7.50
+
+Pre-edit state: commit `76f2b4d8`.
+
+**A project opened at a file keeps its project** (after pull request 55).
+
+The page took every address with a file in it for a single file without a
+project. The Mac's Studio window names a file too, when it is opened from an
+editor: its project would have lost the file list, the open tabs, the main
+document, Build Whole Document, Pack and Share. Whoever opens one file alone
+now says so (`single=1`), as the Windows app does in both places.
+
+Tests: a page test covers each address, and that both Windows calls carry
+the word. The browser script opens the same file with and without it, but was
+not run here, nor were the Windows and Mac apps. The Windows app compiles.
+
 ## v3.36.146h — 2027-01-01 — Colophon 0.7.49
 
 Pre-edit state: commit `b8f0cc2e`.

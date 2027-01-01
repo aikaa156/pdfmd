@@ -117,6 +117,10 @@ if(process.argv.includes('--drops')){
   u.searchParams.set('open',file);
   await page.goto(u.href);
   await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'on','a project that begins with this file');
+  u.searchParams.set('single','1');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
   assert.equal(await page.locator('body').getAttribute('data-side'),'off');
   assert.match(await page.locator('#sideBtn').getAttribute('title'),/folder/i);
   assert.equal(await page.title(),'report.md – Colophon');
@@ -137,7 +141,7 @@ if(process.argv.includes('--drops')){
   await page.goto(u.href);
   await page.waitForFunction(()=>window.__app?.tabsKept!==undefined);
   assert.equal(await page.locator('#tabs .tab').count(),0);
-  u.searchParams.delete('open');
+  u.searchParams.delete('open');u.searchParams.delete('single');
   await page.goto(u.href);
   await page.locator('#tabs .tab.on').waitFor();
   assert.equal(await page.locator('body').getAttribute('data-side'),'on');

@@ -336,6 +336,24 @@ assert.equal(window.appHas("build"), true);
 })().catch(e => { console.error(e); process.exit(1); });
 ''')
 
+    def test_only_a_window_that_says_so_opens_one_file_without_its_project(self):
+        self.run_js(r'''
+  const says = (query, project = {}) => launchedSingle(new URLSearchParams(query), project);
+  assert.equal(says("open=report.md&single=1"), true);
+  assert.equal(says("open=report.md"), false, "the Mac's window names the file to begin with in a project");
+  assert.equal(says("single=1"), false, "no file, no single file");
+  assert.equal(says("open=report.md&single=1", {unsaved: true}), false); assert.equal(says("open=report.md&single=1", {mdz: {}}), false);
+  assert.equal(launchedSingle("", {}), false);
+''')
+        window = (ROOT / "gui" / "win" / "Sources" / "Window").glob("*.cs")
+        opens = [line for file in window for line in file.read_text(encoding="utf-8").splitlines() if '"open=" + Uri' in line]
+        self.assertEqual(len(opens), 2)
+        for line in opens:
+            self.assertIn("&single=1", line)
+        mac = (ROOT / "gui" / "mac" / "Sources" / "Web" / "WebStudio.swift")
+        if mac.is_file():
+            self.assertNotIn('"single"', mac.read_text(encoding="utf-8"), "a project on the Mac")
+
     def test_a_build_can_be_stopped_with_a_viewer_in_front(self):
         self.run_js(r'''
 (async () => {

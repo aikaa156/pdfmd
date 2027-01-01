@@ -1500,6 +1500,8 @@
   const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
   const folderCommands = ["file.pack", "file.share", "file.pinMain", "file.buildWhole"];
   // A build under way keeps its button, whatever file is in front: it is the only way to stop it.
+  // One file and no project: only when whoever opened the page says so (`single=1`). `open` alone names the file to begin with, as the Mac's window does for a project.
+  const launchedSingle = (launch, project) => !!launch && !!launch.get("open") && launch.get("single") === "1" && !project.unsaved && !project.mdz;
   const hiddenCommands = () => (viewingFile() || (S.single && !isDocument(S.cur)) ? documentCommands : S.single ? folderCommands : []).filter(id => id !== "file.build" || !S.building);
   const ABSENT = {
     ...Object.fromEntries(documentCommands.map(id => [id, () => hiddenCommands().includes(id)])),
@@ -1920,7 +1922,7 @@
     AppColour.configure(S.words.colour);
     const asked = launch && launch.get("open");
     S.alone = !asked && !!launch && launch.get("convert") === "1" && !S.project.mdz;
-    S.single = S.alone || (!!asked && !S.project.unsaved && !S.project.mdz);
+    S.single = S.alone || launchedSingle(launch, S.project);
     if (S.single) $("#sideBtn").setAttribute("aria-label", S.words.front.folder);
     AppConvert.drops(S.words.front, input => openDrop(input).catch(e => toast(e.message, 5000)));
     takeCommands(commands);

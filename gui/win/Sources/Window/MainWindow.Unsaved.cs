@@ -200,7 +200,7 @@ public partial class MainWindow
         await GiveNativeScriptAsync(Web.CoreWebView2);
         if (!_closed)
         {
-            Web.CoreWebView2.Navigate(next.Info.Url + (next.Info.Url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(place.File));
+            Web.CoreWebView2.Navigate(next.Info.Url + (next.Info.Url.Contains('?') ? "&" : "?") + "open=" + Uri.EscapeDataString(place.File) + "&single=1");
             HideStatus();
             var until = DateTime.UtcNow.AddSeconds(seconds);
             bool Waits() => DateTime.UtcNow < until && !_pageGone && !_closed && !next.HasExited;
