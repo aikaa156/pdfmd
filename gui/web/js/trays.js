@@ -107,6 +107,14 @@
           return rest;
         }));
       },
+      blank() {
+        change(t.trays.map(row => {
+          const at = row.findLastIndex(chosen);
+          if (at < 0) return row;
+          const blank = { ...row[at], blank: true, id: ++sequence };
+          return [...row.slice(0, at + 1), blank, ...row.slice(at + 1)];
+        }));
+      },
       copy() {
         change(t.trays.map(row => {
           const copies = row.filter(chosen).map(p => ({ ...p, id: ++sequence }));
@@ -141,7 +149,7 @@
       },
       reopen: row => baseline.delete(key(row)),
       changed: row => !baseline.has(key(row)),
-      changes: () => t.trays.filter(t.changed).map(row => row.map(p => [p.file, p.index, p.turn])),
+      changes: () => t.trays.filter(t.changed).map(row => row.map(p => [p.file, p.blank ? { blank: p.index } : p.index, p.turn])),
       saved() {
         history.length = 0; clear(); baseline.clear();
         for (const row of t.trays) baseline.add(key(row));
@@ -240,6 +248,7 @@
         [words.out, "−", model.remove, count],
         [words.own, "↗", model.extract, count],
         [words.copy, "⧉", model.copy, count],
+        [words.blank, "□", model.blank, count],
         [words.reverse, "⇅", model.reverse, count > 1]
       ]);
       group(words.all, [
@@ -330,7 +339,7 @@
       const b = button("ptPage", String(j + 1), event => { model.select(p, event); update(); });
       b.dataset.id = p.id;
       b.title = words.move;
-      b.setAttribute("aria-label", name(p.file) + ", " + (p.index + 1));
+      b.setAttribute("aria-label", p.blank ? words.blank : name(p.file) + ", " + (p.index + 1));
       b.onkeydown = e => key(e, p, i, j);
       b.draggable = true;
       b.ondragstart = e => {
@@ -364,6 +373,11 @@
         const opts = { rotation: (page.rotate + p.turn) % 360 };
         const bounds = page.getViewport({ ...opts, scale: 1 });
         const viewport = page.getViewport({ ...opts, scale: 340 / Math.max(bounds.width, bounds.height) });
+        if (p.blank) {
+          const sheet = el("span", "ptBlank");
+          sheet.style.aspectRatio = viewport.width + "/" + viewport.height;
+          return sheet;
+        }
         const canvas = el("canvas", "");
         canvas.width = viewport.width; canvas.height = viewport.height;
         await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;

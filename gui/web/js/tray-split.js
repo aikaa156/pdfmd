@@ -13,7 +13,7 @@ async function trayChapters(pdf) {
 }
 
 function splitOptions({ model, docs, tools, words, draw, button, el, save, message }) {
-  const chapter = p => docs.get(p.file).chapters.get(p.index);
+  const chapter = p => !p.blank && docs.get(p.file).chapters.get(p.index);
   const choices = el("div", "ptTools ptOptions");
   const close = button("", words.tools, finish);
   const chapters = button("", words.chapters, () => preview("chapters", chapter, chapters));

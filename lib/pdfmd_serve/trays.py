@@ -53,7 +53,8 @@ def arrange(studio, body):
                 except (PyPdfError, ValueError, TypeError, IndexError, KeyError, RecursionError):
                     raise ApiError(400, "pdf", "This PDF is damaged or locked.") from None
                 warnings.update(loss)
-            if type(number) is not int or not 0 <= number < counts[path] or type(turn) is not int or turn % 90:
+            index = number["blank"] if isinstance(number, dict) and number.keys() == {"blank"} else number
+            if type(index) is not int or not 0 <= index < counts[path] or type(turn) is not int or turn % 90:
                 raise ApiError(400, "page", "Choose an existing page and a multiple of 90 degrees.")
             pages.append((path, number, turn))
         planned.append(pages)
