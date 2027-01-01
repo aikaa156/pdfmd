@@ -89,6 +89,13 @@ def _plain(path: str) -> str:
     return drive + ("/" if rooted.startswith("/") else "") + "/".join(parts)
 
 
+def _installed_kits() -> list[Path]:
+    """The folders of the kits of this run that are the person's own: in the folders of their kits or in their TeX tree, where no archive can put one."""
+    chosen = sorted({item.kit.folder for items in list(core.ACTIVE_KITS.values()) for item in items if getattr(item, "kit", None) is not None})
+    homes = [place.folder.resolve() for place in core.kit_locations(project=False)] if chosen else []
+    return [folder for folder in chosen if any(folder.resolve().is_relative_to(home) for home in homes) or core.deferred("pdfmd_office.build", "in_user_tex_tree")(folder)]
+
+
 class _Places:
     """Which paths a build of this archive may name."""
 
@@ -97,8 +104,7 @@ class _Places:
 
         self.top, self.folder = _plain(told["top"]), _plain(told["folder"])
         temporary = tempfile.gettempdir()
-        kits = [place.folder for place in core.kit_locations(project=False)]
-        folders = [Path(told["top"]), core.cache_root(), *kits]
+        folders = [Path(told["top"]), core.cache_root(), *(place.folder for place in core.kit_locations(project=False)), *_installed_kits()]
         self.allowed = sorted({_plain(str(form)) for folder in folders for form in (folder, folder.resolve())})
         self.made = sorted({_plain(str(form)) + "/" + start for form in (Path(temporary), Path(temporary).resolve()) for start in ("pdfmd-",)})
         self.made.append(_plain(str(Path(here).resolve().parents[1])) + "/pdfmd_")
@@ -315,6 +321,46 @@ def native_text(text: str) -> str:
 
 _GONE = object()
 _PRIVATE: list[Path] = []
+_SEEN: dict[Path, Path] = {}
+
+
+def _own_folder() -> Path:
+    """This run's own folder for what TeX may name by its path."""
+    if not _PRIVATE:
+        _PRIVATE.append(Path(tempfile.mkdtemp(prefix="pdfmd-tex-")).resolve())
+        atexit.register(shutil.rmtree, _PRIVATE[0], ignore_errors=True)
+    return _PRIVATE[0]
+
+
+def _seen(folder: Path) -> Path:
+    """``folder`` by a path that TeX takes under this rule: it refuses every path with a name in it that begins with a dot, and the cache lies in `~/.cache`."""
+    if not any(part.startswith(".") for part in folder.parts):
+        return folder
+    if folder not in _SEEN:
+        link = _own_folder() / f"seen-{len(_SEEN)}"
+        link.symlink_to(folder, target_is_directory=True)
+        _SEEN[folder] = link
+    return _SEEN[folder]
+
+
+def engine_words(words: list[str]) -> list[str]:
+    """The command of a TeX engine with its paths as `engine_environment`, asked before, lets the engine read them."""
+    if confined() is None or not _SEEN:
+        return words
+
+    def now(word: str) -> str:
+        option, equals, name = word.partition("=") if word.startswith("-") else ("", "", word)
+        path = Path(name.replace(r"\string~", "~"))
+        if not path.is_absolute():
+            return word
+        real = path.parent.resolve() / path.name
+        for folder, link in sorted(_SEEN.items(), key=lambda item: -len(item[0].parts)):
+            if real.is_relative_to(folder):
+                place = link / real.relative_to(folder)
+                return f"{option}{equals}{core.tex_argument(place)}" if equals else core.tex_file_argument(place)
+        return word
+
+    return [words[0], *map(now, words[1:])]
 
 
 def _private(words: list[str]) -> tuple[Path, list[str]]:
@@ -324,21 +370,20 @@ def _private(words: list[str]) -> tuple[Path, list[str]]:
 
     named = [found[1] for word in option_values(words, "--pdf-engine-opt") if (found := re.match(r"--?(?:output-directory|outdir)=(.+)", word))]
     if named and Path(named[-1]).is_dir():
-        return Path(named[-1]), []
-    if not _PRIVATE:
-        _PRIVATE.append(Path(tempfile.mkdtemp(prefix="pdfmd-tex-")).resolve())
-        atexit.register(shutil.rmtree, _PRIVATE[0], ignore_errors=True)
-    folder = Path(tempfile.mkdtemp(dir=_PRIVATE[0]))
+        return _seen(Path(named[-1]).resolve()), []
+    folder = Path(tempfile.mkdtemp(dir=_own_folder()))
     engine = option_values(words, "--pdf-engine")
     takes = engine and not named and Path(engine[-1]).stem.casefold() in ("lualatex", "xelatex", "pdflatex", "latexmk")
     return folder, [f"--pdf-engine-opt=-output-directory={folder}"] if takes else []
 
 
 def _names(folder: Path) -> list[tuple[str, str]]:
-    """Put the cache and the archive into ``folder``, as links: the path of each and the one by which TeX may read it. Windows needs none; the TeX there reads any path."""
+    """Put the cache, the archive and the person's own kits into ``folder``, as links: the path of each and the one by which TeX may read it. Windows needs none; the TeX
+    there reads any path."""
     found = []
     if os.name != "nt":
-        for name, place in (("pdfmd-cache", core.cache_root().resolve()), ("pdfmd-archive", Path(confined()["top"]))):
+        kits = [(f"pdfmd-kit-{number}", place) for number, kit in enumerate(_installed_kits()) for place in dict.fromkeys((kit, kit.resolve()))]
+        for name, place in (("pdfmd-cache", core.cache_root().resolve()), ("pdfmd-archive", Path(confined()["top"])), *kits):
             with contextlib.suppress(OSError):      # it is there
                 (folder / name).symlink_to(place, target_is_directory=True)
             found.append((f"{place}/", f"{folder / name}/"))
@@ -449,12 +494,12 @@ def engine_environment(environment: dict | None, output: Path, text: Path | None
     told = confined()
     if told is None or os.name == "nt":
         return environment
-    folder = Path(output).resolve()
+    folder = _seen(Path(output).resolve())
     if text is not None and (_plain(str(Path(text).resolve())) + "/").startswith(_plain(told["top"]) + "/"):
-        folder = Path(told["top"])
+        folder = _seen(Path(told["top"]))
     elif text is not None:
-        common = Path(os.path.commonpath([str(folder), str(Path(text).resolve().parent)]))
-        folder = common if _Places(told).inside(str(common)) else folder
+        common = Path(os.path.commonpath([str(Path(output).resolve()), str(Path(text).resolve().parent)]))
+        folder = _seen(common) if _Places(told).inside(str(common)) else folder
         before = text.read_text(encoding="utf-8")
         now = CLIMBS.sub(lambda found: found[0] if "\\" in found[0] or found[0].startswith("/") else _plain(f"{Path(cwd or '.').resolve()}/{found[0]}"), before)
         for path, name in _names(folder):           # also where a run before this one, maybe of another process, has named it by its own folder

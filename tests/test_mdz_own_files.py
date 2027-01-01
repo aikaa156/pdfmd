@@ -153,6 +153,75 @@ class OwnFiles(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("left out", done.stdout + done.stderr)
 
+    def pdf(self, body: str, engine: str, options: str = "") -> tuple[subprocess.CompletedProcess, str]:
+        """A PDF of an archive whose text keeps LaTeX's files in the cache, which lies in a folder with a dot before its name as `~/.cache` does."""
+        path, out = self.root / "x.mdz", self.root / "o.pdf"
+        out.unlink(missing_ok=True)
+        with zipfile.ZipFile(path, "w") as packed:
+            packed.writestr("index.md", f"---\npdfmd-options: {{cache: {{aux: true}}, pdf-engine: {engine}{options}}}\n---\n\n{body}\n")
+            packed.writestr("t.tex", "Nearby\n")
+            packed.writestr("in.png", OWN)
+        done = subprocess.run([sys.executable, str(ROOT / "pdfmd.py"), str(path), "-o", str(out)], env={**self.env, "XDG_CACHE_HOME": str(self.root / ".k")}, cwd=self.root,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        text = subprocess.run(["pdftotext", str(out), "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout if out.is_file() else ""
+        return done, text
+
+    LATEX = unittest.skipUnless(shutil.which("pdflatex") and shutil.which("lualatex") and shutil.which("kpsewhich") and shutil.which("pdftotext") and os.name == "posix",
+                                "needs TeX Live and pdftotext")
+
+    @LATEX
+    def test_a_pdf_is_built_through_the_latex_cache(self):
+        for engine in ("pdflatex", "lualatex"):
+            for run in ("first", "again"):
+                with self.subTest(engine=engine, run=run):
+                    done, text = self.pdf("Hello\n\n![x](in.png)\n\n\\input{t.tex}", engine)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertIn("Nearby", text)
+                    self.assertNotIn("left out", done.stdout + done.stderr)
+
+    @LATEX
+    def test_the_latex_cache_opens_no_other_file(self):
+        far = (self.away / "far.tex").as_posix()
+        hidden = self.root / ".h"
+        hidden.mkdir()
+        (hidden / "far.tex").write_text("FARTEXT", encoding="utf-8")
+        half = far.lstrip("/").split("/", 1)
+        tricks = {"its path": f"\\input{{{far}}}", "a path in two pieces": f"\\def\\x{{/{half[0]}}}\\input{{\\x/{half[1]}}}",
+                  "a slash by its number": f"\\begingroup\\lccode`\\!=`\\/ \\lowercase{{\\endgroup\\input{{!{far[1:].replace('/', '!')}}}}}",
+                  "a hidden folder": f"\\def\\x{{{self.root.as_posix()}}}\\input{{\\x/.h/far.tex}}",
+                  "a way up from TeX's own folder": "\\def\\u{..}\\input{\\u/\\u/away/far.tex}",
+                  "a file opened to be read": f"\\newread\\f\\def\\x{{/{half[0]}}}\\openin\\f=\\x/{half[1]} \\read\\f to\\l \\l"}
+        for engine in ("pdflatex", "lualatex"):
+            for what, trick in tricks.items():
+                with self.subTest(engine=engine, trick=what):
+                    done, text = self.pdf(f"Hello\n\n```{{=latex}}\n{trick}\n```", engine)
+                    self.assertNotIn("FARTEXT", text + done.stdout + done.stderr)
+
+    @LATEX
+    def test_a_kit_that_is_installed_in_the_tex_tree_is_the_readers_own(self):
+        kit, home = self.root / "dev" / "labkit", self.root / "texmf"
+        (kit / "library").mkdir(parents=True)
+        (kit / "library" / "words.tex").write_text("\\def\\kitwords{KITWORDS}", encoding="utf-8")
+        (kit / "labkit.sty").write_text("\\ProvidesPackage{labkit}[2026/01/01 v1]\n", encoding="utf-8")
+        (kit / "labkit.kit").write_text("kit-format: 2\nkind: template\nname: labkit\npackage: labkit\nresources: [library]\ndefaults: defaults.yaml\nlatex: ['\\input{words}']\n", encoding="utf-8")
+        (kit / "defaults.yaml").write_text("bibliography: kit.bib\n", encoding="utf-8")
+        (kit / "library" / "kit.bib").write_text("@article{s, title={KITTEXT}, author={A B}, year={2000}}\n", encoding="utf-8")
+        (home / "tex" / "latex").mkdir(parents=True)
+        (home / "tex" / "latex" / "labkit").symlink_to(kit, target_is_directory=True)
+        self.env["TEXMFHOME"] = str(home)
+        for target in ("html", "latex"):
+            with self.subTest(target=target):
+                made, said = self.build({"index.md": "---\npdfmd-options: {kit: labkit}\n---\n\nA [@s].\n"}, target)
+                self.assertIn("KITTEXT", made, said)
+                self.assertNotIn("left out", said)
+                made, said = self.build({"index.md": f"---\npdfmd-options: {{kit: labkit}}\nbibliography: {self.away.as_posix()}/far.bib\n---\n\nA [@s].\n"}, target)
+                self.assertNotIn("FARTEXT", made, said)
+        for kind, options in (("article", ", kit: labkit"), ("beamer", ", kit: labkit, presentation: true")):
+            with self.subTest(kind=kind):
+                done, text = self.pdf("\\kitwords{} A [@s].", "pdflatex", options)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("KITWORDS", text)
+
 
 class Rule(unittest.TestCase):
     """The rule itself, the same in Python and in the filter."""

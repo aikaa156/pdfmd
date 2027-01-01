@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.157 — 2027-01-01
+
+Pre-edit state: commit `11c6e2c1`.
+
+**Somebody else's .mdz builds again through the LaTeX cache and with an installed kit.**
+
+Since 3.36.153 TeX reads no file by its path in such a build, except in one folder of the
+run. TeX itself refuses every path with a folder in it whose name begins with a dot, and
+pdfmd's cache lies in `~/.cache`. So a text with `cache: {aux: true}`, which many kits set,
+gave no PDF: "I can't find file". TeX now gets the cache by a link whose path has no dot.
+
+A kit that is installed in the person's TeX tree counted as a file from elsewhere: its
+bibliography and the files it loads by their path were left out, and the build stopped.
+It is the person's own, like a kit in the folders of their settings, and no archive can
+put one there.
+
+In a Word file from such an archive, drawings by LaTeX were missing when the text has
+labels: the list of labels lay in another folder. It now lies beside the drawings.
+
+Tests: tests/test_mdz_own_files.py builds PDFs through a cache in a folder with a dot, tries six
+ways for LaTeX to name a file from elsewhere there, all of which reach it when nothing stops
+them, and builds with a kit in the TeX tree; tests/test_office_latex.py. On Linux, TeX Live 2023.
+Not verified: macOS, MiKTeX, Tectonic.
+
 ## v3.36.156b — 2027-01-01
 
 Pre-edit state: commit `9969c8bd`.
