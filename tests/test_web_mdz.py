@@ -138,6 +138,16 @@ class OpenedArchive(unittest.TestCase):
   answers = ["save"]; assert.equal(await m.save(), true); document.createElement = create; assert.equal(sent[0], "b/c.md"); assert.deepEqual(allowed, ["first"], "the window asks for the project again");
 });''')
 
+    def test_a_link_goes_where_the_server_says(self):
+        self.run_js(r'''run(async () => {
+  context.URL = URL; const opened = [], toast = document.querySelector("#toast"), click = href => followLink({target: {closest: () => ({getAttribute: () => href})}, button: 0, preventDefault() {}});
+  S.cur = "chapters/one.md"; S.editor = {openFile: async p => { opened.push(p); }, setReadOnly() {}}; S.project = {tree: [{name: "notes.md"}, {name: "chapters/one.md"}]};
+  context.api.linkMdz = async (from, to) => { sent.push([from, to]); return to === "../notes.md" ? {path: "notes.md", place: ""} : {path: null, why: "Not in report.mdz: " + to}; };
+  there = state({}); openArchive({...there}); await click("../notes.md"); assert.deepEqual(opened, ["notes.md"]); await click("notes.md");
+  assert.deepEqual(opened, ["notes.md"], "never a file of the same name elsewhere"); assert.equal(toast.textContent, "Not in report.mdz: notes.md"); assert.deepEqual(sent[1], ["chapters/one.md", "notes.md"]);
+  openArchive(null); S.mdz = null; context.api.project = async () => S.project; await click("notes.md"); assert.deepEqual(opened, ["notes.md", "notes.md"], "a folder is as it was: its parts are read from the top"); assert.equal(sent.length, 2);
+});''')
+
     def test_the_window_says_why_no_file_is_open_and_offers_the_texts(self):
         self.run_js(r'''run(async () => {
   const tree = [{name: "a.md", kind: "markdown"}, {name: "b.md", kind: "markdown"}], why = document.querySelector("#mainWhy"), box = document.querySelector("#projectTie");

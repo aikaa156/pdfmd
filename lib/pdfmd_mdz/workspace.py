@@ -78,6 +78,7 @@ class Workspace:
         self._code = code                   # "own" | "held" | "once" | "always"
         self.recovered = recovered          # left by a program that ended without closing it
         self.chosen: str | None = None      # the main document that the person chose; the next save makes a Markdown file of them the archive's first
+        self._ours: bool | None = None
         self._digests: dict[Path, tuple] = {}
         self._written: dict[Path, tuple] = {}
         self._named: dict[tuple, tuple] = {}
@@ -104,6 +105,17 @@ class Workspace:
             return None, f"{name} names {named} as its first file, which is not in it" + (f" ({near} is)" if near else ""), texts
         return None, f"{entry}, the first file of {name}, is not there any more" if entry and entry not in self.record.not_unpacked else \
             f"{name} does not say which of its files is the first", texts
+
+    def whole_of(self, path: Path, document_of) -> str | None:
+        """The name of the document that the text ``path`` is a part of (``document_of``), in an archive of pdfmd's own: its parts are read from the folder of the
+        document, so what they name is looked for there as well. MDZip has no parts; in any other archive a text stands for itself."""
+        if self._ours is None:
+            try:
+                self._ours = parse(self.record.held(NAME)).ours
+            except MdzError:                    # no manifest, or one that cannot be read
+                self._ours = False
+        document = document_of(path) if self._ours else None
+        return document.resolve().relative_to(self.folder).as_posix() if document is not None else None
 
     def choose(self, name: str | None) -> None:
         self.chosen = name

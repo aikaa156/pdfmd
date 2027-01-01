@@ -211,6 +211,7 @@
     keepTabs: (open, front) => call("PUT", "/api/tabs", { open, front }),
     // An opened .mdz (project().mdz, or null): {file, place, protected, why, code: {state, files}, changed, outside, recovered, links}
     mdz: () => call("GET", "/api/mdz", undefined, quick()),
+    linkMdz: (from, to) => call("GET", "/api/link?" + new URLSearchParams({ from, to })),       // where a link of the text `from` leads in the archive: {path, place}, or {path: null, why}
     allowMdz: what => call("PUT", "/api/mdz", what),                    // {editing: true}, or {code: "once" | "always", shown: code.shown}: two questions, never one. 409 `code_changed`: the code is not the one that was shown
     saveMdz: (links, main) => call("POST", "/api/mdz", { ...(links && { links }), ...(main && { main }) }), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links; `first`: which of `candidates` opens first
     closeMdz: discard => call("DELETE", "/api/mdz", { discard: !!discard }),      // 409 `changed`: text that is not in it
@@ -303,7 +304,7 @@
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
     webPicture: () => Promise.reject(new Error("pdfmd fetches them, and it does not run here")),
-    mdz: () => later(null), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
+    mdz: () => later(null), linkMdz: () => later({ path: null, why: "" }), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
     sharePlan: c => later({ name: "report.mdz", source: "report.md", folder: "", total_bytes: 48200, excluded_used: [], warnings: [], code: [], rows: [{ name: "pictures", kind: "pictures", choice: "all", options: ["all", "used", "none"], size_bytes: 41000, files: ["images/setup.png"] },
       { name: "images", kind: "folder", choice: c.without.includes("images") ? "out" : "in", options: ["in", "out"], size_bytes: 41000, files: ["images/setup.png"], left_out: c.without.includes("images") ? ["images/setup.png"] : [], always: [] },
       { name: "./", kind: "folder", choice: "in", options: ["in", "out"], size_bytes: 7200, files: ["report.md"], left_out: [], always: ["report.md"] }] }),

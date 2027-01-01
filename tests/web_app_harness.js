@@ -9,7 +9,7 @@ let source = fs.readFileSync(path.join(process.argv[1], "js/app.js"), "utf8");
 source = source.replace("  start();", `
   renderTabs = renderSide = refreshAll = onSelection = () => {};
   showViewer = async () => {};
-  window.test = {nativeState, S, openArchive, openInItsApp, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, launchedSingle, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS};
+  window.test = {nativeState, S, openArchive, openInItsApp, followLink, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, launchedSingle, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS};
 `);
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/keys.js"), "utf8"), context); context.AppKeys = window.AppKeys;
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/outline.js"), "utf8"), context); context.AppOutline = window.AppOutline;
@@ -21,7 +21,7 @@ vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/mdz.js"), "utf
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/share.js"), "utf8"), context); context.AppShare = window.AppShare;
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/key-help.js"), "utf8"), context);
 vm.runInNewContext(source, context);
-const {S, openArchive, openInItsApp, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, launchedSingle, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS} = window.test;
+const {S, openArchive, openInItsApp, followLink, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, launchedSingle, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS} = window.test;
 takeCommands(JSON.parse(fs.readFileSync(path.join(process.argv[1], "commands.json"), "utf8")));
 S.words = JSON.parse(fs.readFileSync(path.join(process.argv[1], "words/en.json"), "utf8"));
 useKeys({});

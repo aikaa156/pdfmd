@@ -49,6 +49,36 @@ def state(studio, query: dict, body: dict) -> tuple[int, dict]:
     return 200, told(studio)
 
 
+def named(studio, path: Path | None):
+    """`find(link)` for the links and pictures of the text ``path``, by MDZip's rule: what `pdfmd_mdz.inside.Inside.resolve` answers, a sentence when the link
+    leads nowhere, and the file whose name differs in upper and lower case only. What a part of a document names counts from the document's folder as well, as in its build."""
+    from pdfmd_mdz.inside import Inside
+
+    folder, file = studio.archive.folder, studio.archive.archive.name
+    inside, name = Inside(folder), path.relative_to(folder).as_posix() if path else "index.md"
+    whole = studio.archive.whole_of(path, studio.document_of) if path else None
+
+    def find(link: str):
+        found = inside.resolve(link, name)
+        if found.kind == "unresolved" and whole:
+            found = (again := inside.resolve(link, whole)).kind == "internal" and again or found
+        if found.kind != "unresolved":
+            return found, "", None
+        if found.reason == "unsupported":
+            return found, f"{link} leads out of {file}, and is not followed", None
+        near = inside.near(link, name) if found.reason == "not-found" else None
+        return found, f"Not in {file}: {link}" + (f" ({near} is)" if near else ""), near
+    return find
+
+
+def link(studio, query: dict, body: dict) -> tuple[int, dict]:
+    """`GET /api/link?from=NAME&to=LINK`: the file of the opened archive that a link of the text NAME leads to (`path`, null for none, and then `why`), and the `place` in it."""
+    _opened(studio)
+    path, _name = studio.resolve(query.get("from"))
+    found, why, _near = named(studio, path)(query.get("to") or "")
+    return 200, {"path": found.entry, "place": found.fragment or "", **({"why": why or "Not a link to a file"} if found.entry is None else {})}
+
+
 def allow(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`PUT /api/mdz {editing: true}` or `{code: "once" | "always", shown}`: two permissions, each asked for by itself. `shown` is the one of `code` that came with
     the files that the person saw; when the code is another by now nothing is allowed (409 `code_changed`)."""

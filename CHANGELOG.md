@@ -1,5 +1,36 @@
 # Changelog — pdfmd.py
 
+## v3.36.152 — 2027-01-01 — Colophon 0.7.53
+
+Pre-edit state: commit `5c91a62a`.
+
+**A link or a picture in an `.mdz` is the one that it names, or none.**
+
+In an opened `.mdz` a link that was not found beside its text was looked up from the top
+of the archive, and the browser's own reading of addresses cut `..` at the top:
+`../notes.md` in the first file opened the archive's own `notes.md`, `notes.md` in
+`chapters/one.md` the one at the top, and `/notes.md` and `..\notes.md` opened a file as
+well. `cafe%CC%81.md` (é in two signs) did not find `café.md`, and `chapters//intro.md`
+was not found. Pictures were looked up from the top in the same way, and on a Mac and on
+Windows a name in another case would do. MDZip's specification (9.3) asks for the file
+that is named, or none.
+
+The window now asks the server (`GET /api/link`), which has the whole rule
+(`lib/pdfmd_mdz/links.py`, on the files of the folder by `lib/pdfmd_mdz/inside.py`); the
+live view's pictures go by it too. Where nothing is found, the window says so: that the
+link leads out of the file, or that the name is not in it, with the file that differs in
+upper and lower case only. A control character in a link that is written with `%` makes it
+a link to nothing, as the specification has it.
+
+A folder is as it was: Pandoc reads the parts of a document from the top, so a link is
+tried from there as well. The same holds for a part of a report in an `.mdz` that pdfmd
+wrote, because its build finds the files there.
+
+Tests: tests/test_serve_mdz.py (`LinksAndPictures`, with MDZip's T-011 through the
+server), tests/test_web_mdz.py (a click, under node), tests/test_mdz_links.py. On Linux.
+Not verified: a disk that takes another case (Mac, Windows), since the names are compared
+with the folder's own list and not asked of the disk.
+
 ## v3.36.151 — 2027-01-01 — Colophon 0.7.52
 
 Pre-edit state: commit `31d6c064`.

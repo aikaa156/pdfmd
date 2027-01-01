@@ -6811,6 +6811,10 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
 - `main` in `GET /api/project` is the file that the archive opens first. Where it names none, or one that is not in it, `main` is null, `mainWhy` says
   why and `mainCandidates` are its Markdown files. `PUT /api/project {"main": NAME}` chooses another Markdown file, and the next save writes it as
   `entryPoint`. A save that would leave the archive without a first file answers 409 `first` with the `candidates`: send `{"main": NAME}`.
+- `GET /api/link?from=NAME&to=LINK` says where a link of the text NAME leads, by MDZip's rule: `{path, place}`, or `{path: null, why}` for one that
+  leads out of the archive or names no file of it. The pictures of `POST /api/render` go by the same rule: one that is not there stays empty,
+  and no file of the same name elsewhere takes its place. In an archive that pdfmd wrote, what a part of a document names counts from
+  the document's folder as well, as in its build.
 - `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left, by their records) or `"text"`. `DELETE /api/mdz` closes it, saves mere
   results by itself and refuses, unless `{"discard": true}`, to lose text (409 `changed`) or the folder of an archive that was moved or
   deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.

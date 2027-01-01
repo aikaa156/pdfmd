@@ -675,6 +675,10 @@ class Core:
         from . import archive
         return archive.state(self, query, body)
 
+    def mdz_link(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.link(self, query, body)
+
     def mdz_allow(self, query: dict, body: dict) -> tuple[int, dict]:
         from . import archive
         return archive.allow(self, query, body)
@@ -1242,14 +1246,30 @@ class Core:
             raise ApiError(422, "render_failed", errors.splitlines()[0] if errors else f"pandoc exited with {done.returncode}",
                            log=errors, seconds=seconds)
         html = place_items(strip_wrappers(done.stdout.decode("utf-8", "replace")))
-        html = self.preview_images(html, folder)
+        missing: list[str] = []
+        html = self.preview_images(html, folder, self._pictures(path, missing) if self.archive is not None else None)
+        notes += [f"NOTE  live view: {why}" for why in dict.fromkeys(missing)]
         html = POSITION.sub(lambda m: f'data-pos="{source}@{remap(one_position(m[1])) if remap else one_position(m[1])}"', html)
         # pandoc 3.13 prefers --math-method, older ones do not know it; pandoc 3.1.3 gives a list item two positions and warns about its own second one
         warnings = notes + [line for line in errors.splitlines() if not any(noise in line for noise in PANDOC_NOISE)]
         return 200, {"html": html, "seconds": seconds, "engine": "pandoc", "warnings": warnings}
 
-    def preview_images(self, markup: str, folder: Path) -> str:
-        """Point local image sources at the contained project-file endpoint, preserving other markup."""
+    def _pictures(self, path: Path | None, missing: list[str]) -> Callable:
+        """Which picture of the opened archive an address names. One that is not there gets an address without a file: the page must not show another."""
+        from .archive import named
+        find = named(self, path)
+
+        def address(src: str) -> str | None:
+            found, why, near = find(src)
+            if found.kind == "url" or src.startswith("//"):
+                return None
+            if near:
+                missing.append(why)
+            return "/api/raw?" + (urlencode({"path": found.entry}) if found.entry else "missing")
+        return address
+
+    def preview_images(self, markup: str, folder: Path, pictures: Optional[Callable] = None) -> str:
+        """Point local image sources at the contained project-file endpoint, preserving other markup. ``pictures(src)``: the new address, or None to leave it."""
         attributes = re.compile(r"(\s+)([^\s=/>]+)(\s*=\s*)(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.S)
 
         def image(tag: str) -> str:
@@ -1257,6 +1277,9 @@ class Core:
                 if match.group(2).lower() != "src":
                     return match.group(0)
                 original = next(value for value in match.groups()[3:] if value is not None)
+                if pictures is not None:
+                    to = pictures(html_lib.unescape(original))
+                    return match.group(0) if to is None else "".join(match.group(i) for i in (1, 2, 3)) + f'"{html_lib.escape(to, quote=True)}"'
                 try:
                     url = urlsplit(html_lib.unescape(original))
                     if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
@@ -1387,6 +1410,7 @@ ROUTES: dict = {
     ("PUT", "/api/mdz"): Core.mdz_allow,
     ("POST", "/api/mdz"): Core.mdz_save,
     ("DELETE", "/api/mdz"): Core.mdz_close,
+    ("GET", "/api/link"): Core.mdz_link,
     ("GET", "/api/share"): Core.share_fetch,
     ("POST", "/api/share"): Core.share_start,
     ("POST", "/api/share/plan"): Core.share_plan,

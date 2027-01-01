@@ -829,6 +829,10 @@
     const jump = id => { const n = id && document.getElementById(id); if (n && $("#live").contains(n)) n.scrollIntoView(); else if (id) toast("Nothing here is called " + id); };
     if (href.startsWith("#")) { jump(decoded(href.slice(1))); return; }
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) { toast("This kind of link is not opened: " + href.split(":")[0] + ":"); return; }
+    if (S.mdz) {                                                       // MDZip has a rule of its own, and the server knows it
+      try { const to = await api.linkMdz(S.cur, href); if (!to.path) toast(to.why); else if (to.path === S.cur) jump(decoded(to.place)); else await (S.editor.openFile || openFile)(to.path); } catch (err) { toast("Could not open " + href + ": " + err.message); }
+      return;
+    }
     // beside this file first, then from the top of the folder: pandoc reads the parts of a document from there
     const seen = base => { const u = new URL(href, "http://project/" + base.split("/").map(encodeURIComponent).join("/")); return { path: decoded(u.pathname.slice(1)), place: decoded(u.hash.slice(1)) }; };
     const places = [seen(S.cur), seen("")];

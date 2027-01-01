@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -402,6 +404,74 @@ class FirstFile(Served):
         self.core.opened_main = None
         self.assertEqual(self.ask("GET", "/api/project")["main"], "report.md")
         self.assertEqual(json.loads(self.names(archive)["manifest.json"])["entryPoint"], "index.md")
+
+
+class LinksAndPictures(Served):
+    """Where a link or a picture of an opened archive leads: MDZip's rule (section 9.3 of its specification), and never another file of the same name."""
+    FILES = {"index.md": "# x\n", "notes.md": "n", "caf\u00e9.md": "c", "caf\u00e9.png": b"p", "chapters/one.md": "# 1\n", "images/logo.png": b"p", "a b/c%20d.md": "x"}
+
+    def leads(self, cur, link):
+        from urllib.parse import urlencode
+
+        answer = self.ask("GET", "/api/link?" + urlencode({"from": cur, "to": link}))
+        return answer["path"] or answer["why"]
+
+    def test_mdzips_own_cases(self):
+        """T-011, its links from a text in an archive; those that leave it lead nowhere."""
+        data = json.loads((ROOT / "tests" / "fixtures" / "vendor" / "mdzip-spec" / "fixtures" / "link-resolution-cases.json").read_text(encoding="utf-8"))
+        self.serve(self.pack({name: "# x\n" for name in data["host"]["archives"]["MyVault/Project.mdz"]["entries"]}))
+        tried = 0
+        for case in data["cases"]:
+            if "archive" not in case["from"]:
+                continue
+            tried += 1
+            with self.subTest(case=case):
+                from urllib.parse import urlencode
+
+                answer = self.ask("GET", "/api/link?" + urlencode({"from": case["from"]["path"], "to": case["link"]}))
+                want = case["expected"]
+                self.assertEqual(answer["path"], want["entry"] if want["kind"] == "internal" else None)
+                if want["kind"] == "internal":
+                    self.assertEqual(answer["place"], want.get("fragment") or "")
+                else:
+                    self.assertTrue(answer["why"])
+        self.assertGreater(tried, 20)
+
+    def test_a_link_opens_the_file_it_names_or_none(self):
+        self.serve(self.pack(self.FILES))
+        for cur, link, want in (("index.md", "notes.md#a", "notes.md"), ("chapters/one.md", "../notes.md", "notes.md"), ("index.md", "cafe%CC%81.md", "caf\u00e9.md"),
+                                ("index.md", "chapters//one.md", "chapters/one.md"), ("index.md", "a%20b/c%2520d.md", "a b/c%20d.md"), ("index.md", "", "index.md")):
+            self.assertEqual(self.leads(cur, link), want, (cur, link))
+        for cur, link, words in (("index.md", "../notes.md", "leads out of report.mdz"), ("chapters/one.md", "notes.md", "Not in report.mdz"), ("index.md", "/notes.md", "Not in"),
+                                 ("chapters/one.md", "..\\notes.md", "Not in"), ("index.md", "Notes.md", "(notes.md is)"), ("index.md", "chapters/", "Not in"), ("index.md", "notes%0A.md", "Not in")):
+            self.assertIn(words, self.leads(cur, link), (cur, link))
+
+    def pictures(self, cur, *links):
+        shown = self.ask("POST", "/api/render", {"path": cur, "text": "".join(f"![x]({link})\n\n" for link in links) + '<img src="images/logo.png">\n'})
+        return [html_lib.unescape(src) for src in re.findall(r'src="([^"]*)"', shown["html"])], shown["warnings"]
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_a_picture_is_the_one_that_is_named_or_none(self):
+        self.serve(self.pack(self.FILES))
+        there, none = "/api/raw?path=images%2Flogo.png", "/api/raw?missing"
+        found, said = self.pictures("index.md", "images/logo.png", "./images//logo.png", "../images/logo.png", "Images/logo.png", "cafe%CC%81.png", "/images/logo.png", "https://example.org/a.png")
+        self.assertEqual(found, [there, there, none, none, "/api/raw?path=caf%C3%A9.png", none, "https://example.org/a.png", there])
+        self.assertEqual(said, ["NOTE  live view: Not in report.mdz: Images/logo.png (images/logo.png is)"])
+        self.assertEqual(self.pictures("chapters/one.md", "images/logo.png", "../images/logo.png"), ([none, there, none], []))
+        from pdfmd_serve.core import ApiError
+        with self.assertRaises(ApiError):
+            self.core.raw({"missing": ""})
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_the_parts_of_pdfmds_own_report_name_files_from_its_folder(self):
+        for ours in (True, False):
+            with self.subTest(ours=ours):
+                self.serve(self.pack({"manifest.json": {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", **({"pdfmd": {"layout": 1, "main": "report.md"}} if ours else {})},
+                                      "report.md": "---\ntitle: R\npdfmd-options:\n  parts: auto\n---\n", "parts/01-a.md": "# A\n", "parts/02-b.md": "# B\n", "images/logo.png": b"p"}))
+                self.assertEqual(self.pictures("parts/01-a.md", "../images/logo.png")[0], ["/api/raw?path=images%2Flogo.png", "/api/raw?path=images%2Flogo.png" if ours else "/api/raw?missing"])
+                self.assertEqual(self.leads("parts/01-a.md", "images/logo.png"), "images/logo.png" if ours else "Not in report.mdz: images/logo.png")
+                self.assertIn("leads out of", self.leads("parts/01-a.md", "../../images/logo.png"))
+                self.space.close()
 
 
 class Endings(Served):

@@ -66,6 +66,9 @@ Partly built (3.36.0, 3.36.11): the container, the manifest, the first file by t
   Markdown files. The person's choice becomes the `entryPoint` with the next save, and a save that would leave no first file asks (409 `first`). A save by itself never changes which file opens first: a new `index.md` beside
   an unnamed first file makes the save name that one. In pdfmd's own archives `pdfmd.main` counts while `entryPoint` is that document or its page of contents (`pdfmd.contents`, `generated`); another `entryPoint` was set by another
   program and wins. Only a Markdown file can be first; a LaTeX or Typst document that is pinned is the main one for that opening.
+- **Links and pictures in the window** go by `links.py` on the files that lie in the folder (`inside.py`, `GET /api/link`, `Core._pictures()`), for an opened archive alone: names exactly as they are written (the computer's own rules take
+  another case on a Mac and on Windows), `..` above the top leads nowhere, and nothing else is opened or shown in place of what is missing. In a folder a link is still tried from the top as well, since Pandoc reads the parts of a
+  document from there; so are those of a part in an archive that pdfmd wrote, where the build does the same.
 - Other packing methods that Python reads (bzip2, LZMA) are accepted in reading; the specification asks only for stored and deflated files.
 - The extension is shared: at least one other format has a ZIP with `index.md` and `manifest.json`, others are 7z. Only a ZIP is MDZip; in doubt it is opened as MDZip.
 - Python's `zipfile` leaves four things to do by hand (tried on 3.14): a UTF-8 name without its flag comes out garbled (`caf├⌐.md`; encode as cp437, decode as UTF-8); a name written twice gives the
