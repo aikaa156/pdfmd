@@ -103,6 +103,10 @@ internal static class SelfTest
                 Equal(null, target.Folder, "project folder");
                 Equal(null, target.File, "project file");
                 Equal(null, target.Error, "error");
+                var archive = Path.Combine(dir, "Мой архив.MDZ");
+                File.WriteAllText(archive, "");
+                var mixed = CommandLineTarget.Parse(new[] { "--convert", archive, file, archive });
+                True(mixed.Conversion.SequenceEqual(new[] { archive, file }), "MDZip and text in selection order");
                 True(CommandLineTarget.Parse(new[] { "--convert", dir }).Error != null, "reject folders");
                 True(CommandLineTarget.Parse(new[] { "--convert" }).Error != null, "require a selection");
                 True(CommandLineTarget.Parse(new[] { "--convert", file + ".docx" }).Error != null, "require an existing file");

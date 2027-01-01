@@ -13,7 +13,7 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
 
     private static readonly HashSet<string> Convertible = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".doc", ".docx", ".docm", ".odt", ".ott", ".rtf"
+        ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".mdz", ".doc", ".docx", ".docm", ".odt", ".ott", ".rtf"
     };
 
     private static readonly HashSet<string> Documents = new(Convertible, StringComparer.OrdinalIgnoreCase)
@@ -30,7 +30,7 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
             {
                 var paths = args.Skip(1).Select(path => Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 if (paths.Length == 0 || paths.Any(path => !Convertible.Contains(Path.GetExtension(path)) || !System.IO.File.Exists(path)))
-                    return new(null, null, "Choose Markdown, Word, OpenDocument or Rich Text files to convert.");
+                    return new(null, null, "Choose Markdown, MDZip, Word, OpenDocument or Rich Text files to convert.");
                 return new(null, null, null) { Conversion = paths };
             }
             catch (Exception ex) { return new(null, null, "That selection cannot be read: " + ex.Message); }
