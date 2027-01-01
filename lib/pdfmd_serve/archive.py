@@ -101,7 +101,7 @@ def allow(studio, query: dict, body: dict) -> tuple[int, dict]:
 
 def save(studio, query: dict, body: dict) -> tuple[int, dict]:
     """`POST /api/mdz {links?, main?}`: writes the archive. `saved` is the name it has now; `conflict` the name of the one that another program changed and that
-    was left alone. An archive with symbolic links is asked about once (409 `links`): keep them, leave them out, or make small text files of them. Where no file would be
+    was left alone. `repacked` are the files that were packed by a method an .mdz may not use, which the save has put right. An archive with symbolic links is asked about once (409 `links`): keep them, leave them out, or make small text files of them. Where no file would be
     the first, 409 `first` names the `candidates`, and `main` is the one that the person chose."""
     archive = _opened(studio)
     links, main = body.get("links", studio.archive_links), body.get("main")
@@ -124,7 +124,8 @@ def save(studio, query: dict, body: dict) -> tuple[int, dict]:
         except OSError as error:
             raise ApiError(500, "save", f"{archive.archive.name} was not saved: {error.strerror or error}") from error
         studio.archive_links = links
-        return 200, {**told(studio), "saved": result.path.name, "conflict": result.original_path.name if result.conflicted else None}
+        return 200, {**told(studio), "saved": result.path.name, "conflict": result.original_path.name if result.conflicted else None,
+                     "repacked": result.repacked}
 
 
 def close(studio, query: dict, body: dict) -> tuple[int, dict]:

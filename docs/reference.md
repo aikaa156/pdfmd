@@ -6815,7 +6815,8 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
   `PUT /api/mdz {"editing": true}`. Its code is a question of its own: `code.state` is `none`, `own`, `held`, `once` or `always`, and
   `PUT /api/mdz {"code": "once"}` or `"always"` lets it run.
 - A saved file stays in the folder. `POST /api/mdz` writes the archive: `saved` is its name, and `conflict` the name of the one that
-  another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
+  another program changed meanwhile, which is left alone (the save is then a copy beside it). `repacked` are the files that were
+  packed by a method an `.mdz` may not use (bzip2, LZMA) and that this save has put right; the window names them. An archive with symbolic links answers 409
   `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
 - `main` in `GET /api/project` is the file that the archive opens first. Where it names none, or one that is not in it, `main` is null, `mainWhy` says
   why and `mainCandidates` are its Markdown files. `PUT /api/project {"main": NAME}` chooses another Markdown file, and the next save writes it as

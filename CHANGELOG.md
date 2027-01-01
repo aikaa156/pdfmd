@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.156 — 2027-01-01 — Colophon 0.7.54
+
+Pre-edit state: commit `5251124f`.
+
+**Colophon says so when a save repairs how an `.mdz` was packed.**
+
+An `.mdz` may hold files packed by bzip2 or LZMA, which the format doesn't allow and many
+programs can't read. Colophon opens it, and a save has packed them the usual way for long,
+but never said so. The message after the save now names them, and `POST /api/mdz` gives
+them as `repacked`. What is in the files is the same.
+
+Tests: tests/test_mdz_copy.py (through the server) and tests/test_web_mdz.py (the message,
+under node). On Linux.
+
 ## v3.36.155 — 2027-01-01
 
 Pre-edit state: commit `83499829`.

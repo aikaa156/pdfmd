@@ -83,7 +83,9 @@ class OpenedArchive(unittest.TestCase):
   textsSaved = true; const both = await Promise.all([m.save(), m.save()]); assert.deepEqual(both, [true, true]); assert.equal(sent.length, 1, "one save for two presses");
   assert.equal(m.dirty(), false); assert.match(toasts.pop(), /Saved report\.mdz/);
   await m.save(); assert.equal(sent.length, 1, "nothing new, nothing written"); assert.match(toasts.pop(), /Saved report\.mdz/);
-  there.changed = "results"; await m.save(); assert.equal(sent.length, 2, "a new PDF goes in too");
+  there.changed = "results"; await m.save(); assert.equal(sent.length, 2, "a new PDF goes in too"); assert.doesNotMatch(toasts.pop(), /packed/);
+  there.changed = "text"; api.saveMdz = async () => { there.changed = ""; return {...there, saved: there.file, conflict: null, repacked: ["a.md", "b.md", "c.md", "d.md"]}; };
+  await m.save(); assert.match(toasts.pop(), /Saved report\.mdz, and repaired how it packed a\.md, b\.md, c\.md and 1 more/);
 });''')
 
     def test_what_was_typed_is_known_before_the_server_is_asked(self):

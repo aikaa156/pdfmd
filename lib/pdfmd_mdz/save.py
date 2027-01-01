@@ -92,6 +92,7 @@ class SaveResult:
     symlinks_removed: list[str]
     symlinks_repaired: list[str]
     manifest_created: bool
+    repacked: list[str] = field(default_factory=list)       # were packed by a method that an .mdz may not use [4]
 
 
 def record_path_for(work_dir: Path) -> Path:
@@ -870,6 +871,9 @@ def save_back(
     # 8. Persist updated preserved zip and OpenRecord atomically.
     _write_preserved_zip(pres_path, new_preserved)
 
+    repacked = sorted(name for name, entry in record.entries.items() if entry["compress_type"] not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) and name in new_entries)
+    if repacked:
+        emit("note", "mdz-save-repacked", f"NOTE  {core.display_path(dest)}: packed again, by a method that every program for .mdz files reads: {', '.join(repacked)}", source=dest)
     updated_entry = _first_in(output_regular, parse(manifest_bytes)) or record.entry
 
     record.archive_path = str(dest)
@@ -897,6 +901,7 @@ def save_back(
         symlinks_removed=symlinks_removed,
         symlinks_repaired=symlinks_repaired,
         manifest_created=manifest_created,
+        repacked=repacked,
     )
 
 

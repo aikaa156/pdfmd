@@ -822,6 +822,9 @@ def catalogue():
     add("mdz-outside-file",
         "An .mdz that was not saved on this computer names a file that is not in it. A build of such an archive uses its own files only, so the named one was left out.",
         "Ask the sender to put the file into the .mdz. If you trust the archive, build it with --trust-embedded.")
+    add("mdz-save-repacked",
+        "The opened .mdz held files packed by a method that the format doesn't allow (bzip2, LZMA). The save packed them again, so that every program for .mdz files opens it.",
+        "Nothing: what is in the files is the same.")
     add("mdz-save-symlinks",
         "Saving back into the .mdz kept existing symbolic link entries from the original archive without following them or adding new ones.",
         "Save with symlink_policy='remove' or symlink_policy='regular' to repair the archive with the user's agreement.")

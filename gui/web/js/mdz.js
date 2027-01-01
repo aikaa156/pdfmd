@@ -56,7 +56,8 @@ window.AppMdz = { start(o) {
         note = r.conflict ? { copy: r.saved, of: r.conflict } : null; looked = true;
         take(turn === written ? r : { ...r, changed: "text" });
         if (main) o.allowed("first");
-        if (!r.conflict) o.toast("Saved " + r.saved);
+        const again = r.repacked || [], few = again.slice(0, 3).join(", ") + (again.length > 3 ? ` and ${again.length - 3} more` : "");
+        if (!r.conflict) o.toast("Saved " + r.saved + (again.length ? `, and repaired how it packed ${few}: not every program could have opened it` : ""));
         return true;
       } catch (e) {
         if (e.code === "first" && !main) { if (main = await which(e)) continue; return false; }

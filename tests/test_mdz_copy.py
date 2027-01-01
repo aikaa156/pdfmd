@@ -125,10 +125,19 @@ class Copies(Served):
             files, folders = share._collect_project_files(folder, None)
         self.assertEqual(([name for name, _, _ in files], folders), (["a.md", "linked/deep/p.png"], ["linked"]))
 
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_a_save_says_which_files_it_packed_again(self):
+        archive = self.root / "report.mdz"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as packed:
+            packed.writestr("report.md", "# Hi\n")
+            packed.writestr("notes.md", "n\n", zipfile.ZIP_BZIP2)
+        self.serve(archive)
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        Served.write(self, "# Hi\n\nmore\n")
+        self.assertEqual(self.ask("POST", "/api/mdz", {"main": "report.md"})["repacked"], ["notes.md"])
+        with zipfile.ZipFile(archive) as packed:
+            self.assertLessEqual({info.compress_type for info in packed.infolist()}, {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
+        Served.write(self, "# Hi\n\nagain\n")
+        self.assertEqual(self.ask("POST", "/api/mdz", {})["repacked"], [])
 
 
 if __name__ == "__main__":
