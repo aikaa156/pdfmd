@@ -1,10 +1,10 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
-True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; nothing of it is built).
+True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; implementation in progress).
 Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
-- With a PDF, a picture or a Word file in front, Build and Export As work on the main document. The right side stays open and empty. A Word file says "Open it in its own app", although Convert can take it.
+- The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. The Windows window uses that menu. The Mac menu bar follows the main Studio window and removes the corresponding keys. A viewer takes the full work area until a text comes back to the front. A Word file offers Edit as Text, formats for saving and a way into Convert.
 - Results from files of the project lie beside the original. Those from outside are downloads; the Mac's window asks for the place.
 - PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
 
@@ -36,11 +36,11 @@ Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
-Not built; a trial ran in Chromium.
+The file actions are built. The separate Convert tab beside Live and PDF is still to come.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
-- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo takes back the pictures of this run too.
-- Convert stands beside Live and PDF. A PDF that a text made offers Open the Text.
-- Files that Colophon cannot open are pale in the list. Which those are comes from the server, not from a list in the page.
+- A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo of a saved preview takes back this run's unchanged pictures too, except those used by another saved preview.
+- A PDF that a text made offers Open the Text. Convert beside Live and PDF is planned for A4.
+- The server marks known unsupported formats as external and Word inputs as word. The list dims external files and any other binary identified on opening. Unknown suffixes can still contain text.
 - The trial has no tests, a word of its own in the HTML and a list of endings in the script: a sketch, not a start for the code.
 
 ### Single files without a project

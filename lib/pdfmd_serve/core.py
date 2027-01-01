@@ -33,7 +33,9 @@ from .contain import contained
 
 from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, pandoc_run, replace_file
 from pdfmd_base.markdown import front_line_count
+from pdfmd_bridge.goals import OFFICE_INPUT_EXTENSIONS
 from pdfmd_log import emit
+from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
 
 if TYPE_CHECKING:
     from .stream import FilePart
@@ -60,6 +62,8 @@ OUTSIDE_FILES, OUTSIDE_MB = 500, 500
 OUTSIDE_SECONDS = 10
 
 KINDS = {
+    **dict.fromkeys(OFFICE_INPUT_EXTENSIONS | {".epub", ".mobi", ".azw3", ".kepub", ".tif", ".tiff", ".zip", ".7z", ".rar"}, "external"),
+    **dict.fromkeys(PANDOC_OFFICE_EXTENSIONS, "word"),
     ".md": "markdown", ".markdown": "markdown", ".bib": "bib", ".yaml": "metadata", ".yml": "metadata", ".csl": "csl", ".csv": "csv",
     ".typ": "typst", ".tex": "tex", ".html": "html", ".htm": "html", ".css": "css", ".lua": "lua", ".pdf": "pdf", ".txt": "text",
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".svg": "image", ".webp": "image",

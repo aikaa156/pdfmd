@@ -4789,6 +4789,28 @@ window.FIXTURES = {
  "words": {
   "en": {
    "app": "Colophon",
+   "front": {
+    "openText": "Open the Text",
+    "close": "Close",
+    "word": "Word file",
+    "own": "Open in Its Own App",
+    "edit": "Edit as Text",
+    "explain": "Makes a text that you can change here.",
+    "stays": "The Word file stays as it is.",
+    "save": "Save it as",
+    "pdf": "Save as PDF",
+    "needsOffice": "Saving a Word file as PDF needs LibreOffice.",
+    "txt": "Plain text",
+    "html": "Web page",
+    "more": "More Formats",
+    "original": "Open the Word File",
+    "made": "Made from {file}, which stays as it is.",
+    "working": "Converting…",
+    "changed": "This copy has changes. Undo would lose them.",
+    "saved": "Saved {file}.",
+    "madeFrom": "Made from {file}. Marks go into a copy, so that the next build keeps them.",
+    "markCopy": "Mark Up a Copy"
+   },
    "convert": {
     "one": "1 file",
     "files": "Files",

@@ -9,7 +9,7 @@ let source = fs.readFileSync(path.join(process.argv[1], "js/app.js"), "utf8");
 source = source.replace("  start();", `
   renderTabs = renderSide = refreshAll = onSelection = () => {};
   showViewer = async () => {};
-  window.test = {S, openArchive, openInItsApp, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS};
+  window.test = {nativeState, S, openArchive, openInItsApp, takeCommands, openFile, closeTab, save, mountEditor, anyDirty, checkDisk, resolveConflict, renderNotice, findPdf, showPdf, scheduleDiskCheck, saveSoon, newFile, showProjectStart, chooseMain, treeNote, runBuild, buildHint, reload, menuItems, pageKeys, onKey, keyLabel, useKeys, COMMANDS};
 `);
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/keys.js"), "utf8"), context); context.AppKeys = window.AppKeys;
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], "js/outline.js"), "utf8"), context); context.AppOutline = window.AppOutline;

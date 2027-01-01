@@ -376,7 +376,7 @@ def embeds_pictures(
     return False
 
 
-def copy_media_beside(scratch: Path, output_dir: Path) -> None:
+def copy_media_beside(scratch: Path, output_dir: Path, *, copied: dict[Path, bool] | None = None) -> None:
     """Copy extracted pictures into `output_dir / 'media'`. A name holds a part of the picture's hash (office_input.lua): one that
     is there already is the same picture, and two Word files with an `image1.png` each keep their own."""
     media_src = scratch / "media"
@@ -403,6 +403,14 @@ def copy_media_beside(scratch: Path, output_dir: Path) -> None:
             target.resolve().relative_to(dest_root)
         except (OSError, ValueError):
             continue
+        if copied is not None:
+            copied[target] = False  # even a reused picture belongs to the new document now
         if not os.path.lexists(target):
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(picture, target)
+            try:
+                with picture.open("rb") as src, target.open("xb") as dest:
+                    shutil.copyfileobj(src, dest)
+            except FileExistsError:
+                continue
+            if copied is not None:
+                copied[target] = True

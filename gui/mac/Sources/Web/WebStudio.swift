@@ -565,8 +565,14 @@ final class WebStudioController: NSWindowController, WKScriptMessageHandler, WKN
         }
     }
 
+    var hiddenCommands: [String] { state["hiddenCommands"] as? [String] ?? [] }
+
     private func updateState(_ m: [String: Any]) {
+        let previous = hiddenCommands
         state = m
+        if previous != hiddenCommands, let window, window.isMainWindow {
+            (NSApp.delegate as? AppDelegate)?.showCommands(for: CommandTable.kind(of: window))
+        }
         let project = (m["project"] as? String) ?? "", cur = (m["cur"] as? String) ?? ""
         window?.title = cur.isEmpty ? (project.isEmpty ? "Colophon Web Studio" : project) : "\(cur) — \(project)"
         window?.isDocumentEdited = (m["dirty"] as? Bool) ?? false

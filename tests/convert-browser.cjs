@@ -8,6 +8,19 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+const word=process.argv.includes('--word');
+if(word){
+  const dir=path.join(project,'Letters');fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,'image.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
+  cp.execFileSync('pandoc',['-o','Invitation.docx'],{cwd:dir,input:'# Invitation\n\n![garden](image.png)'});
+  fs.writeFileSync(path.join(dir,'Invitation.md'),'Keep me');
+}
+const viewer=process.argv.includes('--viewer');
+if(viewer){
+  fs.writeFileSync(path.join(project,'slides.pptx'),'presentation');
+  fs.writeFileSync(path.join(project,'letter.rtf'),'{\\rtf1 Letter}');
+}
+if(viewer)fs.writeFileSync(path.join(project,'chart.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle r="20"/></svg>');
 const many=process.argv.includes('--many');
 if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
 if(many)for(const folder of ['Coast','Rivers','Valleys']){
@@ -27,8 +40,90 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
+if(viewer){
+  await page.setContent('<h1>Hydrolysis</h1>');
+  await page.pdf({path:path.join(project,'report.pdf')});
+}
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(word){
+  const source='Letters/Invitation.docx', original=fs.readFileSync(path.join(project,source));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.evaluate(p=>window.appOpen(p),source);
+  assert.equal(await button('Edit as Text').count(),1,'a Word file has its own actions');
+  const pdf=await page.evaluate(async()=> (await window.api.exports()).find(f=>f.id==='pdf'));
+  if(pdf.office?.some(p=>p.found))assert.ok(await button('Save as PDF').isVisible());
+  else {
+    assert.equal(await button('Save as PDF').count(),0,'no unusable PDF button without LibreOffice');
+    assert.ok(await page.locator('.wordPanel').getByText(/LibreOffice/).isVisible());
+  }
+  const panel=page.locator('.wordPanel');
+  await panel.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+  const bounds=await panel.boundingBox(), work=await page.locator('#viewer').boundingBox();
+  assert.ok(bounds.height>=work.height-26,'actions fill the work area');
+  assert.ok((await button('More Formats').boundingBox()).y>work.y+work.height*0.7,'formats stand near the foot');
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'word.png')});
+  await button('Edit as Text').focus();
+  await page.keyboard.press('Enter');
+  await button('Open the Word File').waitFor({timeout:60000});
+  assert.ok((await page.locator('#tabs .tab.on').innerText()).includes('Invitation-2.md'));
+  const text=fs.readFileSync(path.join(project,'Letters/Invitation-2.md'),'utf8');
+  assert.match(text,/Invitation/);
+  const picture=text.match(/media\/[^)\s]+\.png/);
+  assert.ok(picture && fs.existsSync(path.join(project,'Letters',picture[0])),text);
+  assert.ok(!text.includes('base64'));
+  assert.equal(fs.readFileSync(path.join(project,'Letters/Invitation.md'),'utf8'),'Keep me');
+  assert.deepEqual(fs.readFileSync(path.join(project,source)),original);
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'text.png')});
+  assert.equal(await page.locator('#wordNotice').getByRole('button',{name:'Close',exact:true}).count(),1);
+  const undo=page.locator('#wordNotice').getByRole('button',{name:'Undo'});
+  if(await undo.count()){
+    await page.locator('#editor').click();
+    await page.keyboard.type('New text');
+    await undo.click();
+    assert.ok(fs.existsSync(path.join(project,'Letters/Invitation-2.md')),'an edited text cannot be undone');
+    assert.ok(await button('Open the Word File').isVisible());
+  }
+  await button('Open the Word File').click();
+  await button('More Formats').click();
+  await page.locator('.convertTab').getByText('Invitation.docx',{exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Word actions passed');return;
+}
+if(viewer){
+  const row=name=>page.locator('#sidebar .row').filter({hasText:name});
+  assert.equal(await row('slides.pptx').count(),1);
+  assert.ok(await row('slides.pptx').evaluate(e=>e.classList.contains('dim')));
+  assert.ok(!await row('letter.rtf').evaluate(e=>e.classList.contains('dim')));
+  await row('letter.rtf').click();
+  assert.equal(await page.locator('#buildBtn').isVisible(),false,'RTF opens as a document, not control words');
+  const result=page.locator('#previewPane');
+  await page.evaluate(()=>window.appOpen('report.md'));
+  await result.waitFor();
+  for(const width of [1480,650]){
+    await page.setViewportSize({width,height:840});
+    await page.evaluate(()=>window.appOpen('chart.svg'));
+    await page.locator('#viewer img').waitFor();
+    assert.equal(await result.isVisible(),false,'a picture has no separate result');
+    assert.equal(await page.locator('#resultHead').isVisible(),false);
+    const work=await page.locator('#work').boundingBox(), pane=await page.locator('#editorPane').boundingBox();
+    assert.ok(pane.width>work.width*0.9 && pane.height>work.height*0.9,'picture fills the work area');
+    if(width===650)await page.locator('#sidebar').getByText('report.md',{exact:true}).first().click();
+    else await page.locator('#tabs .tab').filter({hasText:'report.md'}).click();
+    await result.waitFor();
+    assert.ok(await page.locator('#buildBtn').isVisible());
+  }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.appOpen('report.pdf'));
+  await page.getByRole('button',{name:'Mark Up a Copy'}).waitFor();
+  const back=page.getByRole('button',{name:'Open the Text'});
+  assert.equal(await back.count(),1,'the generated PDF links back to its source');
+  await back.click();
+  await page.locator('#tabs .tab.on').filter({hasText:'report.md'}).waitFor({state:'attached'});
+  assert.deepEqual(errors,[]);
+  console.log('Viewer layout passed');
+  return;
+}
 if(process.argv.includes('--explorer')){
   const tab=page.locator('.convertTab');
   const send=async names=>page.evaluate(async names=>{

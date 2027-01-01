@@ -6906,6 +6906,8 @@ the bin when the same request comes with `"sure":HASH`. Without a bin it stays (
 Only `--serve` does this, not a single `--api` call.
 
 A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
+For a saved Word preview, the id covers newly created pictures too. They are checked after the document moves.
+Existing pictures and those reused by another saved preview stay in place.
 Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin or the Mac's Trash. Without a bin no
 `undo` id is given. An edited file, a replacement or
 a file without a bin stays. The answer lists `moved` names and `left` entries with `file` and `why`. A replace request gets no id.

@@ -373,6 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let command = table.commands[id] else { continue }
                 if let list = commandList(id, title: command.title) {
                     let item = NSMenuItem(title: command.title, action: nil, keyEquivalent: "")
+                    item.identifier = NSUserInterfaceItemIdentifier(id)
                     item.submenu = list
                     menu.addItem(item)
                     commandItems.append((item, command))
@@ -407,8 +408,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showCommands(for kind: String) {
         shownKind = kind
         let keys = Shortcuts.current().keys
+        let studio = NSApp.mainWindow?.windowController as? WebStudioController
+        let hidden = studio?.hiddenCommands ?? []
         for (item, command) in commandItems {
-            let here = command.kinds?.contains(kind) ?? true
+            let here = (command.kinds?.contains(kind) ?? true) && !hidden.contains(item.identifier?.rawValue ?? "")
             item.isHidden = !here
             (item.keyEquivalent, item.keyEquivalentModifierMask) = (here ? item.identifier.flatMap { keys[$0.rawValue] }.flatMap(CommandTable.menuKey) : nil) ?? ("", [])
         }

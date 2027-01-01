@@ -157,7 +157,8 @@
     v.textContent = ""; v.className = kind === "pdf" ? "pdf" : "";
     if (kind === "convert") { v.append(S.files[path].panel); return; }
     if (kind === "foreign") { await showForeign(path, v); return; }
-    if (kind === "binary") { showBinary(path, v); return; }
+    if (kind === "word") { wordActions().show(v, path); return; }
+    if (kind === "binary" || kind === "external") { showBinary(path, v); return; }
     const url = await api.rawUrl(path);
     if (path !== S.cur) return;                  // another tab was chosen meanwhile
     if (url && kind === "pdf" && !S.files[path].plain) { const pdf = S.files[path].pdf || openPdf(path, url); v.append(pdf.box); pdf.shown(); return; }
@@ -167,7 +168,7 @@
   // The page's own viewer (js/pdfview.js), kept with its tab: its marks can be undone as long as the tab is open. Not enumerable: a checkpoint is JSON.
   function openPdf(path, url) {
     const f = S.files[path], again = plain => { f.pdf?.close(); f.pdf = null; f.plain = plain; if (S.cur === path) showViewer(path, "pdf"); };
-    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, store: api.store,
+    Object.defineProperty(f, "pdf", { configurable: true, enumerable: false, writable: true, value: AppPdf.open({ path, api, setting, toast, words: S.words.front, openText: p => window.appOpen(p), store: api.store,
       bytes: async () => { const r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status); return new Uint8Array(await r.arrayBuffer()); },
       changed: () => { if (f.pdf?.dirty()) changedHere(); if (S.files[path] === f) renderTabs(); }, locked: () => !!S.mdz?.readOnly(), openCopy: p => openFile(p).catch(e => toast(e.message)), reopen: () => again(false), plain: () => again(true) }) });
     return f.pdf;
@@ -177,6 +178,12 @@
   const opensFiles = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.openFiles);
   // Not from an archive that is open to read only: the other program would write into its working folder.
   function openInItsApp(path) { if (!S.mdz?.refuse()) window.NATIVE.post({ type: "openFile", path }); }
+  let wordPanel;
+  function wordActions() {
+    return wordPanel ||= AppWord.create({ S, api, el, toast, convert, busy, logLine, openFile, dropTab, isDirty, unsaved,
+      refresh: async () => { S.project = await api.project(); renderSide(); },
+      own: opensFiles() ? openInItsApp : null });
+  }
   function showBinary(path, v) {
     const open = el("button", { type: "button", className: "btn", textContent: "Open in Its Own App", onclick: () => openInItsApp(path) });
     v.append(el("div", { className: "notText" }, el("b", {}, path.split("/").pop()), el("span", {}, "This file is not text, so it cannot be shown or edited here." + (opensFiles() ? "" : " Open it in its own app.")), opensFiles() ? open : ""));
@@ -205,13 +212,14 @@
   }
   // Another program has just written it: the list of files is asked for again.
   function listAnew(path) { if (S.project.treeTruncated == null && !S.project.tree.some(n => n.name === path)) api.project().then(p => { S.project = p; showMain(); }, () => {}); }
+  const viewerKind = kind => ["image", "pdf", "word", "external", "binary", "foreign", "convert"].includes(kind);
   async function openFile(path, line) {
     let kind = S.files[path]?.view || kindOf(path), likely = "";
-    if (!S.files[path] && kind !== "image" && kind !== "pdf") {
+    if (!S.files[path] && !viewerKind(kind)) {
       try { const text = asText((await api.readFile(path)).text); S.files[path] = opened({ text, saved: text, sel: Math.min(S.left[path] || 0, text.length), original: text }); }
       catch (e) { if (e.status !== 415 || !api.readAs) throw e; kind = e.code === "binary" ? "binary" : "foreign"; likely = e.answer?.likely; }
     }
-    if (["image", "pdf", "foreign", "binary", "convert"].includes(kind)) {
+    if (viewerKind(kind)) {
       if (S.cur && S.files[S.cur] && !S.files[S.cur].view) { S.files[S.cur].text = S.editor.getText(); S.files[S.cur].sel = S.editor.selection().from; }
       S.files[path] = S.files[path] || { view: kind, text: "", saved: "", sel: 0, original: "", ...(kind === "foreign" ? { encoding: likely || "iso-8859-1" } : {}) };
       if (!S.tabs.includes(path)) S.tabs.push(path);
@@ -429,7 +437,7 @@
   async function openLast() {
     const last = flag("reopenTabs") ? await api.lastTabs().catch(() => null) : null;
     await Promise.all((last?.open || []).map(async path => {
-      const kind = kindOf(path), seen = kind === "image" || kind === "pdf";
+      const kind = kindOf(path), seen = viewerKind(kind);
       try { const text = seen ? "" : asText((await api.readFile(path)).text); S.files[path] = seen ? { view: kind, text, saved: text, sel: 0, original: text } : opened({ text, saved: text, sel: 0, original: text }); } catch { /* gone, or no text: it is left out */ }
     }));
     S.tabs = (last?.open || []).filter(path => S.files[path]);
@@ -1002,8 +1010,10 @@
     if (f.whole && !S.files[f.whole]) S.heads[f.whole] = asText((await api.peekFile(f.whole).catch(() => null))?.text || "");         // its header names the engine of its parts
     buildHint();
   }
-  const buildTarget = whole => ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
+  const viewingFile = () => !!file()?.view;
+  const buildTarget = whole => viewingFile() ? null : ((whole || !isDocument(S.cur)) && ((S.files[S.cur] || {}).whole || S.project.main)) || (isDocument(S.cur) ? S.cur : null);
   function buildHint() {
+    $("#buildBtn").hidden = $("#buildMore").hidden = viewingFile();
     renderHint();
     const one = buildTarget(false), all = buildTarget(true);
     $("#buildBtn").disabled = $("#buildFirst").disabled = !S.building && !one;
@@ -1024,6 +1034,7 @@
   // A build or an export runs, or has ended. A window is told (`building` in its state): it asks before it closes over one.
   function busy(on) { S.building = on; if (!on) S.exporting = S.stoppable = false; reportState(); }
   async function runBuild(whole = false) {
+    if (viewingFile()) return;
     if (S.building) { if (S.stoppable) { S.stoppable = false; $("#buildBtn").textContent = "Stopping…"; await api.stopBuild(); } return; }
     if (S.mdz && !await S.mdz.mayBuild()) return;
     busy(true); if (whole) await learnWhole(S.cur);                // from here a second press is no second build
@@ -1096,7 +1107,7 @@
     $("#sideBtn").setAttribute("aria-pressed", String(on));
     reportState();
   }
-  const searchable = n => !["bib", "pdf", "image", "other"].includes(n.kind);      // the files whose text the search reads
+  const searchable = n => !["bib", "pdf", "image", "other", "word", "external"].includes(n.kind);      // the files whose text the search reads
   async function renderSide() {
     const side = $("#side"); side.textContent = ""; side.classList.toggle("headed", S.panel === "settings");
     const panel = el("div", { className: "panel" }); side.append(panel);
@@ -1152,6 +1163,7 @@
       }
       for (const n of d.files.sort((a, b) => byName(a.name, b.name))) {
         const item = row(n.name.split("/").pop(), fileIcon(n), n.name === S.cur, () => window.appOpen(n.name), n.name === S.project.main ? "main" : "", depth * 14);
+        if (n.kind === "external" || S.files[n.name]?.view === "binary") item.classList.add("dim");
         panel.append(item);
         if (n.kind === "markdown") pinButton(item, n.name);
         if (file()?.view === "convert" && AppConvert.choices(S.exports, n.name).length) AppConvert.draggable(item, n.name);
@@ -1398,7 +1410,7 @@
     splitter.addEventListener("pointerdown", e => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); const move = ev => onMove(ev); const up = () => { splitter.classList.remove("drag"); splitter.removeEventListener("pointermove", move); splitter.removeEventListener("pointerup", up); }; splitter.addEventListener("pointermove", move); splitter.addEventListener("pointerup", up); });
   }
 
-  function refreshAll() { const f = file(); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
+  function refreshAll() { wordPanel?.notice(); const f = file(); document.body.classList.toggle("viewing", viewingFile()); document.body.classList.toggle("converting", f?.view === "convert"); buildHint(); document.body.dataset.file = S.cur ? "on" : "off"; showProjectStart(); document.title = S.project.name + " \u2013 Colophon"; $("#stKind").textContent = S.cur ? (S.cur.endsWith(".md") ? "Markdown" : S.cur.endsWith(".bib") ? "BibTeX" : f?.view === "pdf" ? "PDF" : f?.view === "word" ? S.words.front.word : "text") : ""; if (f) { if (f.view) { clearTimeout(S.countTimer); clearTimeout(S.selectTimer); showCounts(); } else countText(); renderLive(); } }
 
   // ---------- the native window (WKWebView): it owns the shortcuts and the menu bar and calls these; the page tells it what to show -----------
   function turn(key) { S.settings[key] = flag(key) ? "0" : "1"; api.setSetting(key, S.settings[key]); applySetting(key); }
@@ -1437,7 +1449,11 @@
     "view.scrollTogether": () => flag("scrollTogether"), "view.markSource": () => flag("mirrorSource"), "view.codeMirror": () => S.editor.kind === "codemirror", "view.plainBox": () => S.editor.kind === "textarea",
   };
   const ownWindow = () => !!window.NATIVE && (!window.__colophonHost || !!window.__colophonHost.closeWindow);       // a window that closes when the page asks for it: the Mac's, and a shell that says so
-  const ABSENT = { "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
+  const documentCommands = ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"];
+  const hiddenCommands = () => viewingFile() ? documentCommands : [];
+  const ABSENT = {
+    ...Object.fromEntries(documentCommands.map(id => [id, viewingFile])),
+    "file.closeWindow": () => !ownWindow(), "file.history": () => !file() || !!file().view, "file.open": () => !window.__colophonHost?.openFile, "file.openFolder": () => !(window.NATIVE && window.__colophonHost && window.__colophonHost.openFolder), "view.previewTab": () => !!window.NATIVE };
   // What a native window asks for by an older name, or has no row in a menu.
   const NAMES = { save: "file.save", render: "view.reload", reload: "view.reload", build: "file.build", buildWhole: "file.buildWhole", newTab: "file.newTab", closeTab: "file.closeTab",
     undo: "edit.undo", redo: "edit.redo", settings: "app.settings", layoutSplit: "view.split", layoutEditor: "view.editorOnly", layoutPreview: "view.previewOnly",
@@ -1758,13 +1774,13 @@
   window.addEventListener("focus", () => { if (S.project) { checkDisk(); findPdf(); } });
   COMMANDS.checkDisk = () => checkDisk();
   window.appCommand = name => {
-    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c) return false;
+    const id = NAMES[name] || name, c = COMMANDS[id]; if (!c || hiddenCommands().includes(id)) return false;
     if (S.history?.isOpen()) { if (id === "edit.undo") { S.history.undo(); return true; } if (!/^(file\.(history|closeWindow)|app\.)/.test(id)) S.history.close(); }      // a menu outside the page: the view gives way first
     c(); return true;
   };
-  window.appHas = name => (NAMES[name] || name) in COMMANDS;
+  window.appHas = name => (NAMES[name] || name) in COMMANDS && !hiddenCommands().includes(NAMES[name] || name);
   function anyDirty() { return S.tabs.some(p => { const f = S.files[p]; return f && !f.view && (p === S.cur ? S.editor.getText() !== f.saved : isDirty(f)); }); }
-  function nativeState() { return { type: "state", project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
+  function nativeState() { return { type: "state", hiddenCommands: hiddenCommands(), project: S.project.name, main: S.project.main, cur: S.cur, tabs: S.tabs.length, dirty: window.appDirty(), building: !!S.building, archive: S.mdz?.file() || null, checked: Object.keys(CHECKED).filter(id => CHECKED[id]()) }; }
   // The Mac's window has no title bar of its own: the page's bar is it. {left, right: the room its buttons take, height}; null in a full screen, where they are away.
   window.appFrame = room => {
     const style = document.documentElement.style; document.body.classList.toggle("framed", !!room);

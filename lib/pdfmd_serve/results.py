@@ -397,10 +397,11 @@ def save(studio, body):
                     shutil.rmtree(temp, ignore_errors=True)
                 else:
                     temp.unlink(missing_ok=True)
+        copied = {}
         if media is not None:
             from pdfmd_routing.office import copy_media_beside
-            copy_media_beside(result.output.parent, output.parent)
+            copy_media_beside(result.output.parent, output.parent, copied=copied)
         from . import undo
         answer = {"file": output.relative_to(studio.root).as_posix()}
-        undo.remember(studio, output, answer, result.files)
+        undo.remember(studio, output, answer, result.files, copied)
         return 200, answer
