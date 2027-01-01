@@ -212,7 +212,7 @@
     // An opened .mdz (project().mdz, or null): {file, place, protected, why, code: {state, files}, changed, outside, recovered, links}
     mdz: () => call("GET", "/api/mdz", undefined, quick()),
     allowMdz: what => call("PUT", "/api/mdz", what),                    // {editing: true}, or {code: "once" | "always", shown: code.shown}: two questions, never one. 409 `code_changed`: the code is not the one that was shown
-    saveMdz: links => call("POST", "/api/mdz", links ? { links } : {}), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links
+    saveMdz: (links, main) => call("POST", "/api/mdz", { ...(links && { links }), ...(main && { main }) }), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links; `first`: which of `candidates` opens first
     closeMdz: discard => call("DELETE", "/api/mdz", { discard: !!discard }),      // 409 `changed`: text that is not in it
     // A copy for other people: {file, with: [names], without: [names]} gives the rows of pdfmd's --share-list; the same with `keep` makes the copy, as a job like a build
     sharePlan: choice => call("POST", "/api/share/plan", choice),

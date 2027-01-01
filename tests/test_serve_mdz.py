@@ -288,6 +288,122 @@ class Saving(Served):
         self.assertFalse(self.ask("GET", "/api/mdz")["recovered"])
 
 
+class FirstFile(Served):
+    """Which file the window opens: MDZip's rules (section 5.5 of its specification), never pdfmd's ranking for folders."""
+
+    def main(self, files, name="x.mdz"):
+        self.serve(files if isinstance(files, Path) else self.pack(files, name))
+        project = self.ask("GET", "/api/project")
+        self.space.unlock()
+        return project["main"], project["mainCandidates"], project["mainWhy"]
+
+    def says(self, **more):
+        return {"spec": {"version": "1.2.2"}, "entryPoint": "index.md", **more}
+
+    def test_mdzips_own_files(self):
+        """T-002 to T-004 of the specification, in the window."""
+        fixtures = ROOT / "tests" / "fixtures" / "vendor" / "mdzip-spec" / "fixtures"
+        self.assertEqual(self.main(fixtures / "with-manifest.mdz")[0], "index.md")
+        for name, named, others in (("invalid-bad-entrypoint.mdz", "missing.md", ["index.md"]), ("invalid-missing-index.mdz", None, None)):
+            main, candidates, why = self.main(fixtures / name)
+            self.assertIsNone(main, name)
+            self.assertTrue(candidates, name)
+            self.assertIn(name, why)
+            if named:
+                self.assertIn(f"names {named} as its first file", why)
+                self.assertEqual(candidates, others)
+
+    def test_the_rules(self):
+        for files, first in (({"index.md": "a", "zebra.md": "b"}, "index.md"), ({"notes.md": "a", "README.md": "b"}, "notes.md"), ({"README.md": "a"}, "README.md"),
+                             ({"manifest.json": self.says(entryPoint="chapters/start.md"), "chapters/start.md": "a", "index.md": "b"}, "chapters/start.md"),
+                             ({"manifest.json": self.says(entryPoint="./two.markdown"), "two.markdown": "a", "index.md": "b"}, "two.markdown"),
+                             ({"a.md": "a", "b.md": "b"}, None), ({"README.md": "a", "AGENTS.md": "b"}, None)):
+            with self.subTest(files=list(files)):
+                self.assertEqual(self.main(files)[0], first)
+
+    def test_a_name_that_differs_in_case_is_missing_and_said(self):
+        main, candidates, why = self.main({"manifest.json": self.says(), "Index.md": "a", "sub/b.md": "b"})
+        self.assertEqual((main, candidates), (None, ["Index.md", "sub/b.md"]))
+        self.assertIn("(Index.md is)", why)
+
+    def test_another_programs_first_file_wins_over_pdfmds_record(self):
+        ours = {"layout": 1, "main": "report.md", "generated": {"index.md": "0" * 64}}
+        files = {"report.md": "a", "index.md": "- [a](report.md)", "other.md": "b"}
+        for entry, pdfmds, first in (("index.md", ours, "report.md"), ("report.md", ours, "report.md"), ("other.md", ours, "other.md"),
+                                     ("index.md", {**ours, "generated": {}}, "index.md"), ("index.md", {**ours, "generated": {}, "contents": "index.md"}, "report.md")):
+            with self.subTest(entry=entry, pdfmds=pdfmds):
+                self.assertEqual(self.main({**files, "manifest.json": self.says(entryPoint=entry, pdfmd=pdfmds)})[0], first)
+
+    def test_a_folder_keeps_pdfmds_own_rule(self):
+        folder = self.root / "folder"
+        folder.mkdir()
+        for number, name in enumerate(("index.md", "zebra.md")):
+            (folder / name).write_text("# x\n", encoding="utf-8")
+            os.utime(folder / name, (1_700_000_000 + number, 1_700_000_000 + number))
+        self.core = serve_core(folder)
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "zebra.md")
+
+    def test_a_choice_goes_into_the_archive(self):
+        archive = self.pack({"manifest.json": self.says(title="T", x={"y": [1]}), "index.md": "a", "b.md": "b"})
+        self.serve(archive)
+        self.assertEqual(self.ask("PUT", "/api/project", {"main": "b.md"})["main"], "b.md")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "", "chosen to read: nothing of it is unsaved")
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.ask("POST", "/api/mdz", {})
+        self.assertEqual(json.loads(self.names(archive)["manifest.json"]), {**self.says(title="T", x={"y": [1]}), "entryPoint": "b.md"})
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "")
+        self.assertEqual(self.ask("PUT", "/api/project", {"main": None})["main"], "b.md", "without the pin it is the first file all the same")
+
+    def test_the_choice_outlives_a_crash(self):
+        archive = self.pack({"index.md": "a", "b.md": "b"})
+        self.serve(archive)
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.ask("PUT", "/api/project", {"main": "b.md"})
+        self.space.unlock()
+        self.serve(archive)
+        self.assertTrue(self.space.recovered)
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "b.md")
+
+    def test_a_save_without_a_first_file_asks_for_one(self):
+        for files, gone, named in (({"a.md": "a", "b.md": "b"}, None, "does not say"), ({"manifest.json": self.says(), "index.md": "a", "b.md": "b", "c/d.md": "d"}, "index.md", "not there any more"),
+                                   ({"manifest.json": self.says(), "a.md": "a", "b.md": "b"}, None, "names index.md")):
+            with self.subTest(files=list(files), gone=gone):
+                archive = self.pack(files)
+                before = archive.read_bytes()
+                self.serve(archive)
+                self.ask("PUT", "/api/mdz", {"editing": True})
+                if gone:
+                    (self.space.folder / gone).unlink()
+                self.write("mine", "b.md")
+                asked = self.ask("POST", "/api/mdz", {}, 409)
+                self.assertEqual(asked["code"], "first")
+                self.assertIn(named, asked["error"])
+                self.assertEqual(asked["candidates"], [name for name in ("a.md", "b.md", "c/d.md") if name in files])
+                self.assertEqual(archive.read_bytes(), before)
+                for wrong in ("../x.md", "index.md", None, ["b.md"]):
+                    self.assertEqual(self.ask("POST", "/api/mdz", {"main": wrong}, 400)["code"], "main")
+                self.assertEqual(self.ask("POST", "/api/mdz", {"main": "b.md"})["changed"], "")
+                after = self.names(archive)
+                self.assertEqual((json.loads(after["manifest.json"])["entryPoint"], after["b.md"]), ("b.md", b"mine"))
+                self.assertEqual(self.ask("GET", "/api/project")["main"], "b.md")
+                self.space.close()
+
+    def test_the_page_of_contents_never_becomes_the_main_document(self):
+        import hashlib
+
+        page = b"# R\n\n- [a](parts/a.md)\n"
+        archive = self.pack({"manifest.json": self.says(pdfmd={"layout": 1, "main": "report.md", "generated": {"index.md": hashlib.sha256(page).hexdigest()}}),
+                             "index.md": page, "report.md": "---\ntitle: R\n---\n", "parts/a.md": "a"})
+        self.serve(archive)
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.write("changed", "parts/a.md")
+        self.ask("POST", "/api/mdz", {})
+        self.core.opened_main = None
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "report.md")
+        self.assertEqual(json.loads(self.names(archive)["manifest.json"])["entryPoint"], "index.md")
+
+
 class Endings(Served):
     """What closing must not do: write an archive that nobody asked for, or take away the last copy of something."""
 

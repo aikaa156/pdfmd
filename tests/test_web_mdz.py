@@ -128,6 +128,25 @@ class OpenedArchive(unittest.TestCase):
   answers = ["remove"]; assert.equal(await m.save(), true); assert.deepEqual(sent, [["POST", "remove"]]);
 });''')
 
+    def test_a_save_without_a_first_file_asks_which_one(self):
+        self.run_js(r'''run(async () => {
+  const m = make({changed: "text"}), save = api.saveMdz;
+  api.saveMdz = async (links, main) => { if (!main) throw refusal(409, "first", "report.mdz does not say which of its files is the first", {candidates: ["a.md", "b/c.md"]}); sent.push(main); return save(links); };
+  assert.equal(await m.save(), false, "closed without an answer: nothing is saved"); assert.match(asked[0][1][0], /does not say which/); assert.deepEqual(asked[0][1][1].children.map(c => c.value), ["a.md", "b/c.md"]);
+  assert.equal(m.dirty(), true); assert.equal(m.bar(), null); assert.deepEqual(allowed, []);
+  const create = document.createElement; document.createElement = tag => Object.assign(create(tag), tag === "select" ? {value: "b/c.md"} : {});
+  answers = ["save"]; assert.equal(await m.save(), true); document.createElement = create; assert.equal(sent[0], "b/c.md"); assert.deepEqual(allowed, ["first"], "the window asks for the project again");
+});''')
+
+    def test_the_window_says_why_no_file_is_open_and_offers_the_texts(self):
+        self.run_js(r'''run(async () => {
+  const tree = [{name: "a.md", kind: "markdown"}, {name: "b.md", kind: "markdown"}], why = document.querySelector("#mainWhy"), box = document.querySelector("#projectTie");
+  S.project = {name: "report", main: null, mainWhy: "report.mdz does not say which of its files is the first", mainCandidates: ["a.md", "b.md"], tree, mdz: state({})}; S.cur = null;
+  showProjectStart(); assert.equal(box.hidden, false); assert.equal(why.hidden, false); assert.equal(why.textContent, "report.mdz does not say which of its files is the first.");
+  S.cur = "b.md"; showProjectStart(); assert.equal(box.hidden, true, "a file that the person opened can be read");
+  S.project = {...S.project, mdz: null}; S.cur = null; showProjectStart(); assert.equal(why.hidden, true, "a folder is as it was"); assert.equal(box.hidden, false);
+});''')
+
     def test_a_save_that_failed_stays_on_the_line(self):
         self.run_js(r'''run(async () => {
   const m = make({changed: "text"}), save = api.saveMdz;

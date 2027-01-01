@@ -720,7 +720,7 @@ def write_mdz(
         archive_entries[main_arc] = (override_main_bytes, archive_entries[main_arc][1])
     needs_toc = not skip_toc and needs_contents(source, parts)
     generated: dict[str, str] = {}
-    entry_point = main_arc
+    entry_point, contents = main_arc, None
 
     if needs_toc:
         chosen_arc, page, made = contents_page(source, parts, base, meta, prefixed, {arc: held[0] for arc, held in archive_entries.items()}, passed_over,
@@ -728,7 +728,7 @@ def write_mdz(
         archive_entries[chosen_arc] = (page, DEFAULT_ZIP_TIME if made else archive_entries.get(chosen_arc, (b"", DEFAULT_ZIP_TIME))[1])
         if made:
             generated[chosen_arc] = hashlib.sha256(page).hexdigest()
-        entry_point = chosen_arc
+        entry_point = contents = chosen_arc
 
     # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/
     above_entries = _collect_above(base, source, metadata_files)
@@ -795,6 +795,8 @@ def write_mdz(
         "generated": generated,
         "pdfmdVersion": core.PDFMD_VERSION,
     }
+    if contents:
+        pdfmd_block["contents"] = contents      # also when the person changed the page, which `generated` does not name then
     if fonts:
         pdfmd_block["fonts"] = fonts
     if bundled_packages:
@@ -840,7 +842,7 @@ def write_mdz(
     if isinstance(existing_manifest, dict):
         manifest_data = merge_manifest(existing_manifest, updates)
         # Replace freshly computed collections inside pdfmd rather than keeping stale deleted entries.
-        for key in ("generated", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix"):
+        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix"):
             if key in pdfmd_block:
                 manifest_data["pdfmd"][key] = pdfmd_block[key]
             else:

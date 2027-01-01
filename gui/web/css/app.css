@@ -268,6 +268,7 @@ body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg)
 #live #title-block-header h1 { border: 0; }
 #live #title-block-header p { margin: .25em 0; }
 .project-start:not([hidden]) { flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 8px; padding: 16px; background: var(--ed-bg); color: var(--ed-fg); text-align: center; }
+#mainWhy { flex: 0 0 100%; }
 .project-start:not([hidden]) ~ #noFile, .project-start:not([hidden]) ~ #editor, body[data-file=off] #editor, body[data-file=off] #find { display: none; }
 body[data-file=off] #status > :not(.grow, #stUpdate, #stBuild, #stCore) { visibility: hidden; }
 #stUpdate { display: inline-flex; align-items: center; gap: 4px; } #stUpdate[hidden] { display: none; } #stUpdate a { color: var(--accent); }

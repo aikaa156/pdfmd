@@ -1,5 +1,5 @@
 // An opened .mdz (pdfmd --serve FILE.mdz): the line over the window, and when the archive is written. It draws nothing itself: app.js shows `bar()`.
-//   start({ state (project().mdz), api, ask(title, body, [[word, label]]), toast(text), draw(), allowed("editing" | "code"), saveTexts() (true: every
+//   start({ state (project().mdz), api, ask(title, body, [[word, label]]), toast(text), draw(), allowed("editing" | "code" | "first"), saveTexts() (true: every
 //   open text is in the folder), files(list) (the body of the question about code) })
 // Two permissions, asked for apart: to edit, and to run the code that came in the file. The server keeps both; this only asks. A text that is saved by itself
 // goes into the working folder; the .mdz is written by Save and by closing alone.
@@ -49,20 +49,28 @@ window.AppMdz = { start(o) {
     if (!await o.saveTexts()) return false;
     await refresh();
     if (!now.changed && !now.gone && !note?.failed) { o.toast(now.outside ? "There is nothing to save" : "Saved " + now.file); return true; }
-    for (let links; ;) {
+    for (let links, main; ;) {
       const turn = written;
       try {
-        const r = await order(o.api.saveMdz(links));
+        const r = await order(o.api.saveMdz(links, main));
         note = r.conflict ? { copy: r.saved, of: r.conflict } : null; looked = true;
         take(turn === written ? r : { ...r, changed: "text" });
+        if (main) o.allowed("first");
         if (!r.conflict) o.toast("Saved " + r.saved);
         return true;
       } catch (e) {
+        if (e.code === "first" && !main) { if (main = await which(e)) continue; return false; }
         if (e.code !== "links" || links) { note = { failed: sorry(e) }; o.draw(); return false; }
         links = await o.ask(`${now.file} holds links to other files`, `Not every program follows them, and some refuse such a file: ${e.answer.links.join(", ")}. A text file made of a link holds only the path it leads to.`, KEEP);
         if (!links) return false;
       }
     }
+  }
+  // No file would be the first: none was named, or the one that was is gone. The person says which, and that goes into the file.
+  async function which(e) {
+    const pick = document.createElement("select"); pick.replaceChildren(...e.answer.candidates.map(f => Object.assign(document.createElement("option"), { value: f, textContent: f })));
+    pick.setAttribute("aria-label", "The file that opens first");
+    return await o.ask("Which file opens first?", [e.message.replace(/\.$/, "") + ". Other programs need to know it too. ", pick], [["save", "Save"]]) ? pick.value : "";
   }
   // What the server says of the archive now. An answer that was under way while a text was written says nothing about that text, nor one from before a save.
   async function refresh() {

@@ -1011,6 +1011,8 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 
 - The first file: `entryPoint` of `manifest.json`; else `index.md` at the top; else the only Markdown file there, with
   README, AGENTS, LICENSE, CHANGELOG and CONTRIBUTING set aside; else pdfmd lists them and stops. `--entry NAME` names one.
+  In an archive that pdfmd wrote the main document it recorded comes first, unless another program has named another
+  `entryPoint` since. Colophon goes by the same rules.
 - From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
   mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
 - The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
@@ -6806,6 +6808,9 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
 - A saved file stays in the folder. `POST /api/mdz` writes the archive: `saved` is its name, and `conflict` the name of the one that
   another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
   `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
+- `main` in `GET /api/project` is the file that the archive opens first. Where it names none, or one that is not in it, `main` is null, `mainWhy` says
+  why and `mainCandidates` are its Markdown files. `PUT /api/project {"main": NAME}` chooses another Markdown file, and the next save writes it as
+  `entryPoint`. A save that would leave the archive without a first file answers 409 `first` with the `candidates`: send `{"main": NAME}`.
 - `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left, by their records) or `"text"`. `DELETE /api/mdz` closes it, saves mere
   results by itself and refuses, unless `{"discard": true}`, to lose text (409 `changed`) or the folder of an archive that was moved or
   deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.

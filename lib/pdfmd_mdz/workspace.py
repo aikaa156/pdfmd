@@ -21,11 +21,12 @@ from pdfmd_base import core
 
 from . import FOREIGN, HELD, allow_only, allowed_in
 from .container import BLOCK, MdzError, read, read_file
-from .manifest import NAME, Manifest, parse
+from .manifest import MARKDOWN, NAME, Manifest, parse
 from .named import FRONT, NOTHING, named_code, names_in
 from .route import BESIDE, entry_of, limits, runs_by_itself, texinputs_with_dir, unpack_build_layout
 from .save import OpenRecord, SaveResult, changes, close_editing, load_record, open_for_editing, record_path_for, release, save_back
 from .trust import CodeItem, archive_digest, code_digest, code_item, inspect_code, is_foreign, may_edit, record_editing, remember_trust, trusted_bytes
+from .writer import is_working_file
 
 STATE = "workspace.json"
 LOCK = "lock"
@@ -76,6 +77,7 @@ class Workspace:
         self.why = why                      # why it is foreign: the system's mark, or "not-saved-here"
         self._code = code                   # "own" | "held" | "once" | "always"
         self.recovered = recovered          # left by a program that ended without closing it
+        self.chosen: str | None = None      # the main document that the person chose; the next save makes a Markdown file of them the archive's first
         self._digests: dict[Path, tuple] = {}
         self._written: dict[Path, tuple] = {}
         self._named: dict[tuple, tuple] = {}
@@ -87,6 +89,30 @@ class Workspace:
     @property
     def name(self) -> str:
         return self.archive.stem
+
+    # ---- the first file -----------------------------------------------------------------------------------------------------
+
+    def first(self) -> tuple[str | None, str, list[str]]:
+        """The file that the archive opens first, by the rules of MDZip and never by pdfmd's ranking for folders, and why; without one the Markdown files to choose from."""
+        entry, name, named = self.record.entry, self.archive.name, self.record.entry_named
+        if entry and (self.folder / entry).is_file():
+            return entry, f"the first file of {name}", []
+        texts = sorted((path.relative_to(self.folder).as_posix() for path in self.folder.rglob("*") if path.suffix.lower() in MARKDOWN and path.is_file() and not path.is_symlink()
+                        and not is_working_file(path.name) and ".backups" not in path.parts), key=lambda text: (text.count("/"), text.casefold()))
+        if named:
+            near = next((text for text in texts if text.casefold() == named.casefold()), None)
+            return None, f"{name} names {named} as its first file, which is not in it" + (f" ({near} is)" if near else ""), texts
+        return None, f"{entry}, the first file of {name}, is not there any more" if entry and entry not in self.record.not_unpacked else \
+            f"{name} does not say which of its files is the first", texts
+
+    def choose(self, name: str | None) -> None:
+        self.chosen = name
+        self._keep()
+
+    def _new_first(self) -> str | None:
+        """The choice that is not in the archive yet. Only a Markdown file can be its first; any other document is the main one as long as the window is open."""
+        name = self.chosen
+        return name if name and name != self.record.entry and name.lower().endswith(MARKDOWN) and (self.folder / name).is_file() else None
 
     # ---- what may be done --------------------------------------------------------------------------------------------------
 
@@ -200,7 +226,7 @@ class Workspace:
         """What a save would write: "" nothing, "results" only what builds left (a PDF of a document, the history, backups), "text" more than that.
         Nothing builds in a protected folder, so whatever changed there is another program's work."""
         found = changes(self.record, self._digest, self._made)
-        return "text" if found and self.protected else found
+        return "text" if found and self.protected or not self.protected and self._new_first() else found
 
     def gone(self) -> bool:
         """Whether this folder may be the last copy: the archive was moved, renamed or deleted. A protected one was never the person's to keep."""
@@ -233,7 +259,7 @@ class Workspace:
             raise MdzError("ERR_PROTECTED", "the archive is open to read only")
         items = self.code() if self._code == "always" else []
         self.record.code_trusted = self._code == "always" and not self._waiting(items)      # a save remembers no code that waits for an answer
-        result = save_back(self.record, symlink_policy=links)
+        result = save_back(self.record, symlink_policy=links, first=self._new_first())
         if self.record.code_trusted and self.record.foreign:
             self._remember({item.sha256 for item in items})
         self.recovered = False
@@ -256,7 +282,7 @@ class Workspace:
         return kept
 
     def _keep(self) -> None:
-        state = {"folder": self.folder.relative_to(self.root).as_posix(), "archive": str(self.archive), "protected": self.protected, "code": self._code, "why": self.why}
+        state = {"folder": self.folder.relative_to(self.root).as_posix(), "archive": str(self.archive), "protected": self.protected, "code": self._code, "why": self.why, "chosen": self.chosen}
         core.atomic_write_text(self.root / STATE, json.dumps(state, indent=2, ensure_ascii=False) + "\n", newline="\n")
 
 
@@ -317,8 +343,10 @@ def _load(root: Path) -> Workspace | None:
     lock = _lock(root)
     if lock is None:
         raise InUse(record.archive_path)
-    return Workspace(root, folder, record, lock, protected=state.get("protected") is not False, code=code if not record.foreign or code != "own" else "held",
+    made = Workspace(root, folder, record, lock, protected=state.get("protected") is not False, code=code if not record.foreign or code != "own" else "held",
                      why=str(state.get("why") or ""), recovered=True)
+    made.chosen = state["chosen"] if isinstance(state.get("chosen"), str) else None
+    return made
 
 
 def _roots(place: Path) -> list[Path]:

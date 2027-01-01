@@ -182,14 +182,16 @@ final class MdzArchive {
     private static func stem(_ name: String) -> String { let u = name.utf8; return u.lastIndex(of: 46).map { String(decoding: u[..<$0], as: UTF8.self) } ?? name }
     private static func withoutDot(_ name: String) -> String { name.utf8.starts(with: "./".utf8) ? String(decoding: Array(name.utf8.dropFirst(2)), as: UTF8.self) : name }
 
-    /// The file that pdfmd opens when it is asked for none: the main file of an archive that pdfmd wrote, the manifest's entry, else by the specification's rules.
+    /// The file that pdfmd opens when it is asked for none: the main file of an archive that pdfmd wrote, as long as the entry is that file or a page that pdfmd made for it, else the
+    /// manifest's entry, which another program has chosen since, else by the specification's rules.
     func first() throws -> Entry {
         var entry: String?
         if let file = files["manifest.json"] {
             let read = try contents(file, most: Self.mostManifest)
             guard read.whole else { throw MdzProblem("ERR_LIMIT_EXCEEDED", "its manifest.json is too long") }
             let manifest = try Self.manifest(read.data); entry = manifest.entry
-            if let main = manifest.main, let hit = files[Self.withoutDot(main)], !hit.name.utf8.starts(with: "pdfmd/".utf8), hit.name != "pdfmd" { return hit }
+            if let main = manifest.main, let hit = files[Self.withoutDot(main)], !hit.name.utf8.starts(with: "pdfmd/".utf8), hit.name != "pdfmd",
+               entry.map({ manifest.made.contains(Array($0.utf8)) || files[$0]?.name == hit.name }) ?? true { return hit }
         }
         if let entry {
             guard let hit = files[entry] else { throw MdzProblem("ERR_ENTRYPOINT_MISSING", "its manifest.json names \(Self.short(entry)) as the first file, which is not there") }
@@ -204,7 +206,7 @@ final class MdzArchive {
     }
 
     /// The fields of `manifest.json` that decide (`parse()` in manifest.py); a wrong one refuses the archive there and here.
-    private static func manifest(_ data: Data) throws -> (entry: String?, main: String?) {
+    private static func manifest(_ data: Data) throws -> (entry: String?, main: String?, made: Set<[UInt8]>) {
         func wrong(_ why: String, _ code: String = "ERR_MANIFEST_INVALID") -> MdzProblem { MdzProblem(code, "its manifest.json \(why)") }
         var raw = [UInt8](data)
         if raw.starts(with: [0xEF, 0xBB, 0xBF]) { raw.removeFirst(3) }
@@ -231,8 +233,13 @@ final class MdzArchive {
             if let why = problem(plain) ?? (isMarkdown(plain) ? nil : "it names no Markdown file") { throw wrong("names \(short(e)) as the first file, which cannot be: \(why)", "ERR_ENTRYPOINT_INVALID") }
             entry = plain
         }
-        if case .object(let ours) = fields["pdfmd"], case .text(let m) = ours["main"] { main = m }
-        return (entry, main)
+        var made: Set<[UInt8]> = []          // the pages that pdfmd made for the archive, by bytes as Python compares them: the page of contents and the others
+        if case .object(let ours) = fields["pdfmd"] {
+            if case .text(let m) = ours["main"] { main = m }
+            if case .names(let pages) = ours["generated"] { made = pages }
+            if case .text(let page) = ours["contents"] { made.insert(Array(page.utf8)) }
+        }
+        return (entry, main, made)
     }
 
     // ---- pictures ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -267,10 +274,10 @@ final class MdzArchive {
 }
 
 /// JSON as Python reads it, for the fields that decide: macOS's own reader takes a comma too many and the first of two equal names, where pdfmd refuses the one and takes the second of the
-/// other, and a preview that shows another file than pdfmd opens would mislead. Only the names that count are kept, so a manifest of 16 MB costs no memory.
+/// other, and a preview that shows another file than pdfmd opens would mislead. Only the names that count are kept, and of `generated` no more than its names, so a manifest of 16 MB costs no more memory.
 private struct ManifestReader {
-    enum Value { case object([String: Value]), text(String), other }
-    private static let kept: Set = ["spec", "version", "mode", "entryPoint", "pdfmd", "main"]
+    enum Value { case object([String: Value]), names(Set<[UInt8]>), text(String), other }
+    private static let kept: Set = ["spec", "version", "mode", "entryPoint", "pdfmd", "main", "contents", "generated"]
     private let b: [UInt8]; private var i = 0
     init(_ bytes: [UInt8]) { b = bytes }
 
@@ -279,18 +286,19 @@ private struct ManifestReader {
     private mutating func space() { while i < b.count, [32, 9, 10, 13].contains(b[i]) { i += 1 } }
     private mutating func take(_ c: UInt8) -> Bool { space(); guard i < b.count, b[i] == c else { return false }; i += 1; return true }
 
-    private mutating func value(_ depth: Int) -> Value? {
+    /// `listed`: of an object here only the names of its fields are wanted.
+    private mutating func value(_ depth: Int, listed: Bool = false) -> Value? {
         space(); guard i < b.count, depth < MdzArchive.mostDepth else { return nil }
         switch b[i] {
         case UInt8(ascii: "\""): return string().map { .text($0) }
         case UInt8(ascii: "{"):
-            i += 1; var fields: [String: Value] = [:]
-            if take(UInt8(ascii: "}")) { return .object([:]) }
+            i += 1; var fields: [String: Value] = [:], names: Set<[UInt8]> = []
+            if take(UInt8(ascii: "}")) { return listed ? .names([]) : .object([:]) }
             repeat {
-                space(); guard i < b.count, b[i] == UInt8(ascii: "\""), let name = string(), take(UInt8(ascii: ":")), let v = value(depth + 1) else { return nil }
-                if depth < 2, Self.kept.contains(name) { fields[name] = v }
+                space(); guard i < b.count, b[i] == UInt8(ascii: "\""), let name = string(), take(UInt8(ascii: ":")), let v = value(depth + 1, listed: depth == 1 && name == "generated") else { return nil }
+                if listed { names.insert(Array(name.utf8)) } else if depth < 2, Self.kept.contains(name) { fields[name] = v }
             } while take(UInt8(ascii: ","))
-            return take(UInt8(ascii: "}")) ? .object(fields) : nil
+            return take(UInt8(ascii: "}")) ? (listed ? .names(names) : .object(fields)) : nil
         case UInt8(ascii: "["):
             i += 1; if take(UInt8(ascii: "]")) { return .other }
             repeat { guard value(depth + 1) != nil else { return nil } } while take(UInt8(ascii: ","))

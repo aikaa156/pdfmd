@@ -250,7 +250,9 @@
     $("#noFile").hidden = !!S.cur || !S.project.tree.length;
     $("#projectEmpty").hidden = S.project.tree.length !== 0;
     const candidates = S.single || S.project.main ? [] : (S.project.mainCandidates || []);
-    $("#projectTie").hidden = !candidates.length;
+    const why = $("#mainWhy"), archive = S.project.mdz;
+    $("#projectTie").hidden = !candidates.length || !!archive && !!S.cur;          // an .mdz whose first file is missing can still be read: its chooser waits for a window without a file
+    why.hidden = !archive; why.textContent = archive ? S.project.mainWhy + "." : "";
     $("#mainCandidates").replaceChildren(...candidates.map(path => el("option", {value: path, textContent: path})));
   }
   async function chooseMain() {
@@ -488,7 +490,7 @@
         el("div", { className: "codeFiles" }, list.map(f => el("details", {}, el("summary", {}, f.path), el("pre", {}, f.preview))))),
       allowed: async what => {
         S.editor.setReadOnly?.(S.mdz.readOnly());
-        if (what === "code") { S.project = await api.project().catch(() => S.project); renderSide(); }          // files that a program runs by itself are in the folder only now
+        if (what !== "editing") { S.project = await api.project().catch(() => S.project); renderSide(); }          // files that a program runs by itself are in the folder only now; or the save named another first file
         refreshAll(); S.editor.focus?.();
       } }) : null;
     S.editor?.setReadOnly?.(!!S.mdz?.readOnly()); showArchive();

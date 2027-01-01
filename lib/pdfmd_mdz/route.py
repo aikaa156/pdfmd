@@ -101,7 +101,8 @@ def _filtered_archive(found: Archive, skip: set[str], *, skip_sidecar_dirs: bool
 
 
 def entry_of(found: Archive, manifest: Manifest, asked: str | None) -> str:
-    """The first file, `pdfmd.main` for a pdfmd-written archive, or the one that --entry names (any file of the archive)."""
+    """The first file, `pdfmd.main` for a pdfmd-written archive, or the one that --entry names (any file of the archive). `entryPoint` of pdfmd's own archives is
+    the main document or its page of contents; where it names any other file, another program has chosen that one since, and it counts."""
     if asked:
         name = asked.replace("\\", "/")
         entry = found.find(name[2:] if name.startswith("./") else name)
@@ -109,11 +110,14 @@ def entry_of(found: Archive, manifest: Manifest, asked: str | None) -> str:
             raise MdzError("ERR_ENTRYPOINT_MISSING", f"--entry {asked}: no such file in it", markdown_files(found))
         return entry
     if manifest.ours:
-        main = manifest.data.get("pdfmd", {}).get("main")
+        own = manifest.data["pdfmd"]
+        main, pages = own.get("main"), own.get("generated")
         if isinstance(main, str) and main.strip():
             plain = main[2:] if main.startswith("./") else main
             hit = found.find(plain)
-            if hit is not None and not is_sidecar(hit):
+            named = manifest.entry
+            ours = named is None or named == own.get("contents") or isinstance(pages, dict) and named in pages or found.find(named) == hit
+            if hit is not None and not is_sidecar(hit) and ours:
                 return hit
     return first_file(found, manifest)
 

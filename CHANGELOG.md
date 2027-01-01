@@ -1,5 +1,45 @@
 # Changelog — pdfmd.py
 
+## v3.36.151 — 2027-01-01 — Colophon 0.7.52
+
+Pre-edit state: commit `31d6c064`.
+
+**Colophon opens the file that an `.mdz` names as its first.**
+
+Colophon's window took pdfmd's rule for folders (the newest Markdown file at the top) for
+an opened `.mdz` too and never asked the manifest: MDZip's own `with-manifest.mdz` names
+`index.md` and opened `README.md`, an `entryPoint` in a folder was not found, and where it
+names a missing file another one opened without a word. Now the archive's first file
+opens, by the rules that `pdfmd x.mdz` has had since 3.36.0. Where there is none, no file
+is opened: the window says why (it names a file that is not in it, or none at all) and
+offers the Markdown files. A folder is as it was.
+
+The file that a person chooses as the main one goes into the `.mdz` as its `entryPoint`
+with the next Save, and counts as a change until then; before, the choice was lost when
+the file was closed. A Markdown file only: a pinned LaTeX or Typst document stays the main
+one while the window is open.
+
+A text can be saved again when the archive does not say which file is first, or when that
+file was deleted: Save asks which one opens first (`POST /api/mdz` answers 409 `first`
+with `candidates`, and takes `main`). Before, such a file could not be saved at all. A
+save never changes the first file by itself: where the manifest names none and a new file
+would take its place, the save names the old one.
+
+In an archive that pdfmd wrote, the main document that it recorded came before
+`entryPoint`, also when another program had changed `entryPoint` since. It counts now only
+while `entryPoint` is that document or its page of contents. The page of contents is
+recorded as `pdfmd.contents`, so that one which the person has edited is still known as
+that page. The preview at the space bar on a Mac (`gui/mac/Sources/Preview/MdzArchive.swift`)
+chooses by the same rule.
+
+Tests: tests/test_serve_mdz.py (`FirstFile`, with MDZip's T-002 to T-004 through the
+server), tests/test_mdz_save.py (`FirstFileTests`), tests/test_web_mdz.py (the question
+and the chooser, under node) and tests/test_preview.py (five new cases in
+tests/fixtures/mdz-first-cases.json), on Linux. Not built: the Swift of the Mac's preview,
+which `--smoke-preview --cases tests/fixtures/mdz-first-cases.json` holds to the same
+cases. Not verified by hand: the window itself in a
+browser, on the Mac and on Windows.
+
 ## v3.36.150b — 2027-01-01 — Colophon 0.7.51
 
 Pre-edit state: commit `77bc7d53`.

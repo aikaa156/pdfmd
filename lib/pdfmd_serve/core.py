@@ -571,6 +571,9 @@ class Core:
         return main, why, names
 
     def _ranked(self) -> tuple[str | None, str, list[str]]:
+        if self.archive is not None:                            # the archive says which file is its first: pdfmd's rule is for folders
+            first, why, names = self.archive.first()
+            return self._project_name(self.root / first) if first else None, why, names
         main, why, *tie = self.pick_main(self.root)
         return self._project_name(main), why, list(dict.fromkeys(n for path in (tie[0] if tie else []) if (n := self._project_name(path)) is not None))
 
@@ -608,6 +611,8 @@ class Core:
         return 200, {"open": names, "front": front}
 
     def _pinned(self) -> str | None:
+        if self.archive is not None:
+            return self.archive.chosen
         file = self._pin_file()
         if file is None:
             return self.session_pin
@@ -618,6 +623,9 @@ class Core:
         return kept.get("main") if isinstance(kept, dict) and kept.get("folder") == str(self.root) and isinstance(kept.get("main"), str) else None
 
     def _pin(self, name: str | None) -> None:
+        if self.archive is not None:
+            self.archive.choose(name)
+            return
         file, self.session_pin = self._pin_file(), name
         if file is None:
             return
