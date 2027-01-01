@@ -1,6 +1,6 @@
 # A bare address in a template field stays text
 
-Commit: pending.
+Commit: `4e8593c3`.
 
 The Markdown reader made a link of a bare address even when it was the
 whole value of a front matter field. A LaTeX template that supplied its
