@@ -25,7 +25,7 @@ OFFICE = ROOT / "lib" / "pdfmd_office" / "office.lua"
 # What a filter calls to reach a file by its name.
 REACHES = re.compile(r"\b(?:io\.open|io\.lines|os\.rename|os\.remove|dofile)\b")
 # Loaded by a filter with `dofile`, in its Lua state: the filter has the repair already.
-MODULES = {"chem_client.lua", "csl_spacing.lua", "files.lua", "indent_length.lua", "table_measure.lua", "typst_path.lua"}
+MODULES = {"chem_client.lua", "csl_spacing.lua", "files.lua", "held_tex.lua", "indent_length.lua", "table_measure.lua", "typst_path.lua"}
 
 WINDOWS = r"""if not PDFMD_TEST_WINDOWS then PDFMD_TEST_WINDOWS = true
   package.config = "\\" .. package.config:sub(2)

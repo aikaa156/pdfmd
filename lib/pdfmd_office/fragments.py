@@ -201,7 +201,10 @@ def render(items: list[dict], preamble: str, labels_aux: Path | None, work: Path
         folder = work / f"group-{counter[0]}"
         folder.mkdir(parents=True, exist_ok=True)
         tex = folder / "fragments.tex"
-        tex.write_text(document(preamble, group, labels_aux), encoding="utf-8")
+        labels = None
+        if labels_aux is not None:          # beside the .tex: in a build of somebody else's .mdz TeX reads nothing by its path from another folder
+            labels = Path(shutil.copyfile(labels_aux, folder / labels_aux.name))
+        tex.write_text(document(preamble, group, labels), encoding="utf-8")
         pdf = folder / "fragments.pdf"      # the engine writes it beside the .tex
         ok, reason = compile_tex(tex, pdf)
         pages = page_count(pdf) if ok and pdf.is_file() else 0

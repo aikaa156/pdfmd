@@ -98,8 +98,8 @@ def with_graphics_path(option: list[str], engine: str, preambles, pandoc_cwd: Pa
 
 
 def kit_search_folders(document: Path | None) -> list[str]:
-    """The TeX search path entries of the kits chosen for ``document``: each kit's folder and its package's folder
-    and, `//` recursive, the folders its `carry:` names (a logo found by its bare name). The kit's whole folder is not searched
+    """The TeX search path entries of the kits chosen for ``document``: each kit's folder, its package's folder, the folders its `resources:`
+    names (a library that the kit's `\\input` line loads) and, `//` recursive, the folders its `carry:` names (a logo found by its bare name). The kit's whole folder is not searched
     recursively: it may hold a repository's worth of data. They come after the default path, so an installed copy is the same file
     or stays where it was."""
     if document is None or core.yaml is None:
@@ -108,6 +108,7 @@ def kit_search_folders(document: Path | None) -> list[str]:
     for item in core.active_kits(document, None, None):
         found.append(str(item.kit.folder))
         found.append(str(item.package_folder))
+        found += map(str, item.kit.resources)
         found += [f"{item.kit.folder / entry.rstrip('/')}//" for entry in item.kit.carry
                   if (item.kit.folder / entry.rstrip("/")).is_dir()]
     return list(dict.fromkeys(found))
@@ -352,7 +353,7 @@ def frontmatter_pdfmd_options(md_path: Path, *, text: str | None = None) -> dict
         return {}
     from pdfmd_config.limits import project_options
 
-    data = project_options(md_path, data)
+    data = project_options(md_path, core.own_files_only(data))
     return project_options(md_path, core.load_package("pdfmd_args.options").from_mapping(data, md_path))
 
 
@@ -1007,7 +1008,7 @@ def document_header_includes(text: str) -> str | None:
             except core.yaml.YAMLError:
                 data = None
             if isinstance(data, dict):
-                value = data.get("header-includes")
+                value = core.own_files_only(data).get("header-includes")
                 if isinstance(value, list):
                     lines_out = [raw_latex_only(str(item)).strip() for item in value if item is not None]
                     return "\n".join(line for line in lines_out if line).strip() or None

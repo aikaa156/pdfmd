@@ -167,7 +167,7 @@ class Permissions(WorkspaceBase):
                 made = self.opened(archive)
                 made.enter()
                 self.assertEqual(made.code_state(), "held")
-                self.assertEqual([item.path for item in made.code()], ["pdfmd/tex/b.lua", "pdfmd/used/a.lua"])
+                self.assertEqual([(item.kind, item.path) for item in made.code()], [("lua", "pdfmd/tex/b.lua"), ("lua", "pdfmd/used/a.lua"), ("latex", "pdfmd/tex/mine.sty")])
                 for path in (made.root / "used" / "a.lua", made.root / "tex" / "b.lua", made.folder / "report.md"):
                     self.assertTrue(holds(path), path)
                 made.allow_editing()

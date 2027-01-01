@@ -620,8 +620,8 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
         from pdfmd_routing.outside import take_in
 
         args.path = [take_in(path, verbose=args.verbose) for path in args.path]     # after it the run is one on the cleaned copy
-    elif args.entry or args.mdz_lenient:
-        raise UsageError("--entry and --mdz-lenient go with an .mdz: pdfmd project.mdz --entry NAME.md")
+    elif args.entry or args.mdz_lenient or args.mdz_kits:
+        raise UsageError("--entry, --mdz-lenient and --mdz-kits go with an .mdz: pdfmd project.mdz --entry NAME.md")
     if (args.share_with or args.share_without or args.share_whole or args.share_keep) and args.share is None and not args.share_list:
         raise UsageError("--share-with, --share-without, --share-whole and --share-keep require --share or --share-list")
     if args.share_whole and args.share_keep:
@@ -722,7 +722,10 @@ def _run_main(tools, document_tools, argv, excerpts) -> None:
     if args.setup is not None:
         if profile:
             emit("result", "profile-active", f"Profile: {profile} ({profile_origin})")
-        raise SystemExit(0 if core.setup_command(args.setup) else 1)
+        late = [str(word) for word in args.path or [] if "=" in str(word)]
+        if late:                                       # read as a file's name by now, which may have changed it
+            raise UsageError(f"{late[0]}: KEY=VALUE goes straight after --setup (or its FOLDER), before other options")
+        raise SystemExit(0 if core.setup_command(args.setup, args.setup_words, args.dry_run) else 1)
     if args.install is not None:
         if args.dry_run:
             from pdfmd_install.catalogue import table

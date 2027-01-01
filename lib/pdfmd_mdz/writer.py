@@ -29,8 +29,9 @@ from pdfmd_log import emit
 
 from . import SUFFIX
 from .container import MdzError, open_zip, read, read_file
+from .kits import UNPACKED, outside_kits
 from .manifest import MARKDOWN, NAME, dump, first_file, merge_manifest, parse
-from .route import limits
+from .route import is_sidecar, limits, title_from_text
 
 SPEC_VERSION = "1.2.2"
 SKIP_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
@@ -43,6 +44,9 @@ STORED_SUFFIXES = frozenset({
 DOC_SUFFIXES = (".md", ".markdown", ".tex", ".typ", ".qmd")
 HEADING_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
 DEFAULT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+HOMEPAGE = "https://github.com/aliperdehan/pdfmd"
 
 
 def link_target_of(link: Path) -> str:
@@ -96,8 +100,59 @@ def is_working_file(name: str) -> bool:
     return _WORKING.fullmatch(name) is not None
 
 
+def producer() -> dict:
+    """What a new manifest says of the program that wrote it [5.3, 14.1]."""
+    return {"application": {"name": "pdfmd", "version": core.PDFMD_VERSION, "url": HOMEPAGE}}
+
+
+def title_of(text: str, name: str) -> str | None:
+    """A title for a text that names none: its first heading, else the file's name. None for an empty one."""
+    from pdfmd_check.lint import mask_code
+
+    front = core.LEADING_FRONT_MATTER_RE.match(text)
+    body = text[front.end():] if front else text
+    if not body.strip():
+        return None
+    visible, _ = mask_code(re.sub(r"(?s)<!--.*?-->", lambda found: re.sub(r"[^\n]", " ", found[0]), body))
+    found = re.search(r"(?m)^ {0,3}#{1,6}[ \t]+(\S.*?)[ \t]*$|^(?![ \t]*(?:[-+*>|:#]|\d+[.)][ \t]))[ \t]*(\S[^\n]*)\n(?:=+|-+)[ \t]*$", visible)
+    if found:
+        heading = body[slice(*found.span(1 if found[1] else 2))]
+        heading = re.sub(r"[ \t]+#+$|[ \t]*\{[^{}]*\}$", "", re.sub(r"[ \t]*\{[^{}]*\}$", "", heading))
+        heading = re.sub(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", heading)
+        heading = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", re.sub(r"(?<![\\\w])([*_`~]{1,3})(\S(?:.*?\S)?)\1(?!\w)", r"\2", heading)).strip()
+        if heading:
+            return heading
+    return Path(name).stem
+
+
+def project_walk(base: Path):
+    """`os.walk` of a project for packing, without what programs leave behind. A folder that is a link is walked as the folder that it leads to, unless it leads back to one
+    that it lies in."""
+    for folder, dirnames, filenames in os.walk(base, followlinks=True):
+        folder_path, kept = Path(folder), []
+        for dirname in sorted(dirnames):
+            full = folder_path / dirname
+            if dirname in SKIP_DIRS or is_working_file(dirname):
+                continue
+            if full.is_symlink():
+                if not full.exists():
+                    emit("warning", "mdz-dead-link", f"WARN  {core.display_path(full)}: symlink target {link_target_of(full)!r} cannot be read; skipped", file=sys.stderr, source=full)
+                    continue
+                target, above = full.resolve(), folder_path
+                chain = [above.resolve()]
+                while above != base:
+                    above = above.parent
+                    chain.append(above.resolve())
+                if any(_is_relative_to(place, target) for place in chain):
+                    emit("warning", "mdz-link-loop", f"WARN  {core.display_path(full)}: this folder is a link to one that it lies in; left out of the .mdz", file=sys.stderr, source=full)
+                    continue
+            kept.append(dirname)
+        dirnames[:] = kept
+        yield folder_path, kept, sorted(filenames)
+
+
 def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | None, dict[str, bytes]]:
-    """Existing manifest dict (from `base/manifest.json` or existing `output`), plus any TOC bytes from `output`."""
+    """Existing manifest dict (from `base/manifest.json`, the archive that ``base`` was unpacked from, or existing `output`), plus any TOC bytes from `output`."""
     archived_files: dict[str, bytes] = {}
     disk_manifest = base / NAME
     if disk_manifest.is_file():
@@ -106,6 +161,9 @@ def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | Non
             return parsed.data, archived_files
         except (MdzError, OSError):
             pass
+    opened = opened_manifest(base)
+    if opened is not None:
+        return opened, archived_files
     if output is not None and output.is_file():
         try:
             with open_zip(output) as zf:
@@ -120,6 +178,26 @@ def _load_existing_manifest(base: Path, output: Path | None) -> tuple[dict | Non
         except (MdzError, OSError, zipfile.BadZipFile):
             pass
     return None, archived_files
+
+
+def opened_manifest(base: Path) -> dict | None:
+    """What manifest.json says of the archive that is unpacked in ``base``, for a run (`route`) or in Colophon (`save`): it is kept beside the folder, not in it."""
+    from .save import preserved_path_for
+
+    for folder in (base, *base.parents):
+        try:
+            if (kept := manifest_beside(folder)).is_file():
+                return parse(kept.read_bytes()).data
+            if (kept := preserved_path_for(folder)).is_file():
+                with open_zip(kept) as held:
+                    return parse(held.read(NAME)).data if NAME in held.namelist() else None
+        except (MdzError, OSError, zipfile.BadZipFile):
+            return None
+    return None
+
+
+def manifest_beside(folder: Path) -> Path:
+    return folder.parent / f".{folder.name}.mdz-manifest.json"
 
 
 def _recorded_pages(manifest: dict | None) -> dict:
@@ -328,11 +406,16 @@ def _collect_external_used(
     bib_paths: list[str] = []
     csl_path: str | None = None
     ref_doc_path: str | None = None
+    decided: set[str] = set()
 
     for kind, raw, origin in candidates:
+        if kind in decided:
+            continue
         hit = resolve_path(kind, raw, origin)
         if hit is None:
             continue
+        if kind != "bibliography":
+            decided.add(kind)           # a style that is not written here, as one that comes with its kit, gives no place to a weaker one
         if hit in resolved_to_archive:
             arc_path = resolved_to_archive[hit]
         else:
@@ -349,9 +432,9 @@ def _collect_external_used(
         if kind == "bibliography":
             if arc_path not in bib_paths:
                 bib_paths.append(arc_path)
-        elif kind == "csl" and csl_path is None:
+        elif kind == "csl":
             csl_path = arc_path
-        elif kind == "referenceDoc" and ref_doc_path is None:
+        else:
             ref_doc_path = arc_path
 
     pandoc_block: dict = {}
@@ -496,6 +579,11 @@ def _collect_tex_packages(
     return entries, package_names
 
 
+def levels_up(files: list[Path], base: Path) -> int:
+    """How many folders above ``base`` the one lies that holds all ``files`` too; 0: none of the two above does, or there are no files."""
+    return next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in files)), 0) if files else 0
+
+
 def _find_sibling_files(
     source: Path,
     parts: list[Path],
@@ -542,7 +630,7 @@ def _find_sibling_files(
                 seen.add(candidate)
     if not siblings:
         return [], 0
-    up = next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
+    up = levels_up(siblings, base)
     if not up:
         return [], 0
     return siblings, up
@@ -574,13 +662,14 @@ def write_mdz(
     skip_used=None,
     transform_entry=None,
     tex_entries_override: tuple[dict[str, bytes], list[str]] | None = None,
+    kits_override: tuple[dict[str, bytes], dict[str, dict]] | None = None,
     skip_toc: bool = False,
     override_main_bytes: bytes | None = None,
     skip_parts_files: bool = False,
     taken: dict[Path, bytes] | None = None,
 ) -> Path:
     """Write the project containing ``source`` into ``output`` atomically and verify it. ``taken`` is filled with the bytes of each file as they were read,
-    before a transformation."""
+    before a transformation. ``kits_override``: the files of the kits that go in and what the manifest says of them; else only those that an opened archive brought."""
     source = Path(os.path.abspath(source))
     if not source.is_file():
         raise UsageError(f"{source}: no such file")
@@ -616,10 +705,7 @@ def write_mdz(
     siblings, _up = _find_sibling_files(source, parts, base, output, metadata_files, no_auto, pandoc_options)
     if skip_sibling is not None and siblings:
         siblings = [sib for sib in siblings if not skip_sibling(sib)]
-    up = (
-        next((count for count in (1, 2) if count <= len(base.parents) and all(_is_relative_to(item, base.parents[count - 1]) for item in siblings)), 0)
-        if siblings else 0
-    )
+    up = levels_up(siblings, base)
     archive_root = base.parents[up - 1] if up else base
     root_prefix = base.relative_to(archive_root).as_posix() if up else ""
     skipped_part_paths = {Path(os.path.abspath(p)) for p in parts} if skip_parts_files and parts else set()
@@ -633,23 +719,8 @@ def write_mdz(
     symlinks: dict[str, str] = {}
     archive_paths_by_resolved: dict[Path, str] = {}
 
-    for folder, dirnames, filenames in os.walk(base, followlinks=False):
-        folder_path = Path(folder)
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            if dirname in SKIP_DIRS or is_working_file(dirname):
-                continue
-            dir_full = folder_path / dirname
-            if dir_full.is_symlink() and not dir_full.exists():
-                target = link_target_of(dir_full)
-                emit("warning", "mdz-dead-link", f"WARN  {core.display_path(dir_full)}: symlink target {target!r} cannot be read; skipped",
-                     file=sys.stderr, source=dir_full)
-                continue
-            if not dir_full.is_symlink():
-                kept_dirs.append(dirname)
-        dirnames[:] = kept_dirs
-
-        for filename in sorted(filenames):
+    for folder_path, _folders, filenames in project_walk(base):
+        for filename in filenames:
             if filename.casefold() in SKIP_NAMES or is_working_file(filename):
                 continue
             if filename.lower().endswith(pdfmd_attach.BUNDLE_SKIP_SUFFIXES):
@@ -720,7 +791,7 @@ def write_mdz(
         archive_entries[main_arc] = (override_main_bytes, archive_entries[main_arc][1])
     needs_toc = not skip_toc and needs_contents(source, parts)
     generated: dict[str, str] = {}
-    entry_point = main_arc
+    entry_point, contents = main_arc, None
 
     if needs_toc:
         chosen_arc, page, made = contents_page(source, parts, base, meta, prefixed, {arc: held[0] for arc, held in archive_entries.items()}, passed_over,
@@ -728,9 +799,9 @@ def write_mdz(
         archive_entries[chosen_arc] = (page, DEFAULT_ZIP_TIME if made else archive_entries.get(chosen_arc, (b"", DEFAULT_ZIP_TIME))[1])
         if made:
             generated[chosen_arc] = hashlib.sha256(page).hexdigest()
-        entry_point = chosen_arc
+        entry_point = contents = chosen_arc
 
-    # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/
+    # Sidecar: pdfmd/above/, pdfmd/used/, pdfmd/tex/, pdfmd/kits/
     above_entries = _collect_above(base, source, metadata_files)
     for arc_path, payload in above_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
@@ -751,6 +822,13 @@ def write_mdz(
     for arc_path, payload in tex_entries.items():
         archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
 
+    if kits_override is None:
+        brought = [kit for kit in outside_kits(source, base, metadata_files, no_auto) if kit.brought] if os.environ.get(UNPACKED) else []
+        kits_override = {name: raw for kit in brought for name, raw in kit.entries({}).items()}, {kit.name: kit.told() for kit in brought}
+    kit_entries, packed_kits = kits_override
+    for arc_path, payload in kit_entries.items():
+        archive_entries[arc_path] = (payload, DEFAULT_ZIP_TIME)
+
     if transform_entry is not None:
         transformed: dict[str, tuple[bytes, tuple[int, int, int, int, int, int]]] = {}
         for arc_path, (payload, ztime) in archive_entries.items():
@@ -758,6 +836,14 @@ def write_mdz(
             if updated is not None:
                 transformed[arc_path] = (updated, ztime)
         archive_entries = transformed
+
+    for arc_path, (payload, _when) in sorted(archive_entries.items()):
+        if arc_path.lower().endswith(MARKDOWN) and not is_sidecar(arc_path):
+            try:
+                payload.decode("utf-8")
+            except UnicodeDecodeError:
+                emit("warning", "mdz-not-utf8", f"WARN  {core.display_path(output)}: {arc_path} is not UTF-8 text, which every Markdown file of an .mdz has to be. Other programs may show it wrongly: "
+                     "save it as UTF-8", file=sys.stderr, source=output)
 
     # Other top-level document candidates in base
     excluded_docs = {main_arc}
@@ -795,12 +881,16 @@ def write_mdz(
         "generated": generated,
         "pdfmdVersion": core.PDFMD_VERSION,
     }
+    if contents:
+        pdfmd_block["contents"] = contents      # also when the person changed the page, which `generated` does not name then
     if fonts:
         pdfmd_block["fonts"] = fonts
     if bundled_packages:
         pdfmd_block["packages"] = bundled_packages
     if kits:
         pdfmd_block["kits"] = kits
+    if packed_kits:
+        pdfmd_block["packedKits"] = packed_kits
     if symlinks:
         pdfmd_block["symlinks"] = symlinks
     if used_meta:
@@ -812,6 +902,7 @@ def write_mdz(
         "spec": {"version": SPEC_VERSION},
         "mode": existing_manifest.get("mode", "document") if isinstance(existing_manifest, dict) and existing_manifest.get("mode") in ("document", "project") else "document",
         "entryPoint": entry_point,
+        "producer": producer(),
         "pdfmd": pdfmd_block,
     }
     if isinstance(meta.get("title"), str) and meta["title"].strip():
@@ -837,10 +928,20 @@ def write_mdz(
     if pandoc_block:
         updates["pandoc"] = pandoc_block
 
+    earlier = {key: value for key, value in existing_manifest.items() if key != "producer"} if isinstance(existing_manifest, dict) else {}
+    if title_from_text(earlier):
+        del earlier["title"]
+    if "title" not in updates and not earlier.get("title") and main_arc.lower().endswith(MARKDOWN) and main_arc in archive_entries:
+        if title := title_of(archive_entries[main_arc][0].decode("utf-8-sig", errors="replace"), main_arc):
+            updates["title"] = pdfmd_block["title"] = title         # said twice, for `title_from_text()`
+
     if isinstance(existing_manifest, dict):
-        manifest_data = merge_manifest(existing_manifest, updates)
+        manifest_data = merge_manifest(earlier, updates)
+        cover = manifest_data.get("cover")
+        if isinstance(cover, str) and cover.removeprefix("./") not in archive_entries:
+            del manifest_data["cover"]          # its file does not go into this copy
         # Replace freshly computed collections inside pdfmd rather than keeping stale deleted entries.
-        for key in ("generated", "symlinks", "documents", "used", "packages", "fonts", "kits", "rootPrefix"):
+        for key in ("generated", "contents", "symlinks", "documents", "used", "packages", "fonts", "kits", "packedKits", "rootPrefix", "title"):
             if key in pdfmd_block:
                 manifest_data["pdfmd"][key] = pdfmd_block[key]
             else:

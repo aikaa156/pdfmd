@@ -182,6 +182,7 @@
         remove.disabled = true;
         try {
           await api.dropOutside(outside.get(file).id);
+          desktop?.("forget", { upload: outside.get(file).id });
           outside.delete(file);
           showFiles(files.filter(path => path !== file));
         } catch (e) { status.textContent = e.message; remove.disabled = false; }
@@ -343,13 +344,87 @@
       if (receipts.length) await api.undoExports(receipts).catch(() => {});
       await run(f, true, only);
     }
+    // The editor owns the last result. Leaving this view discards the DOM, never its receipt.
+    const beside = ctx.beside;
+    function showBeside() {
+      const { last } = beside.state;
+      status.hidden = true;
+      if (!last) {
+        pages.replaceChildren(el("div", "cvPrompt", el("strong", "", w.pickTitle), el("span", "dim", w.pickOne)));
+        return;
+      }
+      const page = card(last.path, last);
+      const row = el("div", "cvMade", link(last.path), el("span", "", w.beside));
+      if (last.undo) row.append(button("cvAction", w.undo, async () => {
+        if (running || beside.occupied(last.path)) return;
+        running = true;
+        try {
+          const { moved, left } = await api.undoExports([last.undo]);
+          if (moved.includes(last.path)) {
+            delete beside.state.last;
+            pages.classList.remove("cvStale");
+            showBeside();
+            await ctx.refresh();
+          } else {
+            status.hidden = false;
+            status.textContent = w.reasons[left[0]?.why] || w.left;
+          }
+        } catch (e) { status.hidden = false; status.textContent = e.message; }
+        finally { running = false; }
+      }));
+      row.append(button("cvAction cvAgain", w.again, () => run(last.format)));
+      page.children[1].replaceWith(row);
+      pages.replaceChildren(page);
+      tab.changed();
+    }
+    tab.changed = () => {
+      const last = beside.state.last;
+      if (!last || running) return;
+      const changed = last.text !== beside.text();
+      pages.classList.toggle("cvStale", changed);
+      const row = pages.querySelector(".cvMade");
+      if (!row) return;
+      row.querySelector("span").textContent = changed ? w.changedText : w.beside;
+      row.querySelectorAll("button.cvAction").forEach(b => { b.hidden = changed !== b.classList.contains("cvAgain"); });
+    };
+    async function besideText(f) {
+      const { state } = beside, before = beside.text();
+      status.hidden = false;
+      const answer = await convert({ file: source, format: f.id, keep: false });
+      if (!answer.ok) throw Error(answer.summary || answer.message || w.failed);
+      const result = answer.result;
+      try {
+        const save = async (output, token = "") => {
+          if (beside.occupied(output)) return { code: "exists" };
+          try {
+            const receipt = await api.saveResult(result.id, output, token);
+            return { ok: true, outputs: [receipt.file], again: receipt.again, undo: receipt.undo };
+          } catch (e) {
+            if (e.code === "exists" || e.code === "output_is_source") return { code: e.code };
+            throw e;
+          }
+        };
+        const old = state.last;
+        let saved;
+        if (old?.format.id === f.id && old.again) {
+          const same = await save(old.path, old.again);
+          if (same.ok) saved = { ...same, path: old.path };
+        }
+        if (!saved) saved = await make(source, f, ({ output }) => save(output));
+        state.last = { ...saved, format: f, text: before };
+        await ctx.refresh();
+        if (tab.isConnected) { remember(f); showBeside(); }
+      } finally { release(result); }
+    }
     async function run(f, linked = false, only = null) {
       if (running || building) return;
+      if (beside && f.id === "pdf") return beside.pdf();
       running = true;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       status.replaceChildren(w.running);
       bar.inert = true; chooseFiles.hidden = true;
       try {
+        if (beside) return await besideText(f);
         if (files.length > 1 || outside.has(source)) { await runMany(f, null, linked, only); return; }
         const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
@@ -360,7 +435,10 @@
         showWriter(f, result.engine);
         offerLinked(result.linked || [], () => include(f));
       } catch (e) { status.replaceChildren(e.message); }
-      finally { running = false; bar.inert = false; chooseFiles.hidden = false; }
+      finally {
+        running = false; bar.inert = false; chooseFiles.hidden = false;
+        if (beside) tab.changed();
+      }
     }
     const title = f => w.titles[f.id] || f.title.replace(/ \(\.[^)]+\)$/, "");
     let cancelHold;
@@ -566,6 +644,11 @@
       tab.inert = true;
       try {
         const entries = await input;
+        if (entries.length && entries.every(({ path }) => /\.pdf$/i.test(path))) {
+          pdfTable();
+          await table.add(entries.map(e => e.file));
+          return;
+        }
         const documents = entries.filter(({ path }) => archive(path) || choices(ctx.formats, path).length);
         const pictures = entries.filter(({ path }) => picture(path));
         // A folder brings much that nobody chose; only what was given by itself is named.
@@ -607,7 +690,12 @@
       } catch (e) { sayRefused([], [e.message]); }
       finally { tab.inert = false; }
     }
-    picker.onchange = () => { take(Array.from(picker.files, file => ({ file, path: file.name }))); picker.value = ""; };
+    function importFiles(data) {
+      if (host?.convertSelection && data.files.length && !Array.from(data.items || []).some(i => i.webkitGetAsEntry?.()?.isDirectory))
+        host.convertSelection(Array.from(data.files));
+      else take(data.items ? dropped(data) : Array.from(data.files, file => ({ file, path: file.name })));
+    }
+    picker.onchange = () => { importFiles(picker); picker.value = ""; };
     const chooseFiles = button("cvAction", w.projectFiles, pickFiles);
     const all = button("cvAction", w.all, () => { chosen.clear(); anchor = null; selection(); });
     const stop = button("cvAction", w.stop, () => {
@@ -616,11 +704,120 @@
       stop.textContent = w.stopping;
     });
     const head = el("div", "cvHead", status, undo, all, browse, picker, chooseFiles, stop);
+    const host = window.__colophonHost, desktop = host?.desktop;
+    const saves = el("div", "cvSaves");
+    let latest = [];
+    function clearSaved() {
+      for (const saved of latest) desktop("release", { key: saved.key });
+      if (pages.classList.contains("cvPair")) {
+        pages.classList.remove("cvPair");
+        pages.classList.add("cvMany");
+        paint(source, 0);
+        pages.replaceChildren(items.get(source));
+      }
+      latest = [];
+      saves.replaceChildren();
+      head.classList.remove("cvHasSaved");
+    }
+    function savedName(saved) {
+      return /\.(md|markdown|txt|pdf)$/i.test(saved.name)
+        ? button("cvName", saved.name, () => desktop("open", { key: saved.key })) : saved.name;
+    }
+    function showPair(saved) {
+      const item = items.get(source);
+      const thumbnail = item.querySelector(".cvPaper");
+      const original = card(source);
+      // Reuse the rendered result, including any canvas, without a second fetch.
+      const placeholder = thumbnail.cloneNode(false);
+      placeholder.onclick = thumbnail.onclick;
+      thumbnail.replaceWith(placeholder);
+      thumbnail.disabled = true;
+      thumbnail.removeAttribute("aria-pressed");
+      thumbnail.setAttribute("aria-label", saved.name);
+      original.firstChild.replaceChildren(el("span", "dim", ending(source).toUpperCase()));
+      if (!word(source)) api.outsideSample(outside.get(source).id).then(({ text }) => {
+        if (text && original.isConnected) original.firstChild.replaceChildren(sourcePage(text, ctx));
+      }).catch(() => {}); // The file kind stays if the upload is gone.
+      original.firstChild.after(el("span", "cvCaption", display(source)));
+      const output = el("div", "cvPage", thumbnail, el("span", "cvCaption", savedName(saved)), el("small", ""));
+      pages.classList.remove("cvMany");
+      pages.classList.add("cvPair");
+      pages.replaceChildren(original, output);
+      const omissions = item.querySelector(".cvOmitted");
+      if (omissions) output.lastChild.append(omissions);
+    }
+    function savedLine(list, summary) {
+      const last = list.at(-1);
+      if (!last) return;
+      latest = list;
+      const show = button("cvAction cvShow", w.showFolder, () => desktop("show", { key: last.key }));
+      const back = button("cvAction cvDesktopUndo", w.undo, async () => {
+        if (running || building) return;
+        back.disabled = running = true;
+        let moved = 0;
+        try {
+          for (const { key } of list) if ((await desktop("undo", { key })).moved) moved++;
+          status.textContent = w.undone.replace("{n}", moved) + (moved < list.length ? " · " + w.keptChanges : "");
+          clearSaved();
+        } finally { running = false; }
+      });
+      const label = savedName(last);
+      if (files.length === 1) showPair(last);
+      const where = last.mode === "beside" && !last.fallback ? w.savedBeside : w.savedIn;
+      status.replaceChildren(list.length > 1 || summary.failed || summary.remaining ? status.textContent + " · " : "✓ ",
+        label, " " + where.replace("{folder}", last.folder));
+      if (list.some(r => r.fallback)) status.append(" · " + w.usedDownloads);
+      status.title = status.textContent;
+      head.classList.add("cvHasSaved");
+      saves.replaceChildren(show, back);
+    }
+    if (desktop && !beside) {
+      const menu = el("div", "cvDestinations");
+      menu.hidden = true;
+      function close() { menu.hidden = true; target.setAttribute("aria-expanded", "false"); }
+      const target = button("cvAction cvDestination", w.saveTo + " ⌄", async () => {
+        if (!menu.hidden) return close();
+        const choice = await desktop("mode");
+        menu.replaceChildren(...Object.entries(w.destinations).map(([mode, title]) => {
+          const item = button("", title, async () => {
+            close(); target.focus();
+            if ((await desktop("mode", { mode })).failed) status.textContent = w.cannotSave;
+          });
+          item.setAttribute("aria-pressed", choice.mode === mode);
+          if (mode === "folder" && choice.folder) item.title = choice.folder;
+          return item;
+        }));
+        menu.hidden = false;
+        target.setAttribute("aria-expanded", "true");
+        menu.querySelector("[aria-pressed=true]")?.focus();
+      });
+      close();
+      const box = el("div", "cvSaveTo", target, menu);
+      box.onkeydown = e => { if (e.key === "Escape") { close(); target.focus(); } };
+      box.onfocusout = e => { if (!box.contains(e.relatedTarget)) close(); };
+      head.append(saves, box);
+    }
     const filesView = button("", w.files, () => leave());
     const formatsView = button("", w.formats, () => enter());
     const mapView = button("", w.map, showMap);
     mapView.setAttribute("aria-pressed", false);
-    const views = el("div", "cvViews", filesView, formatsView, mapView);
+    let table;
+    const pdfView = button("", w.trays.view, pdfTable);
+    pdfView.title = w.trays.hint;
+    pdfView.setAttribute("aria-pressed", false);
+    function pdfTable() {
+      if (running || building || tab.classList.contains("ptActive")) return;
+      leave();
+      if (!table) { table = AppTrays.panel(ctx, el, button); tab.append(table); }
+      tab.classList.remove("cvAlone");
+      tab.classList.add("ptActive");
+      const destination = head.querySelector(".cvSaveTo");
+      if (destination) table.querySelector(".ptHead").append(destination);
+      filesView.setAttribute("aria-pressed", false);
+      pdfView.setAttribute("aria-pressed", true);
+      views.hidden = false;
+    }
+    const views = el("div", "cvViews", filesView, formatsView, mapView, pdfView);
     filesView.setAttribute("aria-pressed", true);
     formatsView.setAttribute("aria-pressed", false);
     head.insertBefore(views, undo);
@@ -676,6 +873,14 @@
       active = waiting = null;
     }
     function leave() {
+      if (tab.classList.contains("ptActive")) {
+        tab.classList.remove("ptActive");
+        const destination = table.querySelector(".cvSaveTo");
+        if (destination) head.append(destination);
+        if (ctx.alone && !files.length) tab.classList.add("cvAlone");
+        pdfView.setAttribute("aria-pressed", false);
+        filesView.setAttribute("aria-pressed", true);
+      }
       if (running || !catalogue) return;
       closeCatalogue();
     }
@@ -785,6 +990,7 @@
       chooseFiles.hidden = false; all.hidden = !chosen.size;
     }
     function enter(initial) {
+      if (tab.classList.contains("ptActive")) leave();
       if (catalogue?.classList.contains("cvMap")) leave();
       if (running || catalogue || !files.length) return;
       cancelHold?.();
@@ -1045,6 +1251,7 @@
     }
 
     function showFiles(paths, selectedFiles = []) {
+      clearSaved();
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
       for (const [file, answer] of results) {
@@ -1054,10 +1261,12 @@
       }
       files = paths;
       if (!files.length) {
-        source = null; views.hidden = all.hidden = true;
+        source = null; views.hidden = false; all.hidden = true;
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();
         return tab.choose("", ctx.tree());
       }
+      tab.classList.remove("cvAlone");
+      formatsView.disabled = mapView.disabled = false;
       source = paths[0]; selected = null; anchor = null;
       items.clear(); chosen.clear();
       for (const file of selectedFiles) chosen.add(file);
@@ -1098,7 +1307,19 @@
       let done = 0, kept = null;
       sayPlaces();
       try {
-        const build = request => first && request.file === paths[0] ? first : convert({ ...request, run });
+        const saved = [];
+        let failedSave = false;
+        clearSaved();
+        const build = async request => {
+          const answer = await (first && request.file === paths[0] ? first : convert({ ...request, run }));
+          const info = outside.get(request.file);
+          if (desktop && info && answer.ok && answer.result) {
+            const receipt = await desktop("save", { upload: info.id, result: answer.result.id, run });
+            if (receipt.key) saved.push(receipt);
+            if (receipt.failed) failedSave = true;
+          }
+          return answer;
+        };
         const summary = await batch(paths, f, build, () => stopping, (file, result) => {
           const item = items.get(file);
           item.classList.toggle("cvWorking", !result);
@@ -1120,6 +1341,8 @@
         status.textContent = parts.filter(Boolean).join(" · ");
         showWriter(f, results.get(paths[0])?.engine);
         offerUndo(ids);
+        savedLine(saved, summary);
+        if (failedSave) status.append(" · " + w.cannotSave);
         sayPlaces(kept, run);
         offerLinked(names, () => {
           receipts = without.map(([, id]) => id).filter(Boolean);       // the others keep their results
@@ -1137,23 +1360,26 @@
     };
     tab.ondrop = e => {
       if (e.dataTransfer.types.includes("Files")) {
-        e.preventDefault(); take(dropped(e.dataTransfer)); return;
+        e.preventDefault(); importFiles(e.dataTransfer); return;
       }
       if (!dragged || running || e.dataTransfer.getData("application/x-colophon-project") !== dragged) return;
       e.preventDefault();
       if (!files.includes(dragged)) showFiles([...files, dragged]);
       dragged = null;
     };
-    views.hidden = true;
+    views.hidden = false;
     tab.pausePreview = () => {
       cancelHold?.();
       if (waiting || building) leave();
     };
     tab.dispose = () => {
+      table?.dispose();
+
+      clearSaved();
       for (const answer of results.values()) release(answer.result);
       routeObserver?.disconnect(); stopping = true; cancelHold?.(); clearPreview(); observer?.disconnect(); tab.remove();
     };
-    const restored = api.outside().then(answer => {
+    const restored = beside ? Promise.resolve() : api.outside().then(answer => {
       if (answer.files?.length) {
         const held = answer.files.map(register);
         showFiles([...new Set([...files, ...held])], held);
@@ -1161,25 +1387,97 @@
     }).catch(e => { status.textContent = e.message; });
     // Files of the right-click menu may come at any moment. A list that is being converted, saved or looked at is not drawn anew under it.
     let arriving = Promise.resolve();
+    tab.takeDrop = async input => { await restored; await take(input); };
     tab.acceptOutside = ids => arriving = arriving.then(() => takeIn(ids)).catch(e => { status.textContent = e.message; });
     async function takeIn(ids) {
       await restored;
       while ((running || building) && tab.isConnected) await new Promise(done => setTimeout(done, 100));
+      if (ids.length && ids.every(i => i.upload)) {
+        pdfTable();
+        await table.add(ids);
+        return;
+      }
       const answer = await api.outside();
       const added = answer.files.filter(item => ids.includes(item.id)).map(register);
       if (added.length) showFiles([...new Set([...files, ...added])], added);
     }
     tab.choose = (path, tree) => {
       if (running) return;
+      if (beside) {
+        files = [source = path];
+        formats = choices(ctx.formats, path);
+        selected = beside.state.last?.format.id;
+        tab.ondragover = tab.ondrop = null;
+        showBeside(); draw();
+        return;
+      }
       if (choices(ctx.formats, path).length) return showFiles([path, ...outside.keys()], outside.size ? [path] : []);
       if (source) return;
+      if (ctx.alone) {
+        tab.classList.add("cvAlone");
+        views.hidden = false;
+        formatsView.disabled = mapView.disabled = true;
+        status.replaceChildren();
+        pages.classList.remove("cvMany");
+        pages.replaceChildren(el("div", "cvEmpty", el("strong", "", w.empty), el("span", "", w.kinds),
+          button("cvAction", w.chooseFiles, () => picker.click())));
+        const samples = ["pdf", "md", "txt", "html"].map(id => ctx.formats.find(f => f.id === id)).filter(Boolean);
+        bar.replaceChildren(...samples.map(f => {
+          const icon = new Image();
+          icon.alt = ""; icon.src = "convert/" + f.id + ".svg";
+          return el("div", "cvFormat", icon, title(f));
+        }), el("div", "cvFormat", el("span", "cvGrid", ...Array.from({ length: 9 }, () => el("i", ""))), w.more));
+        return;
+      }
       status.replaceChildren(w.pick);
       pages.replaceChildren(el("div", "cvPick", ...tree.filter(n => choices(ctx.formats, n.name).length)
         .map(n => button("cvName", n.name, () => showFiles([n.name, ...outside.keys()])))));
     };
     return tab;
   }
-  const api = { panel, binary, choices, common, row, make, draggable, batch, targets };
+  // Capture before the editor can insert a file as text. Convert has more specific
+  // targets of its own, including missing pictures and whole directories.
+  function drops(words, receive) {
+    const hint = document.createElement("div");
+    hint.className = "fileDropHint";
+    hint.hidden = true;
+    hint.setAttribute("role", "status");
+    const clear = () => { hint.hidden = true; };
+    const over = e => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (e.target.closest?.(".convertTab:not(#convertView)")) return clear();
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = "copy";
+      const items = Array.from(e.dataTransfer.items).filter(item => item.kind === "file");
+      const pdf = items.length === 1 && items[0].type === "application/pdf";
+      const label = pdf ? words.dropPdf : items.length > 1 ? words.dropMany : words.drop;
+      if (hint.textContent !== label) hint.textContent = label;
+      hint.classList.toggle("pdf", pdf);
+      if (hint.hidden) {
+        const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom || 0;
+        hint.style.setProperty("--drop-top", Math.ceil(top) + "px");
+      }
+      if (!hint.isConnected) document.body.append(hint);
+      hint.hidden = false;
+    };
+    window.addEventListener("dragenter", over, true);
+    window.addEventListener("dragover", over, true);
+    window.addEventListener("dragleave", e => { if (!e.relatedTarget) clear(); }, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    window.addEventListener("drop", e => {
+      clear();
+      const data = e.dataTransfer;
+      if (!data?.types.includes("Files") || e.target.closest?.(".convertTab:not(#convertView)")) return;
+      e.preventDefault(); e.stopPropagation();
+      const files = Array.from(data.files);
+      if (files.length && window.__colophonHost?.dropFiles && !Array.from(data.items).some(i => i.webkitGetAsEntry?.()?.isDirectory))
+        window.__colophonHost.dropFiles(files);
+      else if (receive) receive(dropped(data));
+    }, true);
+  }
+  const readerTable = ctx => AppTrays.panel({ ...ctx, reader: true }, el, button);
+  const api = { drops, panel, readerTable, binary, choices, common, row, make, draggable, batch, targets };
   if (typeof module !== "undefined") module.exports = api;
   else root.AppConvert = api;
 })(globalThis);

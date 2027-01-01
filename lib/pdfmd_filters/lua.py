@@ -136,8 +136,12 @@ def check_lua_filters(md_path: Path, filters: list[Path], strict: bool, *, role:
             filters = [path for path in filters if path not in outside]
         held = [path for path in filters if holds(path)]
         if held:
+            from pdfmd_mdz.kits import kit_of
+
+            kits = sorted({kit for path in held if (kit := kit_of(path)) is not None})
+            effect = f". It belongs to the kit {', '.join(kits)}, so tables and other parts may look different without it" if kits else ""
             emit("warning", "mdz-code-held", f"WARN  {core.display_path(md_path)}: the Lua {role} {', '.join(path.name for path in held)} came in the .mdz "
-                 "and was not run: it can run any command. Read it first (--unpack), then add --trust-embedded",
+                 f"and was not run: it can run any command{effect}. Read it first (--unpack), then add --trust-embedded",
                  file=sys.stderr, source=md_path, degraded="code-not-run")
             filters = [path for path in filters if path not in held]
     known, folders = known_lua(), trusted_lua_folders()

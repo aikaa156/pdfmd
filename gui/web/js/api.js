@@ -119,6 +119,8 @@
     { key: "tableAskCells", kind: "number", default: "10000", tab: "Editor", help: "Insert Table asks before it puts in more cells than this (0 = never)" },
     { key: "fileIcons", kind: "choice", choices: ["colour", "plain", "page", "simple"], default: "colour", tab: "Editor", help: "the icons of the file list: colour = a mark for each type of file, in the colour of its group (color.fileText and so on); plain = the same marks in grey; page = the mark on a small sheet; simple = a sheet for most files" },
     { key: "convertLayout", kind: "choice", choices: ["names", "cards"], default: "names", tab: "Editor", help: "show the formats in Convert as names or cards" },
+    { key: "pdfCropPixels", kind: "number", default: "1024", tab: "PDF", help: "long edge in pixels for detecting white margins, up to the page size at 72 dpi" },
+    { key: "pdfFoldAfter", kind: "number", default: "12", tab: "PDF", help: "fold longer PDF trays after this many pages (0 shows all pages)" },
     { key: "convertMost", kind: "number", default: "2", tab: "Editor", help: "how many frequently used formats follow the stars in Convert (0 hides them)" },
     { key: "tabNameMin", kind: "number", default: "10", tab: "Editor", help: "when the tabs do not fit, the long names of those behind are cut, down to about this many characters, before the row is scrolled (0 = names are never cut); the tab in front keeps its whole name" },
     { key: "tellUpdates", kind: "flag", default: "1", tab: "Editor", help: "1 = the status bar says when GitHub has a page for a newer version, with a link to it; after an answer it is not asked again for a day, nothing is installed (0 = never asked)" },
@@ -209,8 +211,9 @@
     keepTabs: (open, front) => call("PUT", "/api/tabs", { open, front }),
     // An opened .mdz (project().mdz, or null): {file, place, protected, why, code: {state, files}, changed, outside, recovered, links}
     mdz: () => call("GET", "/api/mdz", undefined, quick()),
+    linkMdz: (from, to) => call("GET", "/api/link?" + new URLSearchParams({ from, to })),       // where a link of the text `from` leads in the archive: {path, place}, or {path: null, why}
     allowMdz: what => call("PUT", "/api/mdz", what),                    // {editing: true}, or {code: "once" | "always", shown: code.shown}: two questions, never one. 409 `code_changed`: the code is not the one that was shown
-    saveMdz: links => call("POST", "/api/mdz", links ? { links } : {}), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links
+    saveMdz: (links, main) => call("POST", "/api/mdz", { ...(links && { links }), ...(main && { main }) }), // {saved, conflict}: not limited in time, a big project takes a while. 409 `links`: what to do with its symbolic links; `first`: which of `candidates` opens first
     closeMdz: discard => call("DELETE", "/api/mdz", { discard: !!discard }),      // 409 `changed`: text that is not in it
     // A copy for other people: {file, with: [names], without: [names]} gives the rows of pdfmd's --share-list; the same with `keep` makes the copy, as a job like a build
     sharePlan: choice => call("POST", "/api/share/plan", choice),
@@ -301,7 +304,7 @@
     project: () => later(F.project),                                   // GET /project
     lastTabs: () => later({ open: [], front: null }), keepTabs: () => later({}), dropUnsaved: () => later({}),      // the demo opens as it is
     webPicture: () => Promise.reject(new Error("pdfmd fetches them, and it does not run here")),
-    mdz: () => later(null), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
+    mdz: () => later(null), linkMdz: () => later({ path: null, why: "" }), allowMdz: () => later(null), saveMdz: () => later(null), closeMdz: () => later(null),       // /api/mdz: the demo is a folder
     sharePlan: c => later({ name: "report.mdz", source: "report.md", folder: "", total_bytes: 48200, excluded_used: [], warnings: [], code: [], rows: [{ name: "pictures", kind: "pictures", choice: "all", options: ["all", "used", "none"], size_bytes: 41000, files: ["images/setup.png"] },
       { name: "images", kind: "folder", choice: c.without.includes("images") ? "out" : "in", options: ["in", "out"], size_bytes: 41000, files: ["images/setup.png"], left_out: c.without.includes("images") ? ["images/setup.png"] : [], always: [] },
       { name: "./", kind: "folder", choice: "in", options: ["in", "out"], size_bytes: 7200, files: ["report.md"], left_out: [], always: ["report.md"] }] }),
@@ -394,17 +397,29 @@
       if (!response.ok) throw new Error(answer.error || response.statusText);
       return answer;
     },
-    takeOutside: async (file, name = file.name, id = "") => {
-      const query = new URLSearchParams(id ? { name, id } : { name });
+    takeOutside: async (file, name = file.name, id = "", copy = false) => {
+      const query = new URLSearchParams(copy ? { name, copy: "1" } : id ? { name, id } : { name });
       const response = await fetch("/api/outside?" + query, { method: "POST", credentials: "same-origin", body: file });
       const answer = await response.json();
       if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, code: answer.code, answer });
       return answer;
     },
+    trays: body => call("POST", "/api/pdf-trays", body),
+    traySource: id => "/api/outside?tray=" + encodeURIComponent(id),
+    trayDownload: id => "/api/result?id=" + encodeURIComponent(id),
+    takeTray: async file => {
+      const response = await fetch("/api/outside?tray=1&name=" + encodeURIComponent(file.name), {
+        method: "POST", credentials: "same-origin", body: file
+      });
+      const answer = await response.json();
+      if (!response.ok) throw Error(answer.error);
+      return answer;
+    },
     outside: () => call("GET", "/api/outside"),
+    outsideSample: id => call("GET", "/api/outside?sample=" + encodeURIComponent(id)),
     dropOutside: id => call("DELETE", "/api/outside?id=" + encodeURIComponent(id)),
     undoExports: ids => call("POST", "/api/undo", { ids }),
-    saveResult: (id, output) => call("POST", "/api/result", { id, output }),
+    saveResult: (id, output, again) => call("POST", "/api/result", { id, output, again }),
     keepResults: n => call("PUT", "/api/result", { keep: n }),         // how many conversions keep their downloads, also in the person's own setup
     discardResult: id => call("DELETE", "/api/result?id=" + encodeURIComponent(id)),
     rawUrl: async p => (await probe) ? "/api/raw?path=" + encodeURIComponent(p) : null,   // GET /api/raw: a picture or a PDF of the project, as it is (null: the demo has none)

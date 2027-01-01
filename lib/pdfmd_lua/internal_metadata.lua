@@ -61,6 +61,7 @@ local protected = {
 local public = {
   ["pdfmd-options"] = true, ["pdfmd-title"] = true, ["pdfmd-assembled"] = true,
   ["pdfmd-partial"] = true, ["pdfmd-excerpts"] = true,
+  ["pdfmd-held-tex"] = true,        -- `held_tex.lua` believes it only with this run's own mark
 }
 
 function Meta(meta)

@@ -34,6 +34,7 @@ so loading this package loads none of them.
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import logging
@@ -700,6 +701,8 @@ def csv_div_table(attributes: str, base_dir: Path, source: Path | None, inline: 
                for name, *groups in ((m.group(1), m.group(2), m.group(3), m.group(4))
                                      for m in DIV_ATTRIBUTE_RE.finditer(attributes))}
     name = options.get("file")
+    if name and "PDFMD_MDZ_CONFINED" in os.environ and core.load_package("pdfmd_mdz.confine").leaves_out(name):
+        return []
     if name:
         try:
             text = (base_dir / name).read_text(encoding="utf-8-sig")
@@ -1396,6 +1399,9 @@ def unread_images():
 def render_native(engine: str, md_path: Path, source: NativeSource, output: Path, verbose: bool, *, numbered: bool = True) -> list[str]:
     """Render one normalised document with one native engine, or raise.
     Returns the renderer's own warnings, for the caller to report."""
+    if "PDFMD_MDZ_CONFINED" in os.environ:                     # an .mdz by somebody else: a build uses its files only
+        source = copy.copy(source)
+        source.text = core.load_package("pdfmd_mdz.confine").native_text(source.text)
     if engine == "calibre":
         return render_calibre_markdown(md_path, source, output, verbose, numbered=numbered)
     if engine == "inkmd":

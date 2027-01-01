@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401
+from pandoc_support import needs_pandoc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -84,6 +87,14 @@ class Protected(Served):
         super().setUp()
         self.archive = self.pack(STRANGER)
         self.serve(self.archive)
+
+    @needs_pandoc()
+    def test_a_text_whose_kit_is_not_here_gets_an_answer(self):
+        text = "---\npdfmd-options: {kit: no-such-kit}\n---\n\nHello.\n"
+        self.serve(self.pack({"report.md": text}, "kitless.mdz"))
+        answer = self.ask("POST", "/api/render", {"path": "report.md", "text": text}, 422)
+        self.assertIn("no kit called `no-such-kit`", answer["error"])
+        self.assertEqual(self.ask("GET", "/api/file?path=report.md")["text"], text)
 
     def test_the_project_says_what_it_is(self):
         project = self.ask("GET", "/api/project")
@@ -286,6 +297,190 @@ class Saving(Served):
         self.assertEqual(self.ask("GET", "/api/file?path=report.md")["text"], "# Mine\n")
         self.ask("POST", "/api/mdz", {})
         self.assertFalse(self.ask("GET", "/api/mdz")["recovered"])
+
+
+class FirstFile(Served):
+    """Which file the window opens: MDZip's rules (section 5.5 of its specification), never pdfmd's ranking for folders."""
+
+    def main(self, files, name="x.mdz"):
+        self.serve(files if isinstance(files, Path) else self.pack(files, name))
+        project = self.ask("GET", "/api/project")
+        self.space.unlock()
+        return project["main"], project["mainCandidates"], project["mainWhy"]
+
+    def says(self, **more):
+        return {"spec": {"version": "1.2.2"}, "entryPoint": "index.md", **more}
+
+    def test_mdzips_own_files(self):
+        """T-002 to T-004 of the specification, in the window."""
+        fixtures = ROOT / "tests" / "fixtures" / "vendor" / "mdzip-spec" / "fixtures"
+        self.assertEqual(self.main(fixtures / "with-manifest.mdz")[0], "index.md")
+        for name, named, others in (("invalid-bad-entrypoint.mdz", "missing.md", ["index.md"]), ("invalid-missing-index.mdz", None, None)):
+            main, candidates, why = self.main(fixtures / name)
+            self.assertIsNone(main, name)
+            self.assertTrue(candidates, name)
+            self.assertIn(name, why)
+            if named:
+                self.assertIn(f"names {named} as its first file", why)
+                self.assertEqual(candidates, others)
+
+    def test_the_rules(self):
+        for files, first in (({"index.md": "a", "zebra.md": "b"}, "index.md"), ({"notes.md": "a", "README.md": "b"}, "notes.md"), ({"README.md": "a"}, "README.md"),
+                             ({"manifest.json": self.says(entryPoint="chapters/start.md"), "chapters/start.md": "a", "index.md": "b"}, "chapters/start.md"),
+                             ({"manifest.json": self.says(entryPoint="./two.markdown"), "two.markdown": "a", "index.md": "b"}, "two.markdown"),
+                             ({"a.md": "a", "b.md": "b"}, None), ({"README.md": "a", "AGENTS.md": "b"}, None)):
+            with self.subTest(files=list(files)):
+                self.assertEqual(self.main(files)[0], first)
+
+    def test_a_name_that_differs_in_case_is_missing_and_said(self):
+        main, candidates, why = self.main({"manifest.json": self.says(), "Index.md": "a", "sub/b.md": "b"})
+        self.assertEqual((main, candidates), (None, ["Index.md", "sub/b.md"]))
+        self.assertIn("(Index.md is)", why)
+
+    def test_another_programs_first_file_wins_over_pdfmds_record(self):
+        ours = {"layout": 1, "main": "report.md", "generated": {"index.md": "0" * 64}}
+        files = {"report.md": "a", "index.md": "- [a](report.md)", "other.md": "b"}
+        for entry, pdfmds, first in (("index.md", ours, "report.md"), ("report.md", ours, "report.md"), ("other.md", ours, "other.md"),
+                                     ("index.md", {**ours, "generated": {}}, "index.md"), ("index.md", {**ours, "generated": {}, "contents": "index.md"}, "report.md")):
+            with self.subTest(entry=entry, pdfmds=pdfmds):
+                self.assertEqual(self.main({**files, "manifest.json": self.says(entryPoint=entry, pdfmd=pdfmds)})[0], first)
+
+    def test_a_folder_keeps_pdfmds_own_rule(self):
+        folder = self.root / "folder"
+        folder.mkdir()
+        for number, name in enumerate(("index.md", "zebra.md")):
+            (folder / name).write_text("# x\n", encoding="utf-8")
+            os.utime(folder / name, (1_700_000_000 + number, 1_700_000_000 + number))
+        self.core = serve_core(folder)
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "zebra.md")
+
+    def test_a_choice_goes_into_the_archive(self):
+        archive = self.pack({"manifest.json": self.says(title="T", x={"y": [1]}), "index.md": "a", "b.md": "b"})
+        self.serve(archive)
+        self.assertEqual(self.ask("PUT", "/api/project", {"main": "b.md"})["main"], "b.md")
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "", "chosen to read: nothing of it is unsaved")
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "text")
+        self.ask("POST", "/api/mdz", {})
+        self.assertEqual(json.loads(self.names(archive)["manifest.json"]), {**self.says(title="T", x={"y": [1]}), "entryPoint": "b.md"})
+        self.assertEqual(self.ask("GET", "/api/mdz")["changed"], "")
+        self.assertEqual(self.ask("PUT", "/api/project", {"main": None})["main"], "b.md", "without the pin it is the first file all the same")
+
+    def test_the_choice_outlives_a_crash(self):
+        archive = self.pack({"index.md": "a", "b.md": "b"})
+        self.serve(archive)
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.ask("PUT", "/api/project", {"main": "b.md"})
+        self.space.unlock()
+        self.serve(archive)
+        self.assertTrue(self.space.recovered)
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "b.md")
+
+    def test_a_save_without_a_first_file_asks_for_one(self):
+        for files, gone, named in (({"a.md": "a", "b.md": "b"}, None, "does not say"), ({"manifest.json": self.says(), "index.md": "a", "b.md": "b", "c/d.md": "d"}, "index.md", "not there any more"),
+                                   ({"manifest.json": self.says(), "a.md": "a", "b.md": "b"}, None, "names index.md")):
+            with self.subTest(files=list(files), gone=gone):
+                archive = self.pack(files)
+                before = archive.read_bytes()
+                self.serve(archive)
+                self.ask("PUT", "/api/mdz", {"editing": True})
+                if gone:
+                    (self.space.folder / gone).unlink()
+                self.write("mine", "b.md")
+                asked = self.ask("POST", "/api/mdz", {}, 409)
+                self.assertEqual(asked["code"], "first")
+                self.assertIn(named, asked["error"])
+                self.assertEqual(asked["candidates"], [name for name in ("a.md", "b.md", "c/d.md") if name in files])
+                self.assertEqual(archive.read_bytes(), before)
+                for wrong in ("../x.md", "index.md", None, ["b.md"]):
+                    self.assertEqual(self.ask("POST", "/api/mdz", {"main": wrong}, 400)["code"], "main")
+                self.assertEqual(self.ask("POST", "/api/mdz", {"main": "b.md"})["changed"], "")
+                after = self.names(archive)
+                self.assertEqual((json.loads(after["manifest.json"])["entryPoint"], after["b.md"]), ("b.md", b"mine"))
+                self.assertEqual(self.ask("GET", "/api/project")["main"], "b.md")
+                self.space.close()
+
+    def test_the_page_of_contents_never_becomes_the_main_document(self):
+        import hashlib
+
+        page = b"# R\n\n- [a](parts/a.md)\n"
+        archive = self.pack({"manifest.json": self.says(pdfmd={"layout": 1, "main": "report.md", "generated": {"index.md": hashlib.sha256(page).hexdigest()}}),
+                             "index.md": page, "report.md": "---\ntitle: R\n---\n", "parts/a.md": "a"})
+        self.serve(archive)
+        self.ask("PUT", "/api/mdz", {"editing": True})
+        self.write("changed", "parts/a.md")
+        self.ask("POST", "/api/mdz", {})
+        self.core.opened_main = None
+        self.assertEqual(self.ask("GET", "/api/project")["main"], "report.md")
+        self.assertEqual(json.loads(self.names(archive)["manifest.json"])["entryPoint"], "index.md")
+
+
+class LinksAndPictures(Served):
+    """Where a link or a picture of an opened archive leads: MDZip's rule (section 9.3 of its specification), and never another file of the same name."""
+    FILES = {"index.md": "# x\n", "notes.md": "n", "caf\u00e9.md": "c", "caf\u00e9.png": b"p", "chapters/one.md": "# 1\n", "images/logo.png": b"p", "a b/c%20d.md": "x"}
+
+    def leads(self, cur, link):
+        from urllib.parse import urlencode
+
+        answer = self.ask("GET", "/api/link?" + urlencode({"from": cur, "to": link}))
+        return answer["path"] or answer["why"]
+
+    def test_mdzips_own_cases(self):
+        """T-011, its links from a text in an archive; those that leave it lead nowhere."""
+        data = json.loads((ROOT / "tests" / "fixtures" / "vendor" / "mdzip-spec" / "fixtures" / "link-resolution-cases.json").read_text(encoding="utf-8"))
+        self.serve(self.pack({name: "# x\n" for name in data["host"]["archives"]["MyVault/Project.mdz"]["entries"]}))
+        tried = 0
+        for case in data["cases"]:
+            if "archive" not in case["from"]:
+                continue
+            tried += 1
+            with self.subTest(case=case):
+                from urllib.parse import urlencode
+
+                answer = self.ask("GET", "/api/link?" + urlencode({"from": case["from"]["path"], "to": case["link"]}))
+                want = case["expected"]
+                self.assertEqual(answer["path"], want["entry"] if want["kind"] == "internal" else None)
+                if want["kind"] == "internal":
+                    self.assertEqual(answer["place"], want.get("fragment") or "")
+                else:
+                    self.assertTrue(answer["why"])
+        self.assertGreater(tried, 20)
+
+    def test_a_link_opens_the_file_it_names_or_none(self):
+        self.serve(self.pack(self.FILES))
+        for cur, link, want in (("index.md", "notes.md#a", "notes.md"), ("chapters/one.md", "../notes.md", "notes.md"), ("index.md", "cafe%CC%81.md", "caf\u00e9.md"),
+                                ("index.md", "chapters//one.md", "chapters/one.md"), ("index.md", "a%20b/c%2520d.md", "a b/c%20d.md"), ("index.md", "", "index.md")):
+            self.assertEqual(self.leads(cur, link), want, (cur, link))
+        for cur, link, words in (("index.md", "../notes.md", "leads out of report.mdz"), ("chapters/one.md", "notes.md", "Not in report.mdz"), ("index.md", "/notes.md", "Not in"),
+                                 ("chapters/one.md", "..\\notes.md", "Not in"), ("index.md", "Notes.md", "(notes.md is)"), ("index.md", "chapters/", "Not in"), ("index.md", "notes%0A.md", "Not in")):
+            self.assertIn(words, self.leads(cur, link), (cur, link))
+
+    def pictures(self, cur, *links):
+        shown = self.ask("POST", "/api/render", {"path": cur, "text": "".join(f"![x]({link})\n\n" for link in links) + '<img src="images/logo.png">\n'})
+        return [html_lib.unescape(src) for src in re.findall(r'src="([^"]*)"', shown["html"])], shown["warnings"]
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_a_picture_is_the_one_that_is_named_or_none(self):
+        self.serve(self.pack(self.FILES))
+        there, none = "/api/raw?path=images%2Flogo.png", "/api/raw?missing"
+        found, said = self.pictures("index.md", "images/logo.png", "./images//logo.png", "../images/logo.png", "Images/logo.png", "cafe%CC%81.png", "/images/logo.png", "https://example.org/a.png")
+        self.assertEqual(found, [there, there, none, none, "/api/raw?path=caf%C3%A9.png", none, "https://example.org/a.png", there])
+        self.assertEqual(said, ["NOTE  live view: Not in report.mdz: Images/logo.png (images/logo.png is)"])
+        self.assertEqual(self.pictures("chapters/one.md", "images/logo.png", "../images/logo.png"), ([none, there, none], []))
+        from pdfmd_serve.core import ApiError
+        with self.assertRaises(ApiError):
+            self.core.raw({"missing": ""})
+
+    @unittest.skipUnless(PANDOC, "needs Pandoc")
+    def test_the_parts_of_pdfmds_own_report_name_files_from_its_folder(self):
+        for ours in (True, False):
+            with self.subTest(ours=ours):
+                self.serve(self.pack({"manifest.json": {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", **({"pdfmd": {"layout": 1, "main": "report.md"}} if ours else {})},
+                                      "report.md": "---\ntitle: R\npdfmd-options:\n  parts: auto\n---\n", "parts/01-a.md": "# A\n", "parts/02-b.md": "# B\n", "images/logo.png": b"p"}))
+                self.assertEqual(self.pictures("parts/01-a.md", "../images/logo.png")[0], ["/api/raw?path=images%2Flogo.png", "/api/raw?path=images%2Flogo.png" if ours else "/api/raw?missing"])
+                self.assertEqual(self.leads("parts/01-a.md", "images/logo.png"), "images/logo.png" if ours else "Not in report.mdz: images/logo.png")
+                self.assertIn("leads out of", self.leads("parts/01-a.md", "../../images/logo.png"))
+                self.space.close()
 
 
 class Endings(Served):

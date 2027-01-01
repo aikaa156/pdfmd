@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .registry import (Setting, from_stored, parse_citation_aliases, parse_flavour_overrides, parse_properties_value,
-                       parse_table_row_spacing, parse_whole_number, read, to_stored, write)
+from .registry import Setting, from_stored, parse_text, read, to_stored, write
 from .registry import shown as shown_value
 
 
@@ -94,66 +93,11 @@ def edit(stores: dict, setting: Setting, read_line: Callable[[str], str], say: C
         if answer == "-":
             write(stores, setting, None)
             return current is not None
-        if setting.check == "number":
-            try:
-                value = float(answer)
-            except ValueError:
-                say("A number, please.")
-                return False
-            answer = int(value) if value == int(value) else value
-        elif setting.check == "table-row-spacing":
-            try:
-                answer = parse_table_row_spacing(answer)
-            except ValueError as error:
-                say(str(error))
-                return False
-        elif setting.check == "citation-aliases":
-            try:
-                answer = parse_citation_aliases(answer)
-            except ValueError as error:
-                say(str(error))
-                return False
-        elif setting.check == "flavour-overrides":
-            try:
-                answer = parse_flavour_overrides(answer)
-            except ValueError as error:
-                say(str(error))
-                return False
-        elif setting.check in ("properties-show", "properties-labels"):
-            try:
-                answer = parse_properties_value(setting.check, answer)
-            except ValueError as error:
-                say(str(error))
-                return False
-        elif setting.check == "list":
-            answer = [item.strip() for item in answer.split(",") if item.strip()]
-        elif setting.check in ("nonnegative", "positive"):
-            try:
-                answer = parse_whole_number(answer, setting.check)
-            except ValueError as error:
-                say(str(error))
-                return False
-        elif setting.check == "quality":
-            if answer.isdecimal() and 1 <= int(answer) <= 100:
-                answer = int(answer)
-            else:
-                say("A whole number from 1 to 100, please.")
-                return False
-        elif setting.check == "parents":
-            from pdfmd_metadata import parse_depth
-            try:
-                answer = parse_depth(answer)
-            except SystemExit as error:
-                say(str(error))
-                return False
-        elif setting.check == "count":
-            if answer.strip().lower() == "all":
-                answer = "all"
-            elif answer.strip().isdigit() and int(answer) > 0:
-                answer = int(answer)
-            else:
-                say("A whole number, or all, please.")
-                return False
+        try:
+            answer = parse_text(setting, answer)
+        except ValueError as error:
+            say(str(error))
+            return False
         write(stores, setting, answer)
         return answer != current
     if setting.kind == "multi":

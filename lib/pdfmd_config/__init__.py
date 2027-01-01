@@ -69,6 +69,13 @@ def scalar_text(value) -> str:
     return " ".join(str(value).split())
 
 
+def own_files_only(data, path: Path | None = None):
+    """What a document or a settings file says. In a build of an .mdz by somebody else the values that name a file from elsewhere are left out."""
+    if not data or "PDFMD_MDZ_CONFINED" not in os.environ:
+        return data
+    return core.load_package("pdfmd_mdz.confine").clean(data, path)
+
+
 def split_front_matter(text: str) -> tuple[dict, str]:
     """(front-matter mapping, body). {} when there is none or it will not parse."""
     match = core.LEADING_FRONT_MATTER_RE.match(text)
@@ -81,7 +88,7 @@ def split_front_matter(text: str) -> tuple[dict, str]:
         data = safe_load_settings(core.yaml, match["yaml"])
     except core.yaml.YAMLError:
         return {}, body
-    return (data if isinstance(data, dict) else {}), body
+    return (own_files_only(data) if isinstance(data, dict) else {}), body
 
 
 def data_root() -> Path:
@@ -175,7 +182,7 @@ def read_config(path: Path | None) -> dict:
               f"{', '.join(unknown)} (known: {', '.join(CONFIG_KEYS)}); `options:` holds pdfmd-options",
               file=sys.stderr)
     note_duplicates(path, text)
-    return data
+    return own_files_only(data, path)
 
 
 def note_duplicates(path: Path, text: str) -> None:
@@ -365,7 +372,7 @@ def metadata_file_yaml(path: Path, *, text: str | None = None, raise_yaml_error:
         return {}
     except OSError:
         return {}
-    return core.load_package("pdfmd_args.options").metadata_mapping(data, path)
+    return own_files_only(core.load_package("pdfmd_args.options").metadata_mapping(data, path), path)
 
 
 def option_names(options: dict, kind: str) -> list[str]:
@@ -660,4 +667,4 @@ def front_matter_dict(text: str) -> dict:
         loaded = safe_load_settings(core.yaml, front.group("yaml"))
     except core.yaml.YAMLError:
         return {}
-    return loaded if isinstance(loaded, dict) else {}
+    return own_files_only(loaded) if isinstance(loaded, dict) else {}

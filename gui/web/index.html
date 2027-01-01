@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Colophon</title>
-<meta name="colophon-version" content="0.7.28">
+<meta name="colophon-version" content="0.7.59">
 <script src="js/look.js"></script>
 <link rel="stylesheet" href="css/icons.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/history.css">
 <link rel="stylesheet" href="css/convert.css">
+<link rel="stylesheet" href="css/word.css">
 <link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/colour.css">
 <link rel="stylesheet" href="css/setup.css">
 </head>
 <body>
@@ -51,6 +53,7 @@
         <div id="viewSeg">
           <button class="tab" data-view="html">Live</button>
           <button class="tab" data-view="pdf">PDF</button>
+          <button class="tab" data-view="convert" hidden></button>
           <button class="tab" data-view="log" hidden>Log</button>
         </div>
         <button id="liveMore" title="Scrolling together, highlighting" aria-label="Options of the live view" aria-haspopup="menu"><i class="i i-more"></i></button>
@@ -79,6 +82,7 @@
         <button type="button" class="btn" id="createFirstFile">Create Markdown File</button>
       </div>
       <div id="projectTie" class="project-start" hidden>
+        <div id="mainWhy"></div>
         <label>Choose a main file <select id="mainCandidates"></select></label>
         <button type="button" class="btn" id="chooseMain">Open as Main</button>
       </div>
@@ -86,6 +90,7 @@
       <div id="outsideNotice" hidden><span role="status"></span></div>
       <div id="historyNote" hidden></div>
       <div id="hint" hidden></div>
+      <div id="wordNotice" hidden></div>
       <div id="editor"></div>
       <div id="viewer" hidden></div>
     </section>
@@ -115,6 +120,7 @@
 <script src="js/api.js"></script>
 <script src="js/native.js"></script>
 <script src="js/keys.js"></script>
+<script src="js/key-help.js"></script>
 <script src="js/colours.js"></script>
 <script src="js/fileicons.js"></script>
 <script src="js/settings.js"></script>
@@ -144,8 +150,21 @@
 <script src="js/reader-words.js"></script>
 <script src="js/reader-printer.js"></script>
 <script src="js/reader-print.js"></script>
+<script src="js/reader-pages.js"></script>
+<script src="js/colour.js"></script>
+<script src="js/reader-pipette.js"></script>
+<script src="js/reader-side-pens.js"></script>
+<script src="js/reader-options.js"></script>
+<script src="js/reader-colours.js"></script>
 <script src="js/reader.js"></script>
+<script src="js/tray-attachments.js"></script>
+<script src="js/tray-geometry.js"></script>
+<script src="js/tray-layers.js"></script>
+<script src="js/tray-details.js"></script>
+<script src="js/tray-split.js"></script>
+<script src="js/trays.js"></script>
 <script src="js/convert.js"></script>
+<script src="js/word.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

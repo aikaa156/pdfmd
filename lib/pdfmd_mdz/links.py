@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -56,7 +57,7 @@ def _decode_segment(raw: str) -> str | None:
         decoded = bytes(buf).decode("utf-8", errors="strict")
     except UnicodeDecodeError:
         return None
-    if "/" in decoded or "\\" in decoded or "\x00" in decoded:
+    if "/" in decoded or "\\" in decoded or any(ord(sign) < 32 or 127 <= ord(sign) < 160 for sign in decoded):
         return None
     return decoded
 
@@ -68,12 +69,15 @@ class ArchiveEntrySet:
     entries: tuple[str, ...]
     entry_point: str | None = None
 
-    def find(self, candidate: str) -> str | None:
-        wanted = _nfc(candidate)
+    @cached_property
+    def _by_name(self) -> dict[str, str]:
+        found: dict[str, str] = {}
         for entry in self.entries:
-            if entry == candidate or _nfc(entry) == wanted:
-                return entry
-        return None
+            found.setdefault(_nfc(entry), entry)
+        return found
+
+    def find(self, candidate: str) -> str | None:
+        return self._by_name.get(_nfc(candidate))
 
 
 @dataclass

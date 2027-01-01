@@ -524,6 +524,56 @@ class Api(Folder):
 
         return self.ask("POST", f"/api/outside?name={quote(name)}" + (f"&id={ident}" if ident else ""), data)
 
+    def test_pdf_table_download(self):
+        try:
+            from pypdf import PdfReader, PdfWriter
+        except ImportError:
+            self.skipTest("needs pypdf")
+        self.core.outside_bytes = None
+        pdf = PdfWriter()
+        pdf.add_blank_page(240, 360)
+        buf = io.BytesIO()
+        pdf.write(buf)
+        content = buf.getvalue()
+        self.assertEqual(self.take("outside.pdf", content)[0], 415)
+        status, item = self.ask("POST", "/api/outside?name=outside.pdf&tray=1", content)
+        self.assertEqual(status, 201, item)
+        self.assertEqual(self.ask("GET", "/api/outside")[1]["files"], [])
+        self.assertEqual(self.bytes_of("/api/outside?tray=" + item["id"]), ("outside.pdf", content))
+        self.assertEqual(self.ask("GET", "/api/outside?tray=unknown")[0], 404)
+        body = {"trays": [[[{"upload": item["id"]}, 0, 90]]]}
+        status, plan = self.ask("POST", "/api/pdf-trays", body)
+        self.assertEqual(status, 200, plan)
+        status, answer = self.ask("POST", "/api/pdf-trays", {**body, "save": True, "checked": plan["checked"]})
+        self.assertEqual(status, 200, answer)
+        self.assertNotIn(str(self.top), json.dumps(answer))
+        self.assertEqual(list(self.root.iterdir()), [])
+        name, saved = self.bytes_of("/api/result?id=" + answer["downloads"][0]["id"])
+        self.assertEqual(name, "outside-2.pdf")
+        self.assertEqual(answer["downloads"][0]["upload"], item["id"])
+        self.assertEqual(self.bytes_of("/api/result?id=" + answer["downloads"][0]["id"] + "&desktop=" + item["id"])[1], saved)
+        self.assertEqual(PdfReader(io.BytesIO(saved)).pages[0].rotation, 90)
+        self.ask("DELETE", "/api/outside?id=" + item["id"])
+        self.assertEqual(self.ask("POST", "/api/pdf-trays", body)[0], 404)
+
+    def test_open_copy(self):
+        def copy(name, data=b"example"):
+            return self.ask("POST", "/api/outside?copy=1&name=" + name, data)
+
+        for name in ("letter.docx", "notes.md", "notes.txt", "proof.pdf"):
+            path = self.root / name
+            path.write_bytes(b"keep")
+            status, answer = copy(name)
+            self.assertEqual(status, 201, answer)
+            self.assertEqual(answer["path"], path.stem + "-2" + path.suffix)
+            self.assertEqual((self.root / answer["path"]).read_bytes(), b"example")
+            self.assertEqual(path.read_bytes(), b"keep")
+        for name in ("../bad.md", "sub/bad.md", ".hidden.md", "run.exe", "run.lua", "foo.mdz"):
+            self.assertGreaterEqual(copy(name)[0], 400)
+        self.assertEqual(copy("large.md", b"x" * 1001)[0], 413)
+        self.assertFalse((self.root / "large.md").exists())
+        self.assertFalse(self.ask("GET", "/api/outside")[1]["files"])
+
     @PANDOC
     def test_explorer_picture_names(self):
         data = """![one](./a.png) ![two][id] ![](a.png) ![](missing.jpg)
@@ -799,11 +849,17 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.core.outside_bytes = None
         ident = self.take("a.md", b"# A\n\n![p](img/p.png) ![gone](q.png)\n")[1]["id"]
         self.take("img/p.png", PNG, ident)
+        sample = self.ask("GET", "/api/outside?sample=" + ident)[1]
+        self.assertTrue(sample["text"].startswith("# A"))
+        self.assertEqual(self.ask("GET", "/api/outside?sample=unknown")[0], 404)
         answer = self.made(ident, "html")
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["left_out"], {"missing": ["q.png"]})
         self.assertNotIn(str(self.top), json.dumps(answer))
-        name, data = self.bytes_of("/api/result?id=" + answer["result"]["id"])
+        address = "/api/result?id=" + answer["result"]["id"]
+        self.assertEqual(self.ask("GET", address + "&desktop=other")[0], 404)
+        name, data = self.bytes_of(address + "&desktop=" + ident)
+        self.assertEqual((name, data), self.bytes_of(address))
         self.assertEqual(name, "a.html")
         self.assertIn(b"data:image/png;base64", data)
         self.assertEqual(list(self.root.iterdir()), [])
@@ -824,6 +880,7 @@ Text <IMG alt='x' src='b/c%20d.jpg?raw=true'> and <img src="https://example.org/
         self.assertIs(answer["result"]["zip"], True)
         name, data = self.bytes_of(f"/api/result?id={answer['result']['id']}&zip=1")
         self.assertEqual(name, "a.zip")
+        self.assertEqual(self.bytes_of(f"/api/result?id={answer['result']['id']}&desktop={ident}")[0], name)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = archive.namelist()
             self.assertEqual((names[0], len(names)), ("a.tex", 2))

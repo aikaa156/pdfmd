@@ -13,7 +13,13 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
 
     private static readonly HashSet<string> Convertible = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".doc", ".docx", ".docm", ".odt", ".ott", ".rtf"
+        ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".mdz", ".doc", ".docx", ".docm", ".odt", ".ott", ".rtf"
+    };
+
+    private static readonly HashSet<string> Documents = new(Convertible, StringComparer.OrdinalIgnoreCase)
+    {
+        ".mdz", ".pdf", ".txt", ".qmd", ".typ", ".tex", ".bib", ".yaml", ".yml", ".csl", ".csv",
+        ".html", ".htm", ".css", ".lua", ".rst", ".org", ".text", ".json", ".xml", ".tsv"
     };
 
     public static CommandLineTarget Parse(string[] args)
@@ -24,7 +30,7 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
             {
                 var paths = args.Skip(1).Select(path => Path.GetFullPath(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 if (paths.Length == 0 || paths.Any(path => !Convertible.Contains(Path.GetExtension(path)) || !System.IO.File.Exists(path)))
-                    return new(null, null, "Choose Markdown, Word, OpenDocument or Rich Text files to convert.");
+                    return new(null, null, "Choose Markdown, MDZip, Word, OpenDocument or Rich Text files to convert.");
                 return new(null, null, null) { Conversion = paths };
             }
             catch (Exception ex) { return new(null, null, "That selection cannot be read: " + ex.Message); }
@@ -32,7 +38,11 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
 
         var words = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
         if (words.Length == 0) return new(null, null, null);
-        if (words.Length > 1) return new(null, null, "Give one file or folder.");
+        if (words.Length > 1)
+        {
+            if (!words.All(System.IO.File.Exists)) return new(null, null, "Choose files or one folder.");
+            return new(null, null, null) { Conversion = words.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() };
+        }
 
         string path;
         try { path = Path.GetFullPath(words[0]); }
@@ -41,6 +51,7 @@ public sealed record CommandLineTarget(string? Folder, string? File, string? Err
         if (Directory.Exists(path)) return new(path, null, null);
         if (System.IO.File.Exists(path))
         {
+            if (!Documents.Contains(Path.GetExtension(path))) return new(null, null, null) { Conversion = new[] { path } };
             var folder = Path.GetDirectoryName(path);
             return folder is null
                 ? new(null, null, "That file has no folder.")

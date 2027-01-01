@@ -8,6 +8,19 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
+const word=process.argv.includes('--word');
+if(word){
+  const dir=path.join(project,'Letters');fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,'image.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
+  cp.execFileSync('pandoc',['-o','Invitation.docx'],{cwd:dir,input:'# Invitation\n\n![garden](image.png)'});
+  fs.writeFileSync(path.join(dir,'Invitation.md'),'Keep me');
+}
+const viewer=process.argv.includes('--viewer');
+if(viewer){
+  fs.writeFileSync(path.join(project,'slides.pptx'),'presentation');
+  fs.writeFileSync(path.join(project,'letter.rtf'),'{\\rtf1 Letter}');
+}
+if(viewer)fs.writeFileSync(path.join(project,'chart.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><circle r="20"/></svg>');
 const many=process.argv.includes('--many');
 if(process.argv.includes('--programs'))cp.execFileSync('pandoc',[path.join(project,file),'-o',path.join(project,'letter.docx')]);
 if(many)for(const folder of ['Coast','Rivers','Valleys']){
@@ -27,12 +40,481 @@ page.setDefaultTimeout(12000);
 await page.route('**/*',r=>new URL(r.request().url()).origin===u.origin?r.continue():r.abort());
 const errors=[];
 page.on('pageerror',e=>errors.push(e.stack));
+if(viewer){
+  await page.setContent('<h1>Hydrolysis</h1>');
+  await page.pdf({path:path.join(project,'report.pdf')});
+}
+if(process.argv.includes('--studio-colours')){
+  fs.copyFileSync('gui/web/fixtures/report.pdf',path.join(project,'sample.pdf'));
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  await page.locator('#rail [data-panel=settings]').click();
+  await page.locator('#side .stabs').getByText('Colours',{exact:true}).click();
+  const row=page.locator('#side .field[data-key="color.heading"]');
+  await row.waitFor();
+  const well=row.locator('.colourWell').first();
+  assert.ok(await well.isVisible(),'Settings uses Colophon colour wells');
+  await well.click();
+  const pop=page.locator('.cpop'),code=pop.locator('.ccode input');
+  await code.fill('102030');await code.press('Enter');
+  await page.keyboard.press('Escape');
+  await row.locator('.link').waitFor();
+  assert.equal(await well.evaluate(w=>w.value),'#102030');
+  await row.locator('.link').click();
+  assert.notEqual(await well.evaluate(w=>w.value),'#102030');
+  await page.evaluate(()=>window.appOpen('sample.pdf'));
+  await page.locator('.pdfPage canvas').first().waitFor();
+  await page.locator('.pdfBar button[title="Pen"]').click();
+  const extra=page.locator('.swatches .colourWell');
+  await extra.click();
+  await code.fill('123456');await code.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await extra.evaluate(w=>w.value),'#123456');
+  assert.equal(await page.evaluate(()=>api.store.get('pdf.colour.pen')),'#123456');
+  assert.deepEqual(errors,[]);
+  return;
+}
+if(process.argv.includes('--beside')){
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  const toggle=page.locator('#viewSeg [data-view=convert]');
+  assert.ok(await toggle.isVisible(),'Convert belongs beside Live and PDF');
+  await toggle.click();
+  const pane=page.locator('#convertView');
+  const plain=pane.locator('.cvStrip .cvFormat').filter({hasText:'Plain text'}).first();
+  assert.match(await pane.innerText(),/How else should it look/);
+  await plain.click();
+  await pane.locator('.cvPages').getByText('report-3.txt',{exact:true}).waitFor();
+  assert.equal(await page.locator('#tabs .tab.on').innerText().then(t=>t.includes(file)),true);
+  if(process.platform==='win32')assert.ok(await pane.getByRole('button',{name:'Undo',exact:true}).isVisible());
+  const saved=path.join(project,'report-3.txt');
+  const edit=async words=>page.evaluate(words=>{
+    const e=window.__app.editor;e.setSelection(0);e.replaceSelection(words+'\n\n');
+  },words);
+  const again=pane.getByRole('button',{name:'Make It Again'});
+  await edit('Second');
+  assert.ok(await pane.locator('.cvStale').isVisible());
+  await again.click();
+  await page.waitForFunction(()=>!document.querySelector('#convertView .cvBar').inert);
+  await again.waitFor({state:'hidden'});
+  assert.match(fs.readFileSync(saved,'utf8'),/Second/);
+  fs.writeFileSync(saved,'my edit');
+  await edit('Third');
+  await again.click();
+  await pane.locator('.cvPages').getByText('report-4.txt',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(saved,'utf8'),'my edit');
+  assert.match(fs.readFileSync(path.join(project,'report-4.txt'),'utf8'),/Third/);
+  await page.setViewportSize({width:650,height:850});
+  assert.ok(await plain.isVisible());
+  await page.setViewportSize({width:1440,height:900});
+  await pane.locator('.cvStrip .cvFormat').filter({hasText:'PDF'}).first().click();
+  await page.locator('#viewSeg [data-view=pdf].on').waitFor({timeout:60000});
+  assert.deepEqual(fs.readdirSync(project).filter(x=>x.endsWith('.pdf')),['report.pdf']);
+  assert.deepEqual(errors,[]);
+  return;
+}
+if(process.argv.includes('--drops')){
+  u.searchParams.set('open',file);
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'on','a project that begins with this file');
+  u.searchParams.set('single','1');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.match(await page.locator('#sideBtn').getAttribute('title'),/folder/i);
+  assert.equal(await page.title(),'report.md – Colophon');
+  assert.equal(await page.evaluate(()=>window.appHas('file.pack')||window.appHas('file.share')),false);
+  await page.evaluate(()=>window.appCommand('file.convert'));
+  await page.locator('.convertTab').waitFor();
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  await page.locator('#tabs .tab.on .x').click();
+  await page.click('#sideBtn');
+  await page.locator('#side').getByText('report.txt',{exact:true}).first().waitFor();
+  assert.equal(await page.locator('#side .pin').count(),0);
+  await page.evaluate(()=>window.appOpen('report.txt'));
+  assert.equal(await page.evaluate(()=>window.appHas('file.build')),false);
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),[file]);
+  u.searchParams.set('open','missing.md');
+  await page.goto(u.href);
+  await page.waitForFunction(()=>window.__app?.tabsKept!==undefined);
+  assert.equal(await page.locator('#tabs .tab').count(),0);
+  u.searchParams.delete('open');u.searchParams.delete('single');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.equal(await page.locator('body').getAttribute('data-side'),'on');
+  assert.deepEqual(errors,[]);
+  const drag=async (type,files,selector='#editor')=>page.locator(selector).evaluate((node,{type,files})=>{
+    const data=new DataTransfer();
+    for(const [name,mime] of files)data.items.add(new File(['# From outside'],name,{type:mime}));
+    const e=new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data});
+    node.dispatchEvent(e);
+    return e.defaultPrevented;
+  },{type,files});
+  const pdf=[['letter.pdf','application/pdf']], md=[['new.md','text/markdown']];
+  assert.ok(await drag('dragover',pdf));
+  assert.match(await page.locator('.fileDropHint').innerText(),/PDF/);
+  assert.ok(await page.evaluate(()=>document.querySelector('.fileDropHint').getBoundingClientRect().top>=
+    document.querySelector('#topbar').getBoundingClientRect().bottom));
+  await drag('dragleave',pdf);
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await drag('dragover',[['secret.foo','']]);
+  assert.equal(await page.locator('.fileDropHint').innerText(),'Drop to open');
+  await drag('drop',[...md,['two.md','']], '#topbar');
+  await page.locator('.convertTab').getByText('two.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.fileDropHint').isHidden());
+  await page.evaluate(()=>window.appOpen('report.md'));
+  const text=()=>page.evaluate(()=>window.__app.editor.getText());
+  const original=await text();
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Cancel',exact:true}).filter({visible:true}).click();
+  assert.equal(await text(),original);
+  assert.ok(!fs.existsSync(path.join(project,'report-2.md')));
+  await drag('drop',[[file,'text/markdown']]);
+  await page.getByRole('button',{name:'Open a Copy',exact:true}).click();
+  await page.waitForFunction(()=>window.__app.cur==='report-2.md');
+  assert.equal(await text(),'# From outside');
+  assert.equal(fs.readFileSync(path.join(project,file),'utf8'),original);
+  await page.evaluate(()=>window.appOpen('report.md'));
+  // Exercise the actual Windows hand-off with a recording WebView2 boundary.
+  const script=fs.readFileSync('gui/win/Sources/Window/MainWindow.Page.cs','utf8')
+    .split('NativeScriptTemplate = """')[1].split('"""')[0].replace(/@@[A-Z]+@@/g,'null');
+  await page.evaluate(()=>{window.chrome.webview={postMessage(){},postMessageWithAdditionalObjects(message,files){
+    window.sent=message.type==='dropped'?files.map(f=>f.name):[];
+  }}});
+  await page.evaluate(script);
+  for(const files of [md,pdf,[['letter.docx','']], [...md,...pdf]]){
+    assert.ok(await drag('drop',files));
+    assert.deepEqual(await page.evaluate(()=>window.sent),files.map(f=>f[0]));
+    assert.equal(await text(),original);
+  }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(async()=>{
+    for(const item of (await window.api.outside()).files)await window.api.dropOutside(item.id);
+  });
+  u.searchParams.set('convert','1');
+  await page.goto(u.href);
+  await page.locator('#tabs .tab.on').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__app.tabs),['/Convert']);
+  assert.equal(await page.locator('body').getAttribute('data-side'),'off');
+  assert.equal(await page.evaluate(()=>window.appDirty()),false);
+  assert.doesNotMatch(await page.locator('.convertTab').innerText(),/project/i);
+  assert.deepEqual(errors,[]);
+  await page.getByText('Drop files here',{exact:true}).waitFor();
+  await drag('drop',md,'.convertTab');
+  await page.locator('.convertTab').getByText('new.md',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('.cvEmpty').isHidden());
+  assert.deepEqual(errors,[]);
+  console.log('Single file and drops passed');
+  return;
+}
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
 if(process.argv.includes('--paste')){
   await require('./paste-picture-browser.cjs')(page,project);
   assert.deepEqual(errors,[]);
   console.log('Picture paste passed');
+  return;
+}
+if(process.argv.includes('--trays')){
+  await page.evaluate(()=>window.appCommand('file.convert'));
+  const tab=page.locator('.convertTab');
+  await tab.waitFor();
+  const pdf=tab.locator('.cvViews').getByText('PDF',{exact:true});
+  assert.ok(await pdf.isVisible(),'PDF belongs with Files, All Formats and Map');
+  await pdf.click();
+  const table=tab.locator('.ptTable');
+  const tool=name=>table.getByRole('button',{name,exact:true});
+  assert.ok(await tool('Turn').isDisabled());
+  assert.ok(await tool('Split…').isVisible(),'Split belongs with Merge All');
+  assert.ok(await tool('More').isVisible(),'More offers the additional page tools');
+  const inputs=[];
+  for(const [name,count] of [['cover',1],['lake',3],['map',2]]){
+    const doc=await browser.newPage();
+    await doc.setContent(Array.from({length:count},(_,i)=>'<div style="break-before:page"><h1>'+name+'</h1><p>Page '+(i+1)+'</p></div>').join(''));
+    inputs.push({name:name+'.pdf',mimeType:'application/pdf',buffer:await doc.pdf({format:'A4'})});
+    await doc.close();
+  }
+  const initial=fs.readdirSync(project);
+  await table.locator('input[type=file]').setInputFiles(inputs);
+  const pages=table.locator('.ptPage');
+  await pages.nth(5).waitFor();
+  await table.locator('canvas').nth(5).waitFor();
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await pages.nth(1).click();
+  await pages.nth(4).click({modifiers:['Control']});
+  await tool('More').click();
+  const more=table.locator('.ptMore');
+  await more.getByRole('button',{name:'Fronts and Backs',exact:true}).click();
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/map.pdf, 2/);
+  await tool('The backs are in order').click();
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/map.pdf, 1/);
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Blank Page',exact:true}).click();
+  assert.equal(await pages.count(),7);
+  assert.equal(await pages.nth(2).locator('canvas').count(),0);
+  assert.match(await pages.nth(2).getAttribute('aria-label'),/Blank Page/);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Page Labels…',exact:true}).click();
+  assert.ok(await tool('Cancel').isVisible());
+  await table.getByLabel('Opening pages in Roman numerals').fill('1');
+  await table.getByLabel('Prefix').fill('A-');
+  await tool('Apply').click();
+  assert.equal(await pages.nth(1).innerText(),'i');
+  assert.equal(await pages.nth(2).innerText(),'A-1');
+  await tool('More').click();
+  await more.getByRole('button',{name:'Hidden Details…',exact:true}).click();
+  await tool('Remove document details').click();
+  await tool('Undo').click();
+  await tool('Undo').click();
+  assert.equal(await pages.nth(1).innerText(),'1');
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Attachments…',exact:true}).click();
+  const attachments=table.locator('.ptAttachments');
+  await attachments.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('hello')});
+  await attachments.getByText('notes.txt',{exact:true}).waitFor();
+  await tool('Apply').click();
+  assert.ok(await table.locator('.ptNames').filter({hasText:'notes.txt'}).isVisible());
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Same Size…',exact:true}).click();
+  await table.getByLabel('Paper size').selectOption('Letter');
+  await tool('Apply').click();
+  await table.locator('[data-paper=Letter] canvas').waitFor();
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Crop Margins…',exact:true}).click();
+  await tool('Apply').click();
+  await table.locator('[data-cropped] canvas').waitFor();
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Watermark…',exact:true}).click();
+  await table.getByLabel('Watermark text').fill('DRAFT');
+  await tool('Apply').click();
+  await table.locator('[data-mark] canvas').first().waitFor();
+  assert.equal(await table.locator('[data-mark]').count(),3);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Letterhead…',exact:true}).click();
+  await table.locator('.ptDetails input[type=file]').setInputFiles(inputs[0]);
+  await tool('Apply').click();
+  await table.locator('[data-letter] canvas').first().waitFor();
+  assert.equal(await table.locator('[data-letter]').count(),3);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('More').click();
+  await more.locator('input').fill('cop');
+  await more.locator('input').press('Enter');
+  assert.equal(await pages.count(),7);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await pages.nth(2).click({modifiers:['Shift']});
+  assert.equal(await table.locator('.ptPage[aria-pressed=true]').count(),2);
+  await pages.nth(2).press('Alt+ArrowDown');
+  assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),4);
+  await tool('Undo').click();
+  await pages.nth(1).click();
+  await tool('Turn').click();
+  assert.ok(await tool('Save 1 PDF').isVisible());
+  await tool('Undo').click();
+  await table.locator('.ptCut').first().focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await table.locator('.ptTray').count(),4);
+  await tool('Undo').click();
+  await table.locator('.ptJoin').first().click();
+  assert.equal(await table.locator('.ptTray').count(),2);
+  assert.deepEqual(fs.readdirSync(project),initial);
+  await pages.first().click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Watermark…',exact:true}).click();
+  await table.getByLabel('Watermark text').fill('Sample');
+  await tool('Apply').click();
+  await pages.first().click();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Letterhead…',exact:true}).click();
+  await table.locator('.ptDetails input[type=file]').setInputFiles(inputs[0]);
+  await tool('Apply').click();
+  await table.locator('[data-letter][data-mark] canvas').first().waitFor();
+  await tool('Save 1 PDF').click();
+  const link=table.getByRole('link',{name:'lake-2.pdf'});
+  await link.waitFor();
+  const download=page.waitForEvent('download');
+  await link.click();
+  const result=await download;
+  assert.equal(result.suggestedFilename(),'lake-2.pdf');
+  cp.execFileSync(py,['-c',`from pypdf import PdfReader
+import sys
+pages = PdfReader(sys.argv[1]).pages
+assert len(pages) == 4
+for p in pages:
+    content = p.get_contents().get_data()
+    assert content.index(b'/Letter Do') < content.index(b'BT') < content.index(b'/Mark Do')
+    assert p.extract_text().strip()
+`, await result.path()]);
+  assert.equal(await result.failure(),null);
+  assert.deepEqual(fs.readdirSync(project),initial);
+  await page.setViewportSize({width:720,height:810});
+  assert.ok(await table.evaluate(t=>t.scrollWidth<=t.clientWidth+1));
+  assert.ok(await tool('Project files…').isVisible(),'Adding another PDF must work in a narrow window');
+  assert.ok(await table.locator('.ptNote').isVisible(),'Save instructions must stay visible');
+  await tab.locator('.cvViews').getByText('Files',{exact:true}).click();
+  assert.ok(await table.isHidden());
+  await page.setViewportSize({width:1440,height:900});
+  fs.writeFileSync(path.join(project,'existing.pdf'),inputs[1].buffer);
+  await page.reload();
+  await page.locator('#tabs .tab.on').waitFor();
+  await page.evaluate(()=>window.appCommand('file.convert'));
+  await pdf.click();
+  await tool('Project files…').click();
+  await table.getByText('existing.pdf',{exact:true}).click();
+  await tool('Add PDFs').click();
+  await pages.first().click();
+  await tool('Turn').click();
+  await tool('Save 1 PDF').click();
+  await tool('existing-2.pdf').waitFor();
+  assert.deepEqual(fs.readFileSync(path.join(project,'existing.pdf')),inputs[1].buffer);
+  assert.ok(fs.existsSync(path.join(project,'existing-2.pdf')));
+  await tool('Split…').click();
+  assert.equal(await tool('At each chapter').count(),0);
+  await tool('Every page').click();
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await tool('Tools').click();
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),1);
+  const book=path.join(scratch,'atlas.pdf');
+  cp.execFileSync(py,['-c',`from pypdf import PdfWriter, PdfReader
+import sys
+w=PdfWriter()
+for i in range(36): w.add_page(PdfReader(sys.argv[1]).pages[0])
+for i,title in enumerate(['Sea','Lake','Rivers','Shores','Ships','Dam'],1): w.add_outline_item(title,i)
+w.add_attachment('../note.txt', b'original')
+w.write(sys.argv[2])`,path.resolve('gui/web/fixtures/report.pdf'),book]);
+  await table.locator('input[type=file]').setInputFiles(book);
+  const fold=table.locator('.ptFold');
+  await fold.waitFor();
+  assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),4);
+  await fold.locator('canvas').waitFor();
+  await tool('More').click();
+  await more.getByRole('button',{name:'Attachments…',exact:true}).click();
+  const extracted=page.waitForEvent('download');
+  await attachments.locator('a[download]').first().click();
+  const note=await extracted;
+  assert.equal(note.suggestedFilename(),'note.txt');
+  assert.equal(fs.readFileSync(await note.path(),'utf8'),'original');
+  await tool('Cancel').click();
+  await fold.press('Enter');
+  assert.equal(await table.locator('.ptTray').last().locator('.ptPage').count(),36);
+  await pages.nth(3).click();
+  await tool('Split…').click();
+  await table.getByLabel('Pages per PDF').fill('10');
+  assert.equal(await table.locator('.ptTray').count(),5);
+  await table.getByLabel('Ranges').fill('1-2, 4-36');
+  assert.equal(await table.getByLabel('Ranges').getAttribute('aria-invalid'),'true');
+  assert.ok(await table.locator('.cvSave').isDisabled());
+  await table.getByLabel('Ranges').fill('1-2, 3-36');
+  assert.equal(await table.locator('.ptTray').count(),3);
+  await tool('At each chapter').click();
+  assert.equal(await table.locator('.ptTray').count(),8);
+  assert.ok(await table.getByText('3-lake.pdf',{exact:true}).isVisible());
+  await tool('Undo').click();
+  assert.equal(await table.locator('.ptTray').count(),2);
+  await table.locator('.ptTray').last().locator('.ptPage').first().click();
+  await tool('Split…').click();
+  await tool('At each chapter').click();
+  await tool('Save 7 PDFs').click();
+  await table.getByRole('link',{name:'3-lake.pdf'}).waitFor();
+  assert.equal(await table.locator('a[download]').count(),7);
+  assert.deepEqual(errors,[]);
+  return;
+}
+if(word){
+  const source='Letters/Invitation.docx', original=fs.readFileSync(path.join(project,source));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.evaluate(p=>window.appOpen(p),source);
+  assert.equal(await button('Edit as Text').count(),1,'a Word file has its own actions');
+  const pdf=await page.evaluate(async()=> (await window.api.exports()).find(f=>f.id==='pdf'));
+  if(pdf.office?.some(p=>p.found))assert.ok(await button('Save as PDF').isVisible());
+  else {
+    assert.equal(await button('Save as PDF').count(),0,'no unusable PDF button without LibreOffice');
+    assert.ok(await page.locator('.wordPanel').getByText(/LibreOffice/).isVisible());
+  }
+  const panel=page.locator('.wordPanel');
+  await panel.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+  const bounds=await panel.boundingBox(), work=await page.locator('#viewer').boundingBox();
+  assert.ok(bounds.height>=work.height-26,'actions fill the work area');
+  assert.ok((await button('More Formats').boundingBox()).y>work.y+work.height*0.7,'formats stand near the foot');
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'word.png')});
+  await button('Edit as Text').focus();
+  await page.keyboard.press('Enter');
+  await button('Open the Word File').waitFor({timeout:60000});
+  assert.ok((await page.locator('#tabs .tab.on').innerText()).includes('Invitation-2.md'));
+  const text=fs.readFileSync(path.join(project,'Letters/Invitation-2.md'),'utf8');
+  assert.match(text,/Invitation/);
+  const picture=text.match(/media\/[^)\s]+\.png/);
+  assert.ok(picture && fs.existsSync(path.join(project,'Letters',picture[0])),text);
+  assert.ok(!text.includes('base64'));
+  assert.equal(fs.readFileSync(path.join(project,'Letters/Invitation.md'),'utf8'),'Keep me');
+  assert.deepEqual(fs.readFileSync(path.join(project,source)),original);
+  if(process.env.WORD_SHOTS)await page.screenshot({path:path.join(process.env.WORD_SHOTS,'text.png')});
+  assert.equal(await page.locator('#wordNotice').getByRole('button',{name:'Close',exact:true}).count(),1);
+  const undo=page.locator('#wordNotice').getByRole('button',{name:'Undo'});
+  if(await undo.count()){
+    await page.locator('#editor').click();
+    await page.keyboard.type('New text');
+    await undo.click();
+    assert.ok(fs.existsSync(path.join(project,'Letters/Invitation-2.md')),'an edited text cannot be undone');
+    assert.ok(await button('Open the Word File').isVisible());
+  }
+  await button('Open the Word File').click();
+  await button('More Formats').click();
+  await page.locator('.convertTab').getByText('Invitation.docx',{exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Word actions passed');return;
+}
+if(viewer){
+  const row=name=>page.locator('#sidebar .row').filter({hasText:name});
+  assert.equal(await row('slides.pptx').count(),1);
+  assert.ok(await row('slides.pptx').evaluate(e=>e.classList.contains('dim')));
+  assert.ok(!await row('letter.rtf').evaluate(e=>e.classList.contains('dim')));
+  await row('letter.rtf').click();
+  assert.equal(await page.locator('#buildBtn').isVisible(),false,'RTF opens as a document, not control words');
+  const result=page.locator('#previewPane');
+  await page.evaluate(()=>window.appOpen('report.md'));
+  await result.waitFor();
+  for(const width of [1480,650]){
+    await page.setViewportSize({width,height:840});
+    await page.evaluate(()=>window.appOpen('chart.svg'));
+    await page.locator('#viewer img').waitFor();
+    assert.equal(await result.isVisible(),false,'a picture has no separate result');
+    assert.equal(await page.locator('#resultHead').isVisible(),false);
+    const work=await page.locator('#work').boundingBox(), pane=await page.locator('#editorPane').boundingBox();
+    assert.ok(pane.width>work.width*0.9 && pane.height>work.height*0.9,'picture fills the work area');
+    if(width===650)await page.locator('#sidebar').getByText('report.md',{exact:true}).first().click();
+    else await page.locator('#tabs .tab').filter({hasText:'report.md'}).click();
+    await result.waitFor();
+    assert.ok(await page.locator('#buildBtn').isVisible());
+  }
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.appOpen('report.pdf'));
+  await page.getByRole('button',{name:'Mark Up a Copy'}).waitFor();
+  const back=page.getByRole('button',{name:'Open the Text'});
+  assert.equal(await back.count(),1,'the generated PDF links back to its source');
+  await back.click();
+  await page.locator('#tabs .tab.on').filter({hasText:'report.md'}).waitFor({state:'attached'});
+  assert.deepEqual(errors,[]);
+  console.log('Viewer layout passed');
   return;
 }
 if(process.argv.includes('--explorer')){
@@ -92,7 +574,7 @@ if(!many && !inspecting && !programs){
 }
 if(many)await page.evaluate(()=>window.appOpen('report.md'));
 await page.locator('#menus').getByText('File',{exact:true}).click();
-await page.getByText('Convert',{exact:true}).click({timeout:3000});
+await page.getByRole('menu').getByText('Convert',{exact:true}).click({timeout:3000});
 const tab=page.locator('.convertTab');
 await tab.getByText('report.md',{exact:true}).waitFor();
 if(process.argv.includes('--keep')){
@@ -144,7 +626,10 @@ if(process.argv.includes('--outside')){
   // What Convert cannot take is named, dropped alone or beside a file that it can, and nothing else changes.
   const dropNamed=names=>tab.evaluate((node,names)=>{const data=new DataTransfer();for(const name of names)data.items.add(new File(['# x'],name));node.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}))},names);
   await dropNamed(['Статья.pdf']);
-  await refused.getByText('Not added: Статья.pdf.').waitFor();
+  await tab.locator('.ptNote').getByText(/Could not open.*Статья.pdf/).waitFor();
+  await tab.locator('.cvViews').getByText('Files',{exact:true}).click();
+  await dropNamed(['Статья.xls']);
+  await refused.getByText('Not added: Статья.xls.').waitFor();
   assert.equal(await tab.locator('.cvItem').count(),2);
   const wide=await refused.locator('span').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.getBoundingClientRect().right<=innerWidth);
   assert.ok(wide,'The whole line must be readable');
@@ -181,7 +666,7 @@ if(process.argv.includes('--outside')){
   await page.locator('#tabs .tab.on').waitFor();
   if(!await tab.isVisible()){
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await tab.getByText('Outside the project',{exact:true}).first().waitFor();
   await tab.getByRole('button',{name:/Remove report.md/}).click();
@@ -320,7 +805,7 @@ if(programs){
   await page.evaluate(()=>{const kept=window.api.store.get('convertPrograms',{});kept.pdf='typst';kept.odt='gone';window.api.store.set('convertPrograms',kept)});
   await page.reload();
   await page.locator('#side .row').filter({hasText:'letter.docx'}).first().click({button:'right'});
-  await page.getByText('Convert',{exact:true}).last().click();
+  await page.getByRole('menu').getByText('Convert',{exact:true}).last().click();
   await tab.getByText('letter.docx',{exact:true}).first().waitFor();
   requests.length=0;
   await tab.getByRole('button',{name:'Map',exact:true}).click();
@@ -403,7 +888,7 @@ if(inspecting){
   if(!await tab.isVisible()){
     await page.evaluate(()=>window.appOpen('report.md'));
     await page.locator('#menus').getByText('File',{exact:true}).click();
-    await page.getByText('Convert',{exact:true}).click();
+    await page.getByRole('menu').getByText('Convert',{exact:true}).click();
   }
   await view.click();
   assert.ok(await tab.locator('.cvCards [data-format]').count()>60);
@@ -522,7 +1007,7 @@ if(out)await page.screenshot({path:path.join(out,'convert-35.png')});
 await tab.getByText('report.txt was there already and stays',{exact:true}).waitFor();
 await tab.locator('[role=status] button').click();
 await page.locator('#tabs .tab.on').getByText('report-3.txt').waitFor();
-await page.locator('.tab').getByText('Convert').click();
+await page.locator('#tabs .tab').getByText('Convert').click();
 assert.equal(await tab.locator('.cvPaper').count(),2);
 const more=tab.getByText('More',{exact:true});
 await more.click({timeout:2000});
@@ -551,7 +1036,7 @@ await page.locator('#tabs .tab.on').waitFor();
 await page.locator('#side .row').filter({hasText:'report.md'}).first().click({button:'right'});
 await page.locator('.mi').getByText('Convert',{exact:true}).click();
 await tab.getByText('Jira',{exact:true}).waitFor();
-await tab.getByText('PDF',{exact:true}).click();
+await tab.locator('.cvStrip').getByText('PDF',{exact:true}).click();
 await tab.locator('canvas').waitFor({timeout:45000}).catch(async e=>{
   throw Error((await tab.locator('[role=status]').innerText())+' '+e.message);
 });
@@ -573,7 +1058,7 @@ await tab.getByText('Plain text',{exact:true}).waitFor();
 await docx.click({button:'right'});
 await page.locator('.mi').getByText('Convert',{exact:true}).click();
 await tab.locator('.cvPage').getByText('report.docx',{exact:true}).waitFor();
-await tab.getByText('PDF',{exact:true}).waitFor();
+await tab.locator('.cvStrip').getByText('PDF',{exact:true}).waitFor();
 assert.equal(await offers('Word'),0);
 assert.equal(await offers('Plain text'),1);
 await tab.getByText('No preview available',{exact:true}).waitFor();

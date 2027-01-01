@@ -20,7 +20,7 @@ from tempfile import mkdtemp
 from pdfmd_base import UsageError, core
 from pdfmd_log import emit
 
-from . import FOREIGN, HELD, SUFFIX, allow_only, checking
+from . import FOREIGN, HELD, SUFFIX, allow_only, checking, kits
 from .container import Archive, Limits, MdzError, read, read_file, readable, unpack
 from .manifest import NAME, Manifest, first_file, markdown_files, parse
 
@@ -81,7 +81,7 @@ def opened(path: Path, args) -> tuple[Archive, Manifest]:
     return found, manifest
 
 
-BESIDE = ("pdfmd/used/", "pdfmd/tex/")              # unpacked beside the project (`unpack_build_layout()`), where a document can name a file by its path
+BESIDE = ("pdfmd/used/", "pdfmd/tex/", "pdfmd/kits/")       # unpacked beside the project (`unpack_build_layout()`), where a document can name a file by its path
 
 
 def is_sidecar(name: str) -> bool:
@@ -101,7 +101,8 @@ def _filtered_archive(found: Archive, skip: set[str], *, skip_sidecar_dirs: bool
 
 
 def entry_of(found: Archive, manifest: Manifest, asked: str | None) -> str:
-    """The first file, `pdfmd.main` for a pdfmd-written archive, or the one that --entry names (any file of the archive)."""
+    """The first file, `pdfmd.main` for a pdfmd-written archive, or the one that --entry names (any file of the archive). `entryPoint` of pdfmd's own archives is
+    the main document or its page of contents; where it names any other file, another program has chosen that one since, and it counts."""
     if asked:
         name = asked.replace("\\", "/")
         entry = found.find(name[2:] if name.startswith("./") else name)
@@ -109,11 +110,14 @@ def entry_of(found: Archive, manifest: Manifest, asked: str | None) -> str:
             raise MdzError("ERR_ENTRYPOINT_MISSING", f"--entry {asked}: no such file in it", markdown_files(found))
         return entry
     if manifest.ours:
-        main = manifest.data.get("pdfmd", {}).get("main")
+        own = manifest.data["pdfmd"]
+        main, pages = own.get("main"), own.get("generated")
         if isinstance(main, str) and main.strip():
             plain = main[2:] if main.startswith("./") else main
             hit = found.find(plain)
-            if hit is not None and not is_sidecar(hit):
+            named = manifest.entry
+            ours = named is None or named == own.get("contents") or isinstance(pages, dict) and named in pages or found.find(named) == hit
+            if hit is not None and not is_sidecar(hit) and ours:
                 return hit
     return first_file(found, manifest)
 
@@ -122,6 +126,8 @@ def refusal(path: Path, error: MdzError) -> int:
     advice = ""
     if error.code in ("ERR_ENTRYPOINT_UNRESOLVED", "ERR_ENTRYPOINT_MISSING", "ERR_ENTRYPOINT_INVALID") and error.candidates:
         advice = ". --entry NAME opens one: " + ", ".join(error.candidates)
+    elif "--trust-embedded" in str(error):
+        pass                                        # it says what to do itself
     elif error.code in ("ERR_ENTRYPOINT_INVALID", "ERR_MODE_UNSUPPORTED", "ERR_VERSION_UNSUPPORTED", "ERR_MANIFEST_INVALID"):
         advice = ". --mdz-lenient reads it as if it had no manifest"
     elif error.code in ("ERR_PATH_INVALID", "ERR_DUPLICATE_PATH", "ERR_PATH_CONFLICT"):
@@ -161,7 +167,8 @@ def withhold(found: Archive, allowed=()) -> None:
     build what was ``allowed``, by its SHA-256."""
     check = checking()
     ran = (check or {}).get("ran") or allowed
-    names = [name for name in found.files if runs_by_itself(name) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
+    own = kits.own_ones(found)
+    names = [name for name in found.files if runs_by_itself(name) and not kits.belongs_to(name, own) and not (ran and hashlib.sha256(read_file(found, name)).hexdigest() in ran)]
     for name in names:
         del found.files[name]
     if names:
@@ -174,11 +181,17 @@ def write_out(found: Archive, folder: Path) -> None:
         emit("warning", "mdz-not-unpacked", f"WARN  {core.display_path(found.path)}: {name} stays in the archive: {why}", file=sys.stderr, source=found.path)
 
 
+def title_from_text(manifest: dict) -> bool:
+    """Whether pdfmd took the manifest's title from the text (`writer.title_of`). It stands there already, so a build doesn't put it above the text once more."""
+    ours = manifest.get("pdfmd")
+    return isinstance(ours, dict) and isinstance(ours.get("title"), str) and ours["title"] == manifest.get("title")
+
+
 def below_everything(manifest: Manifest, folder: Path, *, used_dir: Path | None = None) -> dict:
     """What the manifest says as metadata, for the lowest layer: MDZip's own fields and `pandoc`, the field of mdzip-pandoc."""
     meta: dict = {}
     for key, name in (("title", "title"), ("language", "lang"), ("description", "description")):
-        if manifest.text(key):
+        if manifest.text(key) and not (key == "title" and title_from_text(manifest.data)):
             meta[name] = manifest.text(key)
     author = manifest.data.get("author")
     if isinstance(author, dict) and isinstance(author.get("name"), str) and author["name"].strip():
@@ -221,6 +234,7 @@ class BuildLayout:
     project_dir: Path
     used_dir: Path | None = None
     tex_dir: Path | None = None
+    kits_dir: Path | None = None
     aliases: dict[Path, str] = field(default_factory=dict)
 
 
@@ -254,11 +268,12 @@ def _write_sidecar_subdir(found: Archive, prefix: str, target_root: Path) -> Pat
 
 
 def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpack_project=None) -> BuildLayout:
-    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`) into separate scratch trees. ``unpack_project(folder)``
+    """Unpack project files and sidecar folders (`pdfmd/above/`, `pdfmd/used/`, `pdfmd/tex/`, `pdfmd/kits/`) into separate scratch trees. ``unpack_project(folder)``
     puts the project there itself (Colophon's working folder, which keeps a record)."""
     above_root = scratch / "mdz" / "above"
     used_dir = _write_sidecar_subdir(found, "pdfmd/used/", scratch / "used")
     tex_dir = _write_sidecar_subdir(found, "pdfmd/tex/", scratch / "tex")
+    kits_dir = kits.unpack_kits(found, scratch)
 
     aliases: dict[Path, str] = {}
     above_own = above_root / ".pdfmd"
@@ -268,7 +283,10 @@ def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpac
 
     global_entry = found.find("pdfmd/above/global.yaml") if manifest.ours else None
     if global_entry is not None:
+        from pdfmd_metadata import GLOBAL_OF_ARCHIVE
+
         (above_own / "metadata.yaml").write_bytes(read_file(found, global_entry))
+        (above_own / GLOBAL_OF_ARCHIVE).touch()            # below a kit's defaults, as on the computer where the archive was made
         aliases[above_own / "metadata.yaml"] = global_entry
 
     # Mount manifest metadata above global.yaml (or as the lowest layer for third-party archives)
@@ -322,7 +340,7 @@ def unpack_build_layout(found: Archive, manifest: Manifest, scratch: Path, unpac
         meta_path.write_text(core.yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
         aliases[meta_path] = NAME if manifest.present else ""
 
-    return BuildLayout(above_dir=above_root, project_dir=project_dir, used_dir=used_dir, tex_dir=tex_dir, aliases=aliases)
+    return BuildLayout(above_dir=above_root, project_dir=project_dir, used_dir=used_dir, tex_dir=tex_dir, kits_dir=kits_dir, aliases=aliases)
 
 
 def settings_above(folder: Path, manifest: Manifest, *, used_dir: Path | None = None) -> None:
@@ -349,6 +367,7 @@ def route(args) -> int | None:
     if command:
         raise UsageError(f"--{command.replace('_', '-')} does not work inside an .mdz. Unpack it first: pdfmd --unpack {paths[0]}")
     path = paths[0]
+    kits.asked = getattr(args, "mdz_kits", None)
     try:
         found, manifest = opened(path, args)
         if args.list_only or args.check:
@@ -356,12 +375,16 @@ def route(args) -> int | None:
         if args.unpack:
             return unpack_command(path, found, manifest, args)
         entry = entry_of(found, manifest, args.entry)
-        from .trust import decide_trust
+        from .confine import begin
+        from .trust import decide_trust, is_foreign
 
         decision = decide_trust(path, found, manifest, entry, args)
         trust_allowed = decision.allowed
         if Path(entry).suffix.casefold() == ".qmd" and not trust_allowed:
             raise MdzError("ERR_ENTRYPOINT_INVALID", f"{entry} is a Quarto file, whose code would run. Read it first (--unpack), then add --trust-embedded")
+        foreign = decision.reason != "flag" and is_foreign(path)[0]
+        if Path(entry).suffix.casefold() in (".tex", ".ltx") and foreign and not trust_allowed and checking() is None:
+            raise MdzError("ERR_ENTRYPOINT_INVALID", f"{entry} is a LaTeX document, which can read files of this computer. Read it first (--unpack), then add --trust-embedded")
         tell(path, found, manifest)
         scratch = Path(mkdtemp(prefix="pdfmd-mdz-")).resolve()
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
@@ -376,6 +399,10 @@ def route(args) -> int | None:
             withhold(found, shown or ())
         layout = unpack_build_layout(found, manifest, scratch)
         folder = layout.project_dir
+        if manifest.present:
+            from .writer import manifest_beside
+
+            manifest_beside(folder).write_bytes(read_file(found, NAME))         # for a copy that this run writes
         if not trust_allowed or check is not None:  # `holds()` knows what of a checked copy may run
             os.environ[HELD] = str(scratch)         # with what lies beside the project; a second pdfmd that this run starts (for a Word file) holds it back too
         else:
@@ -384,6 +411,8 @@ def route(args) -> int | None:
                 os.environ[FOREIGN] = str(scratch)  # what this run packs again is still somebody else's
                 if shown is not None:
                     allow_only(scratch, shown)      # what the question did not show stays held, and so does an archive that changed since
+        begin(scratch, folder, foreign, latex=trust_allowed)
+        kits.enter(layout.kits_dir)
         if layout.tex_dir is not None:
             os.environ["TEXINPUTS"] = texinputs_with_dir(os.environ.get("TEXINPUTS"), layout.tex_dir)
     except MdzError as error:

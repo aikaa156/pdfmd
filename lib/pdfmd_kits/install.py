@@ -15,7 +15,8 @@ with only the https, ssh and file transports), unpacked in a temporary folder, a
 or `NAME.kit` is a kit, the repository root first, then every folder below it up to `depth` levels, and a kit's own
 sub-folders are the kit's, never searched. So a repository that is one kit (a `.kit` in its root) and one that holds a kit per
 folder both work. Every kit found is checked with the kit loader and copied whole to `KITS/NAME/`, the folder beside the config
-file that kit discovery already reads, with `.pdfmd-install.json` beside it saying where it came from.
+file that kit discovery already reads, with `.pdfmd-install.json` beside it saying where it came from and with the licence and
+notice files of the folders above it in the repository.
 
 Nothing is run: not a script of the repository, not a hook, not a kit's Lua filter. The archive is read as data: no name may
 leave the folder, no link, device or special file is kept, and the number of files and bytes is capped (the caller gives the
@@ -40,6 +41,7 @@ from typing import Callable
 from pdfmd_assemble.paths import confined_destination
 
 from .kitfile import FILE, SUFFIX, Kit, KitError, load_kit, normalise
+from .licences import above
 
 RECORD = ".pdfmd-install.json"
 RECORD_FORMAT = 1
@@ -377,6 +379,10 @@ def install(source: Source, kits_dir: Path, *, depth: int, max_bytes: int, max_f
             if staging.exists():
                 shutil.rmtree(staging)
             copy_tree(kit.folder, staging, max_bytes, max_files)
+            for name, path in above(kit.folder, fetched.root).items():      # the licence of a repository of several kits lies over them
+                if not (staging / name).exists():
+                    (staging / name).parent.mkdir(exist_ok=True)
+                    shutil.copy2(path, staging / name)
             record = {"format": RECORD_FORMAT, "kit": kit.name, "version": kit.version, "source": source.location,
                       "kind": source.kind, "ref": source.ref, "commit": fetched.commit,
                       "archive-sha256": fetched.archive_sha256,

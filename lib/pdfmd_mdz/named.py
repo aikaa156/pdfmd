@@ -28,6 +28,19 @@ def is_settings(name: str) -> bool:
     return name.casefold().endswith(YAML_SUFFIXES)
 
 
+def front_and_body(name: str, text: str) -> tuple:
+    """(what the front matter of a text says, the text below it); for a file of settings (what it says, "")."""
+    settings = is_settings(name)
+    found = (METADATA_FENCE_RE if settings else FRONT_MATTER_RE).match(text)
+    if found is None and not settings:
+        return None, text
+    try:
+        data = safe_load_settings(core.yaml, found.group("yaml") if found else text)
+    except (ValueError, core.yaml.YAMLError):
+        return None, text                           # Pandoc may read it in another way, so it counts as text
+    return data, "" if settings else text[found.end():]
+
+
 def names_in(name: str, raw: bytes, *, settings: bool) -> Names:
     """(what the file names as code, what it names as settings), as it writes them. ``settings``: it is YAML as a whole, not a text with front matter."""
     if not WORTH_READING.search(raw) or not (settings or FRONT.match(raw)):

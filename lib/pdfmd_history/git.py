@@ -155,6 +155,37 @@ def tracked_name(path: Path) -> str | None:
     return done.stdout.split("\0", 1)[0]
 
 
+@dataclass(frozen=True)
+class Published:
+    top: Path                                # the repository's folder
+    files: tuple[str, ...]                   # what git tracks below the folder and does not keep out of its archives, by the names from there
+    changed: tuple[str, ...]                 # those that are not as the last commit has them
+    untracked: tuple[str, ...]               # files that git neither tracks nor ignores
+
+
+def published(folder: Path) -> Published | None:
+    """What a repository gives to others of ``folder``, as `git archive` and a download from GitHub have it: the tracked files without those marked `export-ignore`.
+    None when git is not there to be asked or tracks nothing of it."""
+    def names(*arguments: str) -> tuple[str, ...]:
+        done = _git(folder, *arguments)
+        return tuple(name for name in done.stdout.split("\0") if name) if done is not None and done.returncode == 0 else ()
+
+    top, files = _git(folder, "rev-parse", "--show-toplevel"), names("ls-files", "-z")
+    if top is None or top.returncode != 0 or not files:
+        return None
+    root, real = Path(top.stdout.rstrip("\n")), folder.resolve()
+    folders = sorted({parent.as_posix() for name in files for parent in Path(name).parents if parent.name})
+    kept_out: set[str] = set()
+    settings = [place / ".gitattributes" for place in (real, *(above for above in real.parents if above.is_relative_to(root.resolve())), *(real / name for name in folders))]
+    if any(b"export-ignore" in path.read_bytes() for path in settings if path.is_file()):
+        asked = [*files, *folders]
+        for start in range(0, len(asked), 200):
+            said = names("check-attr", "-z", "export-ignore", "--", *asked[start:start + 200])
+            kept_out |= {name for name, value in zip(said[::3], said[2::3]) if value == "set"}
+    return Published(root, tuple(name for name in files if not kept_out.intersection({name, *(parent.as_posix() for parent in Path(name).parents)})),
+                     names("diff", "--no-ext-diff", "--name-only", "--relative", "-z", "HEAD", "--", "."), names("ls-files", "-o", "--exclude-standard", "-z"))
+
+
 def log(path: Path, limit: int = 0) -> list[Commit]:
     """The commits that changed `path`, newest first (`limit` 0: all)."""
     if tracked_name(path) is None:

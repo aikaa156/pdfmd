@@ -443,8 +443,8 @@ Small and clear, first:
   caret moves (find, Go to Line); a double click in the view leaves the view where it is; while one types the view does not move. View > Scroll Together turns it off (`scrollTogether`).
 - Built (Colophon 0.5.101): the same in the Mac's text window, both ways (`studioFollow`, the same line in View); pandoc's own page, without a server, still only follows the text.
 - Built (Colophon 0.6.28): the two move evenly. The one that follows goes along while the other is moved, at most one step per `studioScrollDelayMs` in the Mac's window, never only after a
-  pause; the Mac's window knows which side leads instead of guessing it. Between two blocks the way is interpolated, lines above the first block (the document's settings) get up to half a
-  window, and over the last screenful the follower is drawn to its own end (`ways`, `pull` in `js/together.js`). A long comment in the middle is still passed in one step: the view has
+  pause; the Mac's window knows which side leads instead of guessing it. Between two blocks the way is interpolated, lines above the first block of the body (the document's settings; a title drawn
+  from them is no such block) get up to half a window, and over the last screenful the follower is drawn to its own end (`ways`, `pull` in `js/together.js`). A long comment in the middle is still passed in one step: the view has
   nothing of it. Nothing is marked while the view scrolls (`mirrorRestMs` in the page). One quiet button (⋯) over the live view holds both switches, Scroll Together and Highlight the
   Source (`view.markSource`; `mirrorSource` in the page, `studioMark` in the Mac's window), which are in View too: the author wants no row of buttons there.
 - Built (Colophon 0.6.24): pandoc's own page reads only the document's folder, for a file in `parts/` the project's folder above it, and loads nothing from the net
@@ -645,7 +645,7 @@ Built: on the page in Colophon 0.5.54, in the Mac's own editor in 0.5.55 (`Edito
 ### Menus and Help
 Partly built.
 - Built (Colophon 0.5.85): a Help menu, which holds macOS's own search over all menu rows and nothing else yet; Services, Show All and Bring All to Front.
-- Not built: the list of keys in Help, made from `commands.json` and the user's own changes, and pdfmd's own texts beside it, as `pdfmd --doc` and `--help` print
+- Built: the list of keys in Help, made from `commands.json` and the user's own changes. Not built: pdfmd's own texts beside it, as `pdfmd --doc` and `--help` print
   them (agreed on 2026-12-26, until the documentation site exists).
 - Built: each kind of window has its own menus (editor, PDF, HTML, studio; Colophon 0.4.38).
 
@@ -809,7 +809,7 @@ look, with a switch to its source in the same place; side by side is refused the
 - **A PDF at the space bar stays macOS's** (decided on 2026-12-29): its own window has the pages, their small pictures and Mark Up. "Open with" there names the program that opens PDFs by default.
 - **An `.mdz`** shows its first file as if it lay there alone, with its pictures. `gui/mac/Sources/Preview/MdzArchive.swift` reads the ZIP (Foundation and Apple's Compression; stored and deflated files), since
   the sandbox has neither Python nor a zip program. It writes nothing, follows no link and reads only the list, `manifest.json`, the first file and its pictures.
-  - The first file is pdfmd's choice (`entry_of()` with nothing asked: `pdfmd.main`, the manifest's entry, the specification's rules), and what refuses an archive there refuses it here: a name that leads out or
+  - The first file is pdfmd's choice (`entry_of()` with nothing asked: `pdfmd.main` while the manifest's entry is that file or a page that pdfmd made, else the entry, else the specification's rules), and what refuses an archive there refuses it here: a name that leads out or
     is there twice, an encrypted file, a wrong manifest. `tests/fixtures/mdz-first-cases.json` holds both to the same cases. The manifest has a small JSON reader of its own: macOS's takes the first of two equal
     names and a comma too many, pdfmd the last and none. Different on purpose: 64-bit ZIPs, and first files packed with bzip2 or LZMA, are refused with a sentence; pdfmd's `mdz-max-*` limits do not apply, since no more is unpacked than is shown.
   - A picture is shown when its address is relative and lies inside the archive (also `![[name]]`, exactly that name, with no search through the folders) and its type is PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or HEIC
@@ -1256,7 +1256,7 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
 ### Convert and an `.mdz`
-Partly built: the page and the server take an `.mdz` from outside, and Windows keeps files away from a protected archive (pull request 52 and the contributor's branch after it). Agreed 2026-12-30.
+Built: the page and the server take an `.mdz` from outside, Windows keeps files away from a protected archive, and the Explorer's entry covers it (pull requests 52 and 73). Agreed 2026-12-30.
 - In a project opened from an `.mdz` Convert works once editing is allowed, code stays held, and results go into the archive only when the person saves them there. Before that Convert opens no tab there.
 - An `.mdz` from outside: drop it or choose it with Choose Files. Convert takes the archive's main document by the rules for a Markdown file from outside (made anew, no code, the text's own settings as there), with the
   pictures that it names beside or below it in the archive, and a Download. No settings file of the archive is read, and the archive is never changed. What stayed behind is named. Pictures dropped separately cannot be

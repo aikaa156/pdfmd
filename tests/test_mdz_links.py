@@ -109,7 +109,7 @@ class LinkEdgeCaseTests(unittest.TestCase):
 
     def test_encoded_backslash_and_nul_are_invalid(self):
         origin = links.LinkOrigin(archive="MyVault/Project.mdz", path="index.md")
-        for bad in ("a%5Cb.md", "a%00b.md", "a%2Fb.md"):
+        for bad in ("a%5Cb.md", "a%00b.md", "a%2Fb.md", "a%0Ab.md", "a%7Fb.md", "a%C2%85b.md"):
             with self.subTest(bad=bad):
                 got = links.resolve_link(bad, origin, self.host)
                 self.assertEqual(got.kind, "unresolved")

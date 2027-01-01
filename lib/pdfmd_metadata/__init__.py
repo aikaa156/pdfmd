@@ -488,6 +488,9 @@ def metadata_precedence() -> str:
     return mode
 
 
+GLOBAL_OF_ARCHIVE = "global-metadata"               # beside the `metadata.yaml` of an opened .mdz that was the global one where the archive was made
+
+
 def pandoc_metadata_order(metadata_files: list[Path]) -> list[Path]:
     """The metadata files in the order Pandoc gets them: the global metadata file first. Pandoc prefers a later
     --metadata-file, and the global file is the lowest in priority (v3.27.17; it came last and so beat the
@@ -498,10 +501,12 @@ def pandoc_metadata_order(metadata_files: list[Path]) -> list[Path]:
     extra = next((path for path in metadata_files if is_global_metadata(path)), None)
     supplied = [path for path in metadata_files if path != extra and path in KIT_METADATA]            # a kit's defaults, in its order
     folders = [path for path in metadata_files if path != extra and path not in KIT_METADATA and core.is_folder_metadata(path)]       # nearest first
+    packed = [path for path in folders if (path.parent / GLOBAL_OF_ARCHIVE).is_file()]          # the global metadata that an opened .mdz brought
+    folders = [path for path in folders if path not in packed]
     parents, local = core.deferred("pdfmd_metadata", "parent_metadata_order")(metadata_files, extra)
     if len(local) > 1 and metadata_precedence() == "first":
         local.reverse()
-    return [*([extra] if extra is not None else []), *supplied, *reversed(folders), *parents, *local]
+    return [*([extra] if extra is not None else []), *packed, *supplied, *reversed(folders), *parents, *local]
 
 
 def metadata_files_by_priority(metadata_files) -> list[Path]:

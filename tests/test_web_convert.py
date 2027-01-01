@@ -26,8 +26,29 @@ class Convert(unittest.TestCase):
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_studio_colour_picker(self):
+        self.open_tab("", "--studio-colours")
+
+    def test_pdf_table_in_a_browser(self):
+        self.open_tab("", "--trays")
+
+    def test_arranging_pdf_trays(self):
+        self.script("trays.cjs")
+
     def test_formats_stars_and_names_that_are_taken(self):
         self.script("convert.cjs")
+
+    def test_convert_beside_the_text(self):
+        self.open_tab("", "--beside")
+
+    def test_viewer_layout_and_pdf_source(self):
+        self.open_tab("", "--viewer")
+
+    def test_file_drops_and_single_launch(self):
+        self.open_tab("", "--drops")
+
+    def test_word_actions(self):
+        self.open_tab("", "--word")
 
     def test_programs_in_a_browser(self):
         self.open_tab("", "--programs")

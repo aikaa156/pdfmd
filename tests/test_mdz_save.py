@@ -75,6 +75,39 @@ class SaveBackBase(unittest.TestCase):
             return {info.filename: info for info in zf.infolist()}
 
 
+class FirstFileTests(SaveBackBase):
+    """A save never changes by itself which file opens first [14.1]."""
+
+    def saved(self, entries: dict[str, bytes], new: dict[str, bytes], gone: str | None = None) -> dict:
+        archive = self.make_zip(entries, "a.mdz")
+        record = save.open_for_editing(archive, self.root / "work")
+        for name, payload in new.items():
+            (self.root / "work" / name).write_bytes(payload)
+        if gone:
+            (self.root / "work" / gone).unlink()
+        save.save_back(record)
+        save.close_editing(record)
+        return json.loads(self.read_zip_map(archive)["manifest.json"])
+
+    def test_a_new_file_does_not_take_its_place(self):
+        bare = json.dumps({"spec": {"version": "1.2.2"}, "x": 1}).encode()
+        for entries in ({"notes.md": b"n"}, {"notes.md": b"n", "manifest.json": bare}):
+            for name in ("index.md", "other.md"):
+                with self.subTest(entries=list(entries), new=name):
+                    self.assertEqual(self.saved(entries, {name: b"new"})["entryPoint"], "notes.md")
+
+    def test_a_manifest_that_needs_no_word_stays_byte_for_byte(self):
+        raw = b'{"spec":{"version":"1.2.2"}}'
+        archive = self.make_zip({"notes.md": b"n", "manifest.json": raw})
+        record = save.open_for_editing(archive, self.root / "work")
+        (self.root / "work" / "notes.md").write_bytes(b"changed")
+        save.save_back(record)
+        self.assertEqual(self.read_zip_map(archive)["manifest.json"], raw)
+
+    def test_where_the_first_is_gone_the_only_one_left_is_named(self):
+        self.assertEqual(self.saved({"notes.md": b"n"}, {"other.md": b"o"}, gone="notes.md")["entryPoint"], "other.md")
+
+
 class OpenSaveCloseTests(SaveBackBase):
     def test_sidecar_paths_are_beside_work_dir(self):
         work = self.root / "editing"

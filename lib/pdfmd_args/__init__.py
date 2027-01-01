@@ -84,6 +84,13 @@ class EngineRequest(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+class Setup(argparse.Action):
+    """`--setup [SCREEN|FOLDER] [KEY=VALUE ...]`: the first word in `setup` ("" for none), the others as typed in `setup_words`."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        namespace.setup, namespace.setup_words = (values[0] if values else ""), list(values[1:])
+
+
 class HelpFormatter(argparse.HelpFormatter):
     def _format_actions_usage(self, actions, groups):
         # Python 3.9/3.10 leave spaces behind when a whole group is hidden,
@@ -704,18 +711,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mdz-lenient", action="store_true",
                         help="with an .mdz: open it although its manifest cannot be read (as if it had none) or a file name in it is "
                              "not allowed (that file is left out). Each case is named")
+    parser.add_argument("--mdz-kits", choices=("own", "packed"), default=None,
+                        help="with an .mdz that brought a kit which you have installed too: use yours (own, the default) or the one in "
+                             "the archive (packed). Yours is trusted already; a packed one's filters run only after you allow them. For "
+                             "every archive: mdz-kits in the options of the user config")
     parser.add_argument("--share", nargs="?", const="", default=None, metavar="FILE",
-                        help="save a project as an .mdz for sharing, omitting history, backups and assistant folders by default "
+                        help="save a project as an .mdz for sharing, with the kit it uses, omitting history, backups and assistant folders by default "
                              "(options.mdz-share-exclude), stripping share: from the archived .pdfmd/config.yaml, and verifying "
                              "the result with an isolated build check (default output: NAME.mdz or -o FILE)")
     parser.add_argument("--share-list", action="store_true",
                         help="show the rows, choices, sizes, total size and warnings for --share without writing an archive "
                              "(add --json for machine-readable output)")
     parser.add_argument("--share-with", action="append", default=[], metavar="NAME",
-                        help="with --share or --share-list: include a row, folder, file, outside file or package, or set a mode "
+                        help="with --share or --share-list: include a row, folder, file, outside file, package or kit, or set a mode "
                              "(pictures=used, parts=joined); repeat as needed")
     parser.add_argument("--share-without", action="append", default=[], metavar="NAME",
-                        help="with --share or --share-list: exclude a row, folder, file, outside file or package; repeat as needed")
+                        help="with --share or --share-list: exclude a row, folder, file, outside file, package or kit; repeat as needed")
     parser.add_argument("--share-whole", action="store_true",
                         help="with --share or --share-list: start from everything in the folder, as -o FILE.mdz writes it, for a copy of "
                              "your own: history, backups and assistant folders are in, --share-without leaves something out, and nothing is built as a check")
@@ -877,11 +888,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--agent-defaults-max-kib", type=int, metavar="KIB",
                         help="under the agent profile, cap each named or nested Pandoc defaults file at KIB "
                              "(positive integer, default 1024). Defaults must resolve inside the invocation folder")
-    parser.add_argument("--setup", "--config", nargs="?", const="", metavar="SCREEN",
+    parser.add_argument("--setup", "--config", nargs="*", action=Setup, metavar="KEY=VALUE",
                         help="change pdfmd's global defaults from a menu (a numbered list; `--setup fancy` is the optional "
-                             "full-screen one, installed by `pdfmd --install tui`) instead of editing the config file. "
-                             "`--setup FOLDER` (or `.`) does it for that folder and every folder under it, in FOLDER/.pdfmd/. "
-                             "--config is the same")
+                             "full-screen one, installed by `pdfmd --install tui`) instead of editing the config file, or at once "
+                             "with `--setup pdf-engine=xelatex papersize=a4` (the names of the config file; `pdf-engine=` puts the "
+                             "default back). `--setup FOLDER` (or `.`), with or without KEY=VALUE after it, does it for that folder "
+                             "and every folder under it, in FOLDER/.pdfmd/. --config is the same")
     parser.add_argument("--doc", nargs="*", default=None, metavar="NAME",
                         help="the documents of this version, offline: --doc lists them (readme, recipes, agents, changelog, "
                              "reference, templates, windows and the generated reference pages); --doc kits shows the kits reference; "

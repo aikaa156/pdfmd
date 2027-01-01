@@ -299,6 +299,83 @@ assert.deepEqual(M.fromFile({subtype: "Ink", id: "8R", borderStyle: {width: 3}, 
 })().catch(e => {console.error(e); process.exitCode = 1;});
 ''')
 
+    def test_studio_tells_the_menu_bar_which_document_commands_to_remove(self):
+        self.run_js(r'''
+S.project = {main: "notes.md", tree: []}; S.editor = {kind: "textarea"};
+S.cur = "view.pdf"; S.files[S.cur] = {view: "pdf"};
+const hidden = window.test.nativeState().hiddenCommands;
+assert.deepEqual(hidden, ["file.build", "file.buildWhole", "file.export", "file.pinMain", "file.pack", "file.share"]);
+assert.equal(window.appHas("build"), false);
+assert.equal(window.appCommand("buildWhole"), false);
+assert.equal(window.appCommand("file.pinMain"), false);
+S.cur = "notes.md"; S.files[S.cur] = {text: "", saved: ""};
+assert.deepEqual(window.test.nativeState().hiddenCommands, []);
+assert.equal(window.appHas("build"), true);
+''', platform="MacIntel")
+
+    def test_viewer_commands_leave_the_main_document_alone(self):
+        self.run_js(r'''
+(async () => {
+  S.project = {main: "main.md", tree: [{name: "main.md", kind: "markdown"}]};
+  let asked = 0;
+  S.mdz = {mayBuild: async () => { asked++; return false; }};
+  const visible = () => menuItems("file").map(item => item.label);
+  for (const view of ["pdf", "image", "binary", "foreign", "convert"]) {
+    S.cur = "shown"; S.files.shown = {view}; buildHint();
+    assert.equal(document.querySelector("#buildBtn").hidden, true, view);
+    assert.equal(document.querySelector("#buildMore").hidden, true, view);
+    for (const label of ["Build", "Build the Whole Document", "Export As"])
+      assert.ok(!visible().includes(label), view + ": " + label);
+    await COMMANDS["file.build"](); await COMMANDS["file.buildWhole"]();
+    assert.equal(asked, 0, "a viewer must not even request permission to build");
+  }
+  S.cur = "refs.bib"; S.files[S.cur] = {text: "", saved: ""}; buildHint();
+  assert.equal(document.querySelector("#buildBtn").hidden, false);
+  assert.ok(visible().includes("Export As"));
+  await COMMANDS["file.build"](); assert.equal(asked, 1);
+})().catch(e => { console.error(e); process.exit(1); });
+''')
+
+    def test_only_a_window_that_says_so_opens_one_file_without_its_project(self):
+        self.run_js(r'''
+  const says = (query, project = {}) => launchedSingle(new URLSearchParams(query), project);
+  assert.equal(says("open=report.md&single=1"), true);
+  assert.equal(says("open=report.md"), false, "the Mac's window names the file to begin with in a project");
+  assert.equal(says("single=1"), false, "no file, no single file");
+  assert.equal(says("open=report.md&single=1", {unsaved: true}), false); assert.equal(says("open=report.md&single=1", {mdz: {}}), false);
+  assert.equal(launchedSingle("", {}), false);
+''')
+        window = (ROOT / "gui" / "win" / "Sources" / "Window").glob("*.cs")
+        opens = [line for file in window for line in file.read_text(encoding="utf-8").splitlines() if '"open=" + Uri' in line]
+        self.assertEqual(len(opens), 2)
+        for line in opens:
+            self.assertIn("&single=1", line)
+        mac = (ROOT / "gui" / "mac" / "Sources" / "Web" / "WebStudio.swift")
+        if mac.is_file():
+            self.assertNotIn('"single"', mac.read_text(encoding="utf-8"), "a project on the Mac")
+
+    def test_a_build_can_be_stopped_with_a_viewer_in_front(self):
+        self.run_js(r'''
+(async () => {
+  let end, stopped = 0;
+  S.project = {main: "a.md", tree: [{name: "a.md", kind: "markdown"}]}; S.tabs = ["a.md"]; S.cur = "a.md";
+  S.files["a.md"] = {text: "a", saved: "a"}; S.files["a.pdf"] = {view: "pdf"};
+  S.editor = {getText: () => "a", size: () => 1, lineCount: () => 1, selectedSize: () => 0, selection: () => ({from: 0})};
+  context.api.stoppable = async () => true;
+  context.api.build = () => new Promise(done => end = done);
+  context.api.stopBuild = async () => { stopped++; end({ok: false, stopped: true}); };
+  const build = runBuild(), button = document.querySelector("#buildBtn");
+  while (!end) await new Promise(done => setImmediate(done));
+  S.cur = "a.pdf"; buildHint();
+  assert.equal(button.hidden, false, "the only way to stop it"); assert.equal(button.disabled, false);
+  assert.equal(document.querySelector("#buildMore").hidden, true, "nothing else to build here");
+  await COMMANDS["file.build"](); await build;
+  assert.equal(stopped, 1);
+  assert.equal(button.hidden, true, "nothing to stop any more");
+  await COMMANDS["file.build"](); assert.equal(stopped, 1);
+})().catch(e => { console.error(e); process.exit(1); });
+''')
+
     def test_build_makes_the_open_file_and_with_shift_the_whole_document(self):
         self.run_js(r'''
 (async () => {
@@ -432,6 +509,10 @@ for (let top = 1, last = 1; top < 700; top += 3) { view.scrollTop = top; const p
 show(view, [...blocks, block(4, 4, 800, 20)], 19); near(view.scrollTop, 650, "with a footnote");
 // many lines that the view does not show: no more of the text goes by in a step than the way over half a window gives
 const settings = [block(40, 40, 0, 20), block(42, 60, 30, 600)]; view.scrollTop = 50; const half = placeOf(view, settings); assert.ok(half > 42); view.scrollTop = 5; near(placeOf(view, settings), 1 + (half - 1) / 10, "the settings");
+// a title from the front matter has its line, but the settings stand under it: they are spread the same way
+const titled = (first, y, height, head) => ({ lines: [first, first === 36 ? 60 : first], node: { closest: () => head ? {} : null, getBoundingClientRect: () => ({ top: 50 + y - view.scrollTop, height }) } });
+const withTitle = [titled(2, 5, 10, true), titled(35, 25, 10), titled(36, 40, 600)];
+for (let top = 1, last = 1; top <= 50; top++) { view.scrollTop = top; const place = placeOf(view, withTitle); assert.ok(place - last < 1, `a leap of ${place - last} lines at ${top}`); last = place; }
 // the end: the last screenful draws the one that follows to its own end
 for (const [top, drawn] of [[0, 0], [800, 0], [850, 0.5], [900, 1]]) { view.scrollTop = top; near(pull(view), drawn, "pull at " + top); }
 assert.equal(pull({ scrollTop: 0, clientHeight: 100, scrollHeight: 90 }), 0); show(view, blocks, 17, 0.5); near(view.scrollTop, 750, "half drawn");
@@ -444,7 +525,20 @@ S.project = {main: "a.md", tree: []}; S.exports = []; S.settings = {scrollTogeth
 const mac = process.env.PLATFORM === "MacIntel", rows = id => menuItems(id).map(r => r === "-" ? r : r.label + (r.keys ? " " + r.keys : "") + (r.check ? " ✓" : "")).join("|");
 assert.equal(rows("file"), mac ? "New Tab|-|Close Tab|Save ⌘S|-|Convert|Export As|Save as .mdz…|Save for Sharing…|Print PDF… ⌘P|-|Build ⌘↩|Build the Whole Document ⇧⌘↩|Pin as the Main Document|-|Settings… ⌘,"
   : "New Tab|-|Close Tab|Save Ctrl+S|-|Convert|Export As|Save as .mdz…|Save for Sharing…|Print PDF… Ctrl+P|-|Build Ctrl+Enter|Build the Whole Document Ctrl+Shift+Enter|Pin as the Main Document|-|Settings… Ctrl+,", "a browser keeps the keys of a new tab and of closing one for itself");
-assert.equal(rows("help"), "About Colophon");
+assert.equal(rows("help"), "Keyboard Shortcuts|-|About Colophon");
+const dialog = document.querySelector("#dialog");
+dialog.showModal = () => { dialog.open = true; };
+dialog.close = () => { dialog.open = false; };
+const content = n => typeof n === "string" ? n : [n.textContent, ...n.children.map(content)].join(" ");
+const showKeys = () => { menuItems("help")[0].run(); assert.ok(dialog.open); return content(dialog); };
+assert.ok(showKeys().includes(mac ? "⌘S" : "Ctrl+S"));
+assert.ok(!content(dialog).includes("Colophon"), "Settings is in File on the page");
+assert.ok(!content(dialog).includes("New Tab"), "browser reserves this key");
+useKeys({"file.save": "none", "format.bold": mac ? "⌥⌘9" : "Ctrl+Alt+9"});
+const changed = showKeys();
+assert.ok(!dialog.children[1].children.some(row => row.children[0]?.children?.[0] === "Save"), "cleared key");
+assert.ok(changed.includes(mac ? "⌥⌘9" : "Ctrl+Alt+9"), changed);
+useKeys({});
 assert.equal(rows("format").split("|").slice(0, 4).join("|"), mac ? "Bold ⌘B|Italic ⌘I|Code ⇧⌘E|-" : "Bold Ctrl+B|Italic Ctrl+I|Code Ctrl+Shift+E|-");
 assert.match(rows("view"), /^Editor and Result\|Editor Only\|Result Only\|Result in a Browser Tab\|Focus Mode ✓\|-\|Sidebar (⌥⌘S|Ctrl\+\\) ✓\|Files and Outline ✓\|Scroll Together ✓\|Highlight the Source ✓\|-\|Reload/);
 for (const id of ["file", "edit", "view", "insert", "format", "help"]) assert.doesNotMatch(rows(id), /^-|-\|-|-$/, "no line at an end, no two in a row");
@@ -922,6 +1016,8 @@ class FindBar(unittest.TestCase):
         fixtures_text = (WEB / "fixtures" / "fixtures.js").read_text(encoding="utf-8")
         fixtures = json.loads(fixtures_text[fixtures_text.index("{"):-2])
         self.assertEqual(fixtures["words"]["en"]["find"], find_words, "run python3 gui/web/tools/sync_syntax_fixture.py")
+        words = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (WEB / "words").glob("*.json")}
+        self.assertEqual(fixtures["words"], words, "the demo page stops at a word it lacks: run python3 gui/web/tools/sync_syntax_fixture.py")
 
     @unittest.skipUnless(NODE, "needs node")
     def test_findbar_behaviour_ticks_5000_kazakh_and_long_failing_regex(self):

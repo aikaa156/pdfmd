@@ -32,10 +32,10 @@ from pdfmd_base import core
 from pdfmd_log import emit
 
 from .container import Archive, MdzError, contents, name_problem, open_zip, read, stored_name, unpack
-from .manifest import NAME, Manifest, dump, merge_manifest, parse
-from .route import entry_of, is_sidecar, limits, place
+from .manifest import MARKDOWN, NAME, Manifest, dump, merge_manifest, parse
+from .route import entry_of, is_sidecar, limits, place, title_from_text
 from .trust import archive_digest, code_digest, inspect_code, is_foreign, is_trusted_code, record_editing, record_saved, remember_trust
-from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, is_working_file, verify_archive
+from .writer import DEFAULT_ZIP_TIME, DOC_SUFFIXES, SKIP_DIRS, SKIP_NAMES, SPEC_VERSION, _compression_for, is_working_file, producer, title_of, verify_archive
 
 RECORD_VERSION = 1
 RESULT_SUFFIXES = (".pdf", ".html", ".docx", ".pptx", ".epub", ".odt")      # what a build writes beside its document
@@ -69,6 +69,7 @@ class OpenRecord:
     opened_at: str
     foreign: bool = True            # somebody else's when it was opened: a save here does not make its code the person's own
     code_trusted: bool = False      # its code was allowed for good (`trusted-mdz.json`)
+    entry_named: str | None = None  # what the manifest names as the first file, when that is not in the archive
     xattrs: dict[str, str] = field(default_factory=dict)  # macOS extended attributes of the opened archive (base64 values)
 
     def held(self, name: str) -> bytes:
@@ -91,6 +92,7 @@ class SaveResult:
     symlinks_removed: list[str]
     symlinks_repaired: list[str]
     manifest_created: bool
+    repacked: list[str] = field(default_factory=list)       # were packed by a method that an .mdz may not use [4]
 
 
 def record_path_for(work_dir: Path) -> Path:
@@ -268,11 +270,13 @@ def open_for_editing(
                     symlink_infos[name] = (info, zf.read(info))
 
     resolved_entry: str | None
+    entry_named = None
     try:
         resolved_entry = entry_of(found, parsed, entry)
     except MdzError as error:
         if entry is None and error.code in ("ERR_ENTRYPOINT_UNRESOLVED", "ERR_ENTRYPOINT_MISSING"):
             resolved_entry = None
+            entry_named = parsed.entry if error.code == "ERR_ENTRYPOINT_MISSING" else None
         else:
             raise
 
@@ -371,6 +375,7 @@ def open_for_editing(
         opened_at=_utc_now_rfc3339(),
         foreign=foreign,
         code_trusted=bool(code) and is_trusted_code(archive_path, code_digest(code)),
+        entry_named=entry_named,
         xattrs=_capture_xattrs(archive_path),
     )
     _write_record(rec_path, record)
@@ -399,6 +404,7 @@ def load_record(record_path: Path) -> OpenRecord:
         opened_at=str(data.get("opened_at", "")),
         foreign=data.get("foreign") is not False,
         code_trusted=data.get("code_trusted") is True,
+        entry_named=data["entry_named"] if isinstance(data.get("entry_named"), str) else None,
         xattrs={str(k): str(v) for k, v in data["xattrs"].items()} if isinstance(data.get("xattrs"), dict) else {},
     )
 
@@ -510,18 +516,44 @@ def _parent_dirs(rel: str) -> set[str]:
     return {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
 
 
+def _first_in(names, manifest: Manifest) -> str | None:
+    """The file that an archive of these files opens first, or None when there is none."""
+    try:
+        return entry_of(Archive(path=Path(), files=dict.fromkeys(names)), manifest, None)
+    except MdzError:
+        return None
+
+
+def _with_first(raw: bytes, names, before: str | None, chosen: str | None, created: bool) -> bytes:
+    """manifest.json with the first file that the person ``chosen``. Without a choice it says so itself only where no `entryPoint` stands and the files of this save
+    would make another file the first than ``before`` [14.1], or where the manifest is new."""
+    manifest = parse(raw)
+    first = chosen
+    if first is None and manifest.entry is None:
+        found = _first_in(names, manifest)
+        kept = before if before in names and before.lower().endswith(MARKDOWN) else None
+        first = (kept or found) if created or kept and found != kept else None
+    if first is None or not first.lower().endswith(MARKDOWN):
+        return raw
+    updates: dict = {"entryPoint": unicodedata.normalize("NFC", first)}
+    if manifest.ours:
+        updates["pdfmd"] = {"main": first}
+    return dump(merge_manifest(manifest.data, updates))
+
+
 def save_back(
     record: OpenRecord,
     *,
     record_path: Path | None = None,
     output: Path | None = None,
     manifest_updates: dict | None = None,
+    first: str | None = None,
     symlink_policy: str = "keep",
     overwrite_conflict: bool = False,
     host_label: str | None = None,
     now: datetime | None = None,
 ) -> SaveResult:
-    """Pack edits from ``record.work_dir`` back into the archive atomically and update the record."""
+    """Pack edits from ``record.work_dir`` back into the archive atomically and update the record. ``first``: the Markdown file that opens first from now on."""
     if symlink_policy not in SYMLINK_POLICIES:
         raise ValueError(f"Unknown symlink_policy {symlink_policy!r}; expected one of {', '.join(SYMLINK_POLICIES)}")
     if manifest_updates is not None and not isinstance(manifest_updates, dict):
@@ -713,14 +745,14 @@ def save_back(
         new_data: dict = {
             "spec": {"version": SPEC_VERSION},
             "mode": "document",
+            "producer": producer(),
         }
-        if record.entry and record.entry in output_regular:
-            new_data["entryPoint"] = record.entry
         if manifest_updates:
             new_data = merge_manifest(new_data, manifest_updates)
         manifest_bytes = dump(new_data)
         manifest_created = True
 
+    manifest_bytes = _with_title(_with_first(manifest_bytes, output_regular, record.entry, first, manifest_created), work_dir, output_regular)
     manifest_sha = _sha256(manifest_bytes)
     manifest_reason = None if manifest_unpacked else "manifest"
     new_entries[NAME] = asdict(EntryRecord(
@@ -839,17 +871,14 @@ def save_back(
     # 8. Persist updated preserved zip and OpenRecord atomically.
     _write_preserved_zip(pres_path, new_preserved)
 
-    updated_entry = record.entry
-    try:
-        parsed_new = parse(manifest_bytes)
-        if parsed_new.entry and parsed_new.entry in output_regular:
-            updated_entry = parsed_new.entry
-    except MdzError:
-        pass
+    repacked = sorted(name for name, entry in record.entries.items() if entry["compress_type"] not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) and name in new_entries)
+    if repacked:
+        emit("note", "mdz-save-repacked", f"NOTE  {core.display_path(dest)}: packed again, by a method that every program for .mdz files reads: {', '.join(repacked)}", source=dest)
+    updated_entry = _first_in(output_regular, parse(manifest_bytes)) or record.entry
 
     record.archive_path = str(dest)
     record.archive_sha256 = new_archive_sha
-    record.entry = updated_entry
+    record.entry, record.entry_named = updated_entry, None
     record.manifest_present = True
     record.manifest_raw_sha256 = manifest_sha
     record.entries = new_entries
@@ -872,7 +901,23 @@ def save_back(
         symlinks_removed=symlinks_removed,
         symlinks_repaired=symlinks_repaired,
         manifest_created=manifest_created,
+        repacked=repacked,
     )
+
+
+def _with_title(manifest_bytes: bytes, work_dir: Path, files) -> bytes:
+    """A title that pdfmd took from the text goes with the text."""
+    found = parse(manifest_bytes).data
+    main = found["pdfmd"].get("main") if title_from_text(found) else None
+    if not isinstance(main, str) or main not in files or not main.lower().endswith(MARKDOWN):
+        return manifest_bytes
+    try:
+        title = title_of((work_dir / main).read_bytes().decode("utf-8-sig"), main)
+    except (OSError, UnicodeDecodeError):
+        return manifest_bytes
+    if not title or title == found["title"]:
+        return manifest_bytes
+    return dump({**found, "title": title, "pdfmd": {**found["pdfmd"], "title": title}})
 
 
 def _register(record: OpenRecord, dest: Path, digest: str) -> None:

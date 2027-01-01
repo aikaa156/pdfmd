@@ -77,6 +77,13 @@ local function refused(path)
   return path .. ": outside the project folder (pdfmd --serve)"
 end
 
+local rule = os.getenv("PDFMD_MDZ_LATEX")       -- what pdfmd itself wrote down for held_tex.lua, outside the project
+local file = rule and io.open(rule, "r")
+if file then
+  pdfmd_mdz_latex = file:read("a")
+  file:close()
+end
+
 local open, lines, input, output = io.open, io.lines, io.input, io.output
 local run_file, load_file, remove, rename = dofile, loadfile, os.remove, os.rename
 io.open = function(path, ...)

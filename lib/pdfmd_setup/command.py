@@ -146,17 +146,32 @@ def setup_sources(module, folder: Path, stores: dict):
     return inherited
 
 
-def setup_command(screen: str = "") -> bool:
-    """`--setup [plain|fancy|FOLDER]`: change the global defaults, or a folder's, without editing the config file by hand."""
+def typed_settings(module, screen: str, words: list[str]) -> tuple[str, list[str]]:
+    """(the screen or folder, the KEY=VALUE words) of `--setup SCREEN WORDS...`. The first word may be either: one that starts with
+    the name of a setting is a setting, as `plain` is the screen (`./lang=ru` is the folder), and a folder's name may hold a `=`."""
+    if "=" not in screen:
+        return screen, words if any("=" in word for word in words) else []     # without one, other words never counted here
+    if module.values.is_setting(screen, module.settings_for(core.NO_AUTO_KINDS)) or not Path(screen).expanduser().is_dir():
+        return "", [screen, *words]
+    return screen, words
+
+
+def setup_command(screen: str = "", words: tuple | list = (), dry_run: bool = False) -> bool:
+    """`--setup [plain|fancy|FOLDER] [KEY=VALUE ...]`: change the global defaults, or a folder's, without editing the config file by
+    hand: on a screen, or with KEY=VALUE at once (``dry_run`` then says what would change and writes nothing)."""
     module = core.setup_module()
     if module is None:
         print("pdfmd --setup is missing from this install (pdfmd_setup).", file=sys.stderr)
         return False
     folder = None
+    screen, typed = typed_settings(module, screen, list(words))
+    if typed and screen in ("plain", "fancy"):
+        print(f"--setup {screen} opens a screen: leave {screen} out to set {typed[0].partition('=')[0]} at once.", file=sys.stderr)
+        return False
     if screen not in ("", "plain", "fancy"):
         folder = Path(screen).expanduser()
         if not folder.is_dir():
-            print(f"--setup takes plain, fancy or a folder (for that folder's own settings), not {screen!r}.", file=sys.stderr)
+            print(f"--setup takes plain, fancy or a folder (for that folder's own settings), or KEY=VALUE, not {screen!r}.", file=sys.stderr)
             return False
         if core.PRESET_CLI is not None:
             print("--setup --preset is for the global setup: a folder's setup has no presets.", file=sys.stderr)
@@ -195,6 +210,23 @@ def setup_command(screen: str = "") -> bool:
                 return False
             stores[name] = loaded if isinstance(loaded, dict) else {}
     original = copy.deepcopy(stores)
+    if typed:
+        settings = every = module.settings_for(core.NO_AUTO_KINDS, ("plain", "fancy") if module.fancy.available() else ("plain",))
+        if folder is not None:
+            settings, _ = module.folder_settings(every)
+        else:
+            settings = [setting for setting in every if setting.key != "options.auto.on"]
+            every, _ = module.folder_settings(every)
+        try:
+            lines = module.values.assign(stores, settings, typed, folder is not None, every)
+        except ValueError as error:
+            print(f"{error}\nNothing saved.", file=sys.stderr)
+            return False
+        print("\n".join(lines))
+        if dry_run and stores != original:
+            print("Not saved (--dry-run): " + ", ".join(str(file) for name, file in files.items() if stores[name] != original[name]))
+            return True
+        return save(files, stores, original, texts, folder, keep_text=True)
     shown_path = str(path) if metadata_path.name == "metadata.yaml" else f"{path}  (global metadata rows: {metadata_path.parent.name}/{metadata_path.name})"
     if folder is not None:
         shown_path = f"the settings of {core.display_path(folder.resolve())} and every folder under it  ({core.display_path(path)})"
@@ -205,6 +237,13 @@ def setup_command(screen: str = "") -> bool:
     if not saved:
         print("Nothing saved.")
         return True
+    return save(files, stores, original, texts, folder)
+
+
+def save(files: dict, stores: dict, original: dict, texts: dict, folder: Path | None, keep_text: bool = False) -> bool:
+    """Write the stores that changed. ``keep_text`` changes single entries of a file that is there and leaves its comments in place
+    (pdfmd_setup.keep); where that cannot be done, and for the screens, the file is written anew and one with comments is kept as
+    `.bak`."""
     if stores == original:
         print("Nothing changed.")
         return True
@@ -217,6 +256,14 @@ def setup_command(screen: str = "") -> bool:
                       else core.SETUP_HEADER if name == "config" else METADATA_HEADER)
             hand_written = [line for line in texts[name].splitlines() if line.lstrip().startswith("#")
                             and line not in header.splitlines()]       # (v3.29.29: the header's second line counted, a .bak every save)
+            text = None
+            if keep_text and texts[name] and (stores[name] or hand_written):
+                from pdfmd_setup import keep
+                text = keep.edited(core.yaml, texts[name], stores[name])
+            if text is not None:
+                core.atomic_write_text(file, text)
+                print(f"Saved {file}")
+                continue
             if hand_written:
                 backup = file.with_name(file.name + ".bak")
                 core.atomic_write_text(backup, texts[name])

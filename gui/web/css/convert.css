@@ -1,6 +1,3 @@
-body.converting #workHead, body.converting #work { grid-template-columns: minmax(0,1fr); }
-body.converting #previewPane, body.converting #resultHead, body.converting #splitWork { display:none; }
-body.converting #editorPane { display:flex; }
 body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .convertTab { flex:1; min-width:0; display:grid; grid-template-rows:46px auto minmax(0,1fr) 134px; background:var(--bg); color:var(--fg); }
 .convertTab button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
@@ -191,3 +188,174 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 .cvOutputs button { padding:1px 9px 1px 0; text-align:left; }
 .cvOutputs .dim { opacity:.55; }
 .cvOutputs button:hover { color:var(--accent); text-decoration:underline; }
+
+.fileDropHint:not([hidden]) {
+  position:fixed; inset:var(--drop-top, 0) 0 0; z-index:10000; pointer-events:none;
+  display:grid; justify-items:center; align-content:center; gap:18px;
+  background:color-mix(in srgb,var(--bg) 96%,transparent); color:var(--fg);
+  border:3px solid var(--accent); border-radius:12px; font-size:20px; font-weight:600; text-align:center;
+}
+.fileDropHint::before {
+  content:""; width:76px; height:98px; border:1px solid var(--line); border-radius:6px;
+  background:linear-gradient(var(--accent),var(--accent)) 10px 0 / 18px 62% no-repeat,
+    repeating-linear-gradient(#bab3a4 0 7px,transparent 7px 18px) 36px 40px / 32px 48px no-repeat, var(--raised);
+  box-shadow:0 2px 5px #0003;
+}
+.fileDropHint.pdf::before {
+  width:144px; height:144px; background:url("../convert/pdf.svg") center/contain no-repeat; border:0; box-shadow:none;
+}
+
+.cvAlone .cvHead { justify-content:center; padding:0; }
+.cvAlone .cvHead > :not(.cvViews) { display:none; }
+.cvAlone .cvBar { opacity:.48; pointer-events:none; gap:16px; }
+.cvEmpty { display:grid; justify-items:center; gap:14px; text-align:center; max-width:min(390px,90%); }
+.cvEmpty strong { font-size:20px; }
+.cvEmpty span { color:var(--dim); line-height:1.5; }
+
+.cvSaves,.cvSaveTo { display:flex; gap:6px; position:relative; }
+.cvSaves:empty { display:none; }
+.cvSaves { margin-left:auto; }
+.cvHead.cvHasSaved > button:has(+ input[type=file]),.cvHead.cvHasSaved > input[type=file] + button { display:none; }
+.cvHead.cvHasSaved { flex-wrap:wrap; }
+.cvHead.cvHasSaved .cvStatus { flex:1 1 220px; max-width:none; white-space:normal; overflow-wrap:anywhere; }
+.cvDestinations { position:absolute; right:0; top:calc(100% + 6px); z-index:6; background:var(--paper,Canvas);
+  border:1px solid var(--line); border-radius:var(--r); padding:6px; box-shadow:0 6px 20px #0002; }
+.cvDestinations button { display:block; text-align:left; white-space:nowrap; padding:7px 16px 7px 26px; width:100%; }
+.cvDestinations button[aria-pressed=true]::before { content:'✓'; position:absolute; left:12px; }
+.cvDestinations button:last-child { margin-top:6px; border-top:1px solid var(--line); }
+.cvAlone .cvHead > .cvSaveTo { display:flex; position:absolute; right:14px; }
+
+.cvPair .cvCaption { align-self:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cvPair .cvPage > button.cvPaper { padding:0; background:var(--raised); cursor:default; opacity:1; }
+.convertTab:has(.cvPair) .cvHead > .cvAction { display:none; }
+.convertTab:has(.cvHasSaved) { grid-template-rows:minmax(46px,auto) auto minmax(0,1fr) 134px; }
+.cvHead.cvHasSaved:has(.cvWriter) .cvStatus { max-width:none; }
+.cvHasSaved .cvStatus { line-height:1.5; }
+.cvHasSaved .cvStatus .cvName { vertical-align:baseline; }
+.cvHasSaved .cvViews { margin-right:auto; }
+@media(max-width:800px) {
+  .cvHead.cvHasSaved .cvStatus { flex-basis:100%; }
+  .cvHead.cvHasSaved { padding:6px; }
+  .cvHead.cvHasSaved .cvViews { position:static; transform:none; }
+}
+
+/* Live, PDF and Convert share the preview pane and its narrow layout. */
+#convertView { position:absolute; inset:0; grid-template-rows:auto auto minmax(0,1fr) 124px; }
+#convertView .cvHead { justify-content:center; padding:0; }
+#convertView .cvHead > :not(.cvStatus) { display:none; }
+#convertView .cvStatus { max-width:100%; display:flex; align-items:center; gap:12px; line-height:1.4; padding:8px; }
+#convertView .cvStatus:empty,#convertView .cvStatus[hidden] { display:none; }
+#convertView .cvStale .cvPaper { opacity:.44; }
+#convertView .cvFormat img { width:52px; height:52px; }
+#convertView .cvPaper { background:var(--raised); }
+
+#convertView .cvPrompt { display:grid; gap:6px; text-align:center; max-width:min(320px,90%); line-height:1.45; }
+#convertView .cvMade { display:flex; gap:6px; align-items:center; justify-content:center; width:min(96cqw,520px); }
+#convertView .cvMade .cvName { min-width:0; padding:0; }
+#convertView .cvMade > span { flex:none; color:var(--dim); }
+#convertView .cvMade .cvAction { flex:none; padding:4px 9px; }
+#convertView .cvPage { grid-template-rows:minmax(0,1fr) 46px 16px; }
+@container (max-width:400px) { #convertView .cvMade > span { display:none; } }
+
+/* PDF trays. The switch between Convert views stays available over the table. */
+.convertTab { --tray:color-mix(in srgb,var(--fg) 7%,var(--bg)); position:relative; }
+.convertTab:not(.ptActive) .ptTable,.ptActive > :not(.ptTable,.cvHead),.ptActive .cvHead > :not(.cvViews) { display:none; }
+.ptActive .cvHead { z-index:2; justify-content:center; pointer-events:none; padding:0; }
+.ptActive .cvViews { margin:0; pointer-events:auto; position:static; transform:none; }
+.ptTable { position:absolute; inset:0; display:grid; grid-template-rows:46px minmax(0,1fr) 130px; }
+.ptHead { display:flex; align-items:center; gap:8px; padding:0 14px; }
+.ptNote { color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:calc(50% - 175px); margin-right:auto; }
+.ptStage { display:flex; flex-wrap:wrap; align-content:flex-start; align-items:start; overflow:auto; padding:10px 38px 28px 48px; gap:20px 44px; }
+.ptEmpty { position:absolute; top:40%; left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:16px; }
+.ptTray { position:relative; max-width:100%; min-width:0; }
+.ptTitle { display:flex; align-items:center; gap:8px; padding:6px 10px; }
+.ptTitle strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ptTitle small { color:var(--dim); white-space:nowrap; }
+.ptTitle .ptSaved { color:var(--good); }
+.ptStrip { display:flex; flex-wrap:wrap; border-radius:13px; background:var(--tray); padding:4px; }
+.ptSlot { position:relative; }
+.ptSlot .ptPage { display:grid; gap:7px; padding:6px; color:var(--dim); text-align:center; }
+.ptPaper { width:clamp(95px,11cqw,155px); aspect-ratio:1/1.414; display:grid; align-items:center; }
+.ptPaper canvas { width:100%; box-shadow:0 2px 6px var(--line); border-radius:3px; pointer-events:none; }
+.ptPage[aria-pressed=true] canvas { outline:3px solid var(--accent); outline-offset:1px; }
+.ptMoving .ptPage[aria-pressed=true] { opacity:.3; }
+.ptPage[data-insert]::before { content:""; width:3px; background:var(--accent); position:absolute; inset:0 auto 0 0; }
+.ptPage[data-insert=after]::before { left:100%; }
+.ptTray .ptJoin,.ptSlot .ptCut { position:absolute; z-index:1; top:50%; transform:translate(-50%,-50%); width:30px; height:30px; border:1px solid var(--line); border-radius:50%; background:var(--raised); box-shadow:0 1px 6px var(--line); }
+.ptTray .ptJoin { left:-22px; }
+.ptSlot .ptCut { left:0; opacity:0; }
+.ptSlot:hover .ptCut,.ptCut:focus-visible { opacity:1; }
+.ptSlot:has(.ptCut:is(:hover,:focus-visible))::before { content:""; position:absolute; inset:0 auto 0 0; border-left:2px dashed var(--accent); }
+.ptTools { border-top:1px solid var(--line); display:flex; justify-content:center; padding:14px; gap:16px; }
+.ptTools > div { display:flex; gap:6px; position:relative; padding-top:18px; }
+.ptTools > div + div { border-left:1px solid var(--line); padding-left:16px; }
+.ptTools small { position:absolute; top:0; color:var(--dim); }
+.ptTools button { display:grid; justify-items:center; align-content:center; gap:6px; border-radius:8px; width:clamp(64px,11cqw,94px); font-size:12px; }
+.ptTools i { display:grid; place-items:center; width:38px; height:46px; border-radius:4px; box-shadow:0 2px 7px var(--line); background:var(--raised); color:var(--accent); font:26px system-ui; }
+.ptTools button:disabled { opacity:.38; }
+.ptTools button:enabled:hover,.ptHead button:hover { background:var(--hover); }
+@container (max-width:1050px) {
+ .ptActive .cvHead { justify-content:flex-start; padding-left:8px; }
+ .ptTable { grid-template-rows:77px minmax(0,1fr) 130px; }
+ .ptHead { align-items:flex-end; padding-bottom:3px; }
+ .ptNote { position:absolute; top:12px; right:10px; max-width:calc(100% - 265px); }
+ .ptHead > button:first-of-type { margin-left:auto; }
+ .ptHead > button:nth-last-child(3) { margin-left:auto; }
+ .ptHead { padding:0 6px 4px; gap:4px; }
+ .ptHead button.cvAction { padding:4px; }
+}
+@container (max-width:640px) {
+ .ptHead { font-size:12px; overflow-x:auto; }
+ .ptHead .cvSave { padding:4px; }
+ .ptNote { max-width:calc(100% - 220px); }
+ .ptActive .cvViews button { padding:4px; }
+ .ptStage { padding-left:34px; padding-right:6px; }
+ .ptTools { gap:4px; padding:6px; }
+ .ptTools > div + div { padding-left:4px; }
+}
+
+.ptPage[aria-pressed=true]::after { position:absolute; top:10px; right:10px; content:"✓"; width:21px; line-height:21px; border-radius:50%; background:var(--accent); color:var(--accent-fg); }
+.ptTitle::before { content:""; display:block; width:10px; height:13px; border:1px solid var(--bad,var(--accent)); border-radius:2px; }
+.ptTools i { position:relative; font-weight:600; color:var(--bad,var(--accent)); background:linear-gradient(var(--raised) 45%,var(--tray)); }
+.ptTools i::after { content:""; position:absolute; bottom:6px; width:60%; border-block:1px solid var(--dim); height:3px; }
+.ptTools button:nth-child(2) i { transform:rotate(-5deg); }
+.ptTools button:focus-visible { outline:2px solid var(--accent); }
+.ptBlank { display:block; width:100%; max-height:100%; background:var(--raised); box-shadow:0 2px 6px var(--line); }
+.ptPaper canvas { max-height:100%; object-fit:contain; }
+
+.ptFold { position:relative; display:grid; padding:6px; gap:7px; color:var(--dim); }
+.ptFold .ptPaper { background:var(--raised); box-shadow:0 -4px var(--line),0 -7px var(--raised); }
+.ptMiddle { position:absolute; top:43%; left:50%; transform:translate(-50%,-50%); white-space:nowrap;
+  background:var(--fg); color:var(--bg); border-radius:20px; padding:5px 9px; font-size:12px; }
+.ptFold:hover,.ptOptions button[aria-pressed=true] { background:var(--active); }
+.ptOptions { align-items:center; overflow:auto; }
+.ptOptions label { display:grid; gap:6px; font-size:12px; }
+.ptOptions input { width:clamp(90px,15cqw,162px); padding:7px; border:1px solid var(--line); border-radius:6px; }
+.ptOptions input[aria-invalid=true] { border-color:var(--bad); }
+.ptOptions button { height:80px; }
+.ptOptions button[hidden] { display:none; }
+
+.ptMore { width:min(940px,94vw); padding:0; background:var(--raised); color:var(--fg); border:1px solid var(--line);
+  border-radius:14px; box-shadow:0 10px 32px color-mix(in srgb,var(--fg) 16%,transparent); }
+.ptMore::backdrop { background:transparent; }
+.ptMore input { width:100%; padding:15px 20px; border:0; border-bottom:1px solid var(--line); background:transparent; }
+.ptMore section { padding:10px 18px; display:flex; flex-wrap:wrap; gap:6px; }
+.ptMore small { flex-basis:100%; color:var(--dim); }
+.ptMore section button:not([hidden]) { display:grid; gap:6px; justify-items:center; padding:8px; min-width:92px; }
+.ptMore i { font:26px system-ui; color:var(--bad); background:var(--tray); width:36px; height:44px; border-radius:4px; }
+.ptTools .ptMoreButton { align-self:flex-end; height:80px; }
+.ptTools .ptMoreButton i { background:transparent; color:var(--dim); box-shadow:none; }
+.ptTools .ptMoreButton i::after { display:none; }
+
+.ptDetails { width:min(460px,90vw); padding:20px; color:var(--fg); background:var(--raised); border:1px solid var(--line);
+  border-radius:12px; overflow-wrap:anywhere; }
+.ptDetails dl { display:grid; grid-template-columns:auto 1fr; gap:6px; }
+.ptDetails dd { margin:0; }
+.ptDetails dt,.ptDetails p { color:var(--dim); }
+.ptDetails label { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; }
+.ptDetails input { width:130px; padding:6px; border:1px solid var(--line); border-radius:6px; }
+.ptDetails button { margin-right:6px; }
+
+.ptAttachments a { display:block; color:var(--accent); margin:6px 0; }
+.ptAttachments input { width:100%; }
+.ptNames { overflow:hidden; text-overflow:ellipsis; }

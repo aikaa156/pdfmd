@@ -148,7 +148,7 @@ def tidy_length(value: str) -> str | None:
 def first_family(value: str) -> str | None:
     for item in re.split(r",", value):
         name = item.strip().strip("\"'").strip()
-        if name and name.lower() not in GENERIC_FAMILIES:
+        if name and name.lower() not in GENERIC_FAMILIES and not re.search(r"[\\{}%#\"\x00-\x1f]", name):       # the last is no name of a font, and TeX would read it as a command
             return name
     return None
 

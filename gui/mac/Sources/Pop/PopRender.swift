@@ -215,7 +215,7 @@ final class PopRenderer {
         env["PDFMD_CMD"] = command
         env["PDFMD_ARGS"] = req.pdfmdEngine == "auto" ? "" : "-e \(req.pdfmdEngine)"
         // the same way a build runs it (the login shell: the PATH of a terminal)
-        guard let status = run("/bin/zsh", ["-lic", #"eval "$PDFMD_CMD $PDFMD_ARGS \"\$@\"""#, "pdfmd", "snippet.md"], in: dir, env: env, gen: gen,
+        guard let status = run("/bin/zsh", ["+m", "-lic", #"eval "$PDFMD_CMD $PDFMD_ARGS \"\$@\"""#, "pdfmd", "snippet.md"], in: dir, env: env, gen: gen,
                                timeout: Settings.number("popPdfmdTimeoutS"), output: log)
         else { return .failure(.cancelled) }
         let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""

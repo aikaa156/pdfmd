@@ -1,0 +1,33 @@
+% pdfmd: stand-ins for what packages define, in a build of somebody else's .mdz whose own style, kit or preamble was left out (held_tex.lua): the
+% text may use their commands all the same. One that is defined stays as it is.
+\makeatletter
+\def\pdfmd@standins{%
+  \providecommand{\cref}{\ref}\providecommand{\Cref}{\ref}\providecommand{\autoref}{\ref}\providecommand{\nameref}{\ref}\providecommand{\eqref}[1]{(\ref{##1})}%
+  \providecommand{\citep}{\cite}\providecommand{\citet}{\cite}\providecommand{\citealp}{\cite}\providecommand{\citeauthor}{\cite}\providecommand{\citeyear}{\cite}%
+  \providecommand{\parencite}{\cite}\providecommand{\textcite}{\cite}\providecommand{\autocite}{\cite}\providecommand{\footcite}{\cite}%
+  \providecommand{\uline}[1]{\underline{##1}}\providecommand{\uuline}[1]{\underline{##1}}\providecommand{\sout}[1]{##1}\providecommand{\st}[1]{##1}%
+  \providecommand{\hl}[1]{##1}\providecommand{\ul}[1]{\underline{##1}}\providecommand{\so}[1]{##1}\providecommand{\enquote}[1]{``##1''}\providecommand{\textquote}[1]{``##1''}%
+  \providecommand{\makecell}[2][]{\shortstack{##2}}\providecommand{\thead}[2][]{\shortstack{##2}}\providecommand{\multirow}[3]{##3}%
+  \providecommand{\rowcolor}[2][]{}\providecommand{\cellcolor}[2][]{}\providecommand{\columncolor}[2][]{}\providecommand{\rowcolors}[3]{}%
+  \providecommand{\captionof}[2]{\par##2\par}\providecommand{\captionsetup}[2][]{}\providecommand{\subcaption}[1]{\par##1\par}\providecommand{\subcaptionbox}[2]{##2\par##1}%
+  \providecommand{\subfloat}[2][]{##2}\providecommand{\FloatBarrier}{}\providecommand{\floatplacement}[2]{}%
+  \providecommand{\setstretch}[1]{}\providecommand{\onehalfspacing}{}\providecommand{\doublespacing}{}\providecommand{\singlespacing}{}%
+  \providecommand{\linenumbers}{}\providecommand{\modulolinenumbers}[1][]{}\providecommand{\arraybackslash}{}%
+  \providecommand{\toprule}{\hline}\providecommand{\midrule}{\hline}\providecommand{\bottomrule}{\hline}\providecommand{\addlinespace}[1][]{}%
+  \providecommand{\textcelsius}{\textdegree C}\providecommand{\molar}{M}\providecommand{\Molar}{M}%
+  \providecommand{\chemfig}[2][]{\pdfmdleftout}\providecommand{\chemname}[2]{##1 ##2}\providecommand{\chemabove}[2]{##1}\providecommand{\chembelow}[2]{##1}%
+  \providecommand{\setchemfig}[1]{}\providecommand{\schemestart}{}\providecommand{\schemestop}{}\providecommand{\arrow}[1][]{ \(\rightarrow\) }%
+  \providecommand{\pdfmdleftout}{\textbf{[LaTeX left out]}}%
+  \@for\pdfmd@name:=landscape,threeparttable,tablenotes,wrapfigure,wraptable,subfigure,subtable,sidewaystable,sidewaysfigure,spacing,singlespace,onehalfspace,%
+    doublespace,adjustwidth,SCfigure,tcolorbox,mdframed,theorem,lemma,proof,corollary,definition,proposition,remark,example\do{%
+    \@ifundefined{\pdfmd@name}{\expandafter\let\csname\pdfmd@name\endcsname\pdfmd@block
+      \expandafter\let\csname end\pdfmd@name\endcsname\par}{}}%
+  \@ifundefined{compactitem}{\newenvironment{compactitem}{\itemize}{\enditemize}}{}\@ifundefined{compactenum}{\newenvironment{compactenum}{\enumerate}{\endenumerate}}{}%
+}
+\AtBeginDocument{\pdfmd@standins}
+% the block alone: what stood in brackets or braces behind its name was for the package
+\def\pdfmd@block{\par\@ifnextchar[{\pdfmd@option}{\pdfmd@given}}
+\def\pdfmd@option[#1]{\pdfmd@block}
+\def\pdfmd@given{\@ifnextchar\bgroup{\pdfmd@drop}{}}
+\def\pdfmd@drop#1{\pdfmd@block}
+\makeatother

@@ -31,9 +31,11 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 from .contain import contained
 
-from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, pandoc_run, replace_file
+from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, UsageError, pandoc_run, replace_file
 from pdfmd_base.markdown import front_line_count
+from pdfmd_bridge.goals import OFFICE_INPUT_EXTENSIONS
 from pdfmd_log import emit
+from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
 
 if TYPE_CHECKING:
     from .stream import FilePart
@@ -60,6 +62,8 @@ OUTSIDE_FILES, OUTSIDE_MB = 500, 500
 OUTSIDE_SECONDS = 10
 
 KINDS = {
+    **dict.fromkeys(OFFICE_INPUT_EXTENSIONS | {".epub", ".mobi", ".azw3", ".kepub", ".tif", ".tiff", ".zip", ".7z", ".rar"}, "external"),
+    **dict.fromkeys(PANDOC_OFFICE_EXTENSIONS, "word"),
     ".md": "markdown", ".markdown": "markdown", ".bib": "bib", ".yaml": "metadata", ".yml": "metadata", ".csl": "csl", ".csv": "csv",
     ".typ": "typst", ".tex": "tex", ".html": "html", ".htm": "html", ".css": "css", ".lua": "lua", ".pdf": "pdf", ".txt": "text",
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".svg": "image", ".webp": "image",
@@ -413,6 +417,7 @@ class Core:
         self.outside_seconds = outside_seconds
         self.outside_files, self.outside_bytes = outside_files, outside_bytes       # the most of them, pictures counted, and of their bytes (None: any)
         self.receipts = {}
+        self.remakes = {}
         if shares is not None and not shares.resolve().is_relative_to(self.root):
             from . import share
             share._tidy(self)
@@ -443,7 +448,7 @@ class Core:
         route = (method.upper(), parts.path.rstrip("/") or "/")
         self.read_settings()
         try:
-            if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
+            if self.reader_file is not None and not self.reader_route(route, query):
                 raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
             if self.archive is not None and route not in PROGRAM_ROUTES:
                 from .archive import check
@@ -480,6 +485,8 @@ class Core:
                 status, answer = handler(self, query, body or {})
                 if not isinstance(answer, dict):
                     return status, answer
+        except UsageError as error:                                # what the text or its settings ask for is not to be had here, such as a kit: a run would end with this message
+            return 422, {"error": str(error), "code": "settings", "api": API_VERSION}
         except (ApiError, OSError) as error:
             if isinstance(error, OSError):
                 error = filesystem_error(error)
@@ -487,6 +494,16 @@ class Core:
         return status, {**answer, "api": API_VERSION}
 
     # ---- paths ------------------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def reader_route(route, query):
+        # No listing, project exports, copying into the folder or fetching a sibling.
+        if route == ("POST", "/api/outside"):
+            return (query.keys() == {"tray", "name"} and query["tray"] == "1"
+                    and Path(query["name"]).suffix.lower() == ".pdf")
+        if route in {("DELETE", "/api/outside"), ("GET", "/api/result")}:
+            return query.keys() == {"id"}
+        return route in {("GET", "/api/pdf"), ("PUT", "/api/pdf"), ("POST", "/api/pdf-trays")}
 
     def resolve(self, name: object) -> tuple[Path, str]:
         """A path below the project folder: resolved on both sides (a symlink out of the folder, `..` and an absolute name are refused)."""
@@ -556,6 +573,9 @@ class Core:
         return main, why, names
 
     def _ranked(self) -> tuple[str | None, str, list[str]]:
+        if self.archive is not None:                            # the archive says which file is its first: pdfmd's rule is for folders
+            first, why, names = self.archive.first()
+            return self._project_name(self.root / first) if first else None, why, names
         main, why, *tie = self.pick_main(self.root)
         return self._project_name(main), why, list(dict.fromkeys(n for path in (tie[0] if tie else []) if (n := self._project_name(path)) is not None))
 
@@ -593,6 +613,8 @@ class Core:
         return 200, {"open": names, "front": front}
 
     def _pinned(self) -> str | None:
+        if self.archive is not None:
+            return self.archive.chosen
         file = self._pin_file()
         if file is None:
             return self.session_pin
@@ -603,6 +625,9 @@ class Core:
         return kept.get("main") if isinstance(kept, dict) and kept.get("folder") == str(self.root) and isinstance(kept.get("main"), str) else None
 
     def _pin(self, name: str | None) -> None:
+        if self.archive is not None:
+            self.archive.choose(name)
+            return
         file, self.session_pin = self._pin_file(), name
         if file is None:
             return
@@ -651,6 +676,10 @@ class Core:
     def mdz_state(self, query: dict, body: dict) -> tuple[int, dict]:
         from . import archive
         return archive.state(self, query, body)
+
+    def mdz_link(self, query: dict, body: dict) -> tuple[int, dict]:
+        from . import archive
+        return archive.link(self, query, body)
 
     def mdz_allow(self, query: dict, body: dict) -> tuple[int, dict]:
         from . import archive
@@ -952,6 +981,10 @@ class Core:
             self.job = begin()
             return 202, {"job": self.job.id}
 
+    def pdf_trays(self, query, body):
+        from . import trays
+        return trays.arrange(self, body)
+
     def result_fetch(self, query, body):
         from . import results
         return results.fetch(self, query)
@@ -1081,6 +1114,7 @@ class Core:
             self.results.clear()
             self.outside.clear()
             self.receipts.clear()
+            self.remakes.clear()
             self.removed.clear()
             if self.share_home is not None:
                 from .share import end
@@ -1219,14 +1253,30 @@ class Core:
             raise ApiError(422, "render_failed", errors.splitlines()[0] if errors else f"pandoc exited with {done.returncode}",
                            log=errors, seconds=seconds)
         html = place_items(strip_wrappers(done.stdout.decode("utf-8", "replace")))
-        html = self.preview_images(html, folder)
+        missing: list[str] = []
+        html = self.preview_images(html, folder, self._pictures(path, missing) if self.archive is not None else None)
+        notes += [f"NOTE  live view: {why}" for why in dict.fromkeys(missing)]
         html = POSITION.sub(lambda m: f'data-pos="{source}@{remap(one_position(m[1])) if remap else one_position(m[1])}"', html)
         # pandoc 3.13 prefers --math-method, older ones do not know it; pandoc 3.1.3 gives a list item two positions and warns about its own second one
         warnings = notes + [line for line in errors.splitlines() if not any(noise in line for noise in PANDOC_NOISE)]
         return 200, {"html": html, "seconds": seconds, "engine": "pandoc", "warnings": warnings}
 
-    def preview_images(self, markup: str, folder: Path) -> str:
-        """Point local image sources at the contained project-file endpoint, preserving other markup."""
+    def _pictures(self, path: Path | None, missing: list[str]) -> Callable:
+        """Which picture of the opened archive an address names. One that is not there gets an address without a file: the page must not show another."""
+        from .archive import named
+        find = named(self, path)
+
+        def address(src: str) -> str | None:
+            found, why, near = find(src)
+            if found.kind == "url" or src.startswith("//"):
+                return None
+            if near:
+                missing.append(why)
+            return "/api/raw?" + (urlencode({"path": found.entry}) if found.entry else "missing")
+        return address
+
+    def preview_images(self, markup: str, folder: Path, pictures: Optional[Callable] = None) -> str:
+        """Point local image sources at the contained project-file endpoint, preserving other markup. ``pictures(src)``: the new address, or None to leave it."""
         attributes = re.compile(r"(\s+)([^\s=/>]+)(\s*=\s*)(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.S)
 
         def image(tag: str) -> str:
@@ -1234,6 +1284,9 @@ class Core:
                 if match.group(2).lower() != "src":
                     return match.group(0)
                 original = next(value for value in match.groups()[3:] if value is not None)
+                if pictures is not None:
+                    to = pictures(html_lib.unescape(original))
+                    return match.group(0) if to is None else "".join(match.group(i) for i in (1, 2, 3)) + f'"{html_lib.escape(to, quote=True)}"'
                 try:
                     url = urlsplit(html_lib.unescape(original))
                     if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
@@ -1364,6 +1417,7 @@ ROUTES: dict = {
     ("PUT", "/api/mdz"): Core.mdz_allow,
     ("POST", "/api/mdz"): Core.mdz_save,
     ("DELETE", "/api/mdz"): Core.mdz_close,
+    ("GET", "/api/link"): Core.mdz_link,
     ("GET", "/api/share"): Core.share_fetch,
     ("POST", "/api/share"): Core.share_start,
     ("POST", "/api/share/plan"): Core.share_plan,
@@ -1377,6 +1431,7 @@ ROUTES: dict = {
     ("POST", "/api/paste-picture"): Core.paste_picture,
     ("POST", "/api/outside"): Core.outside_take,
     ("DELETE", "/api/outside"): Core.outside_drop,
+    ("POST", "/api/pdf-trays"): Core.pdf_trays,
     ("GET", "/api/result"): Core.result_fetch,
     ("POST", "/api/result"): Core.result_save,
     ("PUT", "/api/result"): Core.result_keep,

@@ -651,6 +651,14 @@ class GlobalMetadataRestore(unittest.TestCase):
         self.assertEqual((out / "parts" / "10-a.md").read_text(encoding="utf-8"), "# A\n\nThe text of the part.\n")
         self.assertIn("NOTE  colorlinks: from pdfmd's global metadata", shown)
 
+    def test_a_file_in_the_home_folder_is_noted_without_the_persons_name(self):
+        """What a kit's settings are kept in lies in the cache there, and an opened .mdz or a text on another disk does not."""
+        home, base = self.root / "home-of" / "ada", self.root / "disk" / "report"
+        with mock.patch.object(Path, "home", return_value=home):
+            self.assertEqual(pdfmd.layout_path(base, home / ".cache" / "pdfmd" / "x.yaml"), "../../.cache/pdfmd/x.yaml")
+            self.assertEqual(pdfmd.layout_path(home / "report", home / ".cache" / "x.yaml"), "../.cache/x.yaml")
+            self.assertEqual(pdfmd.layout_path(base, self.root / "disk" / "x.yaml"), "../x.yaml")
+
     def test_a_pdf_made_before_the_fix_restores_a_folder_that_builds(self):
         # what v3.28.11 attached: the global file unmarked, its text stored, its value credited with the folder's key
         pdf = self.attach()

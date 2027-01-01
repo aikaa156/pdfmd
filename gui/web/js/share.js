@@ -20,7 +20,8 @@
   function why(says) {
     const build = /^(isolated|baseline) build failed:? \(?\s*(.*?)\)?$/s.exec(says);
     if (build) return (build[1] === "baseline" ? "The document itself does not build: " : "") + build[2];
-    if (/^extracted text differs/.test(says)) return "Its PDF does not say the same as yours.";
+    const other = /^its PDF does not say the same as yours: (.*?)(?:; code that is not known .*)?$/s.exec(says);
+    if (other) return `Its PDF does not say the same as yours: ${other[1]}.`;
     const lacks = /^the copy lacks what the document has: (.*?)(?:; code that is not known .*)?$/s.exec(says);
     if (lacks) return "Something is missing in it that your document has: " + lacks[1];
     const pages = /^page count differs: original (\d+), shared (\d+)/.exec(says);
@@ -35,10 +36,11 @@
       r.not_kept && "Your choices were not remembered. The project's settings (.pdfmd/config.yaml) stay as they were: " + (kept ? kept[1] : r.not_kept) + "."].filter(Boolean);
   }
   function describe(row) {
-    const name = row.name.replace(/^(outside|package):/, "");
-    const label = row.name === BESIDE ? "Files beside the document" : row.kind === "folder" ? "Folder " + name.replace(/\/$/, "") : row.kind === "outside" ? name + ", from outside the folder" : row.kind === "package" ? "Your package " + name : LABELS[row.kind] || name;
+    const name = row.name.replace(/^(outside|package|kit):/, "");
+    const label = row.name === BESIDE ? "Files beside the document" : row.kind === "folder" ? "Folder " + name.replace(/\/$/, "") : row.kind === "outside" ? name + ", from outside the folder" : row.kind === "package" ? "Your package " + name : row.kind === "kit" ? "The kit " + name : LABELS[row.kind] || name;
     let note = row.licence || "";
     if (row.kind === "newest-pdf") note = row.files[0] || "";
+    if (row.kind === "kit") note = row.note || row.licence;
     if (row.kind === "package" && !note) note = "It names no licence";
     const single = ["folder", "history", "backups"].includes(row.kind);          // rows whose files can have a choice of their own
     if (single && row.choice === "in" && row.left_out?.length) note = `${row.left_out.length} of ${many(row.files.length, "file")} left out`;
@@ -115,7 +117,7 @@
     const button = (key, label, run, more = {}) => { const b = el("button", { type: "button", className: "btn", textContent: label, onclick: run, ...more }); b.dataset.key = key; return b; };
     const tick = (key, checked, run, label, disabled = false) => { const c = el("input", { type: "checkbox", checked, disabled, onchange: () => run(c.checked) }); c.dataset.key = key; return el("label", {}, c, el("span", {}, label)); };
     function line(row) {
-      const { label, note, nothing } = describe(row), choice = model.choiceOf(row), many = ["folder", "package"].includes(row.kind) && row.files.length > 1, open = opened.has(row.name), fixed = !!row.always?.length && row.always.length === row.files.length;
+      const { label, note, nothing } = describe(row), choice = model.choiceOf(row), many = ["folder", "package", "kit"].includes(row.kind) && row.files.length > 1, open = opened.has(row.name), fixed = !!row.always?.length && row.always.length === row.files.length;
       const more = many ? button("open " + row.name, "", () => { if (!opened.delete(row.name)) opened.add(row.name); draw(); }, { className: "shareMore", title: open ? "Hide its files" : "Show its files" }) : el("span");
       if (many) { more.append(el("span", { className: "i " + (open ? "i-down" : "i-right") })); more.setAttribute("aria-expanded", String(open)); more.setAttribute("aria-label", "The files of " + label); }
       let name, pick = el("span");
@@ -128,7 +130,7 @@
       const out = [el("div", { className: "shareRow" + (nothing ? " off" : "") }, more, name, pick, el("span", { className: "shareSize" }, size(row.size_bytes)))];
       if (many && open) out.push(el("div", { className: "shareFiles" }, row.files.map(f => {
         const plain = f.replace(/^\.\//, ""), short = row.kind === "folder" && row.name !== BESIDE ? plain.slice(plain.indexOf("/") + 1) : plain, always = !!row.always?.includes(f);
-        return row.kind === "folder" ? tick("file " + f, model.hasFile(row, f), on => model.chooseFile(row, f, on), short + (row.made?.includes(f) ? " (a page of contents, made for the copy)" : always ? " (the document itself)" : ""), always) : el("div", {}, short);       // a package goes in with all of its files or not at all
+        return row.kind === "folder" ? tick("file " + f, model.hasFile(row, f), on => model.chooseFile(row, f, on), short + (row.made?.includes(f) ? " (a page of contents, made for the copy)" : always ? " (the document itself)" : ""), always) : el("div", {}, short);       // a package or kit goes in with all of its files or not at all
       })));
       return out;
     }
@@ -150,7 +152,7 @@
         const list = el("div", { className: "shareRows" }, (now.plan?.rows || []).filter(r => !now.whole || !describe(r).nothing).flatMap(line)), said = el("div", { className: "shareSays" });
         if (now.missing.length) said.append(el("p", { className: "shareWarn" }, `The document uses ${now.missing.join(", ")}, which ${now.missing.length === 1 ? "is" : "are"} left out. The copy may not build without ${now.missing.length === 1 ? "it" : "them"}.`));
         for (const w of now.warnings) said.append(el("p", { className: "shareWarn" }, w));
-        if (!now.whole && now.plan?.rows.some(r => r.kind === "package" && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages on is for you to know."));
+        if (!now.whole && now.plan?.rows.some(r => ["package", "kit"].includes(r.kind) && r.choice === "in")) said.append(el("p", { className: "dim" }, "Whether you may pass your packages and kits on is for you to know."));
         if (now.code.length) said.append(el("p", { className: "dim" }, `It holds code (${now.code.slice(0, 3).join(", ")}${now.code.length > 3 ? ` and ${now.code.length - 3} more` : ""}). Whoever opens the copy is asked before it runs.`));
         if (now.error) { const e = el("p", { className: "shareBad" }, now.error, " ", button("again", "Try Again", () => model.ask())); e.setAttribute("role", "alert"); said.append(e); }
         if (now.note) { const e = el("p", { className: "shareBad" }, now.note); e.setAttribute("role", "alert"); said.append(e); }

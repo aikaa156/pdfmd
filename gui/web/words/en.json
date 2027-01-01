@@ -6,6 +6,1155 @@
     "failed": "Could not paste the picture. {{reason}}",
     "one": "Paste one picture at a time."
   },
+  "keyHelp": {"close": "Close", "empty": "No keyboard shortcuts are assigned."},
+  "toolOptions": {
+    "side": "Pens at the side",
+    "reset": "Back to how it was",
+    "transparency": "Transparency",
+    "size": "Size",
+    "sample": "Answer",
+    "missing": "This font may need a fallback for Kazakh letters."
+  },
+  "colour": {
+    "choose": "Choose colour",
+    "addRow": "Add to row",
+    "removeRow": "Remove from row",
+    "grid": "Grid",
+    "exact": "Exact",
+    "library": "Library",
+    "pipette": "Pipette: take a colour from the page or the screen",
+    "saved": "My colours",
+    "empty": "Press the star to keep this colour",
+    "keep": "Keep in My colours",
+    "drop": "Take out of My colours",
+    "find": "Cherry, dark green, 7A3CC8…",
+    "none": "Nothing found",
+    "field": "Strength and brightness",
+    "hue": "Hue",
+    "cmyk": "Roughly: ink and paper change the colour",
+    "all": "All colours",
+    "rename": "Rename",
+    "copy": "Copy code",
+    "remove": "Remove",
+    "more": "Show all",
+    "code": "Kind of code",
+    "bad": "Not a colour",
+    "press": "Press on a colour",
+    "screen": "Whole screen",
+    "mark": "your mark",
+    "dark": "dark",
+    "light": "light",
+    "fam": {
+      "black": "black",
+      "grey": "grey",
+      "white": "white",
+      "red": "red",
+      "orange": "orange",
+      "brown": "brown",
+      "beige": "beige",
+      "yellow": "yellow",
+      "green": "green",
+      "teal": "teal",
+      "blue": "blue",
+      "violet": "violet",
+      "pink": "pink"
+    }
+  },
+  "colourLibrary": {
+    "licence": "Names chosen for Colophon; values from the xkcd colour survey, CC0 1.0",
+    "colours": [
+      {
+        "id": "black",
+        "hex": "#000000",
+        "en": [
+          "Black",
+          "ink"
+        ]
+      },
+      {
+        "id": "charcoal",
+        "hex": "#343837",
+        "en": [
+          "Charcoal",
+          "coal"
+        ]
+      },
+      {
+        "id": "slate",
+        "hex": "#516572",
+        "en": [
+          "Slate",
+          "stone board"
+        ]
+      },
+      {
+        "id": "steel",
+        "hex": "#738595",
+        "en": [
+          "Steel",
+          "metal"
+        ]
+      },
+      {
+        "id": "stone",
+        "hex": "#ADA587",
+        "en": [
+          "Stone",
+          "rock"
+        ]
+      },
+      {
+        "id": "silver",
+        "hex": "#C5C9C7",
+        "en": [
+          "Silver",
+          "metal"
+        ]
+      },
+      {
+        "id": "cement",
+        "hex": "#A5A391",
+        "en": [
+          "Cement",
+          "concrete"
+        ]
+      },
+      {
+        "id": "mushroom",
+        "hex": "#BA9E88",
+        "en": [
+          "Mushroom",
+          ""
+        ]
+      },
+      {
+        "id": "taupe",
+        "hex": "#B9A281",
+        "en": [
+          "Taupe",
+          ""
+        ]
+      },
+      {
+        "id": "white",
+        "hex": "#FFFFFF",
+        "en": [
+          "White",
+          "paper snow"
+        ]
+      },
+      {
+        "id": "ivory",
+        "hex": "#FFFFCB",
+        "en": [
+          "Ivory",
+          ""
+        ]
+      },
+      {
+        "id": "eggshell",
+        "hex": "#FFFFD4",
+        "en": [
+          "Eggshell",
+          "egg"
+        ]
+      },
+      {
+        "id": "cream",
+        "hex": "#FFFFC2",
+        "en": [
+          "Cream",
+          ""
+        ]
+      },
+      {
+        "id": "parchment",
+        "hex": "#FEFCAF",
+        "en": [
+          "Parchment",
+          "old paper"
+        ]
+      },
+      {
+        "id": "beige",
+        "hex": "#E6DAA6",
+        "en": [
+          "Beige",
+          ""
+        ]
+      },
+      {
+        "id": "sand",
+        "hex": "#E2CA76",
+        "en": [
+          "Sand",
+          "desert beach"
+        ]
+      },
+      {
+        "id": "wheat",
+        "hex": "#FBDD7E",
+        "en": [
+          "Wheat",
+          "field"
+        ]
+      },
+      {
+        "id": "straw",
+        "hex": "#FCF679",
+        "en": [
+          "Straw",
+          "hay"
+        ]
+      },
+      {
+        "id": "camel",
+        "hex": "#C69F59",
+        "en": [
+          "Camel",
+          ""
+        ]
+      },
+      {
+        "id": "khaki",
+        "hex": "#AAA662",
+        "en": [
+          "Khaki",
+          ""
+        ]
+      },
+      {
+        "id": "bronze",
+        "hex": "#A87900",
+        "en": [
+          "Bronze",
+          "metal"
+        ]
+      },
+      {
+        "id": "copper",
+        "hex": "#B66325",
+        "en": [
+          "Copper",
+          "metal"
+        ]
+      },
+      {
+        "id": "caramel",
+        "hex": "#AF6F09",
+        "en": [
+          "Caramel",
+          "toffee"
+        ]
+      },
+      {
+        "id": "cinnamon",
+        "hex": "#AC4F06",
+        "en": [
+          "Cinnamon",
+          "spice"
+        ]
+      },
+      {
+        "id": "coffee",
+        "hex": "#A6814C",
+        "en": [
+          "Coffee",
+          ""
+        ]
+      },
+      {
+        "id": "cocoa",
+        "hex": "#875F42",
+        "en": [
+          "Cocoa",
+          ""
+        ]
+      },
+      {
+        "id": "chocolate",
+        "hex": "#3D1C02",
+        "en": [
+          "Chocolate",
+          ""
+        ]
+      },
+      {
+        "id": "chestnut",
+        "hex": "#742802",
+        "en": [
+          "Chestnut",
+          ""
+        ]
+      },
+      {
+        "id": "mahogany",
+        "hex": "#4A0100",
+        "en": [
+          "Mahogany",
+          "wood"
+        ]
+      },
+      {
+        "id": "leather",
+        "hex": "#AC7434",
+        "en": [
+          "Leather",
+          ""
+        ]
+      },
+      {
+        "id": "clay",
+        "hex": "#B66A50",
+        "en": [
+          "Clay",
+          ""
+        ]
+      },
+      {
+        "id": "terracotta",
+        "hex": "#CA6641",
+        "en": [
+          "Terracotta",
+          "pot"
+        ]
+      },
+      {
+        "id": "brick",
+        "hex": "#A03623",
+        "en": [
+          "Brick",
+          "wall"
+        ]
+      },
+      {
+        "id": "rust",
+        "hex": "#A83C09",
+        "en": [
+          "Rust",
+          ""
+        ]
+      },
+      {
+        "id": "red",
+        "hex": "#E50000",
+        "en": [
+          "Red",
+          "correction"
+        ]
+      },
+      {
+        "id": "scarlet",
+        "hex": "#BE0119",
+        "en": [
+          "Scarlet",
+          "sail"
+        ]
+      },
+      {
+        "id": "crimson",
+        "hex": "#8C000F",
+        "en": [
+          "Crimson",
+          ""
+        ]
+      },
+      {
+        "id": "blood",
+        "hex": "#770001",
+        "en": [
+          "Blood red",
+          ""
+        ]
+      },
+      {
+        "id": "cherry",
+        "hex": "#CF0234",
+        "en": [
+          "Cherry",
+          "berry"
+        ]
+      },
+      {
+        "id": "strawberry",
+        "hex": "#FB2943",
+        "en": [
+          "Strawberry",
+          "berry"
+        ]
+      },
+      {
+        "id": "raspberry",
+        "hex": "#B00149",
+        "en": [
+          "Raspberry",
+          "berry"
+        ]
+      },
+      {
+        "id": "watermelon",
+        "hex": "#FD4659",
+        "en": [
+          "Watermelon",
+          ""
+        ]
+      },
+      {
+        "id": "tomato",
+        "hex": "#EF4026",
+        "en": [
+          "Tomato",
+          ""
+        ]
+      },
+      {
+        "id": "ruby",
+        "hex": "#CA0147",
+        "en": [
+          "Ruby",
+          "gem"
+        ]
+      },
+      {
+        "id": "wine",
+        "hex": "#80013F",
+        "en": [
+          "Wine",
+          ""
+        ]
+      },
+      {
+        "id": "burgundy",
+        "hex": "#610023",
+        "en": [
+          "Burgundy",
+          "maroon"
+        ]
+      },
+      {
+        "id": "salmon",
+        "hex": "#FF796C",
+        "en": [
+          "Salmon",
+          "fish"
+        ]
+      },
+      {
+        "id": "coral",
+        "hex": "#FC5A50",
+        "en": [
+          "Coral",
+          "sea"
+        ]
+      },
+      {
+        "id": "peach",
+        "hex": "#FFB07C",
+        "en": [
+          "Peach",
+          ""
+        ]
+      },
+      {
+        "id": "apricot",
+        "hex": "#FFB16D",
+        "en": [
+          "Apricot",
+          ""
+        ]
+      },
+      {
+        "id": "melon",
+        "hex": "#FF7855",
+        "en": [
+          "Melon",
+          ""
+        ]
+      },
+      {
+        "id": "orange",
+        "hex": "#F97306",
+        "en": [
+          "Orange",
+          ""
+        ]
+      },
+      {
+        "id": "tangerine",
+        "hex": "#FF9408",
+        "en": [
+          "Tangerine",
+          ""
+        ]
+      },
+      {
+        "id": "pumpkin",
+        "hex": "#E17701",
+        "en": [
+          "Pumpkin",
+          "autumn"
+        ]
+      },
+      {
+        "id": "amber",
+        "hex": "#FEB308",
+        "en": [
+          "Amber",
+          ""
+        ]
+      },
+      {
+        "id": "marigold",
+        "hex": "#FCC006",
+        "en": [
+          "Marigold",
+          "flower"
+        ]
+      },
+      {
+        "id": "gold",
+        "hex": "#DBB40C",
+        "en": [
+          "Gold",
+          "metal"
+        ]
+      },
+      {
+        "id": "sunflower",
+        "hex": "#FFC512",
+        "en": [
+          "Sunflower",
+          "flower"
+        ]
+      },
+      {
+        "id": "yellow",
+        "hex": "#FFFF14",
+        "en": [
+          "Yellow",
+          "sun"
+        ]
+      },
+      {
+        "id": "lemon",
+        "hex": "#FDFF52",
+        "en": [
+          "Lemon",
+          ""
+        ]
+      },
+      {
+        "id": "banana",
+        "hex": "#FFFF7E",
+        "en": [
+          "Banana",
+          ""
+        ]
+      },
+      {
+        "id": "butter",
+        "hex": "#FFFF81",
+        "en": [
+          "Butter",
+          ""
+        ]
+      },
+      {
+        "id": "mustard",
+        "hex": "#CEB301",
+        "en": [
+          "Mustard",
+          ""
+        ]
+      },
+      {
+        "id": "ochre",
+        "hex": "#BF9005",
+        "en": [
+          "Ochre",
+          ""
+        ]
+      },
+      {
+        "id": "olive",
+        "hex": "#6E750E",
+        "en": [
+          "Olive",
+          ""
+        ]
+      },
+      {
+        "id": "moss",
+        "hex": "#769958",
+        "en": [
+          "Moss",
+          ""
+        ]
+      },
+      {
+        "id": "pistachio",
+        "hex": "#C0FA8B",
+        "en": [
+          "Pistachio",
+          ""
+        ]
+      },
+      {
+        "id": "avocado",
+        "hex": "#90B134",
+        "en": [
+          "Avocado",
+          ""
+        ]
+      },
+      {
+        "id": "lime",
+        "hex": "#AAFF32",
+        "en": [
+          "Lime",
+          ""
+        ]
+      },
+      {
+        "id": "apple",
+        "hex": "#6ECB3C",
+        "en": [
+          "Apple",
+          ""
+        ]
+      },
+      {
+        "id": "kiwi",
+        "hex": "#9CEF43",
+        "en": [
+          "Kiwi",
+          ""
+        ]
+      },
+      {
+        "id": "grass",
+        "hex": "#5CAC2D",
+        "en": [
+          "Grass",
+          ""
+        ]
+      },
+      {
+        "id": "leaf",
+        "hex": "#71AA34",
+        "en": [
+          "Leaf",
+          "tree spring"
+        ]
+      },
+      {
+        "id": "fern",
+        "hex": "#63A950",
+        "en": [
+          "Fern",
+          ""
+        ]
+      },
+      {
+        "id": "green",
+        "hex": "#15B01A",
+        "en": [
+          "Green",
+          ""
+        ]
+      },
+      {
+        "id": "emerald",
+        "hex": "#01A049",
+        "en": [
+          "Emerald",
+          "gem"
+        ]
+      },
+      {
+        "id": "jade",
+        "hex": "#1FA774",
+        "en": [
+          "Jade",
+          "gem"
+        ]
+      },
+      {
+        "id": "forest",
+        "hex": "#0B5509",
+        "en": [
+          "Forest",
+          "tree"
+        ]
+      },
+      {
+        "id": "pine",
+        "hex": "#2B5D34",
+        "en": [
+          "Pine",
+          "tree fir"
+        ]
+      },
+      {
+        "id": "evergreen",
+        "hex": "#05472A",
+        "en": [
+          "Evergreen",
+          "tree fir"
+        ]
+      },
+      {
+        "id": "sage",
+        "hex": "#87AE73",
+        "en": [
+          "Sage",
+          "herb"
+        ]
+      },
+      {
+        "id": "mint",
+        "hex": "#9FFEB0",
+        "en": [
+          "Mint",
+          ""
+        ]
+      },
+      {
+        "id": "spearmint",
+        "hex": "#1EF876",
+        "en": [
+          "Spearmint",
+          ""
+        ]
+      },
+      {
+        "id": "seafoam",
+        "hex": "#80F9AD",
+        "en": [
+          "Sea foam",
+          ""
+        ]
+      },
+      {
+        "id": "teal",
+        "hex": "#029386",
+        "en": [
+          "Teal",
+          ""
+        ]
+      },
+      {
+        "id": "turquoise",
+        "hex": "#06C2AC",
+        "en": [
+          "Turquoise",
+          "gem"
+        ]
+      },
+      {
+        "id": "aquamarine",
+        "hex": "#04D8B2",
+        "en": [
+          "Aquamarine",
+          "gem"
+        ]
+      },
+      {
+        "id": "aqua",
+        "hex": "#13EAC9",
+        "en": [
+          "Aqua",
+          "water"
+        ]
+      },
+      {
+        "id": "petrol",
+        "hex": "#005F6A",
+        "en": [
+          "Petrol",
+          "oil"
+        ]
+      },
+      {
+        "id": "cyan",
+        "hex": "#00FFFF",
+        "en": [
+          "Cyan",
+          "print"
+        ]
+      },
+      {
+        "id": "ice",
+        "hex": "#D6FFFA",
+        "en": [
+          "Ice",
+          "cold winter"
+        ]
+      },
+      {
+        "id": "sky",
+        "hex": "#82CAFC",
+        "en": [
+          "Sky",
+          ""
+        ]
+      },
+      {
+        "id": "cerulean",
+        "hex": "#0485D1",
+        "en": [
+          "Cerulean",
+          ""
+        ]
+      },
+      {
+        "id": "azure",
+        "hex": "#069AF3",
+        "en": [
+          "Azure",
+          ""
+        ]
+      },
+      {
+        "id": "cornflower",
+        "hex": "#6A79F7",
+        "en": [
+          "Cornflower",
+          "flower"
+        ]
+      },
+      {
+        "id": "denim",
+        "hex": "#3B638C",
+        "en": [
+          "Denim",
+          "jeans"
+        ]
+      },
+      {
+        "id": "ocean",
+        "hex": "#017B92",
+        "en": [
+          "Ocean",
+          "sea"
+        ]
+      },
+      {
+        "id": "blue",
+        "hex": "#0343DF",
+        "en": [
+          "Blue",
+          ""
+        ]
+      },
+      {
+        "id": "cobalt",
+        "hex": "#1E488F",
+        "en": [
+          "Cobalt",
+          ""
+        ]
+      },
+      {
+        "id": "sapphire",
+        "hex": "#2138AB",
+        "en": [
+          "Sapphire",
+          "gem"
+        ]
+      },
+      {
+        "id": "ultramarine",
+        "hex": "#2000B1",
+        "en": [
+          "Ultramarine",
+          ""
+        ]
+      },
+      {
+        "id": "royal",
+        "hex": "#0C1793",
+        "en": [
+          "Royal blue",
+          "pen"
+        ]
+      },
+      {
+        "id": "navy",
+        "hex": "#01153E",
+        "en": [
+          "Navy",
+          ""
+        ]
+      },
+      {
+        "id": "midnight",
+        "hex": "#03012D",
+        "en": [
+          "Midnight",
+          "night"
+        ]
+      },
+      {
+        "id": "indigo",
+        "hex": "#380282",
+        "en": [
+          "Indigo",
+          ""
+        ]
+      },
+      {
+        "id": "blueberry",
+        "hex": "#464196",
+        "en": [
+          "Blueberry",
+          "berry"
+        ]
+      },
+      {
+        "id": "iris",
+        "hex": "#6258C4",
+        "en": [
+          "Iris",
+          "flower"
+        ]
+      },
+      {
+        "id": "periwinkle",
+        "hex": "#8E82FE",
+        "en": [
+          "Periwinkle",
+          "flower"
+        ]
+      },
+      {
+        "id": "lavender",
+        "hex": "#C79FEF",
+        "en": [
+          "Lavender",
+          "flower"
+        ]
+      },
+      {
+        "id": "lilac",
+        "hex": "#CEA2FD",
+        "en": [
+          "Lilac",
+          "flower"
+        ]
+      },
+      {
+        "id": "wisteria",
+        "hex": "#A87DC2",
+        "en": [
+          "Wisteria",
+          "flower"
+        ]
+      },
+      {
+        "id": "violet",
+        "hex": "#9A0EEA",
+        "en": [
+          "Violet",
+          ""
+        ]
+      },
+      {
+        "id": "amethyst",
+        "hex": "#9B5FC0",
+        "en": [
+          "Amethyst",
+          "gem"
+        ]
+      },
+      {
+        "id": "purple",
+        "hex": "#7E1E9C",
+        "en": [
+          "Purple",
+          ""
+        ]
+      },
+      {
+        "id": "grape",
+        "hex": "#6C3461",
+        "en": [
+          "Grape",
+          ""
+        ]
+      },
+      {
+        "id": "eggplant",
+        "hex": "#380835",
+        "en": [
+          "Aubergine",
+          "eggplant"
+        ]
+      },
+      {
+        "id": "plum",
+        "hex": "#580F41",
+        "en": [
+          "Plum",
+          ""
+        ]
+      },
+      {
+        "id": "orchid",
+        "hex": "#C875C4",
+        "en": [
+          "Orchid",
+          "flower"
+        ]
+      },
+      {
+        "id": "magenta",
+        "hex": "#C20078",
+        "en": [
+          "Magenta",
+          "print"
+        ]
+      },
+      {
+        "id": "fuchsia",
+        "hex": "#ED0DD9",
+        "en": [
+          "Fuchsia",
+          "flower"
+        ]
+      },
+      {
+        "id": "bubblegum",
+        "hex": "#FF6CB5",
+        "en": [
+          "Bubblegum",
+          ""
+        ]
+      },
+      {
+        "id": "rose",
+        "hex": "#CF6275",
+        "en": [
+          "Rose",
+          "flower"
+        ]
+      },
+      {
+        "id": "pink",
+        "hex": "#FF81C0",
+        "en": [
+          "Pink",
+          ""
+        ]
+      },
+      {
+        "id": "pale pink",
+        "hex": "#FFCFDC",
+        "en": [
+          "Pale pink",
+          "pastel"
+        ]
+      },
+      {
+        "id": "pale orange",
+        "hex": "#FFA756",
+        "en": [
+          "Pale orange",
+          "pastel"
+        ]
+      },
+      {
+        "id": "pale yellow",
+        "hex": "#FFFF84",
+        "en": [
+          "Pale yellow",
+          "pastel"
+        ]
+      },
+      {
+        "id": "pale green",
+        "hex": "#C7FDB5",
+        "en": [
+          "Pale green",
+          "pastel"
+        ]
+      },
+      {
+        "id": "baby blue",
+        "hex": "#A2CFFE",
+        "en": [
+          "Baby blue",
+          "pastel"
+        ]
+      },
+      {
+        "id": "pale lavender",
+        "hex": "#EECFFE",
+        "en": [
+          "Pale lavender",
+          "pastel"
+        ]
+      },
+      {
+        "id": "blush",
+        "hex": "#F29E8E",
+        "en": [
+          "Blush",
+          ""
+        ]
+      }
+    ],
+    "sets": {
+      "charts": {
+        "name": {
+          "en": "For charts"
+        },
+        "why": {
+          "en": "Stay apart for colour-blind readers too"
+        },
+        "source": "Okabe and Ito, 2008",
+        "list": [
+          "#000000",
+          "#E69F00",
+          "#56B4E9",
+          "#009E73",
+          "#F0E442",
+          "#0072B2",
+          "#D55E00",
+          "#CC79A7"
+        ]
+      }
+    }
+  },
+  "front": {
+    "folder": "Folder",
+    "drop": "Drop to open",
+    "copy": "Open a Copy",
+    "copyHere": "Open {{file}} in {{folder}}?",
+    "copyWhy": "The browser can only open a copy. It will be saved under a free name in this folder. Only open documents you trust.",
+    "dropPdf": "Drop the PDF to read and mark it",
+    "dropMany": "Drop to convert",
+    "openText": "Open the Text",
+    "close": "Close",
+    "word": "Word file",
+    "own": "Open in Its Own App",
+    "edit": "Edit as Text",
+    "explain": "Makes a text that you can change here.",
+    "stays": "The Word file stays as it is.",
+    "save": "Save it as",
+    "pdf": "Save as PDF",
+    "needsOffice": "Saving a Word file as PDF needs LibreOffice.",
+    "txt": "Plain text",
+    "html": "Web page",
+    "more": "More Formats",
+    "original": "Open the Word File",
+    "made": "Made from {file}, which stays as it is.",
+    "working": "Converting…",
+    "changed": "This copy has changes. Undo would lose them.",
+    "saved": "Saved {file}.",
+    "madeFrom": "Made from {file}. Marks go into a copy, so that the next build keeps them.",
+    "markCopy": "Mark Up a Copy"
+  },
   "convert": {
     "one": "1 file",
     "files": "Files",
@@ -34,7 +1183,119 @@
       "missing": "no longer there",
       "changed": "changed or replaced"
     },
+    "trays": {
+      "view": "PDF",
+      "hint": "Merge, split and other tools for PDFs",
+      "all": "All PDFs",
+      "choose": "Choose pages first",
+      "chosen": "Chosen pages",
+      "merge": "Merge All",
+      "split": "Split…",
+      "more": "More",
+      "find": "Find a tool",
+      "copy": "Copy",
+      "reverse": "Reverse",
+      "blank": "Blank Page",
+      "inside": "What is inside",
+      "attach": "Attachments…",
+      "everyPage": "On every page",
+      "mark": "Watermark…",
+      "letter": "Letterhead…",
+      "markText": "Watermark text",
+      "picture": "Or choose a PNG or JPEG",
+      "backgroundPdf": "First page of a PDF",
+      "opacity": "Opacity (%)",
+      "pixels": "Long edge (pixels)",
+      "raster": "The artwork becomes an image. A white page background can cover a letterhead.",
+      "mixed": "Choose one watermark and one letterhead for each merged PDF.",
+      "badArt": "Could not read this artwork.",
+      "size": "Same Size…",
+      "paper": "Paper size",
+      "crop": "Crop Margins…",
+      "cropHint": "Find white edges on the chosen pages. Cropping hides the margins and leaves their contents in the file.",
+      "noMargins": "No white margins found.",
+      "annotations": "To resize, choose pages without links, notes or forms.",
+      "geometryError": "Could not measure these pages.",
+      "adding": "New files travel with the first page of each affected tray. Review the names before saving.",
+      "readFailed": "Could not read the attachment.",
+      "addFiles": "Add files",
+      "labels": "Page Labels…",
+      "details": "Hidden Details…",
+      "front": "Opening pages in Roman numerals",
+      "prefix": "Prefix",
+      "apply": "Apply",
+      "removeDetails": "Remove document details",
+      "hidden": "Without document details",
+      "scope": "Only document information is removed. Page text, comments and attachments may still identify you.",
+      "missing": "No document details available",
+      "fields": {"Title": "Title", "Author": "Author", "Creator": "Created with", "Producer": "PDF software", "Subject": "Subject", "Keywords": "Keywords"},
+      "interleave": "Fronts and Backs",
+      "ordered": "The backs are in order",
+      "tools": "Tools",
+      "chapters": "At each chapter",
+      "each": "Every page",
+      "interval": "Pages per PDF",
+      "ranges": "Ranges",
+      "invalid": "Cover each PDF in order, for example 1-3, 4, 5-8.",
+      "fold": "Pages {start} to {end}",
+      "turn": "Turn",
+      "out": "Take Out",
+      "right": "Turn Right",
+      "left": "Turn Left",
+      "only": "New PDF from This Page",
+      "insert": "Add a PDF Here…",
+      "open": "Open in Convert",
+      "finish": "Save your marks before arranging pages.",
+      "return": "Back to Page",
+      "own": "New PDF",
+      "one": "1 page",
+      "pages": "{n} pages",
+      "count": "{n} PDFs, {pages} pages",
+      "selected": "{n} of {pages} pages chosen",
+      "move": "Alt and arrow keys move pages. Shift selects a range.",
+      "save": "Save {n} PDFs",
+      "saveOne": "Save 1 PDF",
+      "drop": "Drop PDFs here",
+      "saved": "saved",
+      "join": "Merge these PDFs",
+      "cut": "Split here",
+      "add": "Add PDFs",
+      "noFiles": "No PDFs in this folder",
+      "failed": "Could not open",
+      "signature": "A digital signature will no longer hold in the new PDF.",
+      "tags": "The new PDF will be without tags for screen readers.",
+      "download": "Choose a saved name to download its PDF",
+      "beside": "Saved beside the originals"
+    },
+
+    "again": "Make It Again",
+    "changedText": "The text has changed",
+    "pickTitle": "How else should it look?",
+    "pickOne": "Choose a format. The file is saved beside the text, and you see it here.",
+    "beside": "saved beside it",
     "chooseFiles": "Choose Files…",
+    "saveTo": "Save To",
+    "showFolder": "Show in Folder",
+    "savedBeside": "saved beside it, in {folder}",
+    "savedIn": "saved in {folder}",
+    "usedDownloads": "Could not write there. Saved in Downloads instead.",
+    "keptChanges": "Files that changed or could not go to the bin were left alone.",
+    "cannotSave": "Could not save there. Download is still available.",
+    "destinations": {
+      "beside": "Beside the Original",
+      "downloads": "Downloads",
+      "folder": "Another Folder…",
+      "ask": "Ask Each Time"
+    },
+    "single": {
+      "outside": "From this computer",
+      "saveProject": "Save in This Folder",
+      "projectFiles": "Folder Files…",
+      "root": "this folder",
+      "pick": "Choose a file in this folder",
+      "empty": "Drop files here",
+      "kinds": "Word, OpenDocument, Rich Text, Markdown and MDZip from anywhere on your computer"
+    },
     "outside": "Outside the project",
     "remove": "Remove {name}",
     "download": "Download",

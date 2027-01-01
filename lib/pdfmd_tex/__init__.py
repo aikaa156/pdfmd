@@ -435,6 +435,11 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
         record_tex(result.stdout + "\n" + result.stderr)
         return without_font_paths(result, verbose)
 
+    if "PDFMD_MDZ_CONFINED" in os.environ:                     # an .mdz by somebody else: TeX reads its files only
+        confine = core.load_package("pdfmd_mdz.confine")
+        if why := confine.refused(tex_path):
+            return False, why
+        env = confine.engine_environment(env, output_dir, tex_path, work_dir)
     engine_env = core.load_package("pdfmd_tex.repair").engine_env(engine, env)          # TeX self-repair (v3.33.219)
     cmd = latex_engine_command(engine, tex_path, output_dir,
                                [folder for folder in (engine_env or {}).get(core.TECTONIC_SEARCH_ENV, "").split(os.pathsep) if folder],
@@ -444,6 +449,8 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
     if core.BUILD.get("read") is not None:                     # a source is attached: which files does the engine open?
         from pdfmd_attach.opened import list_options
         cmd = [cmd[0], *list_options(engine, output_dir), *cmd[1:]]
+    if "PDFMD_MDZ_CONFINED" in os.environ:
+        cmd = confine.engine_words(cmd)
 
     if engine in ("latexmk", "tectonic"):
         # Both already handle reruns and bibtex/biber internally.
@@ -585,6 +592,9 @@ def render_plot_requests(requests: dict[str, tuple[str, str, str]], plot_dir: Pa
     aliases = aliases or {}
     import json
     from concurrent.futures import ThreadPoolExecutor
+    confine = core.load_package("pdfmd_mdz.confine") if "PDFMD_MDZ_CONFINED" in os.environ else None
+    if confine is not None:
+        env = confine.engine_environment(env, plot_dir)
     todo = {key: value for key, value in requests.items()
             if not (plot_dir / f"{key}.dim").exists()}
     if not todo:
@@ -621,6 +631,8 @@ def render_plot_requests(requests: dict[str, tuple[str, str, str]], plot_dir: Pa
                if margin != "0pt" else "\\shipout\\hbox{\\box\\z@}\n") + "\\end{document}\n", encoding="utf-8")
         cmd = [engine, "-interaction=nonstopmode", "-halt-on-error", "-recorder",
                f"-output-directory={core.tex_argument(plot_dir)}", core.tex_file_argument(job)]
+        if confine is not None:
+            cmd = confine.engine_words(cmd)
         core.log_cmd(cmd, cwd, verbose)
         result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd, env=env)
         for _ in range(passes - 1):

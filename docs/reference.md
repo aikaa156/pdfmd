@@ -1011,10 +1011,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
 
 - The first file: `entryPoint` of `manifest.json`; else `index.md` at the top; else the only Markdown file there, with
   README, AGENTS, LICENSE, CHANGELOG and CONTRIBUTING set aside; else pdfmd lists them and stops. `--entry NAME` names one.
+  In an archive that pdfmd wrote the main document it recorded comes first, unless another program has named another
+  `entryPoint` since. Colophon goes by the same rules.
 - From the manifest, as the lowest layer of metadata: `title`, `author.name`, `language`, `description`, `keywords`, and
   mdzip-pandoc's `pandoc: {bibliography, csl, referenceDoc}` for files in the archive. The project's own metadata wins.
 - The flavour is `mdzip`, unless the manifest has a `pdfmd` field or the project names a flavour.
-- Not run without trust (v3.36.9; also in `pdfmd/used/` and `pdfmd/tex/` since v3.36.21): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
+- Not run without trust (v3.36.9; also in `pdfmd/used/` and `pdfmd/tex/` since v3.36.21, and in a packed kit): Lua filters and readers, Word profiles, `.qmd` entries, and files that a tool of the
   build would run by itself (`.latexmkrc`, `.puppeteerrc*`, `puppeteer.config.*`, `.git/config` and hooks (v3.36.16), Windows programs
   and scripts), which are left out of the
   build. Archives saved locally by pdfmd (`mdz-saved.txt`, checked by SHA-256 and never by `manifest.json`) run without
@@ -1027,7 +1029,16 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   A yes, for once or always, is for the code files that were shown (v3.36.43): the archive still names no program by its path and no file
   outside of it, a filter, reader or Word profile outside of it runs only when your own settings name it (`mdz-code-outside`, v3.36.44), git is not asked about a repository in it, and "always" for a `.qmd` lasts as long as the whole archive stays the same.
   `--trust-embedded` and `--allow-document-limits tool-paths` allow more.
-  Raw LaTeX and Typst are read as in any document, so a PDF of a stranger's file can take in text files of this computer.
+  Such an archive is built from the files that came in it. A picture, a table, a style, a setting, raw HTML or raw LaTeX that names another file of this computer
+  is left out, and the run names it (`mdz-outside-file`): put the file into the archive, or unpack it and build there. What your own settings name is still used, and so is a kit that you have installed, and
+  `--trust-embedded` ends the rule too.
+- LaTeX that came in such an archive waits for the same yes as its filters (v3.36.166), and so do Typst and groff, since all three can read files of this computer. Until then what is known to be harmless still counts:
+  formulas, `\ce`, `\SI`, text, spacing, page breaks, tables and boxes, pictures of the archive, well-known packages, and macros that the document makes of these. Everything
+  else is left out, in the text, in formulas, in settings (`header-includes`, `geometry`, fonts …), in preambles and templates, and of a packed kit: TikZ drawings, `\input`,
+  packages that came along, the commands of the kit. The result says "[LaTeX left out]" in that place, and the run names it (`mdz-latex-held`). TeX takes no class, package or Lua file of the archive either. An archive whose first
+  file is a `.tex` is not built. The question names these files with the filters, one yes covers both, and a changed command is asked about again, other words in the text are not.
+  After a yes, LaTeX can read files of this computer, so give it only when you trust who sent the archive. What you saved here yourself is built as ever. Tectonic and MiKTeX look for files beside the document whatever
+  they are told: with a `.sty`, `.cls` or `.lua` there they do not start before the yes.
 - `--list`, `--check` and `--unpack` (to `project/` or `-o FOLDER`, never over a folder with something in it) write no document.
   For third-party archives, `--unpack` writes every file, the code too; for pdfmd-written archives, it skips the `pdfmd/`
   sidecar folder and any generated table-of-contents file whose SHA-256 still matches `pdfmd.generated` (if edited, it is
@@ -1042,6 +1053,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   `pdfmd/tex/`. Writes go to a sibling `.part` temp file, are read back and verified, preserve extended attributes on macOS
   (written before restoring file mode; `mdz-save-quarantine` warns if `com.apple.quarantine` cannot be restored, and conflict copies keep the opened archive's marks)
   (such as Finder tags and `com.apple.quarantine`), then replace the destination atomically.
+- The manifest of a new `.mdz` names the program (`producer`) and has a title: that of the metadata, else the text's first
+  heading, else the file's name (none for an empty text). A copy of an opened `.mdz` (Save as, Save for Sharing, `--to mdz`,
+  `--share`) keeps what its manifest says: `mode`, `author`, `version`, `license`, `created` and the fields that pdfmd doesn't
+  know. Only `producer` is new in each copy, and `cover` goes when its file stays out.
+- A folder that is a symbolic link goes in with its files, as if they lay there. One that leads back to a folder it lies in is
+  left out (`mdz-link-loop`). A Markdown file that is not UTF-8 goes in as it is, and `mdz-not-utf8` names it.
 - On read of a pdfmd-written archive, `pdfmd/above/global.yaml` and `pdfmd/above/<N>/` layer beneath the project's own `.pdfmd/`,
   `pdfmd/used/` resolves `pandoc` entries, `pdfmd/tex/` is appended to `TEXINPUTS` after the project folder, and `pdfmd.main` is
   built unless `--entry` is given.
@@ -1072,6 +1089,12 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   what `-o FILE.mdz` writes, history, backups, assistant folders and the remembered choices included, `--share-without backups` or
   `--share-with pictures=used` leaves something out, and nothing is built as a check. `--share-keep` saves only differences from defaults under `share:` in `.pdfmd/config.yaml`
   and changes no other line of it; a file that cannot be read, refers to itself or is read-only stays as it is, and `mdz-share-not-kept` says why (v3.36.24, v3.36.27); the copy is made.
+  **The kit goes along** (v3.36.161): when the document's kit lies outside its folder, the copy has it in `pdfmd/kits/NAME/` (row `kit:NAME`, `in` at
+  first; `--share-without kit:NAME` leaves it out) with the licence and notice files above it in its repository (`pdfmd/licences/NAME/`) and the packages
+  of your TeX tree that it loads (`pdfmd/tex/`). `mdz-share-kit` says what went in. Of a kit in a git repository the tracked files go in, without
+  those marked `export-ignore` in `.gitattributes`; of one that `--install` fetched, all of its folder; of any other, the files that the `.kit` names.
+  `mdz-share-kit-state` names changes that are not committed, files that git does not track (they stay out) and files that hold the path of your home
+  folder. `-o FILE.mdz` and `--share-whole` only name the kit.
   The archived `.pdfmd/config.yaml` always strips `share:` (and is omitted if `share:` was its only key). A settings file in the
   project (`.pdfmd/config.yaml`, `.pdfmd/metadata.yaml`, `metadata.yaml`, `metadata.yml`, or a named metadata file) that cannot be
   read (invalid YAML, duplicate keys, not UTF-8, not a mapping, or unreadable) is left out of the shared copy with `mdz-share-settings-unreadable`
@@ -1079,7 +1102,7 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   and the isolated build check names any file left out of both builds. An unreadable ancestor `.pdfmd/config.yaml` beside a valid ancestor metadata file is also skipped. After writing and
   read-back verification, pdfmd runs an isolated build check with empty scratch `XDG_*`, `PDFMD_CONFIG`, `PDFMD_KITS_DIR`,
   `TEXMFHOME` and `PANDOC_DATA_DIR`, and without your `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` (v3.36.23), comparing page count
-  and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason, and
+  and normalised text via `pypdf` (or `pdftotext`); mismatches or failures emit `mdz-share-check-failed`, with the reason (for a text, the first place where the two differ, v3.36.167), and
   exit 1 while leaving the `.mdz` on disk for inspection. It is compared with a build of the same bytes in a scratch folder,
   whatever was saved meanwhile, so the project is only read (v3.36.26); the PDF beside the document stands in for that build only
   when it is newer than every file of the copy and no code goes in. The check also fails, naming it, when the copy lacks a picture
@@ -1094,6 +1117,9 @@ or `-r`. It is unpacked into a scratch folder and its first file is built as any
   Programs that settings name by their path start only with the permission `allow-document-tool-paths`, or when every settings file of the copy lies in a folder that you trust (v3.36.29).
   A package that came in the opened archive goes in again unless you leave it out, and a package that the build uses and that
   stays out is named like any other used file.
+- A kit that came in the archive (v3.36.161) is used when you have none of its name; its filters run only after you allow them, and until then the run says
+  that tables and other parts may look different. Its defaults stand above the sender's own global metadata, as at the sender's (v3.36.167). When you have the kit, yours is used, nothing of the packed one is asked about, and `mdz-kit-own` says so if the two are
+  not the same. `--mdz-kits packed` uses the packed one for a run, `mdz-kits: packed` in the `options:` of your user config for every archive (it counts nowhere else).
 - `--mdz-lenient` opens an archive whose manifest cannot be read, as if it had none, and leaves out files whose names are not
   allowed (`..`, a slash at the start, `\ : * ? " < > |`, the same name twice). Each is named. Links in the archive are never
   followed; a name that this system cannot hold stays inside and is named.
@@ -1180,7 +1206,9 @@ bibliography files, code excluded -- that the main font cannot draw, and
 sets each run of them in the first installed font of its script's list
 (Arabic and Hebrew right-to-left, Han in the Chinese, Japanese or Korean
 flavour the text or its `lang:` points to, symbols and punctuation in the
-font of the text beside them). How much changes is `pdfmd-options: {fallback: MODE}`
+font of the text beside them). Scripts whose letters join or change places
+(Bangla, Hindi, Tamil, Khmer ...) are shaped by HarfBuzz in lualatex, as
+xelatex always does, in a main, sans or code font of your own too. How much changes is `pdfmd-options: {fallback: MODE}`
 (--fallback, the config file): word (default: the whole word in one
 fallback font, so no word mixes two fonts), char (just those characters),
 document (the installed font that draws most of the document becomes the
@@ -1468,7 +1496,7 @@ would find them again stays off. A Lua filter can run any command, so
 an embedded one runs only if this machine's pdfmd wrote it (its SHA-256
 is in `~/.config/pdfmd/trusted-filters.txt`); a file from elsewhere, or one
 whose filter was edited, has the filter skipped with a warning (the
-build still completes) unless --trust-embedded, which also runs the code that came in an `.mdz`. Not carried: the
+build still completes) unless --trust-embedded, which also runs the code and the LaTeX that came in an `.mdz`. Not carried: the
 defaults pdfmd derives per machine (fonts, margins), re-derived on
 build, and -V/command-line options. A document with no front matter and
 a bare leading `# Title` keeps its preamble out of the file (a new
@@ -2780,7 +2808,8 @@ romanization packs of the lookup (below --translit and PDFMD_TRANSLIT).
 sources when present, and `--which` names the per-install file when present.
 The text report for a document lists metadata sources, including files
 named with `-y` when automatic metadata discovery is off.
-`pdfmd --setup` edits it from a menu (v3.23.6; v3.27.0: every flag and every
+`pdfmd --setup pdf-engine=xelatex` changes a setting at once (v3.36.164), and
+`pdfmd --setup` edits the file from a menu (v3.23.6; v3.27.0: every flag and every
 pdfmd-options key is either one of its rows or in its list of what it leaves
 out on purpose, with the reason -- `o` shows that list; pdfmd_setup/inventory.py
 is the table, and a test keeps it complete). `disabled:` (v3.27.8; setup's d)
@@ -4462,7 +4491,7 @@ counted, never removed. `--setup` has the row ("Built PDFs kept per document").
 A kit is a folder with a `.kit` (or `NAME.kit`) file that packs a pipeline: a LaTeX class or package, its Lua filter,
 default metadata, a citation style. `--kit NAME[:MODE]` or `pdfmd-options: {kit: ...}` chooses one; its folder is on
 TEXINPUTS (for Tectonic, -Zsearch-path, v3.32.6), so nothing is installed into TeX. `pdfmd --install kit:owner/repo`
-fetches the kits of any repository (v3.32.7; nothing in it is run), `--kits` lists them. A kit may switch off pdfmd's own
+fetches the kits of any repository (v3.32.7; nothing in it is run) with the licence files that lie above them there (v3.36.161), `--kits` lists them. A kit may switch off pdfmd's own
 margin, font or table-width defaults with `no-auto:` (v3.32.8), and a kind of universal markup with `markup-off:`
 (v3.33.68). The README's Kits section is the full description.
 
@@ -5117,11 +5146,12 @@ Which file is first is what the archive says, never a guess: with several and no
 archive itself is never changed. Code that came in it (Lua filters, a Word profile, a Quarto file, settings that LaTeX's or
 Mermaid's tools would run) is not run unasked for a foreign archive (one with an OS download mark or not recorded locally in
 `mdz-saved.txt`): on a terminal pdfmd prompts `[y] once / [a] always for this file / [n] no` (remembering exact code hashes in
-`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. An
-archive that would unpack to very
+`trusted-mdz.json`); without a terminal it holds the code, names it, and points to `--unpack` and `--trust-embedded`. LaTeX that
+can do more than set text, formulas and tables waits for the same yes, and the result shows where it was left out. Such an
+archive is also built from its own files only: what names another file of this computer is left out, with a warning. An archive that would unpack to very
 much, or whose names lead out of its folder, is refused with the reason and the way past it. The Markdown is read as other MDZip
 programs do (the flavour `mdzip`), unless the project says otherwise. Writing packs the folder byte-for-byte with `pdfmd/above/`,
-`pdfmd/used/` and `pdfmd/tex/` beside it, and verifies the archive by reading it back before replacing the destination.
+`pdfmd/used/` and `pdfmd/tex/` beside it (and the kit in a copy for sharing), and verifies the archive by reading it back before replacing the destination.
 
 An ebook can be the input too (v3.29): `pdfmd book.epub` builds `book.pdf` beside it, `pdfmd book.mobi -o book.md` writes its
 Markdown (with its pictures in `media/`) for you to edit, `pdfmd book.azw3 --to docx` a Word file. An EPUB is read by Pandoc;
@@ -6804,8 +6834,16 @@ this request over HTTP, because it writes outside the project. `DELETE /api/unsa
   `PUT /api/mdz {"editing": true}`. Its code is a question of its own: `code.state` is `none`, `own`, `held`, `once` or `always`, and
   `PUT /api/mdz {"code": "once"}` or `"always"` lets it run.
 - A saved file stays in the folder. `POST /api/mdz` writes the archive: `saved` is its name, and `conflict` the name of the one that
-  another program changed meanwhile, which is left alone (the save is then a copy beside it). An archive with symbolic links answers 409
+  another program changed meanwhile, which is left alone (the save is then a copy beside it). `repacked` are the files that were
+  packed by a method an `.mdz` may not use (bzip2, LZMA) and that this save has put right; the window names them. An archive with symbolic links answers 409
   `links` once: send `{"links": "keep"}`, `"remove"` or `"regular"`.
+- `main` in `GET /api/project` is the file that the archive opens first. Where it names none, or one that is not in it, `main` is null, `mainWhy` says
+  why and `mainCandidates` are its Markdown files. `PUT /api/project {"main": NAME}` chooses another Markdown file, and the next save writes it as
+  `entryPoint`. A save that would leave the archive without a first file answers 409 `first` with the `candidates`: send `{"main": NAME}`.
+- `GET /api/link?from=NAME&to=LINK` says where a link of the text NAME leads, by MDZip's rule: `{path, place}`, or `{path: null, why}` for one that
+  leads out of the archive or names no file of it. The pictures of `POST /api/render` go by the same rule: one that is not there stays empty,
+  and no file of the same name elsewhere takes its place. In an archive that pdfmd wrote, what a part of a document names counts from
+  the document's folder as well, as in its build.
 - `changed` is what is not in the archive yet: `""`, `"results"` (only what builds left, by their records) or `"text"`. `DELETE /api/mdz` closes it, saves mere
   results by itself and refuses, unless `{"discard": true}`, to lose text (409 `changed`) or the folder of an archive that was moved or
   deleted meanwhile (409 `gone`), which may be the last copy. In a protected archive any change is `"text"`: another program made it.
@@ -6906,6 +6944,8 @@ the bin when the same request comes with `"sure":HASH`. Without a bin it stays (
 Only `--serve` does this, not a single `--api` call.
 
 A new export or saved preview can carry an `undo` id for this server session. Send these as `{"ids":[...]}` to `POST /api/undo`.
+For a saved Word preview, the id covers newly created pictures too. They are checked after the document moves.
+Existing pictures and those reused by another saved preview stay in place.
 Only unchanged files with matching identity, size and SHA-256 can go to the Windows Recycle Bin or the Mac's Trash. Without a bin no
 `undo` id is given. An edited file, a replacement or
 a file without a bin stays. The answer lists `moved` names and `left` entries with `file` and `why`. A replace request gets no id.
@@ -8535,7 +8575,7 @@ fallback engine or substituted a font.
 ### Other scripts
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/aliperdehan/pdfmd/main/docs/scripts.png" width="560" alt="examples/scripts.md: Kazakh, Greek, Arabic, Hebrew, Chinese, Japanese, Korean and Hindi text, and emoji, in one PDF">
+  <img src="https://raw.githubusercontent.com/aliperdehan/pdfmd/main/docs/scripts.png" width="560" alt="examples/scripts.md: Kazakh, Greek, Arabic, Hebrew, Chinese, Japanese, Korean, Hindi and Bangla text, and emoji, in one PDF">
 </p>
 
 (That is [`examples/scripts.md`](https://github.com/aliperdehan/pdfmd/blob/main/examples/scripts.md), built with no configuration.)
@@ -8548,6 +8588,13 @@ flavour the text (kana, hangul) or `lang:` points to, punctuation and marks in
 the font of the text beside them. Characters that no installed font has are
 named in a warning, never dropped or swapped for something else. `-v` shows
 which font each script got.
+
+In Bangla, Hindi and the other scripts of India, in Sinhala, Khmer, Myanmar, Lao, Thai, Tibetan and Mongolian, letters join,
+stack or change places: `ক্ষ` is three characters and one shape. xelatex does that by itself. lualatex needs HarfBuzz for it,
+and pdfmd asks for it (`Renderer=HarfBuzz`, v3.36.163) in the fallback fonts and in a `mainfont`, `sansfont` or `monofont`
+that draws such text, with the `Script` it is in. An option of your own stays: name a `Renderer` or a `Script` in
+`mainfontoptions` and pdfmd leaves it as it is. A `mainfontfallback` you write yourself needs it in each entry
+(`"Noto Serif Bengali:mode=harf;script=bng2"`).
 
 **How much changes is up to you** (`pdfmd-options: {fallback: MODE}`, `--fallback MODE`,
 or the config file's `options:`):
@@ -8768,7 +8815,7 @@ same format and takes precedence over the user config. `--show-config` and
 `metadata.yaml` of `--setup` holds). The order, strongest first: the command line, the document's `pdfmd-options`, its metadata
 files, the folder settings (the nearest folder first, then the ones above it), the per-install config, your global `config.yaml` and `metadata.yaml`,
 pdfmd's own defaults. **`pdfmd --setup FOLDER`** (`.` for this one) writes the two files from the same numbered screen as the
-global setup: it offers the metadata rows and the options a build reads from a folder, leaves out what only the global setup
+global setup (or takes `KEY=VALUE` after the folder): it offers the metadata rows and the options a build reads from a folder, leaves out what only the global setup
 reaches (the `o` key lists them: the page header and footer, the HTML, Markdown and text output tables, the editor ...) and
 the two path rows (`bibliography`, `csl`), adds a row *Also use the settings of the folders above* (`inherit`), and removes
 the files, and the folder, when everything is back to the default. A row the folder has no value for shows where its value comes
@@ -8797,6 +8844,26 @@ options:
 **`pdfmd --setup`** (or `pdfmd --config`) changes the same defaults from a menu, without editing the files: a numbered list (nothing to
 install, works over ssh), each setting with its choices and what they mean. It covers what a document would otherwise
 say in `pdfmd-options:` or its front matter, for every document:
+
+**On one line** (v3.36.164), without the menu:
+
+```sh
+pdfmd --setup pdf-engine=xelatex                    # one setting
+pdfmd --setup papersize=a4 "author=A. Name"         # several; the metadata rows go to metadata.yaml as usual
+pdfmd --setup no-auto=margin,title markup=none      # a list: commas, or all, or none
+pdfmd --setup pdf-engine=                           # back to the default (pdf-engine=- as well)
+pdfmd --setup . fallback=char                       # this folder's own settings, and everything under it
+pdfmd --setup papersize=a5 --preset lab             # a preset's
+pdfmd --setup toc=on --dry-run                      # say what would change, write nothing
+```
+
+Every row of the menu that keeps a value can be given like this, with its name from the config file (`options.` in front may
+stay or go); the [settings reference](generated/settings.md) has the line for each (`pdfmd --doc generated/settings`). Values go
+through the menu's own checks: when one is wrong, pdfmd says what the setting takes, or which name is nearest, and saves nothing
+of that line. It prints what each setting was and the file it wrote, and it works in a script, without a terminal. Only the
+changed entries of the file are touched, so your comments stay where they are; where the file's layout doesn't allow that, it is
+written anew and the old one kept as `.bak`, as the menu does. Put the settings straight after `--setup`, or after its folder. A
+word that begins with the name of a setting is a setting: write `./lang=ru` for a folder of that name.
 
 - *global metadata* (a `metadata.yaml` beside the config file, below anything a document's own folder says): author, language,
   paper size, font size, page geometry, main and code font, line spacing, coloured links, table of contents, and for
@@ -8839,7 +8906,7 @@ of `--help`; output, setup and debug stay on). Their options leave `--help`, she
 single run and `pdfmd --disabled --help all` shows them. A document's own `pdfmd-options` still apply, so a document
 from someone else builds the same. In the full-screen setup, `r` resets a row (it used to be `d`).
 Choosing no markup or page-break families stores an explicit empty list, disabling those families; reset to the flavour
-default with `-` in the plain list editor or `r` on the full-screen row. The files are rewritten without your
+default with `-` in the plain list editor or `r` on the full-screen row. The menu rewrites the files without your
 comments (the old one is kept as `.bak`). The same keys can be written by hand under `options:` of `config.yaml`. A
 full-screen version is optional: `pdfmd --install tui` (prompt_toolkit, about 1 MB), then `pdfmd --setup fancy`, or set
 "This setup screen" to fancy to make it the one `pdfmd --setup` opens. The first time pdfmd finishes a build in a terminal
@@ -9175,7 +9242,7 @@ unavailable before copying.
 characters during settlement. `--no-auto preamble` skips discovery and keeps the kit header.
 
 **A kit needs no install.** A chosen kit's folder is put on `TEXINPUTS` and `BIBINPUTS` of the LaTeX run (after the folder
-itself, before TeX's own path; the folders its `carry:` names too, searched recursively, so a logo is found by its bare name),
+itself, before TeX's own path; the folders its `resources:` name as well, and those its `carry:` names, searched recursively, so a logo is found by its bare name),
 so its `.sty` and the library it `\input`s are found without linking anything into the TeX tree. Tectonic reads no `TEXINPUTS`: with `-e tectonic`
 (v3.32.6) each of those folders, and every folder under a `carry:` one, goes to it as `--pdf-engine-opt=-Zsearch-path=DIR` (the option names one
 folder, not a tree), so the class a kit ships is the one that is loaded, not the copy in Tectonic's own bundle. A kit is then one folder: clone it,

@@ -39,11 +39,19 @@
     const seg = el("span", { className: "seg" }, ...tools.map(([id, title, name]) => { const b = buttons[id] = button(name, title, () => setTool(o.reader && tool === id ? "select" : id)); return b; }));
     bar.append(seg, swatches, undoBtn, el("span", { className: "zooms" }, pageSays, button("minus", "Smaller", () => step(-1)), zoomSays, button("plus", "Larger", () => step(1))));
     const palette = t => colours(o.setting(t === "pen" ? "pdfPenColors" : "pdfHighlightColors"));
-    const colourOf = t => { if (o.colour) return o.colour(t); const all = palette(t), kept = o.store.get("pdf.colour." + t, ""); return all.includes(kept) ? kept : all[0] || "#ffd60a"; };
+    const colourOf = t => { if (o.colour) return o.colour(t); const all = palette(t), kept = o.store.get("pdf.colour." + t, ""); return /^#[0-9a-f]{6}$/i.test(kept) ? kept : all[0] || "#ffd60a"; };
     function showBar() {
       const paints = tool === "highlight" || tool === "pen", t = tool === "pen" ? "pen" : "highlight";
       for (const id in buttons) { buttons[id].classList.toggle("on", id === tool); buttons[id].setAttribute("aria-pressed", id === tool); buttons[id].disabled = id !== "select" && !canMark(); }
       swatches.replaceChildren(...palette(t).map(c => { const b = el("button", { type: "button", title: "Colour " + c, disabled: !paints, onclick: () => { o.store.set("pdf.colour." + t, c); showBar(); } }, el("i", {})); b.firstChild.style.background = c; b.classList.toggle("on", paints && c === colourOf(t)); return b; }));
+      if (paints && o.pickerWords) {
+        const well = root.AppColour.well({ title: o.pickerWords.colour.choose, value: colourOf(t), store: o.store, words: o.pickerWords });
+        well.onchange = () => {
+          o.store.set("pdf.colour." + t, well.value);
+          for (const dot of swatches.querySelectorAll("button:not(.colourWell)")) dot.classList.remove("on");
+        };
+        swatches.append(well);
+      }
       undoBtn.disabled = !done.length || !canMark(); pageSays.disabled = !scale; for (const b of zoomSays.parentNode.querySelectorAll("button")) b.disabled = !scale; zoomSays.textContent = scale ? Math.round(100 * scale / UNIT) + " %" : ""; list.dataset.tool = tool;
     }
     function setTool(id) { choose(null); tool = id !== "select" && !canMark() ? "select" : id; showBar(); }
@@ -52,7 +60,8 @@
     const act = (label, run) => el("button", { type: "button", className: "btn", textContent: label, onclick: run });
     function explain() {
       if (state && state.madeFrom && o.reader) say(translate("This PDF is a build result. Save a copy before marking it."), act(translate("Save a copy"), o.download));
-      else if (state && state.madeFrom) say(`${state.madeFrom} makes this PDF, and its next build would take your marks away.`, act("Mark Up a Copy", async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
+      else if (state && state.madeFrom) say(o.words.madeFrom.replace("{file}", () => state.madeFrom),
+        act(o.words.openText, () => o.openText(state.madeFrom)), act(o.words.markCopy, async () => { try { o.openCopy((await o.api.copyPdf(o.path)).path); } catch (e) { o.toast(e.message, 4500); } })); else say("");
     }
 
     // ---- the pages ----
@@ -559,6 +568,26 @@
     showBar(); const ready = start();
     return {
       box, ready, dirty, save, copy, sheets, undo, redo, resumeAutosave: soon, canRedo: () => !!undone.length,
+      sample(x, y) {
+        const p = [...near].find(p => {
+          const rect = p.box.getBoundingClientRect();
+          return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+        });
+        if (!p) return null;
+        if (!p.canvas || !p.view) { draw(p); return null; }
+        const rect = p.canvas.getBoundingClientRect();
+        const at = point(p, { clientX: x, clientY: y });
+        const marks = there(p).reverse().filter(m => m.color);
+        const ink = (pt, radius) => marks.find(m => root.AppMarks.touches(m, pt, pt, radius))?.color;
+        const centre = p.view.convertToViewportPoint(...at);
+        const pixel = (dx, dy) => marks.length ? ink(p.view.convertToPdfPoint(
+          centre[0] + dx * p.view.width / p.canvas.width,
+          centre[1] + dy * p.view.height / p.canvas.height), 0) : null;
+        return { canvas: p.canvas, mark: ink(at, p.view.width / rect.width), pixel,
+          x: Math.floor((x - rect.left) * p.canvas.width / rect.width),
+          y: Math.floor((y - rect.top) * p.canvas.height / rect.height) };
+      },
+      pageLabels: () => doc?.getPageLabels(),
       outline: () => doc?.getOutline(), go, layout, advance, readerVisible,
       async thumbnail(i, node) {
         const canvas = el("canvas", {}); node.prepend(canvas);

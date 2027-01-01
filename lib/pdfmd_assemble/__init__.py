@@ -505,7 +505,7 @@ def unpack_assembled(path: Path, out_dir: Path | None, slim: bool = False, *, po
         except core.yaml.YAMLError:
             loaded = None
         if isinstance(loaded, dict):
-            data = loaded
+            data = core.own_files_only(loaded)
     if data is not None:
         data.pop(core.ASSEMBLED_KEY, None)
         header = core.header_includes_text(data.get("header-includes"))

@@ -71,11 +71,11 @@ class Installer(unittest.TestCase):
         self.assertRegex(section("Tasks"), r'(?m)^Name: "convert"; Description: "Convert with Colophon".*Flags: unchecked')
         self.assertIn('#include "convert.ish"', section("Registry"))
         registry = (HERE / "convert.ish").read_text(encoding="utf-8")
-        for ext in ("md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "doc", "docx", "docm", "odt", "ott", "rtf"):
+        for ext in ("md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdz", "doc", "docx", "docm", "odt", "ott", "rtf"):
             self.assertIn(f'#expr Ext = "{ext}", ConvertFile', registry)
         from pdfmd_routing.office import PANDOC_OFFICE_EXTENSIONS
         from pdfmd_routing.outside import MARKDOWN
-        takes = {ending.lstrip(".") for ending in MARKDOWN | PANDOC_OFFICE_EXTENSIONS}        # what the server takes; the program has the list once more
+        takes = {ending.lstrip(".") for ending in MARKDOWN | PANDOC_OFFICE_EXTENSIONS | {".mdz"}}        # what the server takes; the program has the list once more
         self.assertEqual(set(re.findall(r'Ext = "(\w+)", ConvertFile', registry)), takes)
         program = (HERE.parent / "Sources" / "App" / "CommandLineTarget.cs").read_text(encoding="utf-8")
         listed = program[program.index("Convertible = new("):program.index("};", program.index("Convertible = new("))]

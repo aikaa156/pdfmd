@@ -762,6 +762,9 @@ def catalogue():
     add("mdz-code-held",
         "Code that came in the .mdz (a filter, or a file that a tool runs by itself) was not run.",
         "Read it with pdfmd --unpack FILE.mdz, then add --trust-embedded to run it.")
+    add("mdz-latex-held",
+        "LaTeX that came in somebody else's .mdz was left out, since LaTeX can read any file of the computer that builds it. Formulas, and commands that are known to read nothing, are not affected.",
+        "Read it with pdfmd --unpack FILE.mdz. Then allow it: answer y or a at the question, choose it in Colophon, or add --trust-embedded.")
     add("mdz-trust-remembered",
         "Code in the .mdz ran because its exact code hash was previously trusted for this file.",
         "Remove its entry from trusted-mdz.json in your pdfmd config folder to prompt again.")
@@ -783,6 +786,12 @@ def catalogue():
     add("mdz-dead-link",
         "A symbolic link inside the project points to a missing or unreadable target, so it was skipped while writing the .mdz.",
         "Fix or remove the broken symlink and write the .mdz again if the file is needed.")
+    add("mdz-link-loop",
+        "A folder in the project is a symbolic link to a folder that it lies in, so it was left out of the .mdz: its files would go in without end.",
+        "Nothing, if the files are in the .mdz by their own names; else put a copy of the folder in place of the link.")
+    add("mdz-not-utf8",
+        "A Markdown file in the new .mdz is not UTF-8 text. It went in as it is, but the format asks for UTF-8 and other programs may show wrong letters.",
+        "Save the file as UTF-8 in your editor and write the .mdz again.")
     add("mdz-write-error",
         "Writing or read-back verifying the .mdz failed; any existing archive was left untouched.",
         "Check free space, permissions, path limits and mdz-max-... settings, then try again.")
@@ -795,12 +804,25 @@ def catalogue():
     add("mdz-share-code",
         "The shared .mdz holds files that a build runs: Lua filters, a Quarto document, or settings that a tool runs by itself.",
         "Whoever opens the copy is asked before they run. Leave them out with --share-without NAME if the copy is to be read only.")
+    add("mdz-share-kit",
+        "The kit that the document uses went into the shared .mdz with its licence files, so a reader without it gets the same pages.",
+        "Nothing. --share-without kit:NAME leaves it out, for readers who have it.")
+    add("mdz-share-kit-state",
+        "The kit in the shared .mdz is not as it was published (changes that are not committed, files left out), or a file of it names a folder of your computer.",
+        "Commit or undo the changes, or correct the named file, and share again. --share-without kit:NAME leaves the kit out.")
+    add("mdz-kit-own",
+        "The .mdz brought a kit that you have installed in another state. Yours was used, so pages may look different from the sender's.",
+        "Add --mdz-kits packed to use the one that came, or set mdz-kits: packed in the options of your config.")
+    add("mdz-kits-invalid",
+        "The option mdz-kits says neither own nor packed, so your own kit is used where you have one.",
+        "Write mdz-kits: own or mdz-kits: packed in the options of your config.")
     add("mdz-share-not-kept",
         "--share-keep could not write the choices into .pdfmd/config.yaml: it is read-only, cannot be read, or cannot be changed without touching other lines. It is unchanged.",
         "Correct the file at the line that is named, or write the `share:` block by hand, then share again with --share-keep. The copy itself is made.")
     add("mdz-share-check-failed",
         "The isolated build of the written shared .mdz failed, lacked something that the document's own build has, or gave another PDF.",
-        "Inspect the written .mdz (kept on disk), include any missing used files or packages, and run --share again.")
+        "The copy is written all the same. Look at the place that the line names: a file or package that the copy lacks can be put in (--share-with), "
+        "and a setting that only your computer has belongs into the document. Then run --share again.")
     add("mdz-share-check-skipped",
         "Neither pypdf nor pdftotext is available, so the isolated build check could not compare PDF page count and text.",
         "Install pypdf or poppler (pdftotext) to verify shared .mdz builds automatically.")
@@ -813,6 +835,12 @@ def catalogue():
     add("mdz-git-kept",
         "The folder in which an .mdz was edited holds a git repository, which does not travel in the archive yet, so the folder was not removed.",
         "Copy the repository out of the folder if you need it; the archive itself is complete without it.")
+    add("mdz-outside-file",
+        "An .mdz that was not saved on this computer names a file that is not in it. A build of such an archive uses its own files only, so the named one was left out.",
+        "Ask the sender to put the file into the .mdz. If you trust the archive, build it with --trust-embedded.")
+    add("mdz-save-repacked",
+        "The opened .mdz held files packed by a method that the format doesn't allow (bzip2, LZMA). The save packed them again, so that every program for .mdz files opens it.",
+        "Nothing: what is in the files is the same.")
     add("mdz-save-symlinks",
         "Saving back into the .mdz kept existing symbolic link entries from the original archive without following them or adding new ones.",
         "Save with symlink_policy='remove' or symlink_policy='regular' to repair the archive with the user's agreement.")

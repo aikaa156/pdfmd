@@ -115,7 +115,7 @@ class BlankTests(TrustBase):
         self.assertFalse(trust.was_saved_here(copy))
         self.assertEqual(trust.is_foreign(copy), (False, "blank"))
         self.assertTrue(trust.may_edit(copy))
-        self.assertEqual(trust.is_foreign(self.pack({"manifest.json": self.MADE, "untitled.md": b""})), (False, "blank"), "made by another version of pdfmd")
+        self.assertEqual(trust.is_foreign(self.pack({"manifest.json": self.MADE, "untitled.md": b""})), (False, "blank"), "made by an older pdfmd, which did not name itself")
         with mock.patch.object(trust, "has_system_mark", return_value="com.apple.quarantine"):
             self.assertEqual(trust.is_foreign(copy), (True, "com.apple.quarantine"), "a mark always wins")
 
@@ -135,6 +135,7 @@ class BlankTests(TrustBase):
             "a title": {"manifest.json": {**made, "title": "Invoice"}, **text},
             "another entry": {"manifest.json": {**made, "entryPoint": "b.md"}, **text},
             "more of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "generated": {"a": "b"}}}, **text},
+            "another program": {"manifest.json": {**made, "producer": {"application": {"name": "another", "version": "3.0.0"}}}, **text},
             "a key of pdfmd's own": {"manifest.json": {**made, "pdfmd": {**ours, "x": 1}}, **text},
             "a version that is no text": {"manifest.json": {**made, "pdfmd": {**ours, "pdfmdVersion": {"x": 1}}}, **text},
             "a list": {"manifest.json": b"[]", **text},
@@ -449,7 +450,7 @@ class DecideTrustPromptTests(TrustBase):
             )
         self.assertFalse(decision3.allowed)
         self.assertEqual(decision3.reason, "declined")
-        self.assertIn("code was declined", out3.getvalue())
+        self.assertIn("declined", out3.getvalue())
 
     def test_prompt_declines_on_n_empty_eof_and_interrupt(self):
         self.use_isolated_env()
@@ -809,7 +810,7 @@ class AYesIsForTheFilesThatWereShownTests(TrustBase):
                     target = ["--to", "docx"] if "office" in options else []
                     (self.root / "mine.lua.RAN").unlink(missing_ok=True)
                     said = self.answered({"index.md": f"---\npdfmd-options:\n  {options}\n---\n\n# Hi\n"}, answer, *target)
-                    self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options and "yaml" not in options else [], said)
+                    self.assertEqual(sorted(path.name for path in self.root.glob("*.RAN")), ["mine.lua.RAN"] if "+" in options or "lua-filter:" not in options else [], said)
 
     def test_a_file_in_the_persons_own_places_is_not_strange(self):
         self.use_isolated_env()

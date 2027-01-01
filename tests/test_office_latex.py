@@ -1344,6 +1344,23 @@ class Drawing(unittest.TestCase):
             self.assertEqual(json.loads((store / "two.json").read_text(encoding="utf-8"))["depth"], 7.0)
             self.assertFalse((store / "one.json").exists())
 
+    def test_the_labels_lie_beside_the_pieces(self):
+        # in a build of an .mdz by somebody else TeX reads nothing by its path from another folder (pdfmd_mdz/confine.py)
+        from pdfmd_office import fragments
+        with tempfile.TemporaryDirectory() as top:
+            labels = Path(top) / "labels.aux"
+            labels.write_text("\\newlabel{a}{{1}{1}}\n", encoding="utf-8")
+            named = []
+
+            def compile_tex(tex, pdf):
+                named.append((tex.parent, Path(re.search(r"InputIfFileExists\{([^}]*)\}", tex.read_text(encoding="utf-8"))[1])))
+                return False, "no"
+
+            fragments.render([{"id": "one", "kind": "block", "tex": "x"}], "", labels, Path(top) / "work", Path(top) / "store", compile_tex)
+            (folder, path), = named
+            self.assertEqual(path.parent, folder)
+            self.assertEqual(path.read_text(encoding="utf-8"), labels.read_text(encoding="utf-8"))
+
 
 @unittest.skipUnless(PANDOC and LUALATEX and POPPLER and shutil.which("pdfinfo"), "needs Pandoc, LuaLaTeX and Poppler")
 class OtherOutputs(unittest.TestCase):
@@ -1586,6 +1603,20 @@ class Properties(unittest.TestCase):
             self.assertNotIn("pdfmd-", custom)
             self.assertIn('pid="2" name="keep"', custom)          # the document's own key stays, numbered from 2
             self.assert_private(self.root / name)
+
+    def test_the_path_of_a_citation_style_is_no_property(self):
+        # the style of a kit or of Pandoc's data folder is named by its whole path, the home folder in it
+        (self.root / "office.lua").unlink()
+        style = self.root / "private" / "own.csl"
+        style.parent.mkdir()
+        style.write_text('<?xml version="1.0"?><style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><title>o</title><id>o</id><updated>2026-01-01T00:00:00Z</updated></info>'
+                         '<citation><layout><text variable="title"/></layout></citation></style>', encoding="utf-8")
+        (self.root / "d.md").write_text("---\ntitle: T\nkeep: this\n---\n\nText.\n", encoding="utf-8")
+        for name, part in (("d.docx", "docProps/custom.xml"), ("d.odt", "meta.xml")):
+            self.pdfmd("d.md", "-o", name, "--no-cache", "-M", f"csl={style.as_posix()}", "-M", f"bibliography={self.root.as_posix()}/private/b.bib")
+            said = zipfile.ZipFile(self.root / name).read(part).decode()
+            self.assertNotIn("private", said)
+            self.assertIn('name="keep"', said)
 
     def test_finish_properties_fills_only_what_is_empty(self):
         from pdfmd_office import finish_properties

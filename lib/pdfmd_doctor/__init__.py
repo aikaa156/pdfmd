@@ -546,6 +546,10 @@ def completion_options() -> list[dict]:
                 values += [f"ocr:{code}" for code in sorted(tessdata.LANGUAGES)]
         elif action.dest == "uninstall":
             values = ["fonts:", "ocr:"]
+        elif action.dest == "setup" and core.setup_module() is not None:      # the screens, and each setting's name up to its `=`
+            setup = core.setup_module()
+            values = ["plain", "fancy", *sorted(setup.values.short(setting) + "=" for setting in setup.settings_for(core.NO_AUTO_KINDS)
+                                                if setting.kind != "action")]
         help_text = " ".join((action.help or "").split())
         short = re.split(r"(?<=\.)\s", help_text, maxsplit=1)[0].rstrip(".")
         if len(short) > 90:
@@ -567,7 +571,8 @@ def completion_script(shell: str) -> str:
             if option["values"]:
                 # `:` is a word break in bash, so fonts:NAME is offered after its prefix is typed
                 shown = " ".join(value for value in option["values"] if ":" not in value) or " ".join(option["values"])
-                cases.append(f'        {"|".join(option["flags"])}) COMPREPLY=($(compgen -W "{shown}" -- "$cur")); return ;;')
+                after = " [[ ${COMPREPLY[0]} == *= ]] && compopt -o nospace 2>/dev/null;" if "= " in shown + " " else ""
+                cases.append(f'        {"|".join(option["flags"])}) COMPREPLY=($(compgen -W "{shown}" -- "$cur"));{after} return ;;')
             elif option["value"]:
                 reply = 'COMPREPLY=($(compgen -f -- "$cur"))' if option["files"] else "COMPREPLY=()"
                 cases.append(f'        {"|".join(option["flags"])}) {reply}; return ;;')
@@ -588,7 +593,8 @@ def completion_script(shell: str) -> str:
             action = ""
             if option["value"]:
                 plain = [value for value in option["values"] if ":" not in value]
-                action = (":value:(" + " ".join(plain) + ")" if plain
+                action = (":value:{compadd -S \"\" -- " + " ".join(plain) + "}" if any(value.endswith("=") for value in plain)
+                          else ":value:(" + " ".join(plain) + ")" if plain
                           else ":value:_files" if option["files"] and not option["values"] else ":value: ")
             group = option["flags"]
             if len(group) > 1:

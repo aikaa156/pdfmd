@@ -1,5 +1,1159 @@
 # Changelog — pdfmd.py
 
+## v3.36.169c — 2027-01-01 — Colophon 0.7.59
+
+Pre-edit state: commit `dc433f46`.
+
+**With a title and long settings at the top, the text and the live view jumped.**
+
+`together.js` spreads the settings at the top of a text over up to half a window, as the view
+has next to nothing of them. Since 3.36.127c the title heading of the view knows its line in the
+settings, so it counted as the first block and the rule covered line 1 alone: the rest stood
+between the title and the first heading, and one turn of the wheel moved the text by hundreds of
+points. The rule now starts from the first block of the body. The page and the Mac's window.
+
+Tests: `test_web` (a title block above long settings; failed before) and `--smoke-live`, whose
+two scroll checks had failed since 3.36.127c. Not verified by hand: a real trackpad.
+
+## v3.36.169b — 2027-01-01 — Colophon 0.7.58
+
+Pre-edit state: commit `6a3a2d8a`.
+
+**The Mac app no longer hangs on pdfmd when it was started from a Terminal.**
+
+The app asks an interactive `zsh` for the person's PATH and aliases, and Foundation starts it in
+a process group of its own. With a terminal attached, such a shell reaches for the terminal and
+the system stops it, so pdfmd never started: an `.mdz` window gave up after the server's wait,
+the live view stayed at "Starting pdfmd…", and so did `--smoke-mdz` and `--smoke-live` run in
+Terminal. Opened from Finder or the Dock there is no terminal. The shells now run without job
+control (`+m`), which leaves the terminal alone and reads the same start files.
+
+Tests: `test_colophon_terminal` (new): no interactive shell without `+m`, and on a Mac such a
+shell runs under a terminal where `-lic` alone is stopped. `--smoke-mdz` and `--smoke-preview`
+with a terminal attached: all ok. Not verified by hand: the app's windows.
+
+## v3.36.169a — 2027-01-01
+
+Pre-edit state: commit `6d107d49`.
+
+**The test of joined letters builds its PDF without shrinking it.**
+
+Where `qpdf` is installed, pdfmd shrinks the finished PDF, which compresses the page again, and
+the test, which reads the signs in the file, found none. The machines it had been run on have no
+`qpdf`. The build of the test now says `--no-shrink`.
+
+Tests: itself, on a Mac with `qpdf`.
+
+## v3.36.169 — 2027-01-01
+
+Pre-edit state: commit `99a40164`.
+
+**On a Mac the rule for held LaTeX cut letters of other scripts apart.**
+
+Pandoc runs its Lua filters in the reader's locale, and Lua's `%a`, `%w` and `%s` ask the C
+library. On macOS with a UTF-8 locale they count single bytes of a UTF-8 letter as letters and
+as spaces (the second byte of `Р` is a space there), so `held_tex.lua` broke names apart and
+wrote messages that were no valid UTF-8. The rule is about ASCII, as `latex.py` has it, so the
+filter now reads it in the C locale and puts the reader's locale back afterwards. Linux was not
+affected.
+
+Tests: `test_mdz_hold`, with a new test for a Cyrillic and an accented letter; it and
+`test_the_filter_has_the_same_rule` failed on a Mac before. `test_mdz_own_files`,
+`test_mdz_trust`. Not verified: Windows, where the C library has tables of its own; other
+filters that use these classes.
+
+## v3.36.168 — 2027-01-01
+
+Pre-edit state: commit `1f8d0522`.
+
+**The test of joined letters looks at the page, not at the font's entry.**
+
+With Apple's Bangla font LuaLaTeX writes the font's entries into the PDF in another layout, and
+the test that `ক্ষ` is one joined sign failed although it was. It now counts the signs that the
+page sets, which has to be one, and looks up which letters the PDF says it stands for.
+
+Tests: itself, with Noto's font and with one in the layout of Apple's, with TeX Live 2023 and 2026;
+letters that are not joined still fail it. Not verified: on a Mac.
+
+## v3.36.167 — 2027-01-01
+
+Pre-edit state: commit `e3d5843b`.
+
+**A shared copy keeps the citation style of its kit, not of your own defaults.**
+
+Your global metadata (`pdfmd --setup`) stands below the settings of a kit. In a shared `.mdz`
+it stood above them: a report whose kit asks for IEEE, sent by somebody whose own default is
+APA, cited by author and year at the reader's. The check after `--share` noticed and said only
+that the "extracted text differs", and the next line said OK.
+
+The order is now the same on both sides, for the style and for every other setting, and a
+style that the document does not use no longer travels. Copies that were made before open
+right too, unless the sender's style is named in their manifest; share those again.
+
+When the PDF of the copy does not say what yours says, `--share` shows the first place where
+they part ("yours has “[1]”, the copy “(Halliday et al., 2014)”"), and the last line says that
+the copy was written but did not pass the check, in place of OK. Colophon shows the same.
+
+Tests: tests/test_mdz_kits.py (a sender with defaults of their own), tests/test_mdz_share_check.py,
+tests/test_web_share.py, and a real report. On Linux.
+
+## v3.36.166 — 2027-01-01 — Colophon 0.7.57
+
+Pre-edit state: commit `65e7e2b3`.
+
+**LaTeX that came in somebody else's .mdz waits until you allow it.**
+
+An `.mdz` by somebody else is built from its own files only, and its filters wait for your
+word. LaTeX could still get past the first rule, depending on the version of TeX. Now it waits
+like the filters: in the same question, with the same answers, in the terminal and in Colophon.
+So do Typst and groff, which can read files too.
+
+Until you allow it, the document still builds. What is known to be harmless stays: formulas,
+chemistry, units, text, spacing, page breaks, tables and boxes, the archive's pictures,
+well-known packages, and macros that the document makes of these. Everything else is left out,
+in the text, in formulas and in settings, in preambles and templates and in a packed kit:
+drawings in TikZ, `\input`, packages that came along, a kit's own commands. "[LaTeX left out]"
+stands in its place, and the run names each one (`mdz-latex-held`). TeX takes no class or
+package of the archive by itself either. An archive whose first file is a `.tex` is not built.
+
+One yes covers the filters and the LaTeX of that file as it is. When a command in it changes,
+you are asked again; other words in the text change nothing. After a yes, LaTeX can read files
+of your computer, so give it only when you trust who sent the file. `--trust-embedded` still
+allows all at once. What you saved on this computer, and documents that came in no `.mdz`, are
+built as before.
+
+WeasyPrint puts the file that `<a rel="attachment">` names into the PDF; for somebody else's
+`.mdz` that now has to be a file of the archive. And with an older TeX Live (seen
+with 2023) such an archive gave no PDF when the temporary folder lies behind a link, as on a Mac.
+
+Tests: tests/test_mdz_hold.py holds the rule in Python and the one in the filter together, and
+builds with pdfLaTeX, LuaLaTeX and XeLaTeX, through the cache too. About 2,100 places where an
+archive can put a command were tried one by one: none that waits reaches TeX. Eight reports of
+a kit were built before and after the yes; after it they say the same as at the sender's. On
+Linux with TeX Live 2023 and 2026, Pandoc 3.1.3 and 3.9; Colophon's question in Chromium. Not
+verified: macOS, Windows, MiKTeX, Tectonic.
+
+## v3.36.165 — 2027-01-01
+
+Pre-edit state: commit `98ed5247`.
+
+**The source inside a PDF no longer names the home folder.**
+
+A PDF holds its own source, with a list of where each file lay, seen from the document. For a
+document outside the home folder, and so for every opened `.mdz`, that way led down into the
+home folder by its name: a kit's settings are kept in pdfmd's cache there. The name is now
+left out of the way. `--restore` never wrote these files.
+
+Tests: tests/test_attach.py, and the PDFs of eight reports from `.mdz` files looked
+through. On Linux.
+
+## v3.36.164 — 2027-01-01
+
+Pre-edit state: commit `9386354b`.
+
+**`pdfmd --setup pdf-engine=xelatex` changes a setting without the menu.**
+
+`--setup` took a screen or a folder and nothing else, so a setting could not be given in a
+script, in a forum reply or in one line of documentation. Now it takes one or more
+`KEY=VALUE`, for every document or, after a folder's name, for that folder:
+`pdfmd --setup . fallback=char papersize=a4`. `KEY=` puts the default back.
+
+Names, choices and checks are those of the menu: the line is read against the same registry,
+so a setting added there works here by itself. The one row without a line is the Windows user
+PATH, which keeps no value (`--user-path` does it). A name may have `options.` in front, and
+the other spellings a document may use. A wrong name or value is answered with what is
+possible and the nearest match, and then nothing of the line is saved. `--dry-run` says what
+would change.
+
+Only the entries that change are touched in the file, so comments stay where they are (the
+menu writes the file anew and keeps the old one as `.bak`, as before). A layout that can't be
+changed in place, such as `options: {...}` on one line, is still written anew with a `.bak`. A
+folder with `=` in its name is found as before; one named like a setting (`lang=ru`) is
+written `./lang=ru`, as `./plain` always was.
+
+The generated settings reference has the line for each row, for the documentation site to
+take from. Shell completion offers the names. The checks of the two screens were the same
+code twice and are one function now, and a number such as `inf` no longer stops them with a
+traceback.
+
+Tests: tests/test_setup_values.py sets every row of the registry on one line, compares it with
+what the numbered menu stores, reads it back from a file with comments and resets it. The
+completion was tried in bash, zsh and fish on Linux. Not verified: macOS and Windows.
+
+## v3.36.163 — 2027-01-01
+
+Pre-edit state: commit `bb140252`.
+
+**LuaLaTeX joins the letters of Bangla, Hindi and fourteen other scripts.**
+
+With LuaLaTeX, the engine pdfmd tries first, `ক্ষ` came out as three separate signs, and some
+vowel signs stood on the wrong side of their letter. LuaTeX's own font loader doesn't know the
+rules of these scripts: it has to hand the text to HarfBuzz, and pdfmd never asked for that.
+XeLaTeX always uses it. `--check-fonts` was right that the font has every character, so nothing
+warned. A reader of the Pandoc forum pointed it out.
+
+The fallback fonts for Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Khmer, Lao, Malayalam,
+Mongolian, Myanmar, Oriya, Sinhala, Tamil, Telugu, Thai and Tibetan now ask for HarfBuzz. XeLaTeX
+and a LuaTeX that has none get the line they always had. A `mainfont`, `sansfont` or `monofont` of
+the document (or `-f`) that draws such a script gets the same option with its `Script`, also in a
+`.tex` file. Options that the document gives its font stay, and a `Renderer` it names itself wins.
+
+Arabic, Hebrew, Syriac, Thaana, N'Ko, Korean, Chinese, Greek and Cyrillic are not touched: the
+pages look as before, and as XeLaTeX's. Text copied from the PDF is right more often too: in a page
+of 24 scripts, 18 lines came back as typed (11 before, 4 with XeLaTeX). The build takes as long.
+
+Tests: tests/test_unicode.py (`JoinedLetters`, which also counts the glyphs in a built PDF: three
+before, one now). Compared by eye with XeLaTeX for all these scripts on Linux with TeX Live 2023
+and the Noto fonts, and built as a document, a report, slides and `.tex`; with Pandoc 3.1.3 and
+3.9. A LuaTeX without HarfBuzz was tried by hand: it builds, and leaves the letters unjoined. Not
+verified: the fonts of macOS and Windows, and a newer TeX Live.
+
+## v3.36.162 — 2027-01-01
+
+Pre-edit state: commit `ee0eee09`.
+
+**A main font without Latin letters can be named in the front matter.**
+
+`mainfont: Noto Serif Bengali` stopped every LaTeX build with "Undefined control sequence".
+That font has no Latin letters, so the filter that sets such letters in another font also
+wrapped those of the font's own name, and of `lang`, `geometry` and any other setting that
+LaTeX reads from the metadata. Settings are now set aside while the filter runs. A title,
+an author or an abstract is text and still goes through it.
+
+Tests: tests/test_unicode.py (`test_metadata_that_is_a_setting_is_not_wrapped`, which failed
+before). Built with LuaLaTeX and XeLaTeX on Linux, TeX Live 2023, Pandoc 3.1.3 and 3.9. Not
+changed: the bullet of a list is LaTeX's own, and such a font may lack it too (the build warns).
+
+## v3.36.161 — 2027-01-01 — Colophon 0.7.56
+
+Pre-edit state: commit `b56efd67`.
+
+**A copy for sharing takes the document's kit along.**
+
+A document that uses a kit stops on a computer without it, so a copy for others had to be sent
+with the advice to install the kit first. `--share` and Save for Sharing now take it along, for
+any kit: its own published files, the licence and notice files that lie above it in its
+repository, and the packages of the person's TeX tree that it loads. The list before writing
+shows it as a row of its own (`kit:NAME`), which can be switched off. Changes in the kit that are
+not committed, files that git does not know and files that hold the path of the home folder are
+named. An ordinary save only names the kit, as before.
+
+Whoever has the kit gets their own, with a note when it is not the same one; `--mdz-kits packed`,
+or the option `mdz-kits` in the user config, takes the one that came. Whoever has not gets the
+packed one. Its filters are asked about like any code that came in an archive, and until they may
+run, the run and the window say that tables and other parts may look different.
+
+`--install kit:` also copies the licence files that lie above a kit in its repository.
+
+Opening somebody else's archive read the person's own config again and again when nothing
+had read it before, and then without its settings. It is read once.
+
+Tests: tests/test_mdz_kits.py (two people, one with the kit and one without),
+test_kit_install, test_web_share. Eight reports of one real kit and a paper of another
+were shared and built as somebody without the kit: same words, and no page that looks
+different, from the command line and from the folder in which Colophon builds. On Linux,
+TeX Live 2023. Not verified: macOS, Windows, a browser.
+
+## v3.36.160 — 2027-01-01
+
+Pre-edit state: commit `010337dd`.
+
+**A Word file's properties no longer name the folder of its citation style.**
+
+Pandoc writes metadata that it does not know into the properties of a Word, PowerPoint or
+OpenDocument file. For a citation style from a kit or from Pandoc's data folder that was its
+whole path, the name of the home folder in it, for anyone who opens the properties. pdfmd
+takes its own settings out already; `csl`, `citation-style` and `bibliography` now go too.
+
+Tests: tests/test_office_latex.py, for Word and OpenDocument. On Linux.
+
+## v3.36.159 — 2027-01-01 — Colophon 0.7.55
+
+Pre-edit state: commit `7a820623`.
+
+**Colophon says which kit is missing instead of losing the live view.**
+
+When a text asks for a kit that is not on this computer, the live view's request ended
+without an answer, and the page could not say why. The server now answers such a mistake in
+a text or its settings with the message that a build gives (422 `settings`), and the live
+view shows it.
+
+Tests: tests/test_serve_mdz.py, on Linux. Not verified: the message in a browser.
+
+## v3.36.158 — 2027-01-01
+
+Pre-edit state: commit `e824cb9f`.
+
+**The folders that a kit names in `resources:` are on TeX's path.**
+
+A kit needs no install: its folder is on TeX's search path. A kit of format 2 keeps its
+library in a folder that `resources:` names, and that one was not, so a kit that was only
+named in the settings, or lay in `kits/` beside the text, stopped at the first file of its
+library. TeX now searches these folders too, each by itself and not what lies below it.
+
+Tests: tests/test_kit_texinputs.py, and a real kit tried from the settings and from
+`kits/`. On Linux.
+
+## v3.36.157 — 2027-01-01
+
+Pre-edit state: commit `11c6e2c1`.
+
+**Somebody else's .mdz builds again through the LaTeX cache and with an installed kit.**
+
+Since 3.36.153 TeX reads no file by its path in such a build, except in one folder of the
+run. TeX itself refuses every path with a folder in it whose name begins with a dot, and
+pdfmd's cache lies in `~/.cache`. So a text with `cache: {aux: true}`, which many kits set,
+gave no PDF: "I can't find file". TeX now gets the cache by a link whose path has no dot.
+
+A kit that is installed in the person's TeX tree counted as a file from elsewhere: its
+bibliography and the files it loads by their path were left out, and the build stopped.
+It is the person's own, like a kit in the folders of their settings, and no archive can
+put one there.
+
+In a Word file from such an archive, drawings by LaTeX were missing when the text has
+labels: the list of labels lay in another folder. It now lies beside the drawings.
+
+Tests: tests/test_mdz_own_files.py builds PDFs through a cache in a folder with a dot, tries six
+ways for LaTeX to name a file from elsewhere there, all of which reach it when nothing stops
+them, and builds with a kit in the TeX tree; tests/test_office_latex.py. On Linux, TeX Live 2023.
+Not verified: macOS, MiKTeX, Tectonic.
+
+## v3.36.156b — 2027-01-01
+
+Pre-edit state: commit `9969c8bd`.
+
+**The test of somebody else's settings file also holds as root.**
+
+Settings in a folder are read only when the file belongs to the person or to
+root. The test played another person, but as root its own file was root's, and
+was rightly read. As root it now gives the file to another user first.
+
+## v3.36.156a — 2027-01-01
+
+Pre-edit state: commit `f16ab6cc`.
+
+**The tests of a stopped program wait until its child is gone.**
+
+Two tests stop a run of LibreOffice and of a diagram program, and looked after
+half a second whether the child had died with it. Where the system takes
+longer to collect a dead process, as some containers do, the child still had
+its number and the tests failed. They now look for up to 15 seconds; the child
+would run for 60 by itself.
+
+## v3.36.156 — 2027-01-01 — Colophon 0.7.54
+
+Pre-edit state: commit `5251124f`.
+
+**Colophon says so when a save repairs how an `.mdz` was packed.**
+
+An `.mdz` may hold files packed by bzip2 or LZMA, which the format doesn't allow and many
+programs can't read. Colophon opens it, and a save has packed them the usual way for long,
+but never said so. The message after the save now names them, and `POST /api/mdz` gives
+them as `repacked`. What is in the files is the same.
+
+Tests: tests/test_mdz_copy.py (through the server) and tests/test_web_mdz.py (the message,
+under node). On Linux.
+
+## v3.36.155 — 2027-01-01
+
+Pre-edit state: commit `83499829`.
+
+**A linked folder goes into a new `.mdz`, and a file that is not UTF-8 is named.**
+
+A folder in the project that is a symbolic link was left out of an `.mdz` without a word,
+so its pictures were missing at the other end. A linked file did go in. Now the folder
+goes in with its files, as if they lay there, and Save for Sharing lists them. A link that
+leads back to a folder it lies in would have no end: it is left out and named
+(`mdz-link-loop`).
+
+MDZip's specification asks for UTF-8 in every Markdown file. pdfmd looked at the main one
+only. It now names each of the others that is not (`mdz-not-utf8`) and packs it unchanged.
+
+Tests: tests/test_mdz_copy.py, on Linux. Not verified: links and junctions on Windows.
+
+## v3.36.154 — 2027-01-01
+
+Pre-edit state: commit `4c2c517d`.
+
+**A copy of an `.mdz` keeps what its manifest says, and a new one has a title.**
+
+Save as and Save for Sharing in Colophon, and `--to mdz` and `--share` on an opened
+archive, wrote a manifest of their own: a file of the mode `project` became a `document`,
+and the author, version, licence, dates and the fields of other programs were lost. The
+manifest is kept beside the folder that the archive is unpacked to, and the writer looked
+only inside. It now looks beside it too. `producer` is pdfmd's own in each copy and not a
+mixture with the earlier program's; `cover` goes when its picture stays out.
+
+A new manifest had no title unless the metadata gave one, and never said what wrote it. It
+now takes the first heading of the text, else the file's name, and names pdfmd with its
+version (MDZip's specification, 5.3 and 14.1). Such a title goes with the heading at every
+save, and a build doesn't put it above the text a second time. An empty new document has
+no title. The manifest that Colophon's save makes for an archive without one names pdfmd
+and has no title, so the document looks as it did. A manifest that somebody else wrote is
+not changed by a save.
+
+Tests: tests/test_mdz_copy.py (by the command line and the server) and `BlankTests` in
+tests/test_mdz_trust.py, for the empty document that the Explorer's New makes. On Linux.
+Not verified: Windows and macOS.
+
+## v3.36.153 — 2027-01-01
+
+Pre-edit state: commit `16adc27a`.
+
+**An `.mdz` by somebody else is built from its own files.**
+
+A build of an `.mdz` that was not saved on this computer now uses the files that came in
+it. Where its text, settings, tables, style sheets, drawings, raw HTML or raw LaTeX name
+another file of the computer, that piece is left out and the run names it
+(`mdz-outside-file`): put the file into the archive, or unpack it (`--unpack`) and build
+there. It holds in Colophon and on the command line, for every output format, and for the
+renderers that work without Pandoc.
+
+What the person's own settings name is used as before, and so is everything in a folder
+or in an archive that was saved here. `--trust-embedded` ends the rule for one run.
+
+TeX Live is told the same by its own setting, for what no check of a text can see. MiKTeX
+and Tectonic have no such setting: for a file that you do not trust, take the page before
+the PDF.
+
+Tests: tests/test_mdz_own_files.py (every kind of place once, as HTML, Word and LaTeX,
+and a build from the window; the same table of names through Python and through the
+filter; the archive's own files from any of its folders still go in). On Linux, with
+Pandoc 3.1.3 and 3.15 and TeX Live 2023. Not run: MiKTeX, Tectonic, a Mac, Windows.
+
+## v3.36.152 — 2027-01-01 — Colophon 0.7.53
+
+Pre-edit state: commit `5c91a62a`.
+
+**A link or a picture in an `.mdz` is the one that it names, or none.**
+
+In an opened `.mdz` a link that was not found beside its text was looked up from the top
+of the archive, and the browser's own reading of addresses cut `..` at the top:
+`../notes.md` in the first file opened the archive's own `notes.md`, `notes.md` in
+`chapters/one.md` the one at the top, and `/notes.md` and `..\notes.md` opened a file as
+well. `cafe%CC%81.md` (é in two signs) did not find `café.md`, and `chapters//intro.md`
+was not found. Pictures were looked up from the top in the same way, and on a Mac and on
+Windows a name in another case would do. MDZip's specification (9.3) asks for the file
+that is named, or none.
+
+The window now asks the server (`GET /api/link`), which has the whole rule
+(`lib/pdfmd_mdz/links.py`, on the files of the folder by `lib/pdfmd_mdz/inside.py`); the
+live view's pictures go by it too. Where nothing is found, the window says so: that the
+link leads out of the file, or that the name is not in it, with the file that differs in
+upper and lower case only. A control character in a link that is written with `%` makes it
+a link to nothing, as the specification has it.
+
+A folder is as it was: Pandoc reads the parts of a document from the top, so a link is
+tried from there as well. The same holds for a part of a report in an `.mdz` that pdfmd
+wrote, because its build finds the files there.
+
+Tests: tests/test_serve_mdz.py (`LinksAndPictures`, with MDZip's T-011 through the
+server), tests/test_web_mdz.py (a click, under node), tests/test_mdz_links.py. On Linux.
+Not verified: a disk that takes another case (Mac, Windows), since the names are compared
+with the folder's own list and not asked of the disk.
+
+## v3.36.151 — 2027-01-01 — Colophon 0.7.52
+
+Pre-edit state: commit `31d6c064`.
+
+**Colophon opens the file that an `.mdz` names as its first.**
+
+Colophon's window took pdfmd's rule for folders (the newest Markdown file at the top) for
+an opened `.mdz` too and never asked the manifest: MDZip's own `with-manifest.mdz` names
+`index.md` and opened `README.md`, an `entryPoint` in a folder was not found, and where it
+names a missing file another one opened without a word. Now the archive's first file
+opens, by the rules that `pdfmd x.mdz` has had since 3.36.0. Where there is none, no file
+is opened: the window says why (it names a file that is not in it, or none at all) and
+offers the Markdown files. A folder is as it was.
+
+The file that a person chooses as the main one goes into the `.mdz` as its `entryPoint`
+with the next Save, and counts as a change until then; before, the choice was lost when
+the file was closed. A Markdown file only: a pinned LaTeX or Typst document stays the main
+one while the window is open.
+
+A text can be saved again when the archive does not say which file is first, or when that
+file was deleted: Save asks which one opens first (`POST /api/mdz` answers 409 `first`
+with `candidates`, and takes `main`). Before, such a file could not be saved at all. A
+save never changes the first file by itself: where the manifest names none and a new file
+would take its place, the save names the old one.
+
+In an archive that pdfmd wrote, the main document that it recorded came before
+`entryPoint`, also when another program had changed `entryPoint` since. It counts now only
+while `entryPoint` is that document or its page of contents. The page of contents is
+recorded as `pdfmd.contents`, so that one which the person has edited is still known as
+that page. The preview at the space bar on a Mac (`gui/mac/Sources/Preview/MdzArchive.swift`)
+chooses by the same rule.
+
+Tests: tests/test_serve_mdz.py (`FirstFile`, with MDZip's T-002 to T-004 through the
+server), tests/test_mdz_save.py (`FirstFileTests`), tests/test_web_mdz.py (the question
+and the chooser, under node) and tests/test_preview.py (five new cases in
+tests/fixtures/mdz-first-cases.json), on Linux. Not built: the Swift of the Mac's preview,
+which `--smoke-preview --cases tests/fixtures/mdz-first-cases.json` holds to the same
+cases. Not verified by hand: the window itself in a
+browser, on the Mac and on Windows.
+
+## v3.36.150b — 2027-01-01 — Colophon 0.7.51
+
+Pre-edit state: commit `77bc7d53`.
+
+**The demo page starts again** (after pull requests 60 to 72).
+
+Opened from disk, the page reads its words from `fixtures/fixtures.js`, which
+had none of those for the PDF table, the colour picker and the tool options.
+It stopped at the first colour. The file is made again from the word tables,
+and a test now compares all of them and no longer only those of Find.
+
+## v3.36.150a — 2027-01-01
+
+Pre-edit state: commit `d82b958b`.
+
+**The PDF table's tests pass where there is no bin** (after pull request 61).
+
+One test counted the files that Undo can take back, which are none on a system
+without a bin: Linux, where a release is tested, and macOS before 14. It now
+brings a bin of its own, as the other tests of Undo do.
+
+## v3.36.150 — 2027-01-01
+
+Pre-edit state: commit `7c541149`.
+
+**A page used several times is in the PDF once** (after pull request 62).
+
+Each copy of a page brought its pictures and fonts again: 60 copies of a 4 MB
+sheet came to some 240 MB. Copies now share what they show, and each
+still has its own turn, size and watermark. A page with links, notes or form
+fields is copied whole as before, as those belong to one page.
+
+Tests: five times the same 20 pages take 4 MB where they took 20, and 60
+copies take 0.1 s where they took 1.4, with pypdf 6.16.0 and 7.4.2.
+
+## v3.36.149 — 2027-01-01
+
+Pre-edit state: commit `0e706f1d`.
+
+**Hidden layers stay hidden in a new PDF** (after pull request 58).
+
+A PDF can hold layers that are switched off, such as the answers of a
+worksheet. The new file had the layers but not the settings that hide them, so
+every viewer showed them. The settings now come along for the layers on the
+chosen pages: off, locked, for print only, their order and their headings. The
+names of layers on pages left out do not.
+
+Tests: a file with a layer off, and one where all are off but one, put
+together from two PDFs with a page used twice, with pypdf 6.16.0 and 7.4.2.
+Poppler drew the hidden layer before the change and no longer does.
+
+## v3.36.148 — 2027-01-01
+
+Pre-edit state: commit `c102a275`.
+
+**Same Size no longer spoils a page that shares its text with another** (after pull request 66).
+
+Some PDFs keep one content stream for two pages, as with a form printed twice.
+Same Size rewrote that stream in place, so a page that was not to be resized
+came out empty or moved, and one resized twice lost its picture. The stream
+now stays as it is, between two small ones that belong to the page.
+
+Tests: two pages with one stream, resized one at a time and both, with pypdf
+6.16.0 and 7.4.2; the test fails without the change. Turned, cropped and A4
+pages were drawn with Poppler and lie where they did before.
+
+## v3.36.147 — 2027-01-01
+
+Pre-edit state: commit `51efa0d7`.
+
+**A page left out of a new PDF is really gone** (after pull request 58).
+
+A page taken out on the table could stay inside the saved file, unseen and
+easy to read back with any PDF tool. The writer copies whatever a kept page
+leads to, and some of those ways were open: an action run when the page opens,
+a button, the second action of a link, a note whose popup names the other
+page, and with pypdf 6.16 the values of a form whose fields are in groups. A
+form made with LiveCycle kept all its values a second time. Now the pages left
+out are emptied, in memory only, before anything is copied. A link to such a
+page stays and leads nowhere.
+
+Tests: six PDFs, one for each way, are read back object by object, with pypdf
+6.16.0 and 7.4.2. Without the change five of them still held the text. LaTeX
+files keep their links, bookmarks and names, and qpdf finds no fault in them.
+
+## v3.36.146i — 2027-01-01 — Colophon 0.7.50
+
+Pre-edit state: commit `76f2b4d8`.
+
+**A project opened at a file keeps its project** (after pull request 55).
+
+The page took every address with a file in it for a single file without a
+project. The Mac's Studio window names a file too, when it is opened from an
+editor: its project would have lost the file list, the open tabs, the main
+document, Build Whole Document, Pack and Share. Whoever opens one file alone
+now says so (`single=1`), as the Windows app does in both places.
+
+Tests: a page test covers each address, and that both Windows calls carry
+the word. The browser script opens the same file with and without it, but was
+not run here, nor were the Windows and Mac apps. The Windows app compiles.
+
+## v3.36.146h — 2027-01-01 — Colophon 0.7.49
+
+Pre-edit state: commit `b8f0cc2e`.
+
+**A build can be stopped whatever file is in front** (after pull request 54).
+
+Since Build leaves the title bar with a PDF or a picture in front, its Stop
+went with it: a long build could only be stopped after the way back to the
+text had been found. The button stays while a build or an export is under way.
+
+Tests: a page test starts a build, puts a PDF in front and stops it; it fails
+on the page before this.
+
+## v3.36.146g — 2027-01-01 — Colophon 0.7.48
+
+Pre-edit state: commit `8f324653`.
+
+**Studio shows its keyboard shortcuts in Help** (pull request 74, commit `851d2c5a`).
+
+Help had no list of the keys in use. Keyboard Shortcuts now reads the menu
+table and the current assignments each time it opens. It leaves out cleared
+shortcuts and keys kept by the browser. Settings appears in File where
+there is no application menu.
+
+Tests on Windows: the menu test first found no command, then caught the
+wrong heading for Settings. The demo test caught the old command table.
+The web and command tests passed with four skips. In Edge, Enter opened
+the list, End scrolled it and Escape returned focus to Help. Mac key
+labels ran in Node. The native Mac menu has not been tried.
+
+## v3.36.146f — 2027-01-01 — Colophon 0.7.47
+
+Pre-edit state: commit `f46049df`.
+
+**Windows: Convert with Colophon for MDZip files in Explorer** (pull request 73, commit `19fb409e`).
+
+The optional Explorer command and the Windows program still listed the types
+supported before Convert could read MDZip. Selecting an .mdz file now sends it
+to Convert, also in a selection with other documents. Opening it normally is
+unchanged.
+
+Tests: on Windows the installer list check and the mixed selection check both
+failed before the change. All 44 Windows self checks and 11 focused installer
+and conversion tests passed afterwards. The Explorer menu on an installed
+copy has not been tried.
+
+## v3.36.146e — 2027-01-01 — Colophon 0.7.46
+
+Pre-edit state: commit `f2a4dbe1`.
+
+**Reader: pens at the side** (pull request 72, commit `8a18fb44`).
+
+The reader can put the four drawing tools on the left and keep a single
+row above the page. The option starts off. The supplied drawings use
+the current colours. Undo, Redo and tool options use the same buttons
+and commands as before. While drawing, the pens slide out of the way.
+Reduced motion disables the animation.
+
+Tests: the setting was missing. Edge now checks the positions, Escape,
+keyboard use, saved preference, retraction during a stroke and returning
+to the toolbar at 720 pixels.
+
+## v3.36.146d — 2027-01-01 — Colophon 0.7.45
+
+Pre-edit state: commit `1de51860`.
+
+**Reader: one options box for each drawing tool** (pull request 71, commit `165aef8c`).
+
+The 128-pixel box opens with the tool. The sliders button opens it out
+to 272 pixels, with a live preview and exact controls. A second press
+on the chosen colour or a right click on the tool opens it out too.
+Each quick size remembers its edits. Transparency is the inverse of
+the opacity kept in settings and the PDF. The font can be typed.
+
+Tests: the small box was missing. Edge checks both widths, remembering
+sizes, transparency, resetting only the current tool, the bundled font,
+the eraser and the saved PDF. The old toolbar tests now exercise the
+same settings through the new box.
+
+## v3.36.146c — 2027-01-01 — Colophon 0.7.44
+
+Pre-edit state: commit `3ea6526e`.
+
+**Settings and Studio: the shared colour picker** (pull request 70, commit `100eb548`).
+
+Choose colours for the light and dark themes in Settings. The pen and
+highlighter beside a PDF in Studio can use a colour outside their row.
+Both use the same picker as the reader.
+
+Tests: Edge first found no shared well. It now changes and resets the
+heading colour and chooses a custom pen colour in the Studio PDF view.
+A source check covers Colophon's scripts, CSS and index. Vendor code
+is unchanged.
+
+## v3.36.146b — 2027-01-01 — Colophon 0.7.43
+
+Pre-edit state: commit `d05724f6`.
+
+**Reader: take a colour with the pipette** (pull request 69, commit `33cfe2c8`).
+
+The pipette reads the topmost mark before opacity and the PDF before
+darkening. Arrow keys move by a pixel, Shift by ten, Enter picks and
+Escape cancels. Whole screen appears when EyeDropper is present.
+
+Edge first lacked the pipette. Tests cover the stored colour on a
+translucent line, neighbouring pixels, the position of the hint,
+a white page in dark mode, Undo, cancellation and simulated screen
+sampling. WebView2 exposed the API in an offscreen secure window. An
+actual screen pick and macOS remain untested.
+
+## v3.36.146a — 2027-01-01 — Colophon 0.7.42
+
+Pre-edit state: commit `f5ca00cc`.
+
+**One colour picker** (pull request 68, commits `64d5a0c0`, `bc8f9408`).
+
+The reader has an editable row for each tool. The previous custom colour
+moves into the row and the old key stays until the new value reads back.
+The row stays available in compact windows. The last colour cannot be
+removed. Regression tests cover migration, invalid codes, adding and
+removing colours, the compact row and the dark reader's numeric fields.
+
+The shared picker adapts the maintainer's draft. It offers a grid,
+exact RGB or approximate CMYK values, a searchable library and named
+saved colours. The library uses the CC0 xkcd survey values. CMYK is
+an estimate. Marks are still written in RGB.
+
+Tests: the module and picker were missing. Node checks parsing, search
+and colour conversions. Edge checks grid navigation, saving a colour,
+the four ink fields and library search.
+
+## v3.36.146 — 2027-01-01 — Colophon 0.7.41
+
+Pre-edit state: commit `2d7f4915`.
+
+**PDF table: Watermark and Letterhead** (pull request 67, commit `7ae05e20`).
+
+Watermark adds text or a picture over the pages. Letterhead puts the
+first page of a PDF behind them. Opacity and resolution are adjustable.
+The new artwork becomes an image, shared across pages of the output.
+An opaque page can cover the letterhead.
+
+Tests: both the table and the service lacked layers. A first writer
+lost the original stream when it had an empty dictionary. The test
+now reads both layers and the text between them. Edge downloaded a
+four-page output and pypdf checked the order and text on all four.
+
+One output can have one image per layer. A merged tray with competing
+images must have a single choice applied before Save. Large images and
+many trays count towards the request size limit.
+
+## v3.36.145 — 2027-01-01 — Colophon 0.7.40
+
+Pre-edit state: commit `8c187804`.
+
+**PDF table: Same Size and Crop Margins** (pull request 66, commit `abfaf375`).
+
+Same Size fits chosen pages on A4 or Letter, centred with the aspect
+ratio kept. Pages with annotations stay out until their positions can be
+transformed too. Crop Margins detects white space from a page image and
+sets the crop box. It hides content without removing it.
+
+Tests: the model lacked geometry and the service refused it. Python checks
+a rotated sheet, invalid bounds, clipping and links. Edge previews both
+operations and Undo. Real scans and unusual page boxes still need trials.
+
+## v3.36.144 — 2027-01-01 — Colophon 0.7.39
+
+Pre-edit state: commit `28ee60dd`.
+
+**PDF table: Attachments** (pull request 65, commit `39912588`).
+
+Attachments offers downloads of embedded files and adds chosen files to
+new PDFs. New attachments follow the first page of each affected tray.
+Their names appear above the pages. Blank sheets and copies do not pick up
+these additions. Existing source attachments still follow the source PDF.
+
+Tests: the server first refused attachments and the table had no attach
+operation. Node checks splits and Undo. Python reads the bytes back and
+rejects malformed data and paths. Headless Edge adds a file, undoes and
+downloads an existing attachment with its directory removed.
+
+Attachment data is held in memory. The server request limit also applies
+to the base64 representation. Large attachments need more work.
+
+## v3.36.143 — 2027-01-01 — Colophon 0.7.38
+
+Pre-edit state: commit `03f63e57`.
+
+**PDF table: Page Labels and Hidden Details** (pull request 64, commit `704188cd`).
+
+Choose how many opening pages to label i, ii and so on. The rest start
+at 1 with an optional prefix. The reader shows the labels beside the
+thumbnails. Hidden Details shows the source document information and
+can leave it out of a new PDF. Comments, text and attachments remain.
+
+Tests: the server refused output options, the model lacked labels and
+the reader showed physical page numbers. Read the saved labels and
+metadata back with pypdf. Edge checks the thumbnail list, the dialogs,
+Cancel, Apply and Undo.
+
+## v3.36.142 — 2027-01-01 — Colophon 0.7.37
+
+Pre-edit state: commit `0b9f1d67`.
+
+**PDF table: Blank Page** (pull request 63, commit `660e0e05`).
+
+Blank Page adds a sheet after the last chosen page of each selected tray.
+It uses the visible dimensions and rotation of that page. The sheet can
+be turned, moved, copied or taken back with Undo.
+
+Tests: the model first lacked blank and the server refused a blank page.
+Edge checks insertion and Undo. The writer tests cover a bookmark across
+a blank and a blank-only result without the source streams, metadata or
+attachments. A tray that includes original pages still keeps attachments.
+
+## v3.36.141a — 2027-01-01 — Colophon 0.7.36
+
+Pre-edit state: commit `d6414563`.
+
+**PDF table: More and page order** (pull request 62, commit `eb4c738a`).
+
+More searches the available page tools. Copy inserts the selection after
+the last selected page in each tray. Reverse swaps the chosen positions.
+Fronts and Backs takes two trays. The first holds the fronts and may have
+one extra page. The second holds the backs in reverse order. Choose The
+backs are in order to switch. One Undo brings both trays back.
+
+Tests: the model first lacked interleave and Edge found no More button.
+The model checks odd and even stacks, copies and reversal. The browser
+checks the two stack orders and using Enter to copy without reopening More.
+
+## v3.36.141 — 2027-01-01 — Colophon 0.7.35
+
+Pre-edit state: commit `29ac5607`.
+
+**PDF table: split and long documents** (pull request 61, commits `1ada8774`, `e6a9a38f`).
+
+Split previews replace one another. One Undo restores the unsplit trays.
+Long trays show the first three pages, a fold and the last page. Click
+the fold or press Enter to expand it. Thumbnails near the viewport render
+on demand. In PDF settings, pdfFoldAfter defaults to 12 and zero disables
+folding. The reader uses the default.
+
+In Edge the test opens a folded 36-page PDF, changes the interval, rejects
+a gap, previews ranges, undoes a chapter split and saves seven downloads.
+Large scanned PDFs and installed Windows saves still need a trial. Undo
+removes unchanged project outputs and leaves the folder in place.
+
+Split at top-level bookmarks, after a chosen number of pages or by
+consecutive ranges. Pages before the first bookmark form Start. In a
+project, chapters go in a fresh folder beside the source. A download
+keeps the numbered chapter name.
+
+Tests: the model lacked split, the server refused chapter titles and
+the browser lacked Split. Model tests cover gaps, overlap, undo and
+selection. Server tests check names, collisions and a changed plan.
+
+## v3.36.140 — 2027-01-01 — Colophon 0.7.34
+
+Pre-edit state: commit `cb96cf42`.
+
+**Reader: arrange the open PDF with chosen pages** (pull request 60, commits `23ae79db`,
+`04ff8253`).
+
+Right-click or press Shift+F10 on a thumbnail to turn a page, leave it out,
+take just that page, insert another PDF or open the table. Dragging and Alt
+with Up or Down move a page. Save offers a new file for download.
+Save any marks first. Files that ask for a password have no page menu.
+
+The table tests first lacked the page actions and the browser found no
+thumbnail menu. Headless Edge now checks the menu, the downloaded page,
+insertion, removal, dragging, keyboard movement, unsaved marks and the
+original bytes. Reopening with the keyboard caught a late focus change
+when closing the table.
+
+The reader accepts PDF uploads for its table and returns the results as
+private downloads. It still refuses folder listings, another project file,
+copying uploads into the folder and writing to a chosen path.
+
+Tests: test_reader_trays.py first got a refusal for the chosen PDF. It checks
+the extra page, a turn, the result bytes, denied routes and the unchanged
+originals.
+
+## v3.36.139 — 2027-01-01 — Colophon 0.7.33
+
+Pre-edit state: commit `c5d0a734`.
+
+**Convert: arrange PDF pages** (pull request 59, commit `2e973f47`).
+
+The table keeps a list of pages for each new PDF. Turn, Take Out, New PDF,
+moving pages, splitting and merging change the lists in memory. Undo restores
+the last arrangement. Only changed trays go to Save.
+
+Tests: tests/trays.cjs on Windows. Before, no table held a selection. The
+checks cover ranges and single pages, movement between and within trays,
+undo, saved state and the effect of joining a split file again.
+
+**PDF tools: a drop in a browser** (pull request 59, commit `7622ea2f`).
+
+PDF uploads for the table are private. A batch with any of these uploads
+produces downloads, with no file written to the project. Ordinary outside
+conversion still refuses PDFs.
+
+Tests: test_outside.py first got a refusal for a table upload. It now reads
+a turned page from the download and checks that the project is empty.
+
+**Convert: the PDF table** (pull request 59, commits `df63f5e1`, `ce396bae`).
+
+PDF joins Files, All Formats and Map. The table shows page thumbnails and
+keeps the originals unchanged. Pick a range with Shift and add pages with
+Ctrl or Command. Alt and the arrow keys move selected pages. Each join or
+split is a button. Only changed trays count towards Save.
+
+Tests: Edge on Windows. First the PDF button was absent. The browser check
+now loads three PDFs, selects and moves pages, turns one, uses Undo and the
+split and merge buttons, downloads the result and saves a project PDF under
+a free name. The browser keeps private results as downloads.
+
+**Windows: keep the PDF result beside the input** (pull request 59, commits `b1aaee08`, `6d1be1c0`).
+
+The table uses the window's existing Save To choice. A PDF chosen in the
+window has an upload id and a name. Only the window knows where it lies.
+Undo and Show in Folder use the private receipts from the same window.
+
+Tests: the Windows smoke check with COLOPHON_SMOKE_PDF set to a one-page
+unsigned sample first saw no trays. It now gets two, joins them and finds
+the result beside both unchanged files. The browser tests check a download
+and a project file. A real Explorer drag and the system bin need a hand check.
+
+## v3.36.138 — 2027-01-01
+
+Pre-edit state: commit `79a25f50`.
+
+**PDF tools: write the pages of a tray** (pull request 58, commit `12747fa3`).
+
+A new PDF starts with just the pages kept from each source. Pages from the
+same file are appended together to preserve links and then put in order.
+Copies rotate separately. The result carries the title and author of the
+largest contribution, attachments, labels and bookmarks in page order.
+Forms with a common field name have separate values.
+
+Tests: test_pdf_trays.py on Windows, with pypdf. Before, there was no tray
+writer. The checks inspect every saved stream for text from a removed page,
+follow a link across another file, and check labels, bookmarks, metadata,
+two attachments of one name and two forms.
+
+**PDF tools: check the trays before saving** (pull request 58, commit `262a46f7`).
+
+POST /api/pdf-trays plans the output without writing anything. A tagged
+or signed file needs confirmation of that plan. Changed pages or changed
+source bytes invalidate confirmation. Save uses fresh names and returns
+Undo receipts where there is a bin. Locked files are refused.
+
+Tests: test_pdf_trays.py. Before, the server knew no such call. Tests try
+planning, warnings, a stale confirmation, occupied names, splits, a link to
+a removed page and invalid selections. The signature and tag checks use
+synthetic markers. Real signed and tagged PDFs need an independent check.
+
+**PDF tools: report a partial save and ship the writer in both packages** (pull request
+58, commit `36e4f275`).
+
+If the disk fills up, the reply still lists the PDFs written and the Undo
+receipts. Copied pages count towards the choice of title and author.
+
+Tests: the disk error first hid the outputs, copies did not count and
+test_packaging.py found the package missing from the zipapp. All three
+checks pass on Windows. Locked and unreadable PDFs are refused.
+
+## v3.36.137 — 2027-01-01 — Colophon 0.7.32
+
+Pre-edit state: commit `ec355da7`.
+
+**Convert: making the same result again** (pull request 57, commit `073304da`).
+
+A private preview can replace an earlier result only with its server receipt
+for the same source, format and output. The server checks the file identity
+and contents again after copying the preview. A changed file keeps its name.
+Folders of page pictures always use a fresh name.
+
+Tests: test_serve_jobs.py on Windows. Before, the save refused the new field.
+The checks cover an unknown or old receipt, another path, an unchanged file
+and an edit made outside Colophon.
+
+**Colophon: Convert beside Live and PDF** (pull request 57, commits `0b22864f`, `7b2ede70`).
+
+A Markdown document now offers Convert beside Live and PDF. Its formats and
+More come from the existing Convert tab. PDF uses Build. The last result
+belongs to the open text. A change fades it and offers Make It Again.
+
+Tests: Edge on Windows. Before, no such tab was visible. The check converts a
+text with two occupied names, remakes it, preserves an outside edit, tries a
+narrow window and counts the PDFs after a build.
+
+The saved name opens the result. Undo uses the existing bin checks.
+The Word thumbnail is an approximation from the source. Not tried on the
+Mac or with an installed desktop application.
+
+## v3.36.136 — 2027-01-01 — Colophon 0.7.31
+
+Pre-edit state: commit `6adbfd84`.
+
+**Windows: keep a conversion with its original** (pull request 56, commit `69fde2f3`).
+
+The desktop asks for a result by its id and the id of the original upload.
+A mismatched pair gives no file. A result with pictures travels as one zip,
+as it does for Download. No folder name or path goes to the server.
+
+Tests: two cases in test_outside.py on Windows. Before, the wrong id worked
+and only the text of a document with pictures came back.
+
+**Windows: save under the next free name** (pull request 56, commit `21d50db5`).
+
+An exclusive write keeps existing files. An unavailable folder falls back
+to Downloads. Undo checks times and contents against a private receipt.
+
+Tests: Windows self-test with a missing directory, a Cyrillic name, a
+collision, a same-size edit and a path in place of a name.
+
+**Windows: choose where to save outside files** (pull request 56, commit `d978a487`).
+
+Save To remembers Beside the Original (the default), Downloads, another
+folder or Ask Each Time. The private window settings keep the folder.
+The page knows only labels and opaque ids.
+
+Tests: Windows self-test reads the default and remembers a folder and Ask.
+
+**Convert: the original and its result** (pull request 56, commits `bebe3f46`, `4c2c3895`).
+
+Before, the Files row only offered Download or an explicit save into the
+project. With a Windows file selection it saves each result, shows the last
+folder, offers Show in Folder and lets Undo check the whole outside batch.
+The saved text opens by its name. Ask Each Time asks once for a batch.
+A browser keeps Download. The first 4 KiB of uploaded Markdown supply the
+left card, with just the kind for Word while its pages are separate work.
+
+Tests: the Windows WebView2 check first had no destination or file. Then
+it showed one result under the source name. It now checks the two cards,
+the folder label, the four choices, a name collision and an edit before
+Undo. The outside file tests cover the preview and id checks. The actual
+bin, Explorer selection, protected drives and folder dialogs need a hand
+check. The Mac still asks where to put a download.
+
+## v3.36.135 — 2027-01-01 — Colophon 0.7.30
+
+Pre-edit state: commit `e2c286f7`.
+
+**Colophon: opening one file and dropping files** (pull request 55, commits `859ca9c1`, `27cef59b`).
+
+Opening a single file starts with just that file and a Folder button.
+The folder keeps its own tabs and sidebar preference. A missing file no longer
+silently opens another document instead.
+
+The Edge check on Windows first saw the sidebar open. It now passes for opening
+a file, revealing its neighbours, reloading, a missing file and opening the folder.
+
+**Colophon: drop a file in the window** (pull request 55, commits `dab0b259`, `bde7daff`,
+`27cef59b`).
+
+A drop on the editor used to put words into the current text. Studio now catches
+files before the editor. A Windows window receives the system's file objects
+for one document or a selection. Several files go to Convert, which still has
+its own targets for folders and missing pictures. Open With follows the same
+choice. A reader opens a separate Studio for non-PDF files.
+
+The Windows selection test failed first on mixed files. All 45 shell checks
+then passed. Edge ran the Windows injection script with a recording boundary
+for WebView2 and checked that the text did not change.
+
+In a browser there is no path to open. For one text, Word document or PDF,
+Open a Copy asks before writing to the current folder. Cancel writes nothing.
+The server receives only a leaf name and bytes, and creates the next free file
+exclusively. The browser and server checks failed first and then passed, including
+a name collision, cancellation, a refused folder and the outside size limit.
+
+**Colophon on Windows: Convert alone** (pull request 55, commits `27cef59b`, `ce2dc529`).
+
+Convert can start on its own with Choose Files and an empty drop area. A single
+file has folder wording. It cannot pin, share or pack the folder, or build a
+different document. The drag hint leaves the top row visible. Edge checks those
+states and the transition from an empty Convert tab to the first file.
+
+On Windows all 28 off-screen WebView2 checks for Explorer and unsaved texts
+passed, including the empty tab before the first selection arrives. One browser
+download timed out in a parallel run and passed in isolation with the same limit.
+All ten Convert checks passed together on the final run.
+
+Not verified here: dragging from Explorer by hand, double-click associations
+on an installed system, the system dialogues and macOS. Convert still reports
+unsupported formats, including PDFs in a batch. Save To and PDF tools come later.
+
+## v3.36.134 — 2027-01-01 — Colophon 0.7.29
+
+Pre-edit state: commit `becdeacb`.
+
+**Colophon: Build belongs to the text in front** (pull request 54, commits `08f0e892`,
+`dbefa3a5`, `7fe2cb6b`).
+
+The main document used to be built even from a picture or PDF. In the web interface
+a viewer now hides Build and the File menu leaves out builds, exports and project
+archives. A Build command sent to a viewer cannot start or stop a job. A bibliography
+or metadata file still builds the main document.
+
+On Windows the viewer test failed first on a PDF and then passed. The web and
+command tests passed with four skips. In Edge a picture
+used to leave the result beside it. Viewers now fill the work area, and returning to
+the text restores its layout. The browser check passed at widths of 1480 and 650
+pixels.
+
+Windows uses the page menu. Studio also tells the Mac menu bar which commands to
+hide. A stale shortcut cannot invoke them. The state test first got no list and
+now passes, including a return to text. AppKit still needs a check on a Mac.
+
+**Convert: undo the pictures saved with a Word document** (pull request 54, commit `dd75753b`).
+
+Undo used to leave the pictures behind. A saved preview now records which files
+were created exclusively. Undo checks each identity after recycling the output.
+A changed picture, an existing file or one reused by another saved preview stays.
+
+The regression first left chart.png behind. It now passes with a stand-in for
+the bin. Of 98 Windows checks, eight skipped and two Office checks timed out
+(wide table signs and same-format refusal). Both passed on a separate rerun.
+The real bin was not used.
+
+**Studio: distinguish Word documents and files for another app** (pull request 54, commit
+`b2b8b757`).
+
+The project list used to call both kinds other. Known external files now appear
+pale. RTF opens in the Word viewer instead of showing formatting instructions.
+The server uses the Office input tables without opening every file in the folder.
+Unrecognised suffixes remain eligible for text editing.
+
+The server test first got other for DOCX and Edge showed an ordinary row for
+slides. Both checks now pass on Windows. Cloud-only files were not tried.
+
+**Studio: open the text from the PDF it makes** (pull request 54, commit `44a56909`).
+
+Beside Mark Up a Copy, Open the Text returns to the source identified by the
+server. The separate reader keeps its own Save a Copy action. In Edge on
+Windows a generated report had no return button before. It now opens the right
+tab. The separate native reader was not run.
+
+**Studio: edit a Word file as text** (pull request 54, commits `f827bb1a`, `31e8ef1b`).
+
+A Word document used to offer only its own app. Edit as Text opens a new Markdown
+file beside it with pictures in media. A strip leads back to the original and
+offers Undo when the system has a bin. Plain text, a web page and More Formats
+are available too. Save as PDF needs LibreOffice.
+
+On Windows in Edge, the button was missing before. Enter now converts a DOCX with a
+picture, leaves the original and an existing Markdown file unchanged, opens the next free
+name and returns to Word. More Formats opens Convert. The Close button lacked an
+accessible name. Its keyboard and accessibility check now finds the label. LibreOffice was
+absent. The separate Word page drawing belongs to another task.
+
+On Windows, all nine Convert checks passed with Typst. With Tectonic, the preview
+and tab checks timed out waiting for PDFs. The real server build timed out once
+and passed on retry. Two other job checks timed out in parallel (refused program
+and stopping a build). All 48 job checks ran again alone, with six skips and no
+failures. The full release suite was not run.
+
 ## v3.36.133a — 2026-12-31
 
 Pre-edit state: commit `c6dfe57b`.

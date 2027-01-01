@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Reader(unittest.TestCase):
-    def script(self, name: str, browser: bool = True) -> None:
+    def script(self, name: str, browser: bool = True, args=()) -> None:
         if browser:
             if lacks := test_mdz_browser.missing(pandoc=False):
                 self.skipTest(lacks)
@@ -31,7 +31,7 @@ class Reader(unittest.TestCase):
         elif not shutil.which("node"):
             self.skipTest("needs node")
         env = {**os.environ, **({"EDGE_EXE": test_mdz_browser.browser()} if browser else {})}
-        done = subprocess.run([shutil.which("node"), str(ROOT / "tests" / name), sys.executable], cwd=ROOT, env=env, timeout=240,
+        done = subprocess.run([shutil.which("node"), str(ROOT / "tests" / name), sys.executable, *args], cwd=ROOT, env=env, timeout=240,
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
@@ -40,6 +40,30 @@ class Reader(unittest.TestCase):
 
     def test_scans_and_locked_files_can_be_printed(self):
         self.script("reader-print.cjs")
+
+    def test_no_native_colour_inputs(self):
+        for folder in ("js", "css"):
+            for path in (ROOT / "gui/web" / folder).glob("*." + folder):
+                self.assertNotRegex(path.read_text(encoding="utf8"), r"""type\s*[:=]\s*["']?color\b""", path.name)
+        self.assertNotRegex((ROOT / "gui/web/index.html").read_text(encoding="utf8"), r"""type\s*=\s*["']?color\b""")
+
+    def test_colour_calculations(self):
+        self.script("colour.cjs", browser=False)
+
+    def test_colour_pipette(self):
+        self.script("reader-browser.cjs", args=("", "--pipette"))
+
+    def test_pens_at_the_side(self):
+        self.script("reader-browser.cjs", args=("", "--side-pens"))
+
+    def test_tool_options(self):
+        self.script("reader-browser.cjs", args=("", "--options"))
+
+    def test_colour_picker(self):
+        self.script("reader-browser.cjs", args=("", "--colour"))
+
+    def test_reader_page_menu(self):
+        self.script("reader-browser.cjs", args=("", "--pages"))
 
     def test_the_readers_controls(self):
         self.script("reader-browser.cjs")

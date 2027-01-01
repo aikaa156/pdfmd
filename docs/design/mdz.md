@@ -62,6 +62,13 @@ Partly built (3.36.0, 3.36.11): the container, the manifest, the first file by t
   `pdfmd` field by its project's own settings. The reader is Pandoc's Markdown with those habits: Pandoc's CommonMark readers know no citations.
 - What the manifest says is written into a `.pdfmd/` folder above the unpacked one, so the project's own settings lie over it, and the search for settings ends there.
 - `--mdz-lenient` is the way past a manifest that cannot be read and names that are not allowed; the limits are the person's settings (0 for none). An encrypted or damaged archive is not opened.
+- **The first file is the archive's word, in the window too** (`Workspace.first()`; `Core._main()` asks it in place of the ranking for folders). Without one, nothing is opened: the window says why and offers the
+  Markdown files. The person's choice becomes the `entryPoint` with the next save, and a save that would leave no first file asks (409 `first`). A save by itself never changes which file opens first: a new `index.md` beside
+  an unnamed first file makes the save name that one. In pdfmd's own archives `pdfmd.main` counts while `entryPoint` is that document or its page of contents (`pdfmd.contents`, `generated`); another `entryPoint` was set by another
+  program and wins. Only a Markdown file can be first; a LaTeX or Typst document that is pinned is the main one for that opening.
+- **Links and pictures in the window** go by `links.py` on the files that lie in the folder (`inside.py`, `GET /api/link`, `Core._pictures()`), for an opened archive alone: names exactly as they are written (the computer's own rules take
+  another case on a Mac and on Windows), `..` above the top leads nowhere, and nothing else is opened or shown in place of what is missing. In a folder a link is still tried from the top as well, since Pandoc reads the parts of a
+  document from there; so are those of a part in an archive that pdfmd wrote, where the build does the same.
 - Other packing methods that Python reads (bzip2, LZMA) are accepted in reading; the specification asks only for stored and deflated files.
 - The extension is shared: at least one other format has a ZIP with `index.md` and `manifest.json`, others are 7z. Only a ZIP is MDZip; in doubt it is opened as MDZip.
 - Python's `zipfile` leaves four things to do by hand (tried on 3.14): a UTF-8 name without its flag comes out garbled (`caf├⌐.md`; encode as cp437, decode as UTF-8); a name written twice gives the
@@ -94,6 +101,7 @@ report.mdz
 - **`pdfmd/used/`: the citation style and the bibliography** when they were found on this computer (Pandoc's data folder) or on the net. Without them hardly any report builds elsewhere.
 - **`pdfmd/tex/`: the person's own packages**, only those that are named (`bundle-packages` knows only yes, for all of them, and no today; a list of names is new). On TeX's search path after the project, never beside the document: a packed file must not win against the project's own of
   the same name.
+- **`pdfmd/kits/` and `pdfmd/licences/`: the document's kit**, in a copy for sharing only ("A kit goes along").
 - **The manifest's `pdfmd` field** says what files cannot: the layout's version, the main document and the other documents of the folder, the generated files with their hashes, the versions of pdfmd and
   the engine, the names of fonts, packages and kits, and which settings of this computer took part.
 - **The main document is always written down** (`entryPoint`): one folder in four had more than one document (a pre-lab, a short version, a statement).
@@ -114,6 +122,7 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py` (tests in `tests/test_mdz_share.py`).
 | History, old builds, backups | inside | outside |
 | Newest PDF | inside | inside |
 | Own packages | the named ones | the named ones; their licence is the person's to know, said once |
+| The kit | named in the manifest | inside, with its licence files and the packages that it needs |
 | Before writing | nothing asked | what goes in, already chosen, to be changed ("The choice for a shared copy") |
 | After writing | read again and compared | also built once from the copy, away from the project, and compared with the original |
 
@@ -140,12 +149,28 @@ Built (3.36.8) in `lib/pdfmd_mdz/share.py`. The rows, what is chosen without a w
 | Files beside the document (`./`), those with a row of their own set aside | in, save those of an assistant | in, out; opened up, each file. The document itself always goes in |
 | Files outside the folder that the build reads | in | in, out, one by one |
 | The person's own packages | the named ones, and those that came in the opened archive | each package that the build loaded, with its licence line where it has one |
+| The kit of the document, when it lies outside the folder (3.36.161) | in | in, out; its files are listed |
 | History | out | out, in |
 | Backups and old builds | out | out, in |
 | Newest PDF | in | in, out |
 | Parts | as they are | as they are; joined into one text |
 | Comments and hidden text | as `--attach-source` has them | in, out |
 
+- **A kit goes along** (3.36.161, decided by the author on 1 January 2027; `lib/pdfmd_mdz/kits.py`, `tests/test_mdz_kits.py`). Without its kit a document stops, so a copy for others has it; an ordinary save, which is the
+  person's own, only names it. Nothing in the code knows a kit by its name.
+  - **What of it travels**: the kit's own published files. In a git repository these are the tracked ones without those marked `export-ignore`, as a download from GitHub has them; of a kit that `--install` fetched, all of
+    its folder; of a folder that neither vouches for, only what the `.kit` file names and what that names in turn, since anything may lie beside it. Changes that are not committed go in and are named, files that git
+    does not know stay out and are named, and so is a file with the home folder written in it. What a repository or an assistant keeps for itself, what a program starts by itself and links out of the kit stay out.
+  - **Licences**: a kit is often one folder of a repository whose licence lies above it, and what a notice says of one file (a logo that is not free) is only said there. So the licence and notice files of the folders above
+    go to `pdfmd/licences/NAME/`, those of a package that the kit loads too, and `--install` copies them beside a kit that it fetches. A kit has no word of its own for "this file must not travel": `export-ignore` is the one
+    there is, and it takes the file out of installs as well.
+  - **What it needs from others**: the packages in its `dependencies:` and those that its styles load from the person's TeX tree go to `pdfmd/tex/`, as rows of their own. What belongs to TeX Live does not travel.
+  - **The reader who has the kit** gets their own: it is trusted already, and the packed one is neither asked about nor unpacked. A note names both versions when it is not the same kit (`mdz-kit-own`). `--mdz-kits packed`, or
+    `mdz-kits: packed` in the options of the user config, takes the one that came. Which it is, is settled when the archive is opened. Looked at and left: the newer version wins (a newer kit can look different just as well,
+    and a stranger's file would decide which code runs).
+  - **The reader without it** gets the packed one, whose settings count at once, as those of the document do, while its filters and its LaTeX wait for the question about code like any other that came. Until then the run and
+    the window say that tables and other parts may look different without the kit's filters.
+  - A kit that the document names by a path is found by that path (`packedKits` in the manifest); a copy that is made of an opened archive keeps the kit that came.
 - "Only those the document uses" is what the engine opened in the last build (`pdfmd_attach.opened`) and what the text names. For an engine that gives no list it is the text alone, and the row says so.
 - Each row shows its size, and the whole its sum, so a folder of photographs is seen before it is sent. A file that the build used and that is left out is named: the check of the copy would fail on it.
 - **What is kept.** Only what differs from the first choice is written, so a better first choice in a later version reaches old projects too. A new folder is chosen by the rules, not left out because it was not
@@ -218,7 +243,7 @@ The server is built (3.36.18) in `lib/pdfmd_serve/archive.py` (`tests/test_serve
 The page is built (3.36.19, Colophon 0.6.12) in `gui/web/js/mdz.js` (`tests/test_web_mdz.py`, and `tests/test_mdz_browser.py` in a browser without a window). One line at the top of the text's sheet (of the result's, where that is alone; Colophon 0.6.41) says one thing at a time, in
 this order: a save that failed; a second copy that was made; open to read only, with Enable Editing; the file is gone; text from before a crash; another program changed the file; code that is not run, with Decide.
 - **Read only** is kept three times: the server refuses, the editor takes no key, and every command that would change something says why it does not.
-- **The question about code** comes with the first build, names each file and shows its beginning; its usual answer runs nothing. "Do Not Run It" counts as long as the window is open.
+- **The question about code** comes with the first build, names each file and shows its beginning; its usual answer runs nothing. "Leave It Out" counts as long as the window is open.
 - **Saved by itself** means in the folder. The status bar says "Not in report.mdz yet" until Save has written the file; a click there saves it.
 - Nothing new since the last save writes nothing, so a file that another program changed gets no second copy for nothing.
 - **A document's own HTML** is cleaned before it is shown, for every project: a redirect (`<meta http-equiv>`) took the whole window to another address, which the server's policy does not stop. The styles of a foreign
@@ -347,11 +372,28 @@ it goes as there, in two steps that are kept apart:
 - What this computer saved is known by a list kept here, never by what the file says of itself.
 - **Editing and running are two permissions, kept in two lists** (3.36.14). A foreign archive that was edited and saved here goes into `mdz-edited.txt` (`trust.may_edit()`), not into `mdz-saved.txt`: it opens
   for editing again, and its code is still asked about. Code that was allowed for good stays allowed when the person changes it here (`OpenRecord.foreign`, `OpenRecord.code_trusted`).
-- **Raw TeX** can read files of the computer. The page (HTML) view comes first for a foreign file; a PDF is built when asked.
+- **A foreign archive is built from its own files** (`lib/pdfmd_mdz/confine.py`, `lib/pdfmd_lua/own_files.lua`). Pictures, style sheets, tables, settings, raw HTML and raw LaTeX that name a file
+  which did not come in the archive are left out, and the run names each one (`mdz-outside-file`). The same rule stands in Python, for what pdfmd reads itself and for the renderers without Pandoc, and in a
+  filter that runs first, last and after each filter that reads text of its own. What the person's own settings name stays theirs to use; `--trust-embedded` or unpacking the archive ends the rule, and an archive
+  that was saved here never had it.
+- **LaTeX from somebody else** waits for the same yes as the filters (3.36.166, decided 2027-01-01; `lib/pdfmd_mdz/latex.py`, `lib/pdfmd_lua/held_tex.lua`), and so do Typst and groff. No reading of
+  a text finds every file that its commands may open, and TeX's own setting for that (`openin_any`) is kept as a second line only. What was weighed: a sandbox around TeX (none that is there on a Mac, on Windows and on
+  Linux alike), and no LaTeX at all (formulas are LaTeX). So:
+  - **A list of what is allowed, not of what is not.** `checked()` reads a piece sign by sign as TeX does and lets it through when every command is one that reads no file, runs nothing and changes what no sign means: the formula names
+    that the live view has (`pdfmd_routing/formula_names.py`) and `TEXT`. Names that take a file or a package (`\includegraphics`, `\usepackage`) have a rule of their own. The list stands once, in Python, and is handed to the filter in a file;
+    the rule stands twice, and `tests/test_mdz_hold.py` holds the two together.
+  - **The document's own macros** count when they are made of known commands. They go on under a name of their own (`\mdzown…`), since `\providecommand{\input}{x}` defines nothing.
+  - **Every way in.** Text, formulas, attributes, captions and bibliography; settings of any name, since templates put them into LaTeX as they stand, or into Lua (`mainfontfallback`) or Typst; preambles, templates, kit lines. The filter looks
+    first of all, and again after each filter that brings in more. What pdfmd's own filters write is never taken for the archive's (`held_tex_note.lua`).
+  - **Files that TeX takes by itself.** TeX finds no class, package or Lua file of the archive: `TEXMFDOTDIR` and the search folders point to a folder that holds only the archive's pictures. Tectonic and MiKTeX can't be told,
+    so they do not start when such a file lies there.
+  - **What is seen.** "[LaTeX left out]" in the place, a warning for each (`mdz-latex-held`), and well-known packages or stand-ins (`held_standins.tex`) for what the left-out preamble would have loaded, so that the rest still builds.
+  - **One question**, with the filters. The answer hangs on what is held (`digest()`), so other words in the text ask nothing anew. Of 199 texts from three projects, 49 would be asked about: for the commands of a kit, TikZ, `\input` and packages of their own.
+  - **After a yes** LaTeX can read files of this computer again; the question says so. Files that a text names plainly are still held to the archive.
 - **Paths.** Absolute names, `..`, reserved characters, equal names after NFC, a file that is also a folder: refused as a whole, with the name. On a Mac and on Windows also names that differ only in case:
   reported, not overwritten. A symbolic link is never made.
 - **Links out of the archive** lead nowhere by default. An unpacked folder has neighbours, though: a bibliography at `../outside.bib` was read when tried. So each archive lies alone, deeper than the two folders
-  that pdfmd looks up, and the outside check applies as for a project without trust.
+  that pdfmd looks up, the outside check applies as for a project without trust, and a foreign archive is held to its own files (above).
 - **Size.** Settings with the specification's values as defaults: 1 GiB for one file, 4 GiB in all, 100,000 files, 1000:1 above 1 MiB. What comes out is counted, since a declared size can lie.
 - Pages from the web and remote pictures: not loaded by themselves. HTML scripts are off in the preview, as they are.
 - `AGENTS.md` in a foreign archive is content, no instruction to an assistant.

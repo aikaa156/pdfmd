@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import builtins
 
-from .registry import (Setting, from_stored, parse_citation_aliases, parse_flavour_overrides, parse_properties_value,
-                       parse_table_row_spacing, parse_whole_number, read, shown, to_stored, write)
+from .registry import Setting, from_stored, parse_text, read, shown, to_stored, write
 
 
 def available() -> bool:
@@ -238,67 +237,11 @@ def run(stores: dict, settings: list[Setting], path: str, input=None, output=Non
             if answer.strip() in ("", "-"):
                 write(stores, setting, None)
             else:
-                value = answer.strip()
-                if setting.check == "number":
-                    try:
-                        number = float(value)
-                        value = int(number) if number == int(number) else number
-                    except ValueError:
-                        state["message"] = "A number, please."
-                        continue
-                elif setting.check == "table-row-spacing":
-                    try:
-                        value = parse_table_row_spacing(value)
-                    except ValueError as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check == "citation-aliases":
-                    try:
-                        value = parse_citation_aliases(value)
-                    except ValueError as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check == "flavour-overrides":
-                    try:
-                        value = parse_flavour_overrides(value)
-                    except ValueError as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check in ("properties-show", "properties-labels"):
-                    try:
-                        value = parse_properties_value(setting.check, value)
-                    except ValueError as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check == "list":
-                    value = [item.strip() for item in value.split(",") if item.strip()]
-                elif setting.check in ("nonnegative", "positive"):
-                    try:
-                        value = parse_whole_number(value, setting.check)
-                    except ValueError as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check == "quality":
-                    if value.isdecimal() and 1 <= int(value) <= 100:
-                        value = int(value)
-                    else:
-                        state["message"] = "A whole number from 1 to 100, please."
-                        continue
-                elif setting.check == "parents":
-                    from pdfmd_metadata import parse_depth
-                    try:
-                        value = parse_depth(value)
-                    except SystemExit as error:
-                        state["message"] = str(error)
-                        continue
-                elif setting.check == "count":
-                    if value.lower() == "all":
-                        value = "all"
-                    elif value.isdigit() and int(value) > 0:
-                        value = int(value)
-                    else:
-                        state["message"] = "A whole number, or all, please."
-                        continue
+                try:
+                    value = parse_text(setting, answer.strip())
+                except ValueError as error:
+                    state["message"] = str(error)
+                    continue
                 write(stores, setting, value)
             state["dirty"] = True
     return result["save"]

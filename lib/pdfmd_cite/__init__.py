@@ -494,6 +494,7 @@ def convert_via_native_bibliography(md_path: Path, output: Path, effective_from:
                 cmd += core.mathfont_args(first_font, md_path, metadata_files, variables, font or None, no_auto, None, note)
             else:
                 cmd += core.document_font_args([md_path], metadata_files, variables)
+            cmd += core.shaping_args([md_path], metadata_files, variables, first_font, None)
             if geometry_needed:
                 cmd += ["-V", f"geometry:margin={core.DEFAULT_MARGIN}"]
             if monofont_needed:

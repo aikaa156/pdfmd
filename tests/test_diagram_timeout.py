@@ -161,9 +161,11 @@ class Runner(unittest.TestCase):
             self.assertIn(b"2 s", done.stderr)
             if os.name != "nt":
                 pid = int(pid_file.read_text(encoding="utf-8"))
-                time.sleep(0.5)
+                until = time.monotonic() + 15                       # it sleeps for 60 s by itself; a dead one keeps its number until the system has collected it
                 with self.assertRaises(OSError):                    # the child died with its parent
-                    os.kill(pid, 0)
+                    while time.monotonic() < until:
+                        os.kill(pid, 0)
+                        time.sleep(0.1)
 
     def test_a_missing_program_is_127(self):
         done = run(5, "no-such-diagram-tool-anywhere")

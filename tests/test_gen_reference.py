@@ -73,6 +73,7 @@ class GeneratedReference(unittest.TestCase):
         self.assertIn("[limits(draft.md](../../docs/design/limits%28draft.md)", pages["settings.md"])
         self.assertIn("[test_widgets.py](../../tests/test_widgets.py)", pages["settings.md"])
         self.assertIn("| `widget.mode` | `options.widget.mode` | auto |", pages["settings.md"])
+        self.assertIn("| `options.widget.mode` | `pdfmd --setup widget.mode=TEXT` | Widget mode |", pages["settings.md"])
         self.assertIn("Choose widgets", pages["help-topics.md"])
         self.assertIn("[lib/widget.py](../../lib/widget.py)", pages["diagnostics.md"])
         self.assertEqual(gaps, {"option-doc --picture", "key-test widget.shape"})
