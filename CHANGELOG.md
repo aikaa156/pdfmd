@@ -1,5 +1,15 @@
 # Changelog — pdfmd.py
 
+## v3.36.150a — 2027-01-01
+
+Pre-edit state: commit `d82b958b`.
+
+**The PDF table's tests pass where there is no bin** (after pull request 61).
+
+One test counted the files that Undo can take back, which are none on a system
+without a bin: Linux, where a release is tested, and macOS before 14. It now
+brings a bin of its own, as the other tests of Undo do.
+
 ## v3.36.150 — 2027-01-01
 
 Pre-edit state: commit `7c541149`.

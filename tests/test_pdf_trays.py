@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401
@@ -453,7 +454,8 @@ class Trays(unittest.TestCase):
         self.assertFalse((self.root / "a-2").exists())
         self.assertEqual(call(dict(body, save=True, checked=plan["checked"], chapters=["changed"] * 3))[0], 409)
         self.assertEqual(call(dict(body, chapters=["short"]))[0], 400)
-        status, done = call(dict(body, save=True, checked=plan["checked"]))
+        with mock.patch("pdfmd_serve.undo.has_bin", return_value=True):          # Undo is offered where there is a bin; Linux has none
+            status, done = call(dict(body, save=True, checked=plan["checked"]))
         self.assertEqual(status, 200, done)
         self.assertEqual(done["outputs"], ["a-2/1-start.pdf", "a-2/2-lake-two.pdf", "a-2/3-map.pdf"])
         self.assertEqual(len(done["undo"]), 3)
