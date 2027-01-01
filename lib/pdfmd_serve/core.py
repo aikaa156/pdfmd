@@ -448,7 +448,7 @@ class Core:
         route = (method.upper(), parts.path.rstrip("/") or "/")
         self.read_settings()
         try:
-            if self.reader_file is not None and route not in {("GET", "/api/pdf"), ("PUT", "/api/pdf")}:
+            if self.reader_file is not None and not self.reader_route(route, query):
                 raise ApiError(403, "reader", "Only the opened PDF is available in this window.")
             if self.archive is not None and route not in PROGRAM_ROUTES:
                 from .archive import check
@@ -492,6 +492,16 @@ class Core:
         return status, {**answer, "api": API_VERSION}
 
     # ---- paths ------------------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def reader_route(route, query):
+        # No listing, project exports, copying into the folder or fetching a sibling.
+        if route == ("POST", "/api/outside"):
+            return (query.keys() == {"tray", "name"} and query["tray"] == "1"
+                    and Path(query["name"]).suffix.lower() == ".pdf")
+        if route in {("DELETE", "/api/outside"), ("GET", "/api/result")}:
+            return query.keys() == {"id"}
+        return route in {("GET", "/api/pdf"), ("PUT", "/api/pdf"), ("POST", "/api/pdf-trays")}
 
     def resolve(self, name: object) -> tuple[Path, str]:
         """A path below the project folder: resolved on both sides (a symlink out of the folder, `..` and an absolute name are refused)."""

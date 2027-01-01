@@ -68,7 +68,9 @@ def arrange(studio, body):
     parents = [Counter(path for path, _, _ in pages).most_common(1)[0][0] for pages in planned]
     totals, numbers = Counter(parents), Counter()
     with studio.lock:
-        if uploads:
+        if studio.reader_file is not None and (studio.shares is None or studio.shares.resolve().is_relative_to(studio.root)):
+            raise ApiError(503, "no_preview", "No private folder is available outside the project.")
+        if uploads or studio.reader_file is not None:
             return downloads(studio, documents, parents, totals, plan, uploads)
         for source, data in zip(parents, documents):
             numbers[source] += 1

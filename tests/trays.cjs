@@ -54,3 +54,16 @@ assert.equal(t.trays[2],untouched,"the saved name stays with an unaffected tray"
 t.undo();
 t.reopen(t.trays[0]);
 assert.equal(t.changes().length,1,"taking back one saved file offers to save just that tray again");
+
+const reader=table();
+reader.add('chapter.pdf',3);
+reader.select(reader.pages()[1]);reader.turn(-90);
+assert.equal(reader.changes()[0][1][2],270);
+reader.undo();
+reader.add('insert.pdf',2);reader.insert(1);
+assert.deepEqual(reader.pages().map(p=>p.file),['chapter.pdf','insert.pdf','insert.pdf','chapter.pdf','chapter.pdf']);
+assert.equal(reader.trays.length,1);
+reader.undo();
+assert.equal(reader.pages().length,3);
+reader.only(2);
+assert.deepEqual(reader.changes(),[[['chapter.pdf',2,0]]]);
