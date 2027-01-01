@@ -258,6 +258,25 @@ class Planning(unittest.TestCase):
                               input="القدر\n", capture_output=True, text=True, encoding="utf-8")
         self.assertNotIn("Amiri", docx.stdout)  # formats with their own font fallback are left alone
 
+    @unittest.skipUnless(shutil.which("pandoc"), "Pandoc not installed")
+    def test_metadata_that_is_a_setting_is_not_wrapped(self):
+        # a main font without Latin letters: its own name, in the front matter, has to reach \\setmainfont as it stands
+        make_font(self.root / "only.ttf", "Arabic Only", [(0x20, 0x40), (0x600, 0x6FF)])
+        make_font(self.root / "latin.ttf", "Noto Serif", [(0x20, 0x7E)])
+        index = pu.FontIndex(self.root, use_system=False)
+        text = ("---\ntitle: Title القدر\nlang: ar\nmainfont: Arabic Only\nmainfontoptions: [Scale=0.9]\n"
+                "geometry: margin=2cm\nlinkcolor: blue\n---\n\nbody القدر\n")
+        filter_file = self.root / "fonts.lua"
+        filter_file.write_text(pu.plan_text(text, "Arabic Only", index).lua_filter(), encoding="utf-8")
+        result = subprocess.run(["pandoc", "-f", "markdown", "-t", "latex", "-s", "--lua-filter", str(filter_file)],
+                                input=text, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        written = " ".join(result.stdout.split())
+        self.assertIn("\\setmainfont[Scale=0.9]{Arabic Only}", written)
+        self.assertIn("margin=2cm", written)
+        self.assertIn("\\title{\\pdfmdrun{A}{Title} القدر}", written)
+        self.assertIn("\\pdfmdrun{A}{body} القدر", written)
+
 
 class Emoji(unittest.TestCase):
     def test_emoji_are_not_script_fallback_material(self):

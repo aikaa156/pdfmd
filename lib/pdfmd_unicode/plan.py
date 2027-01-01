@@ -521,7 +521,7 @@ local function needs_work(segments)
   return false
 end
 
-function Code(element)
+local function Code(element)
   if mode() ~= "latex" or not has_code_trouble(element.text) then return nil end
   local segments = code_segments(element.text)
   if not needs_work(segments) then return nil end
@@ -543,7 +543,7 @@ function Code(element)
   return out
 end
 
-function CodeBlock(element)
+local function CodeBlock(element)
   if mode() ~= "latex" or not has_code_trouble(element.text) then return nil end
   local segments = code_segments(element.text)
   if not needs_work(segments) then return nil end
@@ -564,7 +564,7 @@ function CodeBlock(element)
                                   .. "\n\\end{Verbatim}")
 end
 
-function Inlines(inlines)
+local function Inlines(inlines)
   local kind = mode()
   if not kind then return nil end
   local atoms, seen = {}, false
@@ -715,4 +715,29 @@ function Inlines(inlines)
   flush(out)
   return out
 end
+
+-- Metadata that LaTeX reads as a setting is not text: a font's name or a language wrapped in a font switch stops the build.
+-- It is set aside while the filter runs (a title or an author is text and is not).
+local function setting(key)
+  return key:match("font") or key:match("options$") or key:match("color$") or key:match("^biblio") or key:match("^pdfmd")
+         or ({ lang = true, dir = true, csl = true, geometry = true, documentclass = true, classoption = true,
+               papersize = true, pagestyle = true, linestretch = true, theme = true,
+               ["header-includes"] = true })[key]
+end
+local aside = {}
+
+return {
+  { Meta = function(meta)
+      for key, value in pairs(meta) do
+        if setting(key) then aside[key] = value end
+      end
+      for key in pairs(aside) do meta[key] = nil end
+      return meta
+    end },
+  { Inlines = Inlines, Code = Code, CodeBlock = CodeBlock },
+  { Meta = function(meta)
+      for key, value in pairs(aside) do meta[key] = value end
+      return meta
+    end },
+}
 '''

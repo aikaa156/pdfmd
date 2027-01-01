@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.162 — 2027-01-01
+
+Pre-edit state: commit `ee0eee09`.
+
+**A main font without Latin letters can be named in the front matter.**
+
+`mainfont: Noto Serif Bengali` stopped every LaTeX build with "Undefined control sequence".
+That font has no Latin letters, so the filter that sets such letters in another font also
+wrapped those of the font's own name, and of `lang`, `geometry` and any other setting that
+LaTeX reads from the metadata. Settings are now set aside while the filter runs. A title,
+an author or an abstract is text and still goes through it.
+
+Tests: tests/test_unicode.py (`test_metadata_that_is_a_setting_is_not_wrapped`, which failed
+before). Built with LuaLaTeX and XeLaTeX on Linux, TeX Live 2023, Pandoc 3.1.3 and 3.9. Not
+changed: the bullet of a list is LaTeX's own, and such a font may lack it too (the build warns).
+
 ## v3.36.161 — 2027-01-01 — Colophon 0.7.56
 
 Pre-edit state: commit `b56efd67`.
