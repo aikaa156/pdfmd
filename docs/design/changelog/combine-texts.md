@@ -1,6 +1,6 @@
 # Convert several project texts into one file
 
-Commit: pending.
+Commits: `923bcc0e`, `9cd3990f`.
 
 A report normally sorts its chapters. Convert can ask for the selected .md
 files in a specific order instead. The server checks each project path and
