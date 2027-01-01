@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.144 — 2027-01-01 — Colophon 0.7.39
+
+Pre-edit state: commit `28ee60dd`.
+
+**PDF table: Attachments** (pull request 65, commit `39912588`).
+
+Attachments offers downloads of embedded files and adds chosen files to
+new PDFs. New attachments follow the first page of each affected tray.
+Their names appear above the pages. Blank sheets and copies do not pick up
+these additions. Existing source attachments still follow the source PDF.
+
+Tests: the server first refused attachments and the table had no attach
+operation. Node checks splits and Undo. Python reads the bytes back and
+rejects malformed data and paths. Headless Edge adds a file, undoes and
+downloads an existing attachment with its directory removed.
+
+Attachment data is held in memory. The server request limit also applies
+to the base64 representation. Large attachments need more work.
+
 ## v3.36.143 — 2027-01-01 — Colophon 0.7.38
 
 Pre-edit state: commit `03f63e57`.
