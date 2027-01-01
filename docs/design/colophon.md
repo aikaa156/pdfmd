@@ -645,7 +645,7 @@ Built: on the page in Colophon 0.5.54, in the Mac's own editor in 0.5.55 (`Edito
 ### Menus and Help
 Partly built.
 - Built (Colophon 0.5.85): a Help menu, which holds macOS's own search over all menu rows and nothing else yet; Services, Show All and Bring All to Front.
-- Not built: the list of keys in Help, made from `commands.json` and the user's own changes, and pdfmd's own texts beside it, as `pdfmd --doc` and `--help` print
+- Built: the list of keys in Help, made from `commands.json` and the user's own changes. Not built: pdfmd's own texts beside it, as `pdfmd --doc` and `--help` print
   them (agreed on 2026-12-26, until the documentation site exists).
 - Built: each kind of window has its own menus (editor, PDF, HTML, studio; Colophon 0.4.38).
 
@@ -1256,7 +1256,7 @@ on the Convert tab with the chosen files in the list, all of them in one window.
 - Mac: an entry of the Services menu (`NSServices` in the app's property list), which the Finder shows under Quick Actions or Services.
 
 ### Convert and an `.mdz`
-Partly built: the page and the server take an `.mdz` from outside, and Windows keeps files away from a protected archive (pull request 52 and the contributor's branch after it). Agreed 2026-12-30.
+Built: the page and the server take an `.mdz` from outside, Windows keeps files away from a protected archive, and the Explorer's entry covers it (pull requests 52 and 73). Agreed 2026-12-30.
 - In a project opened from an `.mdz` Convert works once editing is allowed, code stays held, and results go into the archive only when the person saves them there. Before that Convert opens no tab there.
 - An `.mdz` from outside: drop it or choose it with Choose Files. Convert takes the archive's main document by the rules for a Markdown file from outside (made anew, no code, the text's own settings as there), with the
   pictures that it names beside or below it in the archive, and a Download. No settings file of the archive is read, and the archive is never changed. What stayed behind is named. Pictures dropped separately cannot be

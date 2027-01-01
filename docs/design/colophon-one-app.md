@@ -1,15 +1,15 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
-True as of pdfmd 3.36.133 and Colophon 0.7.28 (2026-12-31, compared with the code; implementation in progress).
+True as of pdfmd 3.36.150 and Colophon 0.7.51 (2027-01-01, compared with the code after pull requests 54 to 74; not tried by a person on the Mac or on Windows).
 Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
 - The parts exist (editor, live view, Convert, PDF reader) and are hard to find from one another. Convert is reached by the File menu, the file list's right-click menu and, on Windows, the Explorer.
 - The web toolbar, shortcuts and File menu leave out document builds and exports while a viewer is in front. The Windows window uses that menu. The Mac menu bar follows the main Studio window and removes the corresponding keys. A viewer takes the full work area until a text comes back to the front. A Word file offers Edit as Text, formats for saving and a way into Convert.
-- On Windows a drop and Open With share a choice of reader, Studio or Convert. A selection goes to Convert until the PDF tools exist.
+- On Windows a drop and Open With share a choice of reader, Studio or Convert. Several PDFs opened together go to the PDF table in Convert, other and mixed files to its list of files.
 - Convert can start alone. A browser asks before adding a copy of one document to an ordinary folder. The server takes a name and bytes with `POST /api/outside?copy=1&name=NAME` and creates the first free name.
-- A single file starts with the sidebar closed. Folder reveals its neighbours. Opening the folder itself still restores its own tabs.
+- On Windows a single file starts with the sidebar closed. Folder reveals its neighbours. Opening the folder itself still restores its own tabs. The window says that it opened one file with `single=1` in the page's address; `open` alone names the file that a project begins with, which the Mac's Studio uses.
 - Results from files of the project lie beside the original. On Windows, Convert saves files from the desktop beside their originals by default. A browser downloads them and the Mac asks for the place.
-- PDFs cannot be merged, split or rearranged in Colophon. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools need other names in the code.
+- PDFs are merged, split and arranged on the PDF table in Convert, which the reader's page list opens too. pdfmd's `--merge` and `--split` are about Markdown files, so the PDF tools have other names in the code (`trays`).
 
 ## 2. Decided (2026-12-30 and 31)
 - **Left is what one works on, right is how it looks.** The right side belongs to the file in front, and nothing on the screen acts on another file unseen.
@@ -39,16 +39,16 @@ Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
 
 ### Actions follow the file in front
-The file actions are built. The separate Convert tab beside Live and PDF is still to come.
+Built, with the Convert tab beside Live and PDF. A build under way keeps its Stop, whatever file is in front.
 - With a PDF, a picture or a Word file in front the right side closes, and Build, its key and Export As go, in the menus of both apps too. Save as `.mdz` and Save for Sharing mean the project and have to say so or go.
 - A Word file gets Edit as Text, Save as PDF and More Formats. Edit as Text uses the format `markdown`: `md` writes each picture as a block of letters into the text. Undo of a saved preview takes back this run's unchanged pictures too, except those used by another saved preview.
-- A PDF that a text made offers Open the Text. Convert beside Live and PDF is planned for A4.
+- A PDF that a text made offers Open the Text.
 - The server marks known unsupported formats as external and Word inputs as word. The list dims external files and any other binary identified on opening. Unknown suffixes can still contain text.
 - The trial has no tests, a word of its own in the HTML and a list of endings in the script: a sketch, not a start for the code.
 
 ### Single files without a project
-Not built.
-- A drop anywhere in the window opens one text, one PDF or one Word file. Several PDFs go to the PDF tools once they exist, other or mixed files to Convert. Today a Markdown file dropped on a text is written into it.
+Built in the page and on Windows, without the start. On the Mac a file opens in its text window as before.
+- A drop anywhere in the window opens one text, one PDF or one Word file. Several files go to Convert.
 - Open With and a double click do the same. The window has no sidebar and never says "project"; the sidebar's button shows the folder.
 - Proposed: a start with Write a Text, Read a PDF, Convert Files, Merge and Split PDFs, and what was opened lately. Its look is **to be asked**: the tidy rows were found too sparse on the tablet. Whoever only writes can switch it off.
 
@@ -99,12 +99,15 @@ The tray writer is in `pdfmd_trays`. The table is in Convert. The reader opens t
 - Nothing is written before Save, the originals are never changed, results lie beside them. The reader's page list has the small part of it, with the same calls.
 - pypdf does this part, which pdfmd brings already. Known traps, each a test:
   - `remove_page` and `add_page` leave a page that was taken out inside the file. Append the wanted pages only, and check that the text is gone.
+  - Appending alone is not enough: an action, a popup or a form field on a kept page can lead to one left out, and pypdf follows it. Empty the pages left out in the reader's memory before the writer copies.
+  - Layers that are switched off show up when `/OCProperties` stays behind.
+  - Two pages can share one content stream: put new streams around it, never write into it.
   - A file appended in two pieces loses the links between them; two forms with a field of one name share its value; bookmarks follow the order of the files.
   - Title, attachments and page labels are carried over by hand. Tags for screen readers get lost, and a signature no longer holds: say both before Save.
 - **Could lose somebody's text**, so a second reader looks at it before it lands.
 
 ### PDF tools: the rest
-Not built; 25 tools in all, after the part above. Split at chapters, fronts and backs, blank pages, labels, attachments, hidden details; watermark, letterhead, page numbers, same size, margins.
+Partly built; 25 tools in all. Built on the table: split at chapters, fronts and backs, blank pages, labels, attachments, hidden details, watermark, letterhead, same size, margins. Not built: page numbers, and what needs qpdf.
 - Six need qpdf (as pikepdf): Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
 - A password goes in the body of the request, never on a command line, into a log, the history or the settings. An author's lock against changes is respected.
 - Blacking out words is not offered until it really removes them.
@@ -112,7 +115,7 @@ Not built; 25 tools in all, after the part above. Split at chapters, fronts and 
 ### Left of the earlier designs
 Not built, from the designs of 28 and 29 December (looked up in the code on 2026-12-31). What is not in this list has a place of its own: strips and colours as variables, search in PDFs, History, the installer, the print window and the reader's words stand
 in colophon.md and colophon-setup.md, the question before a kit starts a program in kits.md, "Always allow in this folder" in mdz.md.
-- **One colour picker** for all of Colophon (wheel, grid, exact values, saved colours, pipette). Today the page has the browser's own field. After it one box of options for the reader's toolbar and its pens at the side.
+- **One colour picker** for all of Colophon (wheel, grid, exact values, saved colours, pipette): built, with the box of options for the reader's toolbar and its pens at the side.
 - **Convert: the options of a format** (paper, margins, font, contents ...), for this file, the text or every document. First pdfmd's own table has to say which program follows which option, with a `NOTE` when one does nothing.
 - **Convert:** programs switched on and off, programs from kits, several texts into one file (`-r` does it for Markdown of one folder).
 - **All settings exported and imported**, after the one table of settings (colophon.md, "One settings schema and values file").

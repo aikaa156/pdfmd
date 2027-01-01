@@ -136,17 +136,16 @@ is low priority.
 - [ ] Fix: a restored copy lacks a picture from outside the document's folder, a filter with `embed: {lua: ref|off}` and the line of the second of two files with one name; files that an engine gives no list of [routes.md: Known faults of the cache, folders and names]
 - [ ] Convert raw LaTeX for HTML as the Word route does, without `--raw` [routes.md: Raw LaTeX in HTML output]
 
-## Colophon as one app, designed on 2026-12-31; most of it is handed out in issue 53, the rest starts on the author's word
+## Colophon as one app, designed on 2026-12-31; handed out in issue 53 and mostly built, the rest starts on the author's word
 
-Also handed out there: pasting pictures, the list of keys in Help, a picture from another folder, "Convert with Colophon" on an `.mdz`.
+Also handed out there and not built: pasting pictures, a picture from another folder.
 
 - [ ] Two faults with templates: a bare address in the metadata becomes a link inside `\url`; `tlmgr install` is named for a file that no package has [kits.md: A bare address in a template's `\url`; A missing file that no TeX package has]
-- [ ] Convert beside Live and PDF [colophon-one-app.md: Actions follow the file in front]
-- [ ] Drops anywhere, single files without the sidebar, a start (**ask** for its look), results beside the original [colophon-one-app.md: Single files without a project; Results beside the original]
-- [ ] PDF tools: merge, split and arrange pages, in Convert and in the reader [colophon-one-app.md: PDF tools: merge, split and arrange]
-- [ ] Convert in the right side, then a Word file with its page, then the icon's menu and Merge with Colophon [colophon-one-app.md: Convert beside the text; A Word file and its page; From outside: the icon's menu and Merge]
-- [ ] The rest of the PDF tools; first a way to fetch pikepdf without pip [colophon-one-app.md: PDF tools: the rest]
-- [ ] Of the earlier designs: the colour picker with the reader's box of options, a format's options in Convert, programs on and off, settings exported and imported, the Kits page [colophon-one-app.md: Left of the earlier designs]
+- [ ] A person tries on the Mac and on Windows what came with pull requests 54 to 74 [colophon-one-app.md: Actions follow the file in front; PDF tools: merge, split and arrange]
+- [ ] A start (**ask** for its look); on the Mac, results beside the original and single files without the sidebar [colophon-one-app.md: Single files without a project; Results beside the original]
+- [ ] A Word file with its page, then the icon's menu and Merge with Colophon [colophon-one-app.md: A Word file and its page; From outside: the icon's menu and Merge]
+- [ ] The rest of the PDF tools: page numbers, and what needs qpdf; first a way to fetch pikepdf without pip [colophon-one-app.md: PDF tools: the rest]
+- [ ] Of the earlier designs: a format's options in Convert, programs on and off, settings exported and imported, the Kits page [colophon-one-app.md: Left of the earlier designs]
 - [ ] **later** All files of a folder as pages [colophon-one-app.md: All files as pages]
 - [ ] **later**, when the author says so: Android; telling pen and finger apart and pinching in the page can come before it [colophon-one-app.md: Android]
 
@@ -164,14 +163,13 @@ Also handed out there: pasting pictures, the list of keys in Help, a picture fro
 - [ ] Colophon: "Always Use Typst Here" in the strip of the Mac's text window too [colophon.md: Build and its problems]
 - [ ] Colophon: Export a Clean Copy without the erased marks, with a hint once [colophon.md: A clean copy without the erased marks]
 - [ ] The smaller faults of the Mac editor and the server (file reads on the main thread) [colophon.md: Known faults]
-- [ ] Colophon: the list of keys and pdfmd's own texts (`--doc`, `--help`) in the Help menu [colophon.md: Menus and Help]
+- [ ] Colophon: pdfmd's own texts (`--doc`, `--help`) in the Help menu [colophon.md: Menus and Help]
 - [ ] PDF viewer: a breadcrumb of the section, the sidebar mode remembered per file [colophon.md: PDF viewer: links, layouts and Print]
 - [ ] Web studio polish: where the native result pane goes [colophon.md: Web studio polish]
 - [ ] Window checks: the result pane’s width on a small screen, Save As forcing an extension and the scroll place after a reload [colophon.md: Checks by hand]
 - [ ] Colophon beside CotEditor on a real screen: the same file in both windows at one size, a picture of each state (and the PDF window beside Skim); with it the Settings tabs [colophon.md: Checks by hand]
 - [ ] Colophon, small: a lone `.tex` or `.typ` as the main document, the name of a pasted picture, keeping the computer awake during a build [colophon.md: Small follow-ups from the redesign]
 - [ ] The Mac's `--smoke-web`: two checks of the find bar count without the live view, and the page's self-test stops after Build in the hidden window [colophon.md: Checks by hand]
-- [ ] "Convert with Colophon" on an `.mdz` in the Explorer [colophon.md: Convert and an `.mdz`]
 - [ ] "Convert with Colophon": the Mac's part, including pictures beside a Markdown file [colophon.md: Convert with Colophon in the right-click menu]
 - [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
 - [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
