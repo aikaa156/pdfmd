@@ -1,5 +1,18 @@
 # Changelog — pdfmd.py
 
+## v3.36.159 — 2027-01-01 — Colophon 0.7.55
+
+Pre-edit state: commit `7a820623`.
+
+**Colophon says which kit is missing instead of losing the live view.**
+
+When a text asks for a kit that is not on this computer, the live view's request ended
+without an answer, and the page could not say why. The server now answers such a mistake in
+a text or its settings with the message that a build gives (422 `settings`), and the live
+view shows it.
+
+Tests: tests/test_serve_mdz.py, on Linux. Not verified: the message in a browser.
+
 ## v3.36.158 — 2027-01-01
 
 Pre-edit state: commit `e824cb9f`.

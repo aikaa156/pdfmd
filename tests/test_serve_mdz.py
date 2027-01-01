@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolation_support  # noqa: E402,F401
+from pandoc_support import needs_pandoc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -86,6 +87,14 @@ class Protected(Served):
         super().setUp()
         self.archive = self.pack(STRANGER)
         self.serve(self.archive)
+
+    @needs_pandoc()
+    def test_a_text_whose_kit_is_not_here_gets_an_answer(self):
+        text = "---\npdfmd-options: {kit: no-such-kit}\n---\n\nHello.\n"
+        self.serve(self.pack({"report.md": text}, "kitless.mdz"))
+        answer = self.ask("POST", "/api/render", {"path": "report.md", "text": text}, 422)
+        self.assertIn("no kit called `no-such-kit`", answer["error"])
+        self.assertEqual(self.ask("GET", "/api/file?path=report.md")["text"], text)
 
     def test_the_project_says_what_it_is(self):
         project = self.ask("GET", "/api/project")

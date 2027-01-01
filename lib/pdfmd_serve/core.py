@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 from .contain import contained
 
-from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, pandoc_run, replace_file
+from pdfmd_base import LIVE_CITATION_PATH, LIVE_PROJECT, UsageError, pandoc_run, replace_file
 from pdfmd_base.markdown import front_line_count
 from pdfmd_bridge.goals import OFFICE_INPUT_EXTENSIONS
 from pdfmd_log import emit
@@ -485,6 +485,8 @@ class Core:
                 status, answer = handler(self, query, body or {})
                 if not isinstance(answer, dict):
                     return status, answer
+        except UsageError as error:                                # what the text or its settings ask for is not to be had here, such as a kit: a run would end with this message
+            return 422, {"error": str(error), "code": "settings", "api": API_VERSION}
         except (ApiError, OSError) as error:
             if isinstance(error, OSError):
                 error = filesystem_error(error)
