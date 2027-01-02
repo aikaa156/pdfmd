@@ -1385,10 +1385,12 @@ class Render(Folder):
     @unittest.skipUnless(PANDOC, "needs Pandoc")
     def test_live_check_in_a_unicode_temporary_folder(self):
         from pdfmd_serve.contain import contained
+        from test_windows_paths import with_letters
 
-        scratch = self.root.parent / "Проба с пробелом"
+        word = with_letters()
+        scratch = self.root.parent / f"{word} с пробелом" if word == "Имя" else self.root.parent / f"{word} folder"
         scratch.mkdir()
-        project = self.root / "Книга"
+        project = self.root / word
         project.mkdir()
         probe = project / "check-path.lua"
         probe.write_text("""
@@ -1539,8 +1541,10 @@ end
         (self.root / "nested.tex").write_text(r"\input{../outside.tex}", encoding="utf-8")
         (self.root / "Книга").mkdir()
         (self.root / "Книга/part.tex").write_text(r"\input{../../outside.tex}", encoding="utf-8")
+        (self.root / "cycle.tex").write_text("inside-value\n\\iffalse\\input{./cycle.tex}\\fi\n", encoding="utf-8")
         for command, name, expected in (("input", "../outside.tex", False), ("include", str(secret), False),
                                         ("input", "nested", False), ("input", "Книга/part", False), ("input", "inside", True),
+                                        ("input", "cycle", True),
                                         ("input", r"\outside", False), ("input", " ../outside.tex ", False),
                                         ("input", " inside.tex ", True)):
             with self.subTest(command=command, name=name):

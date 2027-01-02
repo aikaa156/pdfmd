@@ -1,5 +1,27 @@
 # Changelog — pdfmd.py
 
+## v3.36.172 — 2027-01-02
+
+Pre-edit state: commit `d7267c78`.
+
+**Live view can check paths in a non-ASCII temporary folder on Windows** (pull request 80,
+commits `063e5334`, `5207f60f`).
+
+Lua read the helper filename in the Windows code page and passed it to Pandoc as UTF-8, so
+the helper could not start; Python could also decode the path on the pipe in the wrong code
+page. `lib/pdfmd_serve/contain.py` and `lib/pdfmd_lua/diagram.lua` now read environment
+paths via `pandoc.system.environment()`, distinguish native Lua filenames from UTF-8 paths,
+and decode the pipe explicitly as UTF-8. Nested LaTeX `\input`/`\include` files are checked
+and read through the same helper (`--include`), keeping normalised `key(full)` cycle
+detection so relative or case-variant self-includes (such as `\input{./cycle.tex}`) cannot
+loop.
+
+Tests: `test_live_check_in_a_unicode_temporary_folder` (adapted with `with_letters()` for
+cp1252 Windows runners), `test_cli_raw_latex_includes_obey_the_live_boundary` (including
+nested Cyrillic include and `./cycle.tex` self-include) and
+`test_document_diagram_cache_is_project_local_or_temporary` passed on macOS, plus the
+contributor's Windows Cyrillic-path runs. Not verified: older Pandoc versions on Windows.
+
 ## v3.36.171 — 2027-01-02
 
 Pre-edit state: commit `ccffa80f`.

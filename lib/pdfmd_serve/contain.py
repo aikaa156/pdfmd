@@ -151,8 +151,9 @@ local function latex_inputs(text, seen, directory)
             -- The native reader uses Unicode paths. Have the same helper check and read
             -- each include so that a failed code-page conversion cannot hide a nested one.
             local full = absolute(candidate)
-            if not seen[full] then
-              seen[full] = true
+            local identity = key(full)
+            if not seen[identity] then
+              seen[identity] = true
               local ok, answer = pcall(pandoc.pipe, PYTHON, {"-I", "-S", CHECK, "--include"}, full)
               if not ok or answer:sub(1, 3) ~= "yes" then error(refused(candidate), 2) end
               if #answer > 3 then latex_inputs(answer:sub(4), seen, candidate:match("^(.*)[/\\]") or folder) end
