@@ -158,7 +158,7 @@ class _Places:
             if re.match(r"~[\w.-]*/", form) or re.match(r"(?i)[a-z]:/", form) and not self.inside(form):
                 return True
             if form.startswith("/"):
-                if (certain or form[1:2] == "/" and os.name == "nt" or self._there(form)) and len(form) > 1 and not self.inside(form):
+                if (certain or os.name == "nt" and re.match(r"//[^\s/]+/[^\s/]", form) or self._there(form)) and len(form) > 1 and not self.inside(form):
                     return True
             elif ".." in form and not (_plain(self.folder + "/" + form) + "/").startswith(self.top + "/"):
                 return True

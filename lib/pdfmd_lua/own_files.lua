@@ -112,8 +112,8 @@ local function outside(value, sure)
         form = form:gsub("\\", "/")
         if form:match("^~[%w._-]*/") or form:match("^%a:/") and not inside(form) then return true end
         if form:sub(1, 1) == "/" then
-          local first = plain(form):match("^/([^/%s]+)")
-          if (certain or rule.windows and form:sub(2, 2) == "/" or first and roots[first:lower()]) and #form > 1 and not inside(form) then return true end
+          local first = plain(form):match("^/([^/ \t\r\n]+)")
+          if (certain or rule.windows and form:match("^//[^ \t\r\n/]+/[^ \t\r\n/]") or first and roots[first:lower()]) and #form > 1 and not inside(form) then return true end
         elseif form:find("..", 1, true) and not within(plain(rule.folder .. "/" .. form), rule.top) then
           return true
         end

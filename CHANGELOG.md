@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.176 — 2027-01-02
+
+Pre-edit state: commit `418b97f5`.
+
+- **Windows UNC check in foreign `.mdz` confinement no longer flags `//` prose comments
+  (`lib/pdfmd_mdz/confine.py`, `lib/pdfmd_lua/own_files.lua`)**: `_Places.outside()` and
+  `own_files.lua`'s `outside()` previously treated any string starting with `//` on Windows
+  as an outside path even in non-file slots (`sure=False`), which rejected prose such as
+  `// a remark` and failed `test_mdz_own_files.Rule.test_which_names_are_from_elsewhere` on
+  Windows CI. Both Python and Lua now require a `//host/share` shape (`//[^\s/]+/[^\s/]` in
+  Python and `^//[^ \t\r\n/]+/[^ \t\r\n/]` in Lua, avoiding Lua's locale-sensitive `%s`)
+  for non-file UNC detection while keeping all `//` paths rejected in file-only slots
+  (`sure=True`). Regression tests added in `tests/test_mdz_own_files.py` for both Python
+  (patching `os.name`) and Lua (`windows: true`). Verified with
+  `python3 -m unittest tests.test_mdz_own_files.Rule` (5 passed) and with
+  `PATH=/usr/bin:/bin` (4 passed, 1 skipped). Real Windows was not run locally.
+
 ## v3.36.175a — 2027-01-02
 
 Pre-edit state: commit `887fb135`.

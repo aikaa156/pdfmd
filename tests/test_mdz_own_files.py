@@ -263,6 +263,10 @@ class Rule(unittest.TestCase):
         self.assertFalse(self.places.outside(f"{self.folder.as_posix()}/a.png", True))
         for text in ("/r/askscience", "A / B", "1/2", "and/or", "// a remark", "see ../a for more"):
             self.assertFalse(self.places.outside(text), text)
+        with mock.patch("pdfmd_mdz.confine.os.name", "nt"):
+            self.assertFalse(self.places.outside("// a remark"))
+            for share in ("//server/share/a.png", "\\\\server\\share\\a.png", "//?/C:/a.png"):
+                self.assertTrue(self.places.outside(share), share)
 
     PAGES = {'<a href="/x/y">a</a>': False, '<a rel="nofollow" href="/x/y">a</a>': False, '<a rel="attachment" href="/x/y">a</a>': True, '<a rel=\'a Attach&#109;ent\' href=/x/y>': True, '<img src="a.png" alt="x = 1">': False, "<p style='color:red'>": False, '<img alt="<a " src=/x/y.png>': True, "<use xlink:href='/x/y.svg#a'/>": True,
              '<p style="background:url(/x/y.png)">': True, '<video poster="a.png" src="/x/y.mp4">': True, '<img srcset="a.png 1x, /x/y.png 2x">': True}
@@ -292,6 +296,17 @@ class Rule(unittest.TestCase):
         for block in json.loads(done.stdout)["blocks"]:
             kind, text, outside = blocks[int(block["c"][0][0])]
             self.assertEqual(not re.search(r'"(Image|RawBlock)"', json.dumps(block["c"][1])), outside, (kind, text))
+        rule = {**json.loads(environment["PDFMD_MDZ_FILES"]), "windows": True}
+        meta_tree = {"pandoc-api-version": [1, 23], "meta": {
+            "note": {"t": "MetaString", "c": "// a remark"},
+            "share": {"t": "MetaString", "c": "//server/share/a.png"},
+        }, "blocks": []}
+        done = subprocess.run(["pandoc", "-f", "json", "-t", "json", "--lua-filter", str(filter_path("own_files"))], input=json.dumps(meta_tree),
+                              env={**environment, "PDFMD_MDZ_FILES": json.dumps(rule)}, cwd=self.folder, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        meta = json.loads(done.stdout)["meta"]
+        self.assertIn("note", meta)
+        self.assertNotIn("share", meta)
 
     def test_a_build_without_pandoc(self):
         from pdfmd_native import csv_div_table
