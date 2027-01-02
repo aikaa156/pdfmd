@@ -66,6 +66,20 @@ class WordPage(unittest.TestCase):
         self.assertIsNone(self.core.job)
         self.assertEqual(self.call("PUT", id=ident)[0], 409)
 
+    def test_missing_file_after_selection_never_runs_office(self):
+        ident = self.start()
+        self.source.unlink()
+        self.assertEqual(self.call("PUT", id=ident)[1]["code"], "word_changed")
+
+    def test_file_replaced_by_link_between_requests(self):
+        ident = self.start()
+        self.source.unlink()
+        try:
+            self.source.symlink_to(ROOT / "README.md")
+        except OSError:
+            self.skipTest("cannot create a symlink")
+        self.assertIn(self.call("PUT", id=ident)[0], (400, 403, 404))
+
     def test_cancel_only_the_matching_preview(self):
         started = threading.Event()
 

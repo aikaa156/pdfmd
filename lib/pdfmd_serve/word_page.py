@@ -58,6 +58,8 @@ def render(studio, ident):
             raise ApiError(409, "cancelled", "This preview is no longer current.")
         page.running = True
     try:
+        if not page.path.is_file() or page.path.resolve() != page.path:
+            raise ApiError(400, "word_changed", "The Word file moved. Open it again.")
         with tempfile.TemporaryDirectory() as folder:
             return 200, _convert(page, Path(folder).resolve())
     finally:
