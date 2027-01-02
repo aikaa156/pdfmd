@@ -1,9 +1,14 @@
 """Pasting a picture beside a Markdown text in Studio."""
 import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from test_outside import Core, Folder, PNG, command
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
+import isolation_support  # noqa: E402,F401
+
+from test_outside import Core, Folder, PNG, command  # noqa: E402
 
 
 class Paste(Folder):
@@ -65,11 +70,27 @@ class Paste(Folder):
         first = self.paste()
         self.assertRegex(first["text"], r"^!\[\[Pasted image [0-9]{14}\.png\]\]$")
         self.assertTrue((self.root / first["path"]).is_file())
-        for setting, expected in [("Assets", "Assets/"), ("./Media", "Chapter/Media/"), ("./", "Chapter/"), ("/", "")]:
+        for setting, expected in [("Assets", "Assets/"), ("Assets/", "Assets/"), ("./Media", "Chapter/Media/"),
+                                  ("./", "Chapter/"), (".", "Chapter/"), ("/", "")]:
             (config / "app.json").write_text(json.dumps({"attachmentFolderPath": setting}), encoding="utf-8")
             result = self.paste()
             self.assertEqual(result["path"], expected + result["text"][3:-2])
             self.assertTrue((self.root / result["path"]).is_file())
+
+    def test_trailing_slash_existing_case_folder_and_symlink_refusal(self):
+        (self.note.parent / "Images").mkdir()
+        result = self.paste(folder="images/")
+        self.assertEqual(result["text"], "![](images/notes-1.png)")
+        self.assertTrue((self.root / result["path"]).is_file())
+        outside = self.top / "outside-pics"
+        outside.mkdir()
+        link = self.note.parent / "linked"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            return
+        self.paste(folder="linked", status=403)
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_vault_cannot_write_outside(self):
         config = self.root / ".obsidian"

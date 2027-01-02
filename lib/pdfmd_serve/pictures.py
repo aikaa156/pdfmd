@@ -29,13 +29,31 @@ def check(part):
         raise ApiError(400, "picture_path", "Choose a simple name and a folder inside the project.")
 
 
+def _no_symlinks(root, target):
+    """True when no component from ``root`` (exclusive) through ``target`` is a symbolic link and the target stays inside ``root``."""
+    try:
+        relative = target.relative_to(root)
+    except ValueError:
+        return False
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return False
+    try:
+        target.resolve().relative_to(root)
+    except (ValueError, OSError):
+        return False
+    return True
+
+
 def destination(studio, note, query):
     here = note.parent
     for parent in note.parents:
         config = parent / ".obsidian"
         if config.is_dir():
             settings = config / "app.json"
-            if settings.resolve() != settings or config.resolve() != config:
+            if not (_no_symlinks(studio.root, config) and _no_symlinks(studio.root, settings)):
                 raise ApiError(403, "outside", "Use an Obsidian settings folder inside the project.")
             try:
                 options = json.loads(settings.read_text(encoding="utf-8-sig")) if settings.exists() else {}
@@ -44,13 +62,17 @@ def destination(studio, note, query):
                     raise ValueError
             except ValueError:
                 raise ApiError(400, "vault", "Check the attachment folder in Obsidian settings.") from None
-            relative = folder.startswith("./")
-            return (here if relative else parent), (folder[2:] if relative else "" if folder == "/" else folder), "Pasted image {time}", True
+            relative = folder == "." or folder.startswith("./")
+            sub = ("" if folder == "." else folder[2:].rstrip("/")) if relative else ("" if folder == "/" else folder.rstrip("/"))
+            return (here if relative else parent), sub, "Pasted image {time}", parent
         if parent == studio.root:
             break
     # Insert Image and the builder resolve links in included chapters from the main document.
     home, _ = studio.resolve(str(studio.document_of(note) or note))
-    return home.parent, query.get("folder", "images"), query.get("pattern", "{document}-{number}"), False
+    folder = query.get("folder", "images")
+    if len(folder) > 1 and folder.endswith("/"):
+        folder = folder.rstrip("/")
+    return home.parent, folder, query.get("pattern", "{document}-{number}"), None
 
 
 def paste(studio, query, data):
@@ -60,13 +82,14 @@ def paste(studio, query, data):
         raise ApiError(404, "no_file", "Save the text before pasting a picture.")
     if studio.unsaved is not None or note.suffix.lower() not in MARKDOWN:
         raise ApiError(400, "document", "Save a Markdown document before pasting a picture.")
-    base, folder, pattern, vault = destination(studio, note, query)
+    base, folder, pattern, vault_root = destination(studio, note, query)
+    vault = vault_root is not None
     directory = base
     if folder not in ("", "."):
         for part in folder.split("/"):
             check(part)
             directory /= part
-    if directory.resolve() != directory:
+    if not _no_symlinks(studio.root, directory):
         raise ApiError(403, "outside", "Choose a picture folder without symbolic links.")
     check(pattern)
     pattern = pattern.replace("{time}", datetime.now().strftime("%Y%m%d%H%M%S"))
@@ -74,8 +97,9 @@ def paste(studio, query, data):
         # A bare vault embed searches beside the text and in the vault root first.
         reserved = set()
         if vault:
-            for location in {note.parent, base}:
-                reserved.update(item.stem.casefold() for item in location.iterdir())
+            for location in {note.parent, vault_root, base}:
+                if location.is_dir():
+                    reserved.update(item.stem.casefold() for item in location.iterdir())
         while True:
             path = _free(directory, pattern, note.stem, "picture" + suffix, reserved)
             check(path.stem)

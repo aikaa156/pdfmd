@@ -393,7 +393,7 @@
     // Files from outside the project: a File of the browser goes to the server as its bytes. With `id` it is a picture for that Markdown file.
     pastePicture: async (file, options) => {
       const response = await fetch("/api/paste-picture?" + new URLSearchParams(options), { method: "POST", credentials: "same-origin", body: file });
-      const answer = await response.json();
+      const answer = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(answer.error || response.statusText);
       return answer;
     },

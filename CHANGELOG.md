@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.173 — 2027-01-02 — Colophon 0.7.60
+
+Pre-edit state: commit `788289ed`.
+
+**Paste a picture into a Markdown text** (pull request 75, commits `7bc9daf3`, `37ddba0d`,
+`81280f09`).
+
+Studio can keep a clipboard picture (PNG, JPEG, GIF or WebP) beside a saved Markdown text
+via `POST /api/paste-picture` (`lib/pdfmd_serve/pictures.py`, `gui/web/js/paste-picture.js`).
+The `pictureFolder` and `pictureName` settings default to `images` and
+`{document}-{number}`, with `{time}` also supported for pastes. Each paste makes a new
+file; included chapters resolve against the main document's folder; protected `.mdz`
+archives refuse the write. Obsidian vaults use their `attachmentFolderPath` (including `.`,
+`./`, `/` and trailing slashes) and a dated wiki embed (`![[Pasted image ...]]`),
+reserving stems beside the note and in the vault root. Symlinks along the picture folder or
+`.obsidian` settings path are refused without rejecting differently-cased existing folders
+on Windows; `pastePicture` also handles non-JSON error responses cleanly.
+
+Tests: `tests/test_paste_pictures.py` (9 tests, with and without Pandoc),
+`tests/test_isolation.py` (added `isolation_support` import) and
+`tests/test_colophon_version.py` passed on macOS, plus the contributor's Windows server and
+headless Edge checks (insertion, Undo/Redo, and in-flight selection changes). Not verified
+by hand: a physical clipboard, the native Mac host, and a live Obsidian session.
+
 ## v3.36.172 — 2027-01-02
 
 Pre-edit state: commit `d7267c78`.
