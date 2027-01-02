@@ -393,8 +393,8 @@ class Destinations(unittest.TestCase):
         from pdfmd_install.catalogue import table
         from pdfmd_install.destinations import targets
 
-        names = {"kit": "kits", "template": "templates", "eisvogel": "templates", "ocr": "ocr-data", "git": "tools"}
-        system = {"qpdf", "mutool", "mupdf", "ghostscript", "poppler"}
+        names = {"kit": "kits", "template": "templates", "eisvogel": "templates", "ocr": "ocr-data", "git": "tools", "qpdf": "tools"}
+        system = {"mutool", "mupdf", "ghostscript", "poppler"} | (set() if sys.platform == "win32" else {"qpdf"})
         self.assertTrue(system.issubset(pdfmd.INSTALL_KINDS))
         for kind in set(pdfmd.INSTALL_KINDS) - {"core", "full", "cortex"}:
             if kind in system:

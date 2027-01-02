@@ -256,8 +256,8 @@ def _is_fetchable(row: dict) -> bool:
     pid = row.get("id")
     if pid in _FETCHABLE_ALL_SYSTEMS:
         return catalogue.pinned_asset(pid) is not None
-    if pid == "git":
-        return catalogue.system_key() == "windows" and catalogue.pinned_asset("git") is not None
+    if pid in ("git", "qpdf"):
+        return catalogue.system_key() == "windows" and catalogue.pinned_asset(pid) is not None
     return False
 
 
@@ -694,8 +694,9 @@ class ProgramManager:
         # Pre-flight 2: occupied (managed folder not created by pdfmd)
         tools_folder = current_tools_folder()
         for pid in wanted:
-            if pid == "git":
-                target = tools_folder / "git"
+            spec = _program_spec(pid, folder=tools_folder)
+            if spec["is_tree"]:
+                target = spec["folder"]
                 if (target.exists() or target.is_symlink()) and not (target.is_dir() and (target / TREE_MARK).is_file()):
                     raise ApiError(
                         409,
@@ -704,7 +705,6 @@ class ProgramManager:
                         program=pid,
                     )
             else:
-                spec = _program_spec(pid, folder=tools_folder)
                 if not may_replace(spec["folder"] / spec["executable"]):
                     raise ApiError(409, "occupied", f"There is a {spec['executable']} in {tools_folder} that pdfmd did not put there. Choose another folder.", program=pid)
 

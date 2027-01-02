@@ -86,10 +86,11 @@ def size_label(program_id: str) -> str:
     row = by_id(program_id)
     if row is None:
         return "varies by platform"
-    if program_id == "git":
-        span = download_mb_range("git")
+    if program_id in ("git", "qpdf"):
+        span = download_mb_range(program_id)
+        fallback = "about 40 MB" if program_id == "git" else "about 15 MB"
         win_part = (f"{span[0]} to {span[1]} MB" if span and span[0] != span[1]
-                    else f"about {span[0]} MB" if span else "about 40 MB")
+                    else f"about {span[0]} MB" if span else fallback)
         return f"{win_part} download (Windows); system on macOS/Linux"
     if program_id == "dot":
         span = download_mb_range("dot") or (2, 2)

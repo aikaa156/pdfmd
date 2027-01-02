@@ -309,7 +309,11 @@ def _portable_install_data(pdfmd_mod):
         if len(parts) != 5:
             continue
         kind, size, source, target, removal = parts
-        if kind in pdf_tools.PACKAGES:
+        if kind == "qpdf":
+            source = "macOS: brew install qpdf; Windows: qpdf/qpdf GitHub release (programs.json); Linux: the system's package manager"
+            target = "macOS/Linux: system installer chooses; Windows: <data>/tools/qpdf"
+            removal = "remove with the system's own tools; on Windows pdfmd's folder"
+        elif kind in pdf_tools.PACKAGES:
             formula, winget_name = pdf_tools.PACKAGES[kind]
             if winget_name is None:
                 source = f"macOS: brew install {formula}; Windows: GitHub release ({pdf_tools.GHOSTSCRIPT})"

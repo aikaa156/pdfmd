@@ -317,10 +317,20 @@
       "needs": [],
       "licence": "Apache-2.0",
       "start": "no",
+      "windows": {"way": "download"},
       "sizes": {
         "mac": {"download": null, "disk": null},
-        "windows": {"download": null, "disk": null},
+        "windows": {"download": 19696950, "disk": 81895353},
         "linux": {"download": null, "disk": null}
+      },
+      "pin": {
+        "repository": "qpdf/qpdf",
+        "tag": "v12.4.4",
+        "version": "12.4.4",
+        "assets": {
+          "windows/x86_64": {"file": "qpdf-12.4.4-mingw64.zip", "sha256": "d169daa7986b9da34e336e6f8be10b873f65ae39cf280658f16e168230c00f7f", "size": 14318301},
+          "windows/aarch64": {"file": "qpdf-12.4.4-msvc-arm64.zip", "sha256": "8352ba7b6769ffdeadb8750b32d7e4a40003a92f4d88df995a4d8aaf92937ca0", "size": 19696950}
+        }
       }
     },
     {

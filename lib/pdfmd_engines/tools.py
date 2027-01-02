@@ -608,8 +608,9 @@ def bundled_pandoc_directory() -> Path | None:
 def managed_tool_directories() -> list[Path]:
     tool_roots = search("tools", tools_directory())
     git_dirs = tuple(folder / "git" / "cmd" for folder in tool_roots)
+    qpdf_dirs = tuple(folder / "qpdf" / "bin" for folder in tool_roots)
     folders = (destination("pandoc"), destination("typst"), destination("diagram"),
-               *tool_roots, *git_dirs, bundled_pandoc_directory())
+               *tool_roots, *git_dirs, *qpdf_dirs, bundled_pandoc_directory())
     return [folder for folder in dict.fromkeys(folders) if folder is not None and folder.is_dir()]
 
 

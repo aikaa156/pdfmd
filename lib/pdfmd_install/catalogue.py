@@ -136,6 +136,11 @@ def table(request: str = "") -> str:
         argv = pdf_tools.command(kind)
         removal = "Windows installed apps" if argv[0] == pdf_tools.WINDOWS_COMMAND else f"remove with {argv[0]}"
         rows[kind] = (pdf_tools.preview(argv), pdf_tools.TARGET, removal)
+    qpdf_download = programs.way_for(programs.by_id("qpdf") or {"way": "system"}) == "download"
+    if qpdf_download:
+        qpdf_repo = _repo("qpdf", "qpdf/qpdf")
+        rows["qpdf"] = (f"download: {qpdf_repo} GitHub release", str(core.tools_directory() / "qpdf"),
+                        "delete qpdf folder in tools folder")
     for alias, original in (("core", "full"), ("core:typst", "full"), ("cortex", "core:tex"), ("diagram:all", "diagram")):
         rows[alias] = rows[original]
     lines = ["Optional pieces (bare group names list choices; nothing is fetched by this table):", "",
@@ -161,7 +166,7 @@ def table(request: str = "") -> str:
         lines.append(f"{kind} | {size} | {source} | {target} | {removal}")
     lines += ["", "Install: pdfmd --install KIND. Use the Python running pdfmd for pip removal (python -m pip).",
               "Downloaded tools have no general --uninstall; delete only the named tool or folder. Shared node can stay."]
-    if request in pdf_tools.PACKAGES:
+    if request in pdf_tools.PACKAGES and not (request == "qpdf" and qpdf_download):
         program = pdf_tools.command(request)[0]
         if program != pdf_tools.WINDOWS_COMMAND and not core.which(program):
             lines.append(f"Requires {program} on PATH. You can also install the tool with your system package manager.")

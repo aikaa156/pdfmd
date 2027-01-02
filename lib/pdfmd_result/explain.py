@@ -419,7 +419,7 @@ def catalogue():
     add("indent-invalid",
         "The indent value is neither a recognised switch nor a length.",
         "Use indent=false, indent=true or a length such as indent=2em.")
-    add("install-d2-checksum install-git-checksum install-pandoc-checksum install-typst-checksum node-checksum",
+    add("install-d2-checksum install-git-checksum install-pandoc-checksum install-qpdf-checksum install-typst-checksum node-checksum",
         "The downloaded program matched the SHA-256 checksum listed for its release.",
         "No action is needed; the checksum was verified before unpacking.")
     add("git-install-confirm",

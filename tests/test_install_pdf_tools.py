@@ -157,7 +157,7 @@ class PdfTools(unittest.TestCase):
     def test_system_install_requires_confirmation_and_matches_preview(self):
         for platform, manager in (("darwin", "brew"), ("win32", "winget")):
             for kind in ("qpdf", "mutool", "mupdf", "poppler", "ghostscript"):
-                if platform == "win32" and kind == "ghostscript":
+                if platform == "win32" and kind in ("ghostscript", "qpdf"):
                     continue
                 with self.subTest(platform=platform, kind=kind), mock.patch.object(sys, "platform", platform):
                     self.assertEqual(pdfmd.install_kind(kind), kind)

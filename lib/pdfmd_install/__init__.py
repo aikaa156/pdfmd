@@ -750,6 +750,37 @@ def git_asset_pattern(system: str | None = None, machine: str | None = None) -> 
     return None
 
 
+QPDF_REPOSITORY = "qpdf/qpdf"
+
+
+def qpdf_install_hint() -> str:
+    if sys.platform == "darwin":
+        return "brew install qpdf"
+    if sys.platform == "win32":
+        return "https://github.com/qpdf/qpdf/releases"
+    if core.which("apt-get") or core.which("apt"):
+        return "sudo apt install qpdf"
+    if core.which("dnf"):
+        return "sudo dnf install qpdf"
+    if core.which("pacman"):
+        return "sudo pacman -S qpdf"
+    return "install qpdf with your system package manager"
+
+
+def qpdf_asset_pattern(system: str | None = None, machine: str | None = None) -> str | None:
+    """Portable qpdf ZIP archive regex for Windows (mingw64 / msvc-arm64), None elsewhere."""
+    system = (system or platform.system()).lower()
+    machine = (machine or platform.machine()).lower()
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
+    if system != "windows":
+        return None
+    if machine == "x86_64":
+        return r"qpdf-\d+(?:\.\d+)+-mingw64\.zip"
+    if machine == "aarch64":
+        return r"qpdf-\d+(?:\.\d+)+-msvc-arm64\.zip"
+    return None
+
+
 TYPST_REPOSITORY = "typst/typst"
 TYPST_TARGETS = {
     ("linux", "x86_64"): "x86_64-unknown-linux-musl", ("linux", "aarch64"): "aarch64-unknown-linux-musl",
@@ -1263,7 +1294,8 @@ def _replace_tree(staged: Path, target: Path) -> Path:
 
 
 def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
-                 max_files: int | None = None, stage_only: bool = False, stop=None) -> Path:
+                 max_files: int | None = None, stage_only: bool = False, stop=None,
+                 strip_top: bool = False) -> Path:
     """Safely unpack a multi-file program archive (.zip / .tar.*) into a staged folder beside ``target`` (inside ``program_folder(target)``).
     Checks total size, file count, links and every member name BEFORE creating the staging folder or writing any file."""
     limit_bytes = install_tree_max_bytes() if max_bytes is None else max_bytes
@@ -1341,6 +1373,19 @@ def extract_tree(archive: Path, target: Path, *, max_bytes: int | None = None,
             raise
         except tar_errors as error:
             raise ProgramInstallError("broken", f"damaged tar archive {archive.name}: {error}", cause=error) from None
+
+    if strip_top:
+        plan = zip_plan if is_zip else tar_plan
+        roots = {rel.parts[0] for _, rel, _ in plan if rel is not None and rel.parts}
+        if len(roots) == 1:
+            trimmed = [
+                (item, PurePosixPath(*rel.parts[1:]) if rel is not None and len(rel.parts) > 1 else None, is_dir)
+                for item, rel, is_dir in plan
+            ]
+            if is_zip:
+                zip_plan = trimmed
+            else:
+                tar_plan = trimmed
 
     # Pass 2: stage beside target, extract with cumulative byte cap.
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1589,6 +1634,21 @@ def _program_spec(program_id: str, folder: Path | None = None) -> dict:
             "folder": base / "git",
             "pin_key": "git",
             "is_tree": True,
+            "strip_top": False,
+            "inside": "",
+        }
+    if program_id == "qpdf":
+        base = Path(folder) if folder is not None else core.tools_directory()
+        return {
+            "program": "qpdf",
+            "repository": QPDF_REPOSITORY,
+            "pattern": qpdf_asset_pattern(),
+            "exact": False,
+            "executable": "bin/qpdf.exe",
+            "folder": base / "qpdf",
+            "pin_key": "qpdf",
+            "is_tree": True,
+            "strip_top": True,
             "inside": "",
         }
     raise ProgramInstallError("broken", f"pdfmd cannot fetch {program_id!r} as a checked download")
@@ -1700,7 +1760,8 @@ def fetch_program(
                         on_event("verified", {"sha256": sha256, "checksum_source": checksum_source})
                         on_event("stage", {"stage": "unpacking"})
                     if is_tree:
-                        staged = extract_tree(archive, target_folder, stage_only=True, stop=stop)
+                        staged = extract_tree(archive, target_folder, stage_only=True, stop=stop,
+                                              strip_top=bool(spec.get("strip_top")))
                     else:
                         staged = extract_executable(archive, spec["executable"], target_folder,
                                                     inside=spec["inside"], stage_only=True, stop=stop)
@@ -1883,6 +1944,21 @@ def install_git(assume_yes: bool = False, *, interactive: bool | None = None,
         "git", "Git", GIT_REPOSITORY, git_install_hint(),
         size=core.INSTALL_SIZES["git"],
         on_verified=lambda s, src: emit("note", "install-git-checksum",
+                                        f"NOTE  SHA-256 verified ({s[:12]}..., as listed by {src} for this release)"),
+        fetch=fetch, release=release, progress=progress,
+    )
+
+
+def install_qpdf(assume_yes: bool = False, *, fetch=None, release: dict | None = None, progress=None) -> bool:
+    """`pdfmd --install qpdf`: checked portable ZIP on Windows, system package manager elsewhere."""
+    if sys.platform != "win32":
+        from . import pdf_tools
+
+        return pdf_tools.install("qpdf", assume_yes)
+    return _install_fetched_program(
+        "qpdf", "qpdf", QPDF_REPOSITORY, qpdf_install_hint(),
+        size=core.INSTALL_SIZES["qpdf"],
+        on_verified=lambda s, src: emit("note", "install-qpdf-checksum",
                                         f"NOTE  SHA-256 verified ({s[:12]}..., as listed by {src} for this release)"),
         fetch=fetch, release=release, progress=progress,
     )
@@ -2832,6 +2908,11 @@ def install_extra(kind: str, assume_yes: bool = False) -> bool:
         print(table())
         return True
     from . import pdf_tools
+    if kind == "qpdf" and sys.platform == "win32":
+        from .destinations import prepare
+        if not prepare(kind):
+            return False
+        return install_qpdf(assume_yes=assume_yes)
     if kind in pdf_tools.PACKAGES:
         return pdf_tools.install(kind, assume_yes)
     from .destinations import prepare

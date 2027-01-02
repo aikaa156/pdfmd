@@ -87,6 +87,7 @@ def collect_pins(fetch_release=fetch_github_release) -> dict[str, dict]:
         ("git", pdfmd_install.GIT_REPOSITORY, pdfmd_install.git_asset_pattern, False),
         ("typst", pdfmd_install.TYPST_REPOSITORY, pdfmd_install.typst_asset_name, True),
         ("tectonic", pdfmd_install.TECTONIC_REPOSITORY, pdfmd_install.tectonic_asset_pattern, False),
+        ("qpdf", pdfmd_install.QPDF_REPOSITORY, pdfmd_install.qpdf_asset_pattern, False),
     )
     collected: dict[str, dict] = {}
     for key, repository, matcher, exact in specs:
@@ -144,7 +145,7 @@ def disk_bytes(program: str, archive) -> int:
     """What pdfmd keeps of this ZIP archive: the whole folder of git, the one executable of every other program."""
     with zipfile.ZipFile(archive) as bundle:
         files = [info for info in bundle.infolist() if not info.is_dir()]
-    kept = files if program == "git" else [i for i in files if i.filename.rsplit("/", 1)[-1] in (program, program + ".exe")]
+    kept = files if program in ("git", "qpdf") else [i for i in files if i.filename.rsplit("/", 1)[-1] in (program, program + ".exe")]
     if not kept:
         raise RuntimeError(f"no {program} in the archive")
     return sum(info.file_size for info in kept)

@@ -22,8 +22,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 - Names have hyphens and no spaces; words in English first; no colour, word or number stands in the code; nothing costs money; nothing new needs `pdfmd_inkmd`.
 
 ## 3. Where the design does not fit the code yet
-- **Fetching qpdf inside the installed Windows app.** The design fetches the package pikepdf. `--install pikepdf` runs pip, and the Python that the installer brings has no pip. It needs a download of its own: pinned wheels with
-  their SHA-256 for that Python, as Pandoc and Typst have. `programs.json` lists the program qpdf, not the package.
+- **Fetching qpdf inside the installed Windows app** is built (3.36.184): `qpdf` now carries pinned Windows portable ZIPs (`qpdf/qpdf`, SHA-256 checked, no `pip` or `winget`) in `programs.json`, fetched into `TOOLS/qpdf/bin/` through `fetch_program("qpdf")`, `--install qpdf` and `POST /api/programs`. `managed_tool_directories()` adds `TOOLS/qpdf/bin` to `PATH`.
 - **Page numbers on a PDF** can use `lib/pdfmd_pdffont/` (decoupled from `pdfmd_inkmd` in 3.36.182; `colophon.md`, "Standalone PDF reader").
 - **Beside the original** needs the file's place, and the page never gets one. The app has to keep it with the file's id and do the writing. The server gets no address that takes a path.
 - **The page of a Word file** cannot use `/api/build` as it is: builds run one at a time, and each result takes one of the kept places (`serve-results`). It needs a lane and a store of its own.

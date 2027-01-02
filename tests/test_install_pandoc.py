@@ -674,7 +674,7 @@ class PandocInstallAndChecks(unittest.TestCase):
         from pdfmd_install import programs
 
         pinned = {row["id"]: row["pin"] for row in programs.load() if "pin" in row}
-        self.assertEqual(set(pinned), {"pandoc", "git", "typst", "tectonic"})
+        self.assertEqual(set(pinned), {"pandoc", "git", "typst", "tectonic", "qpdf"})
         for program in ("pandoc", "typst", "tectonic"):
             entry = pinned[program]
             for platform_key in entry["assets"]:
@@ -792,6 +792,12 @@ class PandocInstallAndChecks(unittest.TestCase):
                  "browser_download_url": f"https://example.invalid/tectonic-{t}",
                  "digest": "sha256:" + "33" * 32, "size": 18_000_000}
                 for (s, _m), t in pdfmd_install.TECTONIC_TARGETS.items()
+            ]},
+            "qpdf/qpdf": {"tag_name": "v12.4.4", "assets": [
+                {"name": "qpdf-12.4.4-mingw64.zip", "browser_download_url": "https://example.invalid/q64",
+                 "digest": "sha256:" + "66" * 32, "size": 14_318_301},
+                {"name": "qpdf-12.4.4-msvc-arm64.zip", "browser_download_url": "https://example.invalid/qarm",
+                 "digest": "sha256:" + "77" * 32, "size": 19_696_950},
             ]},
         }
         current_doc = json.loads(programs.PROGRAMS_FILE.read_text(encoding="utf-8"))

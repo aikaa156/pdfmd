@@ -1,5 +1,32 @@
 # Changelog — pdfmd.py
 
+## v3.36.184 — 2027-01-02
+
+Pre-edit state: commit `958222e4`.
+
+Pinned Windows portable ZIP download for `qpdf` (`programs.json`, `fetch_program`,
+`POST /api/programs`, and `--install qpdf` on Windows).
+
+- `lib/pdfmd_install/programs.json`, `lib/pdfmd_install/programs.py`,
+  `scripts/pin_programs.py`: added `"windows": {"way": "download"}`, measured download/disk
+  sizes and pinned SHA-256 releases (`qpdf/qpdf` `v12.4.4`, `mingw64.zip` and
+  `msvc-arm64.zip`) for `qpdf`, leaving macOS and Linux on their system package managers.
+- `lib/pdfmd_install/__init__.py`, `catalogue.py`, `destinations.py`: added
+  `QPDF_REPOSITORY`, `qpdf_asset_pattern()`, `strip_top` support in `extract_tree()`,
+  `_program_spec("qpdf")` (unpacking into `TOOLS/qpdf/bin/qpdf.exe`), and `install_qpdf()`
+  so `--install qpdf` on Windows fetches the checked portable ZIP without `pip` or
+  `winget`.
+- `lib/pdfmd_engines/tools.py`: added `TOOLS/qpdf/bin` to `managed_tool_directories()`.
+- `lib/pdfmd_serve/programs.py`: exposed `qpdf` as `fetchable` on Windows in
+  `/api/programs` and generalised the tree-folder occupied check to any `spec["is_tree"]`
+  program, unblocking Colophon's six `qpdf`-backed PDF tools on Windows.
+- Updated `lib/pdfmd_result/explain.py`, `scripts/gen_reference.py`,
+  `docs/generated/install.md`, `docs/generated/diagnostics.md`,
+  `docs/design/colophon-one-app.md`, `TODO.md` and tests (`test_programs`,
+  `test_serve_programs`, `test_install_pdf_tools`, `test_install_dirs`,
+  `test_install_pandoc`). Verified all eight test modules locally on macOS (plus
+  `PATH=/usr/bin:/bin`). Not verified on real Windows.
+
 ## v3.36.183 — 2027-01-02
 
 Pre-edit state: commit `82826569`.

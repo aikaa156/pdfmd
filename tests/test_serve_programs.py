@@ -343,6 +343,7 @@ class ServeProgramsRoutesTests(unittest.TestCase):
         self.assertIn("download", by_id["pandoc"]["size"])
         self.assertIn("disk", by_id["pandoc"]["size"])
         self.assertEqual(by_id["git"]["fetchable"], sys.platform == "win32")
+        self.assertEqual(by_id["qpdf"]["fetchable"], sys.platform == "win32")
         self.assertFalse(by_id["tesseract"]["fetchable"])
         self.assertEqual(data["queue"], [])
 

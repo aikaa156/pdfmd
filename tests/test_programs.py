@@ -135,8 +135,8 @@ class ProgramsCatalogueTests(unittest.TestCase):
         from pdfmd_install import programs
 
         pinned_rows = {row["id"]: row for row in programs.load() if "pin" in row}
-        self.assertEqual(set(pinned_rows), {"pandoc", "git", "typst", "tectonic"})
-        expected_min_assets = {"pandoc": 6, "git": 2, "typst": 6, "tectonic": 5}
+        self.assertEqual(set(pinned_rows), {"pandoc", "git", "typst", "tectonic", "qpdf"})
+        expected_min_assets = {"pandoc": 6, "git": 2, "typst": 6, "tectonic": 5, "qpdf": 2}
         for program_id, row in pinned_rows.items():
             pin = row["pin"]
             self.assertTrue(pin.get("tag"), f"{program_id}: missing tag")
@@ -216,6 +216,12 @@ class ProgramsCatalogueTests(unittest.TestCase):
                  "digest": "sha256:" + "33" * 32, "size": 18_000_000}
                 for (s, _m), t in pdfmd_install.TECTONIC_TARGETS.items()
             ]},
+            "qpdf/qpdf": {"tag_name": "v12.4.4", "assets": [
+                {"name": "qpdf-12.4.4-mingw64.zip", "browser_download_url": "https://example.invalid/q64",
+                 "digest": "sha256:" + "66" * 32, "size": 14_318_301},
+                {"name": "qpdf-12.4.4-msvc-arm64.zip", "browser_download_url": "https://example.invalid/qarm",
+                 "digest": "sha256:" + "77" * 32, "size": 19_696_950},
+            ]},
         }
         original_doc = json.loads(programs.PROGRAMS_FILE.read_text(encoding="utf-8"))
         latest = pin_mod.collect_pins(fetch_release=lambda repo: fake_releases[repo])
@@ -265,6 +271,33 @@ class MinGitAndExtractTreeTests(unittest.TestCase):
                          ["MinGit-2.52.0-arm64.zip", "MinGit-2.52.0.2-arm64.zip"])
         self.assertIsNone(pdfmd_install.git_asset_pattern("Darwin", "arm64"))
         self.assertIsNone(pdfmd_install.git_asset_pattern("Linux", "x86_64"))
+
+    def test_qpdf_asset_pattern_and_strip_top_tree_extraction(self):
+        assets = [
+            "qpdf-12.4.4-mingw64.zip",
+            "qpdf-12.4.4-mingw32.zip",
+            "qpdf-12.4.4-msvc64.zip",
+            "qpdf-12.4.4-msvc-arm64.zip",
+            "qpdf-12.4.4-mingw64.exe",
+        ]
+        p64 = pdfmd_install.qpdf_asset_pattern("Windows", "AMD64")
+        parm = pdfmd_install.qpdf_asset_pattern("Windows", "ARM64")
+        self.assertEqual([a for a in assets if re.fullmatch(p64, a)], ["qpdf-12.4.4-mingw64.zip"])
+        self.assertEqual([a for a in assets if re.fullmatch(parm, a)], ["qpdf-12.4.4-msvc-arm64.zip"])
+        self.assertIsNone(pdfmd_install.qpdf_asset_pattern("Darwin", "arm64"))
+        self.assertIsNone(pdfmd_install.qpdf_asset_pattern("Linux", "x86_64"))
+
+        archive = self.root / "qpdf-12.4.4-mingw64.zip"
+        archive.write_bytes(_zip_bytes({
+            "qpdf-12.4.4-mingw64/bin/qpdf.exe": b"exe-bytes",
+            "qpdf-12.4.4-mingw64/bin/qpdf30.dll": b"dll-bytes",
+        }))
+        target = self.root / "tools" / "qpdf"
+        out = pdfmd_install.extract_tree(archive, target, strip_top=True)
+        self.assertEqual(out, target)
+        self.assertEqual((target / "bin" / "qpdf.exe").read_bytes(), b"exe-bytes")
+        self.assertEqual((target / "bin" / "qpdf30.dll").read_bytes(), b"dll-bytes")
+        self.assertTrue((target / pdfmd_install.TREE_MARK).is_file())
 
     def test_extract_tree_rejects_bad_names_links_case_collisions_and_limits_before_writing(self):
         bad_archives = {
