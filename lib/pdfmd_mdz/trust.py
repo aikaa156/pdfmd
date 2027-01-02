@@ -111,8 +111,9 @@ def inspect_code(found: Archive, manifest: Manifest, entry: str, *, everything: 
             else:
                 continue
             items.append(code_item(kind, name, b"".join(contents(archive, found.files[name], name))))
+        seen = {item.path for item in items}
         for name in sorted(files):
-            if name.casefold().endswith(latex.LOOKED_INTO) and (not is_sidecar(name) or name.startswith((*BESIDE, "pdfmd/above/"))):
+            if name not in seen and name.casefold().endswith(latex.LOOKED_INTO) and (not is_sidecar(name) or name.startswith((*BESIDE, "pdfmd/above/"))):
                 items += latex_item(name, b"".join(contents(archive, found.files[name], name)))
     return items
 

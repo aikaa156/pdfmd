@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.178 — 2027-01-02
+
+Pre-edit state: commit `b5ff67b5`.
+
+- **Avoid listing a named code file twice in `.mdz` trust inspection
+  (`lib/pdfmd_mdz/trust.py`)**: `inspect_code()` first collected executable code files
+  (`quarto`, `auto-run`, `lua`) and then scanned all files matching `latex.LOOKED_INTO`
+  (which includes `.txt`) without skipping files already collected. A `.txt` file named as
+  a Lua filter whose contents included backslashes (such as a Windows path
+  `C:\Users\...\RAN`, which failed
+  `test_mdz_trust.SideRoutesTests.test_code_packed_beside_the_project_is_held_and_asked_about`
+  on Windows CI) was therefore listed twice, once as `lua` and once as `latex`. The second
+  pass now skips paths already collected as executable code. Regression test added in
+  `tests/test_mdz_trust.py`. Verified with `tests.test_mdz_trust.SideRoutesTests` and
+  `tests.test_mdz_hold.Question` (with Pandoc and under `PATH=/usr/bin:/bin`).
+
 ## v3.36.177 — 2027-01-02
 
 Pre-edit state: commit `4a3c4da0`.

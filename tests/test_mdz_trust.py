@@ -664,6 +664,15 @@ class SideRoutesTests(TrustBase):
                 found, parsed = self.open_archive(archive)
                 self.assertEqual([item.path for item in trust.inspect_code(found, parsed, "report.md")], [f"pdfmd/{place}/{name}"])
 
+    def test_a_named_lua_filter_with_backslashes_is_listed_once(self):
+        """A `.txt` file named as a Lua filter (e.g. holding a Windows path) is already code and is not listed a second time as LaTeX."""
+        ours = {"spec": {"version": "1.2.2"}, "entryPoint": "report.md", "pdfmd": {"layout": 1, "main": "report.md"}}
+        archive = self.pack({"manifest.json": ours, "pdfmd/used/evil.txt": "local p = [[C:\\Users\\example\\RAN]]\nreturn {}\n",
+                             "report.md": "---\npdfmd-options:\n  lua-filter: [../../../../used/evil.txt]\n---\n# Hi\n"})
+        found, parsed = self.open_archive(archive)
+        items = trust.inspect_code(found, parsed, "report.md")
+        self.assertEqual([(item.kind, item.path) for item in items], [("lua", "pdfmd/used/evil.txt")])
+
 
 class TheseBytesOnlyTests(TrustBase):
     """What was allowed is what was shown: code that nobody was asked about is held, also when the rest may run."""
