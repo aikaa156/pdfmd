@@ -111,7 +111,7 @@
     { key: "focusHint", kind: "flag", default: "1", tab: "Editor", help: "1 = entering focus mode shows a short notice that Esc leaves it (0 = no notice)" },
     { key: "focusLeaveButton", kind: "flag", default: "0", tab: "Editor", help: "1 = focus mode shows a small Leave button in the bottom-right corner (0 = nothing is drawn over the text; Esc leaves)" },
     { key: "pictureFolder", kind: "text", default: "images", tab: "Editor", help: "the folder beside the document that a picture from elsewhere is copied into" },
-    { key: "pictureName", kind: "text", default: "{document}-{number}", tab: "Editor", help: "the name of such a copy: {document}, {name} (the picture's own) and {number}" },
+    { key: "pictureName", kind: "text", default: "{document}-{number}", tab: "Editor", help: "the name of a copy: {document}, {name} and {number}. Paste also accepts {time} and uses picture for {name}" },
     { key: "tableFolder", kind: "text", default: "tables", tab: "Editor", help: "the folder beside the document that a table's file from elsewhere is copied into" },
     { key: "tableName", kind: "text", default: "{name}", tab: "Editor", help: "the name of such a copy: {document}, {name} (the file's own) and {number}" },
     { key: "tableGridColumns", kind: "number", default: "10", tab: "Editor", help: "how many boxes Insert Table shows side by side; the table can have more" },
@@ -391,6 +391,12 @@
     },
     resultZip: id => "/api/result?zip=1&id=" + encodeURIComponent(id),      // the result with its pictures or pages, for a link that downloads
     // Files from outside the project: a File of the browser goes to the server as its bytes. With `id` it is a picture for that Markdown file.
+    pastePicture: async (file, options) => {
+      const response = await fetch("/api/paste-picture?" + new URLSearchParams(options), { method: "POST", credentials: "same-origin", body: file });
+      const answer = await response.json();
+      if (!response.ok) throw new Error(answer.error || response.statusText);
+      return answer;
+    },
     takeOutside: async (file, name = file.name, id = "", copy = false) => {
       const query = new URLSearchParams(copy ? { name, copy: "1" } : id ? { name, id } : { name });
       const response = await fetch("/api/outside?" + query, { method: "POST", credentials: "same-origin", body: file });

@@ -212,6 +212,12 @@ if(process.argv.includes('--drops')){
 }
 await page.goto(u.href);
 await page.locator('#tabs .tab.on').waitFor();
+if(process.argv.includes('--paste')){
+  await require('./paste-picture-browser.cjs')(page,project);
+  assert.deepEqual(errors,[]);
+  console.log('Picture paste passed');
+  return;
+}
 if(process.argv.includes('--trays')){
   await page.evaluate(()=>window.appCommand('file.convert'));
   const tab=page.locator('.convertTab');

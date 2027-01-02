@@ -1,0 +1,86 @@
+"""Pasting a picture beside a Markdown text in Studio."""
+import json
+from types import SimpleNamespace
+from urllib.parse import urlencode
+
+from test_outside import Core, Folder, PNG, command
+
+
+class Paste(Folder):
+    def setUp(self):
+        super().setUp()
+        self.root = self.top / "project"
+        (self.root / "Chapter").mkdir(parents=True)
+        self.note = self.root / "Chapter/notes.md"
+        self.note.write_text("hello", encoding="utf-8")
+        self.core = Core(self.root, build_command=command)
+        self.addCleanup(self.core.close)
+
+    def paste(self, data=PNG, status=201, **options):
+        query = urlencode({"path": "Chapter/notes.md", **options})
+        code, result = self.core.handle("POST", "/api/paste-picture?" + query, data)
+        self.assertEqual(code, status, result)
+        return result
+
+    def test_a_new_file_each_time(self):
+        first = self.paste()
+        self.assertEqual(first["text"], "![](images/notes-1.png)")
+        self.assertEqual(first["path"], "Chapter/images/notes-1.png")
+        (self.root / first["path"]).write_bytes(b"changed")
+        self.assertEqual(self.paste()["text"], "![](images/notes-2.png)")
+        self.assertEqual((self.root / first["path"]).read_bytes(), b"changed")
+        self.assertEqual((self.root / "Chapter/images/notes-2.png").read_bytes(), PNG)
+
+    def test_paste_uses_the_same_names_as_insert_image(self):
+        folder = self.note.parent / "images"
+        folder.mkdir()
+        (folder / "NOTES-1.jpg").write_bytes(b"keep")
+        self.assertEqual(self.paste()["text"], "![](images/notes-2.png)")
+        self.assertEqual(self.paste(pattern="{name}")["text"], "![](images/picture.png)")
+
+    def test_included_text_links_from_the_document(self):
+        self.core.document_of = lambda note: self.root / "book.md"
+        result = self.paste()
+        self.assertEqual(result["path"], "images/notes-1.png")
+        self.assertEqual(result["text"], "![](images/notes-1.png)")
+
+    def test_settings_and_escaped_links(self):
+        result = self.paste(folder="My pics", pattern="({number}) {document}")
+        self.assertEqual(result["text"], "![](My%20pics/%281%29%20notes.png)")
+        self.assertEqual((self.root / "Chapter/My pics/(1) notes.png").read_bytes(), PNG)
+        self.assertRegex(self.paste(pattern="{time}")["text"], r"images/[0-9]{14}\.png")
+
+    def test_bad_data_or_path_creates_nothing(self):
+        self.paste(b"not a picture", 400)
+        self.paste(path="Chapter/missing.md", status=404)
+        for options in ({"folder": "../outside"}, {"folder": "/tmp"}, {"folder": "C:/other"},
+                        {"pattern": "../{number}"}, {"pattern": "x:stream"}, {"folder": ".git"}):
+            with self.subTest(options=options):
+                self.paste(status=400, **options)
+        self.assertEqual(list(self.note.parent.iterdir()), [self.note])
+
+    def test_vault_paths(self):
+        config = self.root / ".obsidian"
+        config.mkdir()
+        first = self.paste()
+        self.assertRegex(first["text"], r"^!\[\[Pasted image [0-9]{14}\.png\]\]$")
+        self.assertTrue((self.root / first["path"]).is_file())
+        for setting, expected in [("Assets", "Assets/"), ("./Media", "Chapter/Media/"), ("./", "Chapter/"), ("/", "")]:
+            (config / "app.json").write_text(json.dumps({"attachmentFolderPath": setting}), encoding="utf-8")
+            result = self.paste()
+            self.assertEqual(result["path"], expected + result["text"][3:-2])
+            self.assertTrue((self.root / result["path"]).is_file())
+
+    def test_vault_cannot_write_outside(self):
+        config = self.root / ".obsidian"
+        config.mkdir()
+        (config / "app.json").write_text('{"attachmentFolderPath":"../escape"}', encoding="utf-8")
+        self.paste(status=400)
+        self.assertFalse((self.top / "escape").exists())
+
+    def test_protected_archive(self):
+        self.core.archive = SimpleNamespace(protected=True, archive=self.root / "book.mdz")
+        try:
+            self.assertEqual(self.paste(status=403)["code"], "protected")
+        finally:
+            self.core.archive = None
