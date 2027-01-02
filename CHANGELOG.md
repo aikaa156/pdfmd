@@ -1,5 +1,21 @@
 # Changelog — pdfmd.py
 
+## v3.36.183 — 2027-01-02
+
+Pre-edit state: commit `82826569`.
+
+Matched `_Places._there()` in `lib/pdfmd_mdz/confine.py` to `own_files.lua`'s leading-space
+rule so `"// a remark"` is not flagged when a top-level `/a` folder exists (such as `D:\a`
+on GitHub's Windows runners).
+
+- `lib/pdfmd_mdz/confine.py`: `_Places._there()` now uses `re.match(r"/([^\s/]+)", _plain(path))`
+  instead of `.strip("/").split("/")[0].split()`, which stripped the space after `/` and
+  matched `"a"` against `self.roots` on Windows CI (`D:\a\pdfmd\pdfmd`).
+- `tests/test_mdz_own_files.py`: extended `test_which_names_are_from_elsewhere` with `"a"`
+  in `self.places.roots` to verify `"// a remark"` and `"/ a remark"` stay false while
+  `"/a/file.png"` stays true. Verified `tests.test_mdz_own_files.Rule` with and without
+  Pandoc (`PATH=/usr/bin:/bin`).
+
 ## v3.36.182 — 2027-01-02
 
 Pre-edit state: commit `743d796c`.

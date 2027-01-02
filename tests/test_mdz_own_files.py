@@ -263,8 +263,10 @@ class Rule(unittest.TestCase):
         self.assertFalse(self.places.outside(f"{self.folder.as_posix()}/a.png", True))
         for text in ("/r/askscience", "A / B", "1/2", "and/or", "// a remark", "see ../a for more"):
             self.assertFalse(self.places.outside(text), text)
-        with mock.patch("pdfmd_mdz.confine.os.name", "nt"):
+        with mock.patch("pdfmd_mdz.confine.os.name", "nt"), mock.patch.object(self.places, "roots", [*self.places.roots, "a"]):
             self.assertFalse(self.places.outside("// a remark"))
+            self.assertFalse(self.places.outside("/ a remark"))
+            self.assertTrue(self.places.outside("/a/file.png"))
             for share in ("//server/share/a.png", "\\\\server\\share\\a.png", "//?/C:/a.png"):
                 self.assertTrue(self.places.outside(share), share)
 

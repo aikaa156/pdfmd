@@ -165,8 +165,8 @@ class _Places:
         return False
 
     def _there(self, path: str) -> bool:
-        first = _plain(path).strip("/").split("/")[0].split()
-        return bool(first) and first[0].casefold() in self.roots
+        found = re.match(r"/([^\s/]+)", _plain(path))
+        return bool(found) and found.group(1).casefold() in self.roots
 
 
 def _forms(value: str):
