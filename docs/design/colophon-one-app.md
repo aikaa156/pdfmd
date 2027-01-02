@@ -107,7 +107,7 @@ The tray writer is in `pdfmd_trays`. The table is in Convert. The reader opens t
 
 ### PDF tools: the rest
 Partly built; 25 tools in all. Built on the table: split at chapters, fronts and backs, blank pages, labels, attachments, hidden details, watermark, letterhead, same size, margins. Not built: page numbers, and what needs qpdf.
-- Six need qpdf (as pikepdf): Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
+- Six whole-file actions use the qpdf executable (server built, table controls pending): Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
 - A password goes in the body of the request, never on a command line, into a log, the history or the settings. An author's lock against changes is respected.
 - Blacking out words is not offered until it really removes them.
 
