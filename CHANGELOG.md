@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.170 — 2027-01-02
+
+Pre-edit state: commit `6849e917`.
+
+**A missing LaTeX style may come with the template** (pull request 78, commit `113ccf1a`).
+
+pdfmd guessed a package name from every missing `.sty` file. The advice now gives an
+installation command only for a file whose package is known (`TEX_PACKAGES`). For other
+files it suggests checking the template download (the file may belong beside the template)
+or installing the TeX package that provides it.
+
+Tests: `tests/test_tex_cause.py` (18 tests with Pandoc, 18 with 2 skipped without Pandoc)
+passed on macOS, plus the contributor's Windows run (the unknown-style test failed before
+the change). Not verified: a live TeX package installation.
+
 ## v3.36.169c — 2027-01-01 — Colophon 0.7.59
 
 Pre-edit state: commit `dc433f46`.

@@ -266,7 +266,8 @@ def tex_failure_cause(text: str) -> tuple[str, str] | None:
         if fix is None:                                                  # a missing .sty: name the package that has it
             style = found.group(1)
             if style not in TEX_PACKAGES:
-                return f"the LaTeX file {style} is missing", "check the template download: the file may belong beside the template"
+                return (f"the LaTeX file {style} is missing",
+                        "check the template download (the file may belong beside the template) or install the TeX package that provides it")
             tl, distro = TEX_PACKAGES[style]
             fix = f"install it (tlmgr install {tl}" + (f"; Debian/Ubuntu: apt install {distro})" if distro else ")")
             return cause.format(style), fix

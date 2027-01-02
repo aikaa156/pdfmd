@@ -36,6 +36,7 @@ class Causes(unittest.TestCase):
         self.assertNotIn("package", cause)
         self.assertNotIn("tlmgr", fix)
         self.assertIn("beside the template", fix)
+        self.assertIn("TeX package that provides it", fix)
 
     def test_a_missing_luaotfload(self):
         text = "! Font \\TU/lmr/m/n/10=[lmroman10-regular]:+tlig; at 10pt not loadable: metric da\nta not found or bad."
