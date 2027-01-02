@@ -1,5 +1,26 @@
 # Changelog — pdfmd.py
 
+## v3.36.182 — 2027-01-02
+
+Pre-edit state: commit `743d796c`.
+
+Decoupled `lib/pdfmd_serve/reader_text.py` from `pdfmd_inkmd` via a standalone
+`lib/pdfmd_pdffont/` package.
+
+- Added `lib/pdfmd_pdffont/` (pure stdlib `TrueTypeFont`, `emit_embedded_font`,
+  `show_text_cid_hex`, `default_font_file`, with its own bundled `DejaVuSans.ttf` and
+  `DejaVuSans-LICENSE.txt`, no `core` reads and no `pdfmd_inkmd` imports), registered in
+  `pyproject.toml` (`packages`, `package-dir`, `package-data`, `license-files`) and
+  `scripts/build_zipapp.py` (`PACKAGES`).
+- Updated `lib/pdfmd_serve/reader_text.py` to import the font file and CIDFont Type0
+  writer from `pdfmd_pdffont`, unblocking PDF page numbers in `pdfmd_trays` and the 4.0
+  removal of `pdfmd_inkmd` from the wheel.
+- Updated `TODO.md`, `docs/design/colophon.md` and `docs/design/colophon-one-app.md`.
+- Added `tests/test_pdffont.py` and a no-`pdfmd_inkmd` guard in `tests/test_pdf_reader.py`.
+  Verified `test_pdffont`, `test_pdf_reader`, `test_packaging`, `test_split`,
+  `test_docs_consistency` and `test_diagnostic_ids` (plus `test_pdffont` and
+  `test_pdf_reader` without Pandoc under `PATH=/usr/bin:/bin`).
+
 ## v3.36.181 — 2027-01-02
 
 Pre-edit state: commit `29b149fd`.

@@ -1511,7 +1511,7 @@ Partly built (Windows and web in Colophon 0.6.1–0.6.9 / pdfmd 3.36.1–3.36.3;
 - **Open follow-ups:**
   - **One process for several tabs (later):** each open PDF still owns a hidden WPF window, a WebView2 instance and a `pdfmd --serve` process, about 100 MiB of private memory for each further tab. Sharing them needs its own permission, lifetime and failure for every document, and must keep unsaved marks, undo, detaching and the wall between files.
   - **Large-PDF Save As streaming:** avoid base64-encoding entire large PDFs twice across JSON and `ExecuteScriptAsync` (`marks.py` / `MainWindow.SaveAs.cs`).
-  - **Decouple `reader_text.py` from `pdfmd_inkmd`:** `reader_text.py` currently imports `DejaVuSans.ttf` and `cidfont` from `pdfmd_inkmd`, which leaves the wheel at 4.0 (`container.md`).
+  - **Decoupled `reader_text.py` from `pdfmd_inkmd` (3.36.182):** `lib/pdfmd_pdffont/` now supplies the standalone TrueType/CIDFont Type0 embedder and `DejaVuSans.ttf`, leaving `pdfmd_serve` independent of `pdfmd_inkmd` for 4.0 (`container.md`).
   - **Mac parity and full acceptance:** standalone PDF opening/tabs/Save As in `gui/mac/`, plus cross-viewer interoperability checks (Edge, Acrobat, Preview), mixed page sizes/rotation, dark mode, high-DPI, stylus/touch and native Kazakh label review.
 
 ### Print preview and output (Checkpoint 3)

@@ -24,7 +24,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 ## 3. Where the design does not fit the code yet
 - **Fetching qpdf inside the installed Windows app.** The design fetches the package pikepdf. `--install pikepdf` runs pip, and the Python that the installer brings has no pip. It needs a download of its own: pinned wheels with
   their SHA-256 for that Python, as Pandoc and Typst have. `programs.json` lists the program qpdf, not the package.
-- **Page numbers on a PDF** were to use the font of the reader's text notes. That font and its writer come from `pdfmd_inkmd`, which leaves at 4.0 (colophon.md, "Standalone PDF reader"). Uncouple that first.
+- **Page numbers on a PDF** can use `lib/pdfmd_pdffont/` (decoupled from `pdfmd_inkmd` in 3.36.182; `colophon.md`, "Standalone PDF reader").
 - **Beside the original** needs the file's place, and the page never gets one. The app has to keep it with the file's id and do the writing. The server gets no address that takes a path.
 - **The page of a Word file** cannot use `/api/build` as it is: builds run one at a time, and each result takes one of the kept places (`serve-results`). It needs a lane and a store of its own.
 - **Edit as Text** and `pdfmd --import` (colophon.md, "Opening a Word file as a project") are two things: the first makes one text beside the file, the second a folder with comments and settings. Both stay.

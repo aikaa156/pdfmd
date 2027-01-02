@@ -206,10 +206,12 @@ class Reader(unittest.TestCase):
         with self.assertRaises(ApiError) as empty:
             append_text(self.source, [])
         self.assertEqual(empty.exception.status, 400)
-        with mock.patch("pdfmd_serve.reader_text.font_file", side_effect=ImportError("no pdfmd_inkmd")):
+        with mock.patch("pdfmd_serve.reader_text.font_file", side_effect=ImportError("no pdfmd_pdffont")):
             with self.assertRaises(ApiError) as missing:
                 append_text(self.source, [box])
         self.assertEqual(missing.exception.status, 500)
+        source = (Path(__file__).resolve().parents[1] / "lib/pdfmd_serve/reader_text.py").read_text(encoding="utf-8")
+        self.assertNotIn("pdfmd_inkmd", source)
 
     def test_windows_reader_hardening_guards(self):
         root = Path(__file__).resolve().parents[1]

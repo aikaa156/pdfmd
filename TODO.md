@@ -217,7 +217,7 @@ is low priority.
 - [ ] Colophon: a sentence between two lines of dashes is not coloured as a header, in all three readers of the syntax table [colophon.md: Text between two lines of dashes that is no header]
 - [ ] Colophon for the Mac: a table put in inside bold goes below it, as in the page [colophon.md: A block put in inside bold, on the Mac]
 - [ ] Colophon: the text and the pane beside it can change sides [colophon.md: Studio window of panels]
-- [ ] Colophon standalone PDF reader: optimise process/WebView-per-tab memory usage on Windows, stream large-PDF Save As, decouple `reader_text.py` from `pdfmd_inkmd` before 4.0, add Mac parity and finish acceptance checks [colophon.md: Standalone PDF reader (Checkpoints 1 and 2)]
+- [ ] Colophon standalone PDF reader: optimise process/WebView-per-tab memory usage on Windows, stream large-PDF Save As, add Mac parity and finish acceptance checks [colophon.md: Standalone PDF reader (Checkpoints 1 and 2)]
 - [ ] Colophon's print window: a try on real printers, pages of mixed direction, the binding edge, saving ink, the Mac [colophon.md: Print preview and output (Checkpoint 3)]
 - [ ] `.mdz`: a whole project in one file, a superset of MDZip's (reading, v1.2.2 fixtures, step 2 CLI trust prompt/memory, step 3a writing, step 3b save-for-sharing and step 5 core save-back backend are built), opened and saved by Colophon [mdz.md: Reading MDZip files as they are; Saving back into the file; Opening a foreign file safely; Order of the work]
 - [ ] Colophon as a superset of the MDZip project: what its programs can do and Colophon cannot, in the order the author picks [mdz.md: What MDZip's programs can do and Colophon cannot]

@@ -14,8 +14,8 @@ MAX_TEXT_BOXES = 500
 
 
 def font_file():
-    import pdfmd_inkmd
-    return Path(pdfmd_inkmd.__file__).parent / "assets/fonts/DejaVuSans.ttf"
+    from pdfmd_pdffont import default_font_file
+    return default_font_file()
 
 
 def existing_program(reader, data, program):
@@ -36,9 +36,8 @@ def existing_program(reader, data, program):
 
 
 def note_font(writer, boxes, data):
-    """Adapt the inkmd font writer's five PDF objects to this incremental revision."""
-    from pdfmd_inkmd.cidfont import emit_embedded_font
-    from pdfmd_inkmd.truetype import TrueTypeFont
+    """Adapt the standalone TrueType font writer's five PDF objects to this incremental revision."""
+    from pdfmd_pdffont import TrueTypeFont, emit_embedded_font
     from pypdf.generic import read_object, IndirectObject
 
     class Objects:
@@ -116,7 +115,7 @@ def append_text(data: bytes, boxes: list, *, max_boxes: int = MAX_TEXT_BOXES) ->
         if not isinstance(boxes, list) or not boxes or (max_boxes > 0 and len(boxes) > max_boxes):
             raise ValueError("invalid textBoxes list")
         writer = PdfWriter(BytesIO(data), incremental=True)
-        from pdfmd_inkmd.cidfont import show_text_cid_hex
+        from pdfmd_pdffont import show_text_cid_hex
         font_data, reference = note_font(writer, boxes, data)
         for box in boxes:
             page = box["page"]
