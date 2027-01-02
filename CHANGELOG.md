@@ -1,5 +1,30 @@
 # Changelog — pdfmd.py
 
+## v3.36.174 — 2027-01-02 — Colophon 0.7.61
+
+Pre-edit state: commit `18115287`.
+
+**Live view offers to bring an outside picture into the project** (pull request 76, commits
+`5c451ca7`, `b5474f9a`).
+
+A local picture outside the project could disappear in the live view without explanation.
+For an outside Markdown picture, the live view (`gui/web/js/outside-picture.js`,
+`POST /api/paste-picture?copy=...`) now shows a placeholder with its caption, names its
+folder in a notice strip, and offers Copy It In. Choosing the matching picture in the system
+file picker sends only the picked bytes, never a document-supplied path for the server to
+read; the first bytes decide its type, a free name keeps existing files safe, and one Undo
+restores all updated occurrences while leaving the copy on disk. Repeated pictures with the
+same address update together; a reference-style picture gets a direct address so shared
+definitions (such as regular links) keep their target. Trailing Pandoc image attributes
+(`{width=...}`) are preserved when updating the link, and Windows `file:///C:/...` URLs
+display their drive folder without a leading slash.
+
+Tests: `tests/test_paste_pictures.py` (11 tests, with and without Pandoc),
+`tests/test_colophon_version.py` and Node checks of `outside-picture.js` (inline,
+angle-bracketed, reference, attributed `{width=50%}` and `file:///C:/...` cases) passed on
+macOS, plus the contributor's Windows server and headless Edge checks. Not verified by hand:
+native file pickers on macOS and Windows.
+
 ## v3.36.173 — 2027-01-02 — Colophon 0.7.60
 
 Pre-edit state: commit `788289ed`.

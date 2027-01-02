@@ -4,7 +4,12 @@ window.AppOutsidePicture = (() => {
   function local(src, path) {
     if (!src || /^(?:\/api\/|\/\/|https?:|data:|blob:)/i.test(src)) return null;
     let name;
-    try { name = decodeURIComponent(src.replace(/^file:\/\/\/?/i, "/")); } catch { return null; }
+    try {
+      const bare = src.replace(/^file:\/\/localhost(?=\/)/i, "file://")
+        .replace(/^file:\/\/\/(?=[a-z]:[\\/])/i, "")
+        .replace(/^file:\/\/\/?/i, "/");
+      name = decodeURIComponent(bare);
+    } catch { return null; }
     const parts = name.split(/[\\/]/), leaf = parts.pop();
     if (!/\.(png|gif|jpe?g|webp)$/i.test(leaf)) return null;
     let depth = path.split("/").length - 1;
@@ -23,7 +28,7 @@ window.AppOutsidePicture = (() => {
     const row = Number(pos[1]) - 1, line = lines[row];
     if (!line) return null;
     const chars = Array.from(line), prefix = chars.slice(0, Number(pos[2]) - 1).join("");
-    const span = chars.slice(Number(pos[2]) - 1, Number(pos[4]) - 1).join("");
+    const span = chars.slice(Number(pos[2]) - 1, Number(pos[4]) - 1).join("").replace(/\{[^{}]*\}\s*$/, "");
     if (!span.startsWith("![")) return null;
     // Keep shared definitions intact. An ordinary link may still use the original.
     const reference = /^!\[[^\[\]]*\](\[[^\[\]]*\])?$/.exec(span);
@@ -124,5 +129,5 @@ window.AppOutsidePicture = (() => {
       button.title = fill(words.choose, first);
     };
   }
-  return { start };
+  return { start, local, destination };
 })();
