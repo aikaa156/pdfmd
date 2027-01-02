@@ -6,7 +6,7 @@
   </picture>
 </h1>
 
-[![Test](https://github.com/aliperdehan/pdfmd/actions/workflows/test.yml/badge.svg)](https://github.com/aliperdehan/pdfmd/actions/workflows/test.yml) [![PyPI](https://img.shields.io/pypi/v/pdfmd-cli)](https://pypi.org/project/pdfmd-cli/)
+[![Test and publish](https://github.com/aliperdehan/pdfmd/actions/workflows/publish.yml/badge.svg)](https://github.com/aliperdehan/pdfmd/actions/workflows/publish.yml) [![PyPI](https://img.shields.io/pypi/v/pdfmd-cli)](https://pypi.org/project/pdfmd-cli/)
 
 **One command from Markdown to a good-looking PDF.** `pdfmd` wraps [Pandoc](https://pandoc.org) and supplies the
 defaults you would otherwise repeat on every build: Unicode-ready engines with fallback, clean margins and fonts, the
