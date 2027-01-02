@@ -53,6 +53,19 @@ body.converting #viewer { padding:0; align-items:stretch; overflow:hidden; }
 /* A batch keeps the same order as its project file picker. */
 .cvHead { display:flex; align-items:center; gap:10px; padding-right:16px; }
 .cvHead .cvStatus { min-width:0; }
+.cvOrder { position:relative; flex:none; z-index:4; }
+.cvOrder > button { padding:4px 9px; border-radius:7px; background:var(--hover); }
+.cvOrder > button::after { content:"⌄"; margin-left:7px; }
+.cvOrder [role=menu] { position:absolute; top:calc(100% + 5px); left:0; background:var(--raised); padding:9px; border:1px solid var(--line); border-radius:12px; width:min(250px,60vw); box-shadow:0 4px 16px var(--hover); }
+.cvOrder [role=menuitemradio] { display:block; text-align:left; width:100%; padding:6px; }
+.cvOrder [role=menuitemradio]::before { content:""; display:inline-block; width:22px; }
+.cvOrder [aria-checked=true]::before { content:"✓"; }
+.cvOrder small { display:block; border-top:1px solid var(--line); margin:8px 4px 0; padding:8px 0; color:var(--dim); }
+.cvItem:has(.cvNumber) { position:relative; }
+.cvNumber { position:absolute; top:12px; right:12px; border-radius:50%; background:var(--accent); color:var(--accent-fg); text-align:center; min-width:21px; line-height:21px; pointer-events:none; }
+.cvItem:has(.cvNumber) .cvPaper[aria-pressed=true]::after { display:none; }
+.cvBrowsing .cvOrder,.ptActive .cvOrder { display:none; }
+.cvHead:has(.cvOrder:not([hidden])) .cvViews { position:static; transform:none; margin:auto; }
 .convertTab .cvAction { border:1px solid var(--line); border-radius:var(--r); padding:5px 12px; white-space:nowrap; }
 .cvAction:hover { background:var(--hover); }
 .cvOutside button.cvAction { padding:0 5px; margin-left:3px; font-size:16px; }

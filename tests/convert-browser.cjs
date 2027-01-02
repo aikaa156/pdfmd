@@ -942,6 +942,33 @@ if(many){
   await dialog.getByText('Apply').click();
   const cards=tab.locator('.cvItem'), papers=cards.locator('button.cvPaper');
   assert.equal(await cards.count(),4);
+  if(process.argv.includes('--combine')){
+    await tab.getByRole('button',{name:'One result each'}).click({timeout:2500});
+    await tab.getByRole('menuitemradio',{name:'All in one file'}).click();
+    assert.equal(await tab.locator('.cvNumber').count(),4);
+    await tab.getByRole('button',{name:'All Formats',exact:true}).click();
+    await tab.locator('dialog.cvPicker').waitFor({timeout:2000});
+    await page.keyboard.press('Escape');
+    await papers.nth(3).press('Alt+ArrowLeft');
+    await papers.nth(2).dragTo(papers.first());
+    assert.equal(await papers.first().getAttribute('aria-label'),'Valleys/notes.md');
+    await tab.getByRole('button',{name:'All in one file'}).click();
+    if(out)await page.screenshot({path:path.join(out,'convert-37.png')});
+    await page.keyboard.press('Escape');
+    await tab.getByText('Plain text',{exact:true}).click();
+    const output=path.join(project,'Valleys','notes.txt');
+    await tab.locator('.cvStatus').getByText('notes.txt').waitFor({timeout:15000});
+    const made=fs.readFileSync(output,'utf8');
+    let last=-1;
+    for(const name of ['Valleys','Hydrolysis','Coast','Rivers']){
+      const i=made.indexOf(name);
+      assert.ok(i>last,made);last=i;
+    }
+    assert.equal(fs.readFileSync(path.join(project,'report.txt'),'utf8'),'keep');
+    assert.ok(!fs.existsSync(path.join(project,'Rivers','notes.txt')));
+    assert.deepEqual(errors,[]);
+    console.log('Ordered report passed');return;
+  }
   await tab.getByText('from Coast').waitFor();
   assert.equal(await cards.first().locator('.cvFolder').count(),0);
   const position=async()=>papers.first().evaluate(e=>e.getBoundingClientRect().top);

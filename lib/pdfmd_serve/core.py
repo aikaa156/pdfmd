@@ -939,11 +939,18 @@ class Core:
         the job's id (202). One build at a time: a second one is refused (409) with the id of the one that runs."""
         if self.build_command is None:
             raise ApiError(501, "no_build", "this server cannot build")
+        chapters = []
+        if "chapters" in body:
+            from .chapters import selected
+            body = body.copy()
+            chapters = selected(self, body, body.pop("chapters"))
         if "outside" in body:
             from . import outside, results
             source, row = outside.request(self, body)
             return self.start_job(lambda: results.begin(self, source, row, outside=True, run=body.get("run", "")))
         source, engine, export = self.build_request(body)
+        if chapters:
+            export["words"] = ("--report", "--report-in-order", *export["words"])
         from . import history as serve_history
         from .jobs import Job
 
@@ -957,7 +964,7 @@ class Core:
                 from . import undo
                 job = undo.export_job(self, export["output"], body.get("replace"))
             return job(
-                self.build_command(source, engine, **export),
+                [*self.build_command(source, engine, **export), *map(str, chapters)],
                 self.root,
                 self._name_of,
                 keeps=keeps,

@@ -425,6 +425,15 @@
       bar.inert = true; chooseFiles.hidden = true;
       try {
         if (beside) return await besideText(f);
+        if (order.active()) {
+          const chapters = targets(files, chosen);
+          const result = await make(chapters[0], f, request => convert({ ...request, chapters }));
+          if (!result.ok) throw Error(result.summary || result.message || w.failed);
+          offerUndo([result.undo]); remember(f);
+          status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
+          showWriter(f, result.engine);
+          return;
+        }
         if (files.length > 1 || outside.has(source)) { await runMany(f, null, linked, only); return; }
         const result = await make(source, f, convert, linked);
         if (!result.ok) throw Error(result.summary || result.message || w.failed);
@@ -448,9 +457,9 @@
         if (suppress && e.detail) { suppress = false; return; }
         run(f);
       });
-      b.title = targets(files, chosen).some(file => outside.has(file)) ? w.holdOutside : w.hold;
+      b.title = order.active() ? title(f) : targets(files, chosen).some(file => outside.has(file)) ? w.holdOutside : w.hold;
       function begin() {
-        if (running || catalogue || building) return;
+        if (running || catalogue || building || order.active()) return;
         cancelHold?.();
         suppress = false;
         cancelHold = end;
@@ -798,7 +807,7 @@
       head.append(saves, box);
     }
     const filesView = button("", w.files, () => leave());
-    const formatsView = button("", w.formats, () => enter());
+    const formatsView = button("", w.formats, () => order.active() ? pick(formatsView) : enter());
     const mapView = button("", w.map, showMap);
     mapView.setAttribute("aria-pressed", false);
     let table;
@@ -824,6 +833,8 @@
     tab.prepend(head, el("div", "cvNotes", refused, note, places));
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
+    const order = root.AppChapters.start({ w, el, button, status, busy: () => running || building,
+      refresh: paths => showFiles(paths, [...chosen]) });
     const chosen = new Set(), items = new Map(), results = new Map();
 
     let catalogue, active, waiting, building = false;
@@ -1136,6 +1147,8 @@
       status.textContent = (chosen.size ? w.some : w.many).replace("{n}", chosen.size).replace("{total}", files.length);
       files.forEach(file => items.get(file).querySelector(".cvPaper").setAttribute("aria-pressed", chosen.has(file)));
       const paths = targets(files, chosen);
+      order.update(files, paths, items, !beside && !results.size && paths.every(p => !outside.has(p)));
+      mapView.hidden = order.active();
       formats = common(ctx.formats, paths).filter(f => f.id !== "md" || !paths.some(p => outside.has(p) && !word(p)));
       draw();
     }
@@ -1260,6 +1273,7 @@
         results.delete(file);
       }
       files = paths;
+      order.reset(); mapView.hidden = false;
       if (!files.length) {
         source = null; views.hidden = false; all.hidden = true;
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();

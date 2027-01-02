@@ -268,6 +268,7 @@
           const request = opts.keep === false ? { ...(opts.outside ? { outside: opts.outside } : { file: opts.file }), format: opts.format, keep: false }
             : opts.format ? { file: opts.file, format: opts.format, output: opts.output, replace: !!opts.replace }
             : { file: opts.file, engine: opts.engine || "" };
+          if (opts.chapters) request.chapters = opts.chapters;
           if (opts.linked && opts.format) request.linked = true;
           if (opts.program && opts.format) request.program = opts.program;
           if (opts.run && opts.outside) request.run = opts.run;        // the results of one run stay together
