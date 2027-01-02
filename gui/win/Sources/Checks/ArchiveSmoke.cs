@@ -112,8 +112,8 @@ internal static class ArchiveSmoke
         var before = Application.Current.Windows.OfType<MainWindow>().ToArray();
         MainWindow? Fresh() => Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => !before.Contains(w));
         var accepted = await Send();
-        var opened = accepted && await Smoke.WaitUntil(() => Fresh()?.CurrentFile == "untitled.md", Long);
-        var delivered = opened && Fresh() is { IsUnsaved: true } fresh && await Smoke.WaitUntilBool(fresh, arrived, true, Short);
+        var opened = accepted && await Smoke.WaitUntil(() => Fresh() is { IsUnsaved: true, Archive: null }, Long);
+        var delivered = opened && Fresh() is { IsUnsaved: true } fresh && await Smoke.WaitUntilBool(fresh, arrived, true, Long);
         checks.Check("Explorer: a protected archive alone gets a separate untitled Studio",
             delivered && (await Bar(a)).Contains("Enable Editing"),
             $"pipe accepted: {accepted}, untitled opened: {opened}, file delivered: {delivered}");

@@ -1,5 +1,19 @@
 # Changelog — pdfmd.py
 
+## v3.36.179a — 2027-01-02
+
+Pre-edit state: commit `2b598708`.
+
+- **Update Windows `--smoke-mdz` check for standalone Convert windows
+  (`gui/win/Sources/Checks/ArchiveSmoke.cs`)**: Since `--convert` opens Convert alone
+  (`?convert=1`, `S.alone = true`) without opening an `untitled.md` tab, waiting for
+  `Fresh()?.CurrentFile == "untitled.md"` in the `"Explorer: a protected archive alone gets
+  a separate untitled Studio"` check always timed out on `gui-win` CI even though the
+  separate unsaved Studio opened. The check now waits for `Fresh() is { IsUnsaved: true,
+  Archive: null }` and then waits up to `Long` for the uploaded file to arrive in Convert.
+  Verified `test_colophon_version` and `test_wrap_changelog` locally; Windows `--smoke-mdz`
+  itself was not run on macOS and waits for `gui-win` CI.
+
 ## v3.36.179 — 2027-01-02
 
 Pre-edit state: commit `2b8b088d`.
