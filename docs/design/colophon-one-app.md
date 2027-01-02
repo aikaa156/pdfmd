@@ -32,7 +32,7 @@ Pictures, words and measures are the maintainer's; what counts for the code is h
 
 ## 4. The way there
 Handed out in issue 53, in lanes that do not wait for one another: "Actions follow the file in front", "Single files without a project" without the start, "Results beside the original", "Convert beside the text", both parts of the PDF tools
-except what needs qpdf, page numbers and saving pictures, and of "Left of the earlier designs" the colour picker with the box of options and the pens, and several texts into one file.
+except page numbers and saving pictures, and of "Left of the earlier designs" the colour picker with the box of options and the pens, and several texts into one file.
 Kept: the start, the page of a Word file, the menu of the icon, fetching qpdf, a format's options, settings exported, the Kits page, all files as pages, Android.
 
 Proposed order; the author changes it at will. The two faults have nothing to do with looks (issue 53 too): kits.md, "A bare address in a template's `\url`" and "A missing file that no TeX package has".
@@ -106,8 +106,9 @@ The tray writer is in `pdfmd_trays`. The table is in Convert. The reader opens t
 - **Could lose somebody's text**, so a second reader looks at it before it lands.
 
 ### PDF tools: the rest
-Partly built; 25 tools in all. Built on the table: split at chapters, fronts and backs, blank pages, labels, attachments, hidden details, watermark, letterhead, same size, margins. Not built: page numbers, and what needs qpdf.
-- Six whole-file actions use the qpdf executable (server built, table controls pending): Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
+Partly built; 25 tools in all. Built on the table: split at chapters, fronts and backs, blank pages, labels, attachments, hidden details, watermark, letterhead, same size, margins. Not built: page numbers.
+- Six whole-file actions use the qpdf executable from More, even before a damaged or locked PDF can be opened: Compress, Repair, Fast Web View, Add Password, Remove Password, Flatten Notes. Without it they are pale and say what they need (section 3).
+- Each takes one original, never pending tray edits. The copy goes beside the project original or to the usual download for an outside file. Adding protection takes distinct reading and owner passwords. Only the owner password removes it. Flatten Notes refuses comments and forms it might lose.
 - A password goes in the body of the request, never on a command line, into a log, the history or the settings. An author's lock against changes is respected.
 - Blacking out words is not offered until it really removes them.
 

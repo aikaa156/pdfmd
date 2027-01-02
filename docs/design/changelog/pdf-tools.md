@@ -1,5 +1,10 @@
 # Six tools for an original PDF
 
+Commits: `b148306c` (server).
+
+In Convert, PDF, More, choose the original even if its pages will
+not open. When qpdf is missing, More points to Programs on Windows.
+
 Convert uses qpdf for compression, repair, Fast Web View, adding and
 removing passwords and flattening notes. Each action makes a copy.
 A reader password cannot remove an owner's protection. Passwords
