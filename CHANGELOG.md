@@ -1,5 +1,31 @@
 # Changelog — pdfmd.py
 
+## v3.36.180 — 2027-01-02
+
+Pre-edit state: commit `12fc6dca`.
+
+OOXML schema-order and relationship hardening in Word post-processing (`lib/pdfmd_office/`).
+
+- `lib/pdfmd_office/docx.py`: added ECMA-376 child-element order tables `TBLPR_ORDER`,
+  `TRPR_ORDER` and `TCPR_ORDER` alongside `RPR_ORDER`, `PPR_ORDER` and `SECT_ORDER`.
+- `lib/pdfmd_office/docx_post.py`: `style_markup()` now delegates to `_edit_style()` so
+  `w:shd`, `w:u` and `w:jc` are inserted in schema order and a missing `<w:pPr>` is placed
+  before `<w:rPr>`; `bibliography_line_spacing()` inserts missing `<w:spacing>` in
+  `PPR_ORDER`; `centre_table()` inserts `<w:jc w:val="center"/>` in `TBLPR_ORDER`;
+  `finish_docx()` avoids `rIdPdfmd*` / `word/media/pdfmd-*.svg` collisions with existing
+  archive entries and preserves baseline lowering (`<w:position>`) in `RPR_ORDER` when an
+  inline fragment run already carries `<w:rPr>`.
+- `lib/pdfmd_office/table_layout.py`: `set_word_property()` now inserts `w:tblW`,
+  `w:trHeight`, `w:tcW`, `w:vAlign` and cell `w:jc` in ECMA-376 schema order, and
+  `finish_word_tables()` serialises with `encoding="utf-8"` while keeping root namespace
+  declarations and `mc:Ignorable`.
+- `tests/test_markup_word.py`: added `OoxmlConformance` regression tests covering schema
+  ordering, namespace preservation, relationship/media collision avoidance and styled
+  inline fragment runs. Verified `test_markup_word`, `test_office` and `test_table_widths`
+  with Pandoc (LibreOffice page-draw check skipped under `PDFMD_NO_SOFFICE=1`) and
+  `test_markup_word` without Pandoc (`PATH=/usr/bin:/bin`). Not verified in Microsoft
+  Word on Windows.
+
 ## v3.36.179a — 2027-01-02
 
 Pre-edit state: commit `2b598708`.

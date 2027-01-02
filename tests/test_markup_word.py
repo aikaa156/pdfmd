@@ -204,5 +204,117 @@ class Build(unittest.TestCase):
         self.assertAlmostEqual(pages[0][0], 595.3, delta=1)                              # A4, not Letter, in every section
 
 
+class OoxmlConformance(unittest.TestCase):
+    def test_style_markup_keeps_schema_order(self):
+        styles = (
+            '<w:styles>'
+            '<w:style w:type="character" w:styleId="PdfmdHighlight">'
+            '<w:name w:val="PdfmdHighlight"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr>'
+            '</w:style>'
+            '<w:style w:type="paragraph" w:styleId="PdfmdCenter">'
+            '<w:name w:val="PdfmdCenter"/><w:rPr><w:b/></w:rPr>'
+            '</w:style>'
+            '</w:styles>'
+        )
+        out, changed = docx_post.style_markup(styles)
+        self.assertEqual(changed, 2)
+        self.assertRegex(out, r'<w:rPr><w:b/><w:sz w:val="24"/><w:shd [^>]*w:fill="FFFF00"/></w:rPr>')
+        self.assertRegex(out, r'w:styleId="PdfmdCenter"><w:name [^>]*/>'
+                              r'<w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>')
+
+    def test_bibliography_line_spacing_keeps_ppr_order(self):
+        document = (
+            '<!--pdfmd-csl-line-spacing:1.5-->'
+            '<w:p><w:pPr><w:pStyle w:val="BodyText"/><w:ind w:left="720"/><w:rPr><w:b/></w:rPr></w:pPr>'
+            '<w:r><w:t>Ref</w:t></w:r></w:p>'
+            '<!--/pdfmd-csl-line-spacing-->'
+        )
+        out, changed = docx_post.bibliography_line_spacing(document)
+        self.assertEqual(changed, 1)
+        self.assertRegex(
+            out,
+            r'<w:pPr><w:pStyle w:val="BodyText"/><w:spacing w:line="360" w:lineRule="auto"/>'
+            r'<w:ind w:left="720"/><w:rPr><w:b/></w:rPr></w:pPr>',
+        )
+
+    def test_finish_word_tables_keeps_schema_order_and_namespaces(self):
+        from pdfmd_office.table_layout import finish_word_tables
+
+        doc = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+            'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" '
+            'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14">'
+            '<w:body><w:tbl>'
+            '<w:tblPr><w:tblStyle w:val="Table"/><w:tblBorders/><w:tblLook w:val="0020"/></w:tblPr>'
+            '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>'
+            '<w:tr><w:trPr><w:tblHeader/></w:trPr>'
+            '<w:tc><w:tcPr><w:tcBorders/><w:tcPrChange/></w:tcPr>'
+            '<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr>'
+            '<!--pdfmd-table-width:80%:30%,70%--><!--pdfmd-table-height:1cm:pin-->'
+            '<!--pdfmd-cell-valign:m--><!--pdfmd-cell-justify:j-->'
+            '<w:r><w:t>x</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>y</w:t></w:r></w:p></w:tc></w:tr>'
+            '</w:tbl></w:body></w:document>'
+        )
+        out = finish_word_tables(doc)
+        self.assertIn('encoding="utf-8"', out.lower())
+        self.assertIn('mc:Ignorable="w14"', out)
+        self.assertIn('xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"', out)
+        self.assertRegex(out, r'<w:tblPr><w:tblStyle [^>]*/>'
+                              r'<w:tblW w:type="pct" w:w="4000"/><w:tblBorders/><w:tblLook [^>]*/></w:tblPr>')
+        self.assertRegex(out, r'<w:trPr><w:trHeight [^>]*/>'
+                              r'<w:tblHeader/></w:trPr>')
+        self.assertRegex(out, r'<w:tcPr><w:tcW [^>]*/>'
+                              r'<w:tcBorders/><w:vAlign w:val="center"/><w:tcPrChange/></w:tcPr>')
+        self.assertRegex(out, r'<w:pPr><w:jc w:val="both"/><w:rPr><w:b/></w:rPr></w:pPr>')
+
+    def test_finish_docx_avoids_rid_and_media_collisions_and_lowers_styled_runs(self):
+        with tempfile.TemporaryDirectory(prefix="pdfmd-docx-ooxml-") as folder:
+            root = Path(folder)
+            svg = root / "frag.svg"
+            svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', encoding="utf-8")
+            archive_path = root / "sample.docx"
+            doc_xml = (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                '<w:body><w:p><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr>'
+                f'<w:drawing><wp:inline><wp:extent cx="1000" cy="1000"/>'
+                f'<wp:docPr id="1" name="Picture" title="pdfmd:svg={svg};dp=3.5"/>'
+                '<a:blip r:embed="rId1"/></wp:inline></w:drawing></w:r></w:p>'
+                '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:left="1440" w:right="1440"/></w:sectPr>'
+                '</w:body></w:document>'
+            )
+            rels_xml = (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+                '<Relationship Id="rIdPdfmd1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/existing.png"/>'
+                '</Relationships>'
+            )
+            types_xml = (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="png" ContentType="image/png"/></Types>'
+            )
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("word/document.xml", doc_xml)
+                archive.writestr("word/_rels/document.xml.rels", rels_xml)
+                archive.writestr("[Content_Types].xml", types_xml)
+                archive.writestr("word/media/pdfmd-1.svg", b"<svg/>")
+            self.assertEqual(docx_post.finish_docx(archive_path), 1)
+            with zipfile.ZipFile(archive_path) as archive:
+                out_doc = archive.read("word/document.xml").decode("utf-8")
+                out_rels = archive.read("word/_rels/document.xml.rels").decode("utf-8")
+                self.assertIn("word/media/pdfmd-2.svg", archive.namelist())
+                self.assertEqual(archive.read("word/media/pdfmd-1.svg"), b"<svg/>")
+            self.assertIn('Id="rIdPdfmd2"', out_rels)
+            self.assertIn('r:embed="rIdPdfmd2"', out_doc)
+            self.assertRegex(out_doc, r'<w:rPr><w:b/><w:position w:val="-7"/><w:sz w:val="24"/></w:rPr>')
+
+
 if __name__ == "__main__":
     unittest.main()

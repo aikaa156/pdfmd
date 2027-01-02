@@ -11,6 +11,7 @@ from xml.dom import Node, minidom
 
 from pdfmd_log import emit
 
+from .docx import PPR_ORDER, TBLPR_ORDER, TCPR_ORDER, TRPR_ORDER
 from .units import TWIPS_PER_INCH, length_to_twips
 
 
@@ -83,11 +84,22 @@ def column_sizes(words, total, original):
     return sizes
 
 
-def set_word_property(parent, name, attrs, *, first=False):
+def set_word_property(parent, name, attrs, *, first=False, order=None):
     node = child(parent, "w:" + name)
     if node is None:
         node = parent.ownerDocument.createElement("w:" + name)
-        parent.insertBefore(node, parent.firstChild if first else None)
+        before = None
+        if order is not None:
+            rank = order.index(name) if name in order else len(order)
+            for sibling in parent.childNodes:
+                if sibling.nodeType == Node.ELEMENT_NODE and sibling.tagName.startswith("w:"):
+                    local = sibling.tagName[2:]
+                    if (order.index(local) if local in order else len(order)) > rank:
+                        before = sibling
+                        break
+        elif first:
+            before = parent.firstChild
+        parent.insertBefore(node, before)
     for key, value in attrs.items():
         node.setAttribute("w:" + key, str(value))
     return node
@@ -106,9 +118,9 @@ def word_widths(table, width, words):
     total = in_twips(width, baseline)
     if total is not None:
         if width.endswith("%"):
-            set_word_property(props, "tblW", {"type": "pct", "w": round(float(width[:-1]) * 50)})
+            set_word_property(props, "tblW", {"type": "pct", "w": round(float(width[:-1]) * 50)}, order=TBLPR_ORDER)
         else:
-            set_word_property(props, "tblW", {"type": "dxa", "w": total})
+            set_word_property(props, "tblW", {"type": "dxa", "w": total}, order=TBLPR_ORDER)
     if not words:
         if not baseline or total is None:
             return
@@ -127,7 +139,7 @@ def word_widths(table, width, words):
             automatic = all(word == "auto" for word in words[index:index + span])
             set_word_property(cell_props, "tcW", {"type": "auto" if automatic else "dxa",
                                                  "w": 0 if automatic else sum(sizes[index:index + span])},
-                              first=True)
+                              order=TCPR_ORDER)
             index += span
 
 
@@ -137,12 +149,9 @@ def word_heights(table, heights):
         twips = in_twips(height)
         if twips is not None:
             props = set_word_property(row, "trPr", {}, first=True)
-            existing = child(props, "w:trHeight")
-            if existing is None:
-                existing = props.ownerDocument.createElement("w:trHeight")
-                props.insertBefore(existing, child(props, "w:tblHeader"))
-            existing.setAttribute("w:val", str(twips))
-            existing.setAttribute("w:hRule", "exact" if mode == "pin" else "atLeast")
+            set_word_property(props, "trHeight",
+                              {"val": twips, "hRule": "exact" if mode == "pin" else "atLeast"},
+                              order=TRPR_ORDER)
 
 
 def finish_word_tables(xml):
@@ -166,7 +175,7 @@ def finish_word_tables(xml):
         cell = ancestor(marker, "w:tc")
         if cell is not None and data in ALIGNMENT:
             props = set_word_property(cell, "tcPr", {}, first=True)
-            set_word_property(props, "vAlign", {"val": "center" if data == "m" else ALIGNMENT[data]})
+            set_word_property(props, "vAlign", {"val": "center" if data == "m" else ALIGNMENT[data]}, order=TCPR_ORDER)
     for marker, data in take_markers(document, JUSTIFY_MARKER):
         changed = True
         cell = ancestor(marker, "w:tc")
@@ -174,8 +183,8 @@ def finish_word_tables(xml):
             for paragraph in cell.getElementsByTagName("w:p"):
                 if ancestor(paragraph, "w:tc") is cell:
                     props = set_word_property(paragraph, "pPr", {}, first=True)
-                    set_word_property(props, "jc", {"val": "both"})
-    return document.toxml() if changed else xml
+                    set_word_property(props, "jc", {"val": "both"}, order=PPR_ORDER)
+    return document.toxml(encoding="utf-8").decode("utf-8") if changed else xml
 
 
 def odf_length(word, twips):

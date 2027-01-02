@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 from .archive import replace_archive
-from .docx import PPR_ORDER, _edit_style, _set
+from .docx import PPR_ORDER, RPR_ORDER, TBLPR_ORDER, _edit, _edit_style, _set
 from .table_layout import finish_word_tables
 from .units import length_to_twips
 
@@ -52,11 +52,9 @@ def centre_table(match: re.Match) -> str:
             f'w:val="{name}"' in found.group(1) for name in PDFMD_TABLE_STYLES):
         return table
     inner = found.group(1)
-    width = re.search(r"<w:tblW\b[^>]*/>", inner)
-    anchor = width or re.search(r"<w:tblStyle\b[^>]*/>", inner)
-    if anchor is None:
+    if not re.search(r"<w:(?:tblW|tblStyle)\b[^>]*/>", inner):
         return table
-    inner = inner[:anchor.end()] + '<w:jc w:val="center"/>' + inner[anchor.end():]
+    inner = _set(inner, TBLPR_ORDER, "jc", '<w:jc w:val="center"/>')
     return table[:found.start(1)] + inner + table[found.end(1):]
 
 
@@ -91,11 +89,13 @@ def finish_docx(path: Path) -> int:
     relationships = entries["word/_rels/document.xml.rels"].decode("utf-8")
     types = entries["[Content_Types].xml"].decode("utf-8")
     limit = text_width_emu(document)
-    added: dict[str, tuple[str, bytes]] = {}
+    used_rids = set(re.findall(r'\bId="([^"]+)"', relationships))
+    next_number = 1
+    added: dict[str, tuple[str, str, bytes]] = {}
     count = 0
 
     def fix(match: re.Match) -> str:
-        nonlocal relationships, count
+        nonlocal relationships, next_number, count
         run = match.group(0)
         marker = re.search(r'title="pdfmd:svg=([^;"]*);dp=([\d.]+)"', run)
         if not marker:
@@ -105,11 +105,15 @@ def finish_docx(path: Path) -> int:
         blip = re.search(r'<a:blip r:embed="(rId\d+)"\s*/>', run)
         if blip and svg_path.is_file():
             if str(svg_path) not in added:
-                number = len(added) + 1
-                rid = f"rIdPdfmd{number}"
-                added[str(svg_path)] = (rid, svg_path.read_bytes())
+                while f"rIdPdfmd{next_number}" in used_rids or f"word/media/pdfmd-{next_number}.svg" in entries:
+                    next_number += 1
+                rid = f"rIdPdfmd{next_number}"
+                media = f"media/pdfmd-{next_number}.svg"
+                used_rids.add(rid)
+                next_number += 1
+                added[str(svg_path)] = (rid, f"word/{media}", svg_path.read_bytes())
                 relationships = relationships.replace(
-                    "</Relationships>", f'<Relationship Id="{rid}" Type="{REL_TYPE}" Target="media/pdfmd-{number}.svg"/></Relationships>')
+                    "</Relationships>", f'<Relationship Id="{rid}" Type="{REL_TYPE}" Target="{media}"/></Relationships>')
             rid = added[str(svg_path)][0]
             run = run.replace(blip.group(0), f'<a:blip r:embed="{blip.group(1)}">' + SVG_EXTENSION % rid + "</a:blip>")
         extent = re.search(r'<wp:extent cx="(\d+)" cy="(\d+)"', run)
@@ -119,8 +123,12 @@ def finish_docx(path: Path) -> int:
             run = re.sub(r'(<wp:extent cx=")\d+(" cy=")\d+', rf"\g<1>{cx}\g<2>{cy}", run)
             run = re.sub(r'(<a:ext cx=")\d+(" cy=")\d+', rf"\g<1>{cx}\g<2>{cy}", run)
             depth *= factor
-        if depth > 0.05 and "<w:rPr>" not in run:
-            run = run.replace("<w:drawing>", f'<w:rPr><w:position w:val="{-round(depth * 2)}"/></w:rPr><w:drawing>', 1)
+        if depth > 0.05:
+            position = f'<w:position w:val="{-round(depth * 2)}"/>'
+            if "<w:rPr" not in run:
+                run = run.replace("<w:drawing>", f"<w:rPr>{position}</w:rPr><w:drawing>", 1)
+            elif "<w:position" not in run:
+                run = _edit(run, "rPr", RPR_ORDER, "position", position)
         count += 1
         return run
 
@@ -132,8 +140,8 @@ def finish_docx(path: Path) -> int:
     entries["word/document.xml"] = document.encode("utf-8")
     entries["word/_rels/document.xml.rels"] = relationships.encode("utf-8")
     entries["[Content_Types].xml"] = types.encode("utf-8")
-    for number, (_, data) in enumerate(added.values(), start=1):
-        entries[f"word/media/pdfmd-{number}.svg"] = data
+    for _, archive_path, data in added.values():
+        entries[archive_path] = data
     replace_archive(path, entries, infos)
     return count
 
@@ -161,13 +169,7 @@ def style_markup(styles: str) -> tuple[str, int]:
         found = re.search(r'<w:style\b[^>]*w:styleId="%s"[^>]*>.*?</w:style>' % style_id, styles, re.S)
         if found is None or re.search(rf"<w:{tag}\b", found.group(0)):
             continue
-        block = found.group(0)
-        have = re.search(rf"<w:{container}>(.*?)</w:{container}>", block, re.S)
-        if have:
-            block = block[:have.start(1)] + element + have.group(1) + block[have.end(1):]
-        else:
-            block = block[:-len("</w:style>")] + f"<w:{container}>{element}</w:{container}></w:style>"
-        styles = styles[:found.start()] + block + styles[found.end():]
+        styles = _edit_style(styles, style_id, container, tag, element)
         changed += 1
     return styles, changed
 
@@ -236,7 +238,9 @@ def bibliography_line_spacing(document: str) -> tuple[str, int]:
                 replacement = replacement[:-2] + " " + attrs + "/>"
                 inner = properties.group(0).replace(old, replacement, 1)
             elif properties:
-                inner = properties.group(0).replace("</w:pPr>", f"<w:spacing {attrs}/></w:pPr>", 1)
+                open_tag = re.match(r"<w:pPr\b[^>]*>", properties.group(0)).group(0)
+                body = properties.group(0)[len(open_tag):-len("</w:pPr>")]
+                inner = open_tag + _set(body, PPR_ORDER, "spacing", f"<w:spacing {attrs}/>") + "</w:pPr>"
             else:
                 return re.sub(r"(<w:p\b[^>]*>)", rf"\1<w:pPr><w:spacing {attrs}/></w:pPr>", text, count=1)
             return text[:properties.start()] + inner + text[properties.end():]
