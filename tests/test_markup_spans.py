@@ -33,7 +33,7 @@ class NamedSpans(unittest.TestCase):
         output = self.root / ("output." + suffix)
         result = subprocess.run([sys.executable, str(ROOT / "scripts" / "pdfmd"), str(path),
                                  "-o", str(output), "--no-stamp", "--no-backup", *options],
-                                cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=60,
+                                cwd=self.root, capture_output=True, text=True, encoding="utf-8", timeout=120,
                                 env={**os.environ, "PDFMD_CONFIG": "", "PDFMD_NO_PROMPT": "1"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return output

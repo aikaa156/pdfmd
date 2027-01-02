@@ -1,5 +1,20 @@
 # Changelog — pdfmd.py
 
+## v3.36.175a — 2027-01-02
+
+Pre-edit state: commit `887fb135`.
+
+- **`needs_pandoc()` without a version skips when Pandoc is missing (`tests/pandoc_support.py`)**:
+  `needs_pandoc()` with no version arguments previously compared `PANDOC_VERSION < ()`,
+  which is always `False` in Python even when `PANDOC_VERSION` is `(0,)`. That let
+  `tests.test_serve_mdz.Protected.test_a_text_whose_kit_is_not_here_gets_an_answer` run on
+  the Pandoc-free `native` CI jobs and fail with `503 no_pandoc`. `needs_pandoc()` now
+  skips whenever `PANDOC_VERSION == (0,)`. Also raised the per-build timeout in
+  `tests/test_markup_spans.py` from 60 s to 120 s for loaded Windows CI workers. Verified
+  with `PATH=/usr/bin:/bin python3 -m unittest tests.test_serve_mdz.Protected` (2 skipped,
+  8 passed) and with Pandoc on `PATH` for `tests.test_serve_mdz.Protected` and
+  `tests.test_markup_spans` (20 passed).
+
 ## v3.36.175 — 2027-01-02 — Colophon 0.7.62
 
 Pre-edit state: commit `76f8bdda`.

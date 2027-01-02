@@ -64,7 +64,9 @@ CROSSREF_USABLE = _crossref_usable()
 
 
 def needs_pandoc(*version: int, why: str = ""):
-    """Skip the test unless Pandoc is at least `version`."""
+    """Skip the test unless Pandoc is installed and at least `version`."""
+    if not version:
+        return unittest.skipIf(PANDOC_VERSION == (0,), "needs Pandoc" + (f" ({why})" if why else ""))
     wanted = ".".join(map(str, version))
     return unittest.skipIf(PANDOC_VERSION < tuple(version), f"needs Pandoc {wanted}" + (f" ({why})" if why else ""))
 
