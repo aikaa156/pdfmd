@@ -30,8 +30,12 @@ class Causes(unittest.TestCase):
         self.assertIn("tlmgr install soul", fix)
         self.assertIn("texlive-plain-generic", fix)
 
-    def test_an_unknown_package_still_gets_a_tlmgr_line(self):
-        self.assertIn("tlmgr install nosuch)", pdfmd.tex_failure_cause("! LaTeX Error: File `nosuch.sty' not found.")[1])
+    def test_an_unknown_style_may_belong_to_the_template(self):
+        cause, fix = pdfmd.tex_failure_cause("! LaTeX Error: File `nosuch.sty' not found.")
+        self.assertIn("nosuch.sty", cause)
+        self.assertNotIn("package", cause)
+        self.assertNotIn("tlmgr", fix)
+        self.assertIn("beside the template", fix)
 
     def test_a_missing_luaotfload(self):
         text = "! Font \\TU/lmr/m/n/10=[lmroman10-regular]:+tlig; at 10pt not loadable: metric da\nta not found or bad."
