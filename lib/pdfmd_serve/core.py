@@ -997,6 +997,14 @@ class Core:
         from .word_page import render
         return render(self, body.get("id"))
 
+    def word_limit(self, query, body):
+        from .word_cache import resize
+        return resize(self, body.get("limit"))
+
+    def word_clear(self, query, body):
+        from .word_cache import resize
+        return resize(self, 0)
+
     def word_cancel(self, query, body):
         from .word_page import cancel
         return cancel(self, query.get("id"))
@@ -1455,6 +1463,8 @@ ROUTES: dict = {
     ("DELETE", "/api/outside"): Core.outside_drop,
     ("POST", "/api/word-page"): Core.word_start,
     ("PUT", "/api/word-page"): Core.word_render,
+    ("PUT", "/api/word-cache"): Core.word_limit,
+    ("DELETE", "/api/word-cache"): Core.word_clear,
     ("DELETE", "/api/word-page"): Core.word_cancel,
     ("POST", "/api/pdf-trays"): Core.pdf_trays,
     ("GET", "/api/result"): Core.result_fetch,
