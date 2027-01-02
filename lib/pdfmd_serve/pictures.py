@@ -1,5 +1,6 @@
 """Write a clipboard picture beside a saved text. The editor inserts the returned link."""
 import json
+import os
 import re
 from datetime import datetime
 from urllib.parse import quote
@@ -91,6 +92,10 @@ def paste(studio, query, data):
             directory /= part
     if not _no_symlinks(studio.root, directory):
         raise ApiError(403, "outside", "Choose a picture folder without symbolic links.")
+    # A picked file supplies a suggested name only. Its bytes come from the picker.
+    if "copy" in query:
+        check(query["copy"])
+        pattern = "{name}"
     check(pattern)
     pattern = pattern.replace("{time}", datetime.now().strftime("%Y%m%d%H%M%S"))
     with writing(folder):
@@ -101,7 +106,8 @@ def paste(studio, query, data):
                 if location.is_dir():
                     reserved.update(item.stem.casefold() for item in location.iterdir())
         while True:
-            path = _free(directory, pattern, note.stem, "picture" + suffix, reserved)
+            source = os.path.splitext(query.get("copy", "picture"))[0] + suffix
+            path = _free(directory, pattern, note.stem, source, reserved)
             check(path.stem)
             directory.mkdir(parents=True, exist_ok=True)
             try:
@@ -115,4 +121,7 @@ def paste(studio, query, data):
                 path.unlink(missing_ok=True)
                 raise
             link = f"![[{path.name}]]" if vault else f"![]({quote(path.relative_to(base).as_posix())})"
-            return 201, {"path": path.relative_to(studio.root).as_posix(), "text": link}
+            result = {"path": path.relative_to(studio.root).as_posix(), "text": link}
+            if "copy" in query:
+                result["link"] = quote(os.path.relpath(path, note.parent if vault else base).replace(os.sep, "/"))
+            return 201, result

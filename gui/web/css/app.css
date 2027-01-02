@@ -259,6 +259,13 @@ body.framed[data-layout=focus] #topbar { display: grid; background: var(--ed-bg)
 #log .outcome { margin: -12px -14px 12px; }
 .outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); font: 13px/1.4 var(--sans); } #log .outcome div { flex-basis: 100%; }
 .banner { position: sticky; top: 0; z-index: 2; padding: 5px 14px; font-size: 11.5px; background: var(--active); color: var(--accent); border-bottom: 1px solid var(--line); }
+#outsidePicture:not([hidden]) { display: flex; align-items: flex-start; gap: 10px; background: var(--active); color: var(--fg); padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+#outsidePicture > div { flex: 1; overflow-wrap: anywhere; }
+#outsidePicture .btn { display: block; margin-top: 8px; background: var(--bg); }
+#outsidePicture .dismiss { border: none; background: transparent; color: var(--dim); font-size: 18px; }
+#outsidePicture svg, .outsideAlt svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
+#live .outsideAlt { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--bg2); color: var(--dim); border-radius: var(--r); }
+#live .outsideAlt svg { color: inherit; }
 #liveWeb { position: static; display: flex; align-items: center; gap: 10px; } #liveWeb[hidden] { display: none; } #liveWeb span { flex: 1; min-width: 0; } #liveWeb .btn { flex: none; }
 #live img[data-web] { display: inline-block; padding: 2px 8px; border: 1px dashed var(--line); border-radius: 5px; font-size: .85em; opacity: .75; }
 #liveView { contain: layout paint; }      /* nothing in a document can lie over the window's own controls */

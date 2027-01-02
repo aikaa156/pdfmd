@@ -92,6 +92,15 @@ class Paste(Folder):
         self.paste(folder="linked", status=403)
         self.assertEqual(list(outside.iterdir()), [])
 
+    def test_copy_in_keeps_the_caption_and_uses_a_markdown_address_in_a_vault(self):
+        (self.root / ".obsidian").mkdir()
+        result = self.paste(copy="The harbour.png")
+        self.assertEqual(result["link"], "../The%20harbour.png")
+        self.assertEqual(result["path"], "The harbour.png")
+        again = self.paste(copy="The harbour.png")
+        self.assertEqual(again["link"], "../The%20harbour-2.png")
+        self.paste(copy="../read.png", status=400)
+
     def test_vault_cannot_write_outside(self):
         config = self.root / ".obsidian"
         config.mkdir()
