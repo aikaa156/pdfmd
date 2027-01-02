@@ -40,9 +40,13 @@ def arrange(studio, body):
         raise ApiError(400, "options", "Expected one set of options per tray.")
     decoded = []
     for option, tray in zip(options, trays):
-        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments", "geometry", "layers"}
+        if (not isinstance(option, dict) or option.keys() - {"labels", "hide", "attachments", "geometry", "layers", "numbers"}
                 or type(option.get("hide", False)) is not bool):
             raise ApiError(400, "options", "Choose PDF options.")
+        if "numbers" in option:
+            from pdfmd_trays.numbers import valid as valid_numbers
+            if not valid_numbers(option["numbers"]):
+                raise ApiError(400, "numbers", "Check the page number settings and prefix.")
         if "geometry" in option:
             geometry = option["geometry"]
             if (not isinstance(geometry, list) or len(geometry) != len(tray)
