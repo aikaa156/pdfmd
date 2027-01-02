@@ -138,10 +138,7 @@ is low priority.
 
 ## Colophon as one app, designed on 2026-12-31; handed out in issue 53 and mostly built, the rest starts on the author's word
 
-Also handed out there and not built: pasting pictures, a picture from another folder.
-
-- [ ] Two faults with templates: a bare address in the metadata becomes a link inside `\url`; `tlmgr install` is named for a file that no package has [kits.md: A bare address in a template's `\url`; A missing file that no TeX package has]
-- [ ] A person tries on the Mac and on Windows what came with pull requests 54 to 74 [colophon-one-app.md: Actions follow the file in front; PDF tools: merge, split and arrange]
+- [ ] A person tries on the Mac and on Windows what came with pull requests 54 to 80 [colophon-one-app.md: Actions follow the file in front; PDF tools: merge, split and arrange]
 - [ ] A start (**ask** for its look); on the Mac, results beside the original and single files without the sidebar [colophon-one-app.md: Single files without a project; Results beside the original]
 - [ ] A Word file with its page, then the icon's menu and Merge with Colophon [colophon-one-app.md: A Word file and its page; From outside: the icon's menu and Merge]
 - [ ] The rest of the PDF tools: page numbers, and what needs qpdf; first a way to fetch pikepdf without pip [colophon-one-app.md: PDF tools: the rest]
@@ -172,7 +169,7 @@ Also handed out there and not built: pasting pictures, a picture from another fo
 - [ ] The Mac's `--smoke-web`: two checks of the find bar count without the live view, and the page's self-test stops after Build in the hidden window [colophon.md: Checks by hand]
 - [ ] "Convert with Colophon": the Mac's part, including pictures beside a Markdown file [colophon.md: Convert with Colophon in the right-click menu]
 - [ ] **later** The whole page in Russian and Kazakh, as the reader and the print window are; the Mac's own windows after that [colophon.md: Languages of the reader and the print window]
-- [ ] Paste pictures and files: `images/notes-1.png` and an ordinary link, Obsidian's form in a vault [colophon.md: Pasting pictures and files]
+- [ ] Paste pictures and files: inline data-URI mode, SVG/BMP/TIFF conversion and compression, paste mode setting, and Mac/Obsidian checks by hand [colophon.md: Pasting pictures and files]
 
 ## Investigate first, no commitment
 
@@ -210,7 +207,7 @@ Also handed out there and not built: pasting pictures, a picture from another fo
 - [ ] **later** Sheets (`.xlsx`, `.xls`, `.ods`) into every format with pdfmd's own reader, each sheet a heading and a table [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Slides (`.pptx`, `.ppt`, `.odp`) into every format, with a line that says what is lost [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]
-- [ ] Colophon: a strip for a picture from another folder with Copy It In, web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
+- [ ] Colophon: web pictures kept in the project, the chapter with the cursor for a long text, the live view's time limit as a setting [colophon.md: Live view: long texts and pictures from elsewhere]
 - [ ] `.mdz`: "always allow in this folder", and three small faults [mdz.md: Follow-ups agreed on 2026-12-29]
 - [ ] Colophon, later: a trusted `.mdz` in the Mac's own window, pictures from the web kept in the file [mdz.md: A trusted archive in the Mac's own window; Pictures from the web kept in the file]
 - [ ] History, after it: a version before `-o` replaces a file, a new folder as the repository for a text in a cloud folder, the limit of the copies and git offered by the notice, permanent deletion, old PDFs, pictures and several files in the view, PDFs packed as `.tar.xz`; an unpacked document's names with a shared backup folder [colophon.md: History panel]

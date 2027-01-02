@@ -201,13 +201,10 @@ kit, which is built. `template` stays the word for a Pandoc skeleton.
   the words of the text with those of the PDF, on the author's example and on a text with a table, a picture, code and a reference.
 
 ### A bare address in a template's `\url`
-Not built; a fault (confirmed on 3.36.133). The flavours `pdfmd` and `obsidian` turn a bare address into a link, in the metadata too. A template with `\url{$publisher$}` gets `\url{\url{...}}`, and TeX stops with
-"TeX capacity exceeded". `--flavour pandoc` avoids it. To see it: `publisher: http://www.example.org/` in the front matter. To settle: how the metadata is read without the rule while links in the text stay, for every writer,
-and what becomes of an address inside a longer field such as an abstract.
+Fixed (3.36.171, pull request 79): when bare autolinks are active (`+autolink_bare_uris`, or `gfm` without `-autolink_bare_uris`), `lib/pdfmd_flavours/addresses.py` (`plain_addresses`) encodes the colon of a top-level single-line `http(s)://` front-matter value as `&#58;` in the temporary copy Pandoc reads. Templates receive the plain address while explicit links, prose, literal blocks and body autolinks keep their meaning. External metadata files and nested YAML stay outside this change.
 
 ### A missing file that no TeX package has
-Not built; a fault (confirmed on 3.36.133). For any missing `.sty`, `tex_failure_cause()` (`lib/pdfmd_tex/__init__.py`) says "install it (tlmgr install NAME)", with the file's name as the package's, also when no package
-has it. Wanted: name a package only when it is known to have the file; else say that the file may belong beside the template. pdfmd has no list of all packages, so what may be asked (TeX's own database, offline) is the first step.
+Fixed (3.36.170, pull request 78): `tex_failure_cause()` (`lib/pdfmd_tex/__init__.py`) names `tlmgr install` only for styles in `TEX_PACKAGES`. For an unknown `.sty`, it names the missing file and suggests checking the template download (the file may belong beside the template) or installing the TeX package that provides it.
 
 ### Newer Eisvogel versions
 Not built. The pinned 3.5.1 is bundled (`lib/pdfmd_config/templates/`, with licence and provenance) and

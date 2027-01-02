@@ -1,5 +1,5 @@
 # Design: Colophon as one app: Convert beside the text, single files, PDF tools, Android (draft 1, public-safe body)
-True as of pdfmd 3.36.150 and Colophon 0.7.51 (2027-01-01, compared with the code after pull requests 54 to 74; not tried by a person on the Mac or on Windows).
+True as of pdfmd 3.36.175 and Colophon 0.7.62 (2027-01-02, compared with the code after pull requests 54 to 80; not tried by a person on the Mac or on Windows).
 Pictures, words and measures are the maintainer's; what counts for the code is here. "Decided" is the author's, "proposed" is not confirmed. Handed out for contributors since 2026-12-31 (issue 53): what section 4 marks with "issue 53". No other step begins without the author's word.
 
 ## 1. Current truth (one screen)
@@ -117,7 +117,7 @@ Not built, from the designs of 28 and 29 December (looked up in the code on 2026
 in colophon.md and colophon-setup.md, the question before a kit starts a program in kits.md, "Always allow in this folder" in mdz.md.
 - **One colour picker** for all of Colophon (wheel, grid, exact values, saved colours, pipette): built, with the box of options for the reader's toolbar and its pens at the side.
 - **Convert: the options of a format** (paper, margins, font, contents ...), for this file, the text or every document. First pdfmd's own table has to say which program follows which option, with a `NOTE` when one does nothing.
-- **Convert:** programs switched on and off, programs from kits, several texts into one file (`-r` does it for Markdown of one folder).
+- **Convert:** several project `.md` texts into one ordered file is built (3.36.175, Colophon 0.7.62, pull request 77: `--report-in-order` and Convert's `All in one file` mode with numbered drag/Alt+arrow reordering). Not built: outside uploads or mixed selections combined, programs switched on and off, and programs from kits.
 - **All settings exported and imported**, after the one table of settings (colophon.md, "One settings schema and values file").
 - **The Kits page:** templates and extensions from a checked list and from GitHub, part by part, none forced, checked versions first, the newest on request. Its list needs kits.md, "A kit that carries a Pandoc template". Of 41 templates looked at, 11 have built without losing words and 13 more look repairable.
 

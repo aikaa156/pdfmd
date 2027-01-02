@@ -1290,18 +1290,9 @@ Built (pdfmd 3.36.128, Colophon 0.7.26): Delete… in the file list's right-clic
 - In an opened `.mdz` the file leaves the archive with its next save.
 
 ### Pasting pictures and files
-Not built; agreed (2026-11-18, the folder and the name on 2026-12-26).
-- A paste writes `images/notes-1.png` beside the text and puts in `![](images/notes-1.png)`, which every program reads. Both are settings: the folder (`images`) and the
-  name (`{document}-{number}`; a pattern with the time gives names like Obsidian's).
-- In a folder that is an Obsidian vault: Obsidian's own attachment folder and `![[...]]`. With its settings untouched Obsidian writes
-  `![[Pasted image 20260718230326.png]]` and puts the file into the vault's top folder; pdfmd builds that form too, most other programs show it as plain text.
-- The same picture pasted twice gives two files, so that editing one leaves the other place as it was. On a Mac's disk the second is a clone, which takes no room until one of
-  them is changed; the history keeps both as one. Using the first file again is a setting.
-- By default a paste writes an attachment file. The inline form is a reference-style data URI: `![cap][img1]` in the
-  text and `[img1]: data:...` with its attributes at the end of the file.
-- Compression only when asked, for SVG, BMP and TIFF; SVG stays readable by default. BMP and TIFF become PNG on paste.
-  Compressed SVG needs a pdfmd-only marker that is expanded before Pandoc.
-- The paste mode is a key of its own (for example `paste: file | inline`), set in Colophon's settings and per document.
+Partly built (3.36.173, Colophon 0.7.60, pull request 75); agreed (2026-11-18, the folder and the name on 2026-12-26).
+- Built: pasting a clipboard PNG, JPEG, GIF or WebP into a saved Markdown file writes a new file via `POST /api/paste-picture` (`lib/pdfmd_serve/pictures.py`, `gui/web/js/paste-picture.js`) using `pictureFolder` (`images`) and `pictureName` (`{document}-{number}`, plus `{time}`), resolves included chapters from the main document, refuses protected `.mdz` archives, and in an Obsidian vault uses `attachmentFolderPath` and `![[Pasted image YYYYMMDDHHMMSS.png]]`.
+- Not built: inline reference-style data URIs (`![cap][img1]` + `[img1]: data:...`), SVG/BMP/TIFF conversion or opt-in compression, the `paste:` mode setting, and reusing an existing copy as a setting.
 - Not Ctrl+V, which is taken on the Mac.
 
 ### MDZip bundle
@@ -1413,8 +1404,7 @@ Partly built, agreed on 2026-12-29.
   that stand in the text then; an address written later waits for the button again, since it would be asked for letter by letter while it is typed. They stay until the window is closed.
   The page's policy lets it reach nobody but pdfmd's server, so that fetches them (`lib/pdfmd_serve/web_picture.py`): by a POST that a text cannot make, from public addresses only (checked
   by number, after every redirect too), told apart by their first bytes, within `serve-picture-mb` and `serve-picture-seconds`. The button works in a protected `.mdz` as well.
-- Not built: a picture of this computer from outside the project's folder stays hidden, without a word. A strip names the folder and offers to copy the picture into the project's picture
-  folder and to change its address in one step of Undo; never in a protected `.mdz`. The same copying can keep pictures from the web.
+- Built (3.36.174, Colophon 0.7.61, pull request 76): a local picture outside the project's folder shows a placeholder and a strip (`gui/web/js/outside-picture.js`) naming its folder with Copy It In. Choosing the matching file in the picker sends only its bytes to `POST /api/paste-picture?copy=...` and updates repeated and simple reference-style occurrences in one step of Undo; never in a protected `.mdz`. Not built: keeping web pictures in the project.
 - Not built: for a long text the live view shows the chapter with the cursor instead of asking (it replaces the question above), with Show All; from two chapters on, Split into Files… by `pdfmd --split`.
 
 ### Search in the live view
