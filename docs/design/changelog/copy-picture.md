@@ -1,6 +1,6 @@
 # Live view offers to bring an outside picture into the project
 
-Commits: `5c451ca7`, pending.
+Commits: `5c451ca7`, `b5474f9a`.
 
 A local picture outside the project could disappear without explanation.
 For an outside Markdown picture the live view names its folder and
@@ -16,6 +16,5 @@ Tests on Windows: Edge first found no button. It now checks the keyboard,
 a false PNG, a working copy and Undo. The vault test caught the missing
 relative address. Nine server checks pass. A repeated address first hid
 the button and a shared reference was left behind. Edge now checks both,
-spaces, titles,
-ordinary links, inline code and Ctrl+Z. Native pickers on Mac and Windows
-have not been tried.
+spaces, titles, ordinary links, inline code and Ctrl+Z. Native pickers
+on Mac and Windows have not been tried.
