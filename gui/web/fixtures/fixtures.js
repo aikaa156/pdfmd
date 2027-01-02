@@ -6045,6 +6045,7 @@ window.FIXTURES = {
       "margin": "Margin (pt)",
       "skip": "Skip first page",
       "remove": "Remove numbers",
+      "conflict": "This PDF has different numbering styles. Choose one in More → Page Numbers.",
       "scope": "Numbers are printed on each affected PDF. Each file starts again at the chosen number."
      },
      "labels": "Page Labels…",

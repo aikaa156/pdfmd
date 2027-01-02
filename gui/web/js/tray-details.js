@@ -26,7 +26,7 @@ function drawTrayNumber(canvas, settings, text, bounds, geometry, rotation) {
 
 function trayNumbers({ view, model, words, el, button, draw, cancel }) {
   const w = words.numbering, dialog = el("dialog", "ptDetails ptNumbers");
-  const rows = model.affected(), current = rows.map(model.numbering).find(Boolean);
+  const rows = model.affected(), current = rows.map(row => model.numbering(row)).find(Boolean);
   const settings = current || { horizontal: "centre", vertical: "bottom", start: 1, size: 12, margin: 24 };
   dialog.setAttribute("aria-label", w.title);
   dialog.onclose = () => dialog.remove();

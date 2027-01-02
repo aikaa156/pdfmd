@@ -139,7 +139,16 @@
         });
       },
       number(numbers) { applyToTrays(p => ({ ...p, numbers })); },
-      numbering(row) { return row.find(p => p.numbers)?.numbers; },
+      numbering(row, conflict) {
+        const first = row.find(p => p.numbers)?.numbers;
+        if (conflict && first) {
+          const value = JSON.stringify(first);
+          if (row.some(p => p.numbers && p.numbers !== first && JSON.stringify(p.numbers) !== value)) {
+            throw Error(conflict);
+          }
+        }
+        return first;
+      },
       labels(front, prefix) {
         applyToTrays((p, i) => ({ ...p, label: i < front ? roman(i + 1) : prefix + (i - front + 1) }));
       },
@@ -586,7 +595,7 @@
         options.finish();
         const chapters = changed.map(row => model.chapter(row) ?? null);
         const optionsByTray = changed.map(row => ({
-          numbers: model.numbering(row),
+          numbers: model.numbering(row, words.numbering.conflict),
           layers: layerPayload(row, words), geometry: row.map(p => p.geometry || {}),
           labels: row.map(p => p.label || null), hide: row.some(p => p.hide), attachments: model.attachments(row)
         }));

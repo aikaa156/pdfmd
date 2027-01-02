@@ -149,6 +149,17 @@ numbered.undo();
 numbered.undo();
 assert.equal(numbered.changes().length,0);
 
+numbered.select(numbered.pages()[0]);
+numbered.number({...settings,start:5});
+numbered.select(numbered.pages()[1]);
+numbered.number(settings);
+numbered.join(0);
+assert.throws(()=>numbered.numbering(numbered.trays[0], 'Choose one format'), /Choose one format/);
+numbered.number(settings);
+assert.deepEqual(numbered.numbering(numbered.trays[0], 'Choose one format'),settings);
+numbered.number(undefined);
+assert.equal(numbered.numbering(numbered.trays[0]),undefined);
+
 const embedded=table();
 embedded.add('source',3);
 embedded.attach({'notes.txt':'TQ=='});

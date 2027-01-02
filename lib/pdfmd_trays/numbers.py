@@ -8,6 +8,10 @@ from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, I
                            NameObject, read_object)
 
 
+class NumberFitError(ValueError):
+    """A number would be clipped by the visible page."""
+
+
 @lru_cache(maxsize=1)
 def _face():
     raw = default_font_file().read_bytes()
@@ -70,7 +74,7 @@ def number_pages(writer, pages, *, start=1, total=False, skip=False, prefix="", 
         x = {"left": inset, "centre": (width - length) / 2, "right": width - inset - length}[horizontal]
         y = height - inset - ascent if vertical == "top" else inset - descent
         if x < 0 or x + length > width or y + descent < 0 or y + ascent > height:
-            raise ValueError("Page number does not fit")
+            raise NumberFitError()
 
         resources = DictionaryObject(page.get("/Resources", DictionaryObject()).get_object())
         fonts = DictionaryObject(resources.get("/Font", DictionaryObject()).get_object())

@@ -55,6 +55,16 @@ class Trays(unittest.TestCase):
                 "trays": [[["a.pdf", 0, 0]]], "options": [{"numbers": bad}]})
             self.assertEqual((status, answer.get("code")), (400, "numbers"), bad)
 
+    def test_numbers_too_large_for_crop_explain_how_to_fit(self):
+        from pdfmd_serve import Core
+        studio = Core(self.root)
+        self.addCleanup(studio.close)
+        status, answer = studio.handle("POST", "/api/pdf-trays", {
+            "trays": [[["a.pdf", 0, 0]]], "save": True,
+            "options": [{"numbers": {"size": 72, "prefix": "Very long prefix "}}]})
+        self.assertEqual((status, answer.get("code")), (400, "number_fit"))
+        self.assertEqual(set(self.root.glob("*.pdf")), {self.a, self.b})
+
     def test_numbers_follow_visible_crop_and_leave_repeated_cover_alone(self):
         from pdfmd_serve import Core
         writer = PdfWriter()
