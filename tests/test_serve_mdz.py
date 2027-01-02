@@ -452,6 +452,7 @@ class LinksAndPictures(Served):
                                 ("index.md", "chapters//one.md", "chapters/one.md"), ("index.md", "a%20b/c%2520d.md", "a b/c%20d.md"), ("index.md", "", "index.md")):
             self.assertEqual(self.leads(cur, link), want, (cur, link))
         for cur, link, words in (("index.md", "../notes.md", "leads out of report.mdz"), ("chapters/one.md", "notes.md", "Not in report.mdz"), ("index.md", "/notes.md", "Not in"),
+                                 ("index.md", "C:/away/notes.md", "Not in"), ("index.md", "C:\\away\\notes.md", "Not in"),
                                  ("chapters/one.md", "..\\notes.md", "Not in"), ("index.md", "Notes.md", "(notes.md is)"), ("index.md", "chapters/", "Not in"), ("index.md", "notes%0A.md", "Not in")):
             self.assertIn(words, self.leads(cur, link), (cur, link))
 
@@ -463,8 +464,8 @@ class LinksAndPictures(Served):
     def test_a_picture_is_the_one_that_is_named_or_none(self):
         self.serve(self.pack(self.FILES))
         there, none = "/api/raw?path=images%2Flogo.png", "/api/raw?missing"
-        found, said = self.pictures("index.md", "images/logo.png", "./images//logo.png", "../images/logo.png", "Images/logo.png", "cafe%CC%81.png", "/images/logo.png", "https://example.org/a.png")
-        self.assertEqual(found, [there, there, none, none, "/api/raw?path=caf%C3%A9.png", none, "https://example.org/a.png", there])
+        found, said = self.pictures("index.md", "images/logo.png", "./images//logo.png", "../images/logo.png", "Images/logo.png", "cafe%CC%81.png", "/images/logo.png", "C:/away/far.png", "https://example.org/a.png")
+        self.assertEqual(found, [there, there, none, none, "/api/raw?path=caf%C3%A9.png", none, none, "https://example.org/a.png", there])
         self.assertEqual(said, ["NOTE  live view: Not in report.mdz: Images/logo.png (images/logo.png is)"])
         self.assertEqual(self.pictures("chapters/one.md", "images/logo.png", "../images/logo.png"), ([none, there, none], []))
         from pdfmd_serve.core import ApiError

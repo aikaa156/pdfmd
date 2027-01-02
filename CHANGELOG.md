@@ -1,5 +1,22 @@
 # Changelog — pdfmd.py
 
+## v3.36.177 — 2027-01-02
+
+Pre-edit state: commit `4a3c4da0`.
+
+- **Windows drive-letter paths in `.mdz` links and live-view pictures (`lib/pdfmd_mdz/links.py`)**:
+  `SCHEME_RE` (`^[A-Za-z][A-Za-z0-9+.-]*:`) matched single-letter Windows drive prefixes
+  such as `C:/away/far.png` as `kind="url"`. In `POST /api/render`, `Core._pictures()`
+  leaves `url` targets untouched, so outside Windows image paths stayed in the preview HTML
+  instead of becoming `/api/raw?missing`, failing
+  `test_mdz_own_files.ThroughTheServer.test_a_build_of_an_archive_that_is_edited_here` on
+  Windows CI. `resolve_link()` now checks `DRIVE_RE` (`^[A-Za-z]:[/\\]`) before `SCHEME_RE`
+  and returns `ResolvedLink(kind="unresolved", reason="invalid")`. Regression tests added in
+  `tests/test_mdz_links.py` and `tests/test_serve_mdz.py`. Verified with
+  `tests.test_mdz_links`, `tests.test_serve_mdz.LinksAndPictures` and
+  `tests.test_mdz_own_files.ThroughTheServer` (21 passed; 18 passed, 2 skipped without
+  Pandoc). Real Windows was not run locally.
+
 ## v3.36.176 — 2027-01-02
 
 Pre-edit state: commit `418b97f5`.

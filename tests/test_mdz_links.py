@@ -156,6 +156,13 @@ class LinkEdgeCaseTests(unittest.TestCase):
                 got = links.resolve_link(url, origin, self.host)
                 self.assertEqual(got.kind, "url")
 
+    def test_windows_drive_paths_are_invalid_not_urls(self):
+        origin = links.LinkOrigin(archive="MyVault/Project.mdz", path="index.md")
+        for path in ("C:/Users/example/far.png", "d:\\away\\far.png"):
+            with self.subTest(path=path):
+                got = links.resolve_link(path, origin, self.host)
+                self.assertEqual((got.kind, got.reason), ("unresolved", "invalid"))
+
     def test_host_fragment_only_and_query_only(self):
         origin = links.LinkOrigin(host="MyVault/Notes.md")
         frag = links.resolve_link("#sec-1", origin, self.host)

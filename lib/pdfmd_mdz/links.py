@@ -14,6 +14,7 @@ from functools import cached_property
 from pathlib import Path
 
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
 _HEX = frozenset("0123456789abcdefABCDEF")
 _UNSET = object()
 
@@ -318,6 +319,9 @@ def resolve_link(
     ctx = context if context is not None else LinkContext()
     trust_root = host.trust_root if ctx.trust_root is _UNSET else ctx.trust_root
     allowed_paths = frozenset(_nfc(p) for p in ctx.allowed_paths)
+
+    if DRIVE_RE.match(link):
+        return ResolvedLink(kind="unresolved", reason="invalid")
 
     if SCHEME_RE.match(link):
         return ResolvedLink(kind="url")
