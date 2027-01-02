@@ -757,7 +757,10 @@ def prepared_title_source(md_path: Path, metadata_files: list[Path] = (),
         text = report_titles.apply(core, text, chapter)
     if md_path.suffix.lower() in MARKDOWN_LIKE_SUFFIXES:
         text = core.deferred("pdfmd_filters.hidden", "mark_heading_ids")(text, reader)
-        if "+autolink_bare_uris" in (reader or "") and "://" in text:
+        active_reader = reader or ""
+        if (("+autolink_bare_uris" in active_reader
+             or (active_reader.startswith("gfm") and "-autolink_bare_uris" not in active_reader))
+                and "://" in text):
             from pdfmd_flavours.addresses import plain_addresses
             text = plain_addresses(text, core.LEADING_FRONT_MATTER_RE)
     if override is None and not shifted and text == original:

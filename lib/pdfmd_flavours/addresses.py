@@ -5,7 +5,7 @@ import re
 # as an autolink. Leave explicit links, prose and indented block scalars alone.
 ADDRESS = re.compile(
     r"^(?P<head>[\w.-]+:[ \t]+(?P<quote>['\"]?)https?):"
-    r"(?=//[^\s'\"<>]+(?P=quote)[ \t]*(?:#.*)?$)", re.M | re.I)
+    r"(?=//[^\s'\"<>]+(?P=quote)[ \t]*(?:#[^\r\n]*)?\r?$)", re.M | re.I)
 
 
 def plain_addresses(text, front_matter):

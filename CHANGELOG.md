@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.171 — 2027-01-02
+
+Pre-edit state: commit `ccffa80f`.
+
+**A bare address in a template field stays text** (pull request 79, commit `4e8593c3`).
+
+The Markdown reader made a link of a bare address even when it was the whole value of a
+front-matter field. A LaTeX template that supplied its own `\url` command then got another
+one inside it. When bare links are on (`+autolink_bare_uris` or `gfm` without
+`-autolink_bare_uris`), pdfmd now encodes the colon of a top-level HTTP or HTTPS address
+(`&#58;`) in the temporary copy that Pandoc reads (`lib/pdfmd_flavours/addresses.py`).
+Explicit links, prose, literal blocks and the document body keep their meaning, and the
+original document stays untouched. CRLF lines are matched too.
+
+Tests: `tests/test_metadata_urls.py` passed on macOS (LaTeX, HTML and `--from gfm`, plus
+unit coverage including CRLF, and without Pandoc for the unit test) and on Windows (the
+LaTeX and HTML templates first received a nested `\url` and an HTML link respectively).
+Not verified: external metadata files, nested YAML, or compiling the generated `.tex` with
+a TeX engine.
+
 ## v3.36.170 — 2027-01-02
 
 Pre-edit state: commit `6849e917`.
