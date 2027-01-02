@@ -191,6 +191,35 @@ class WithoutPandoc(unittest.TestCase):
         self.assertIn("soffice", combined.lower())
         self.assertNotIn("Traceback", combined)
 
+    def test_word_comment_count_handles_empty_populated_and_corrupt_archives(self):
+        from pdfmd_routing.office import word_comment_count
+
+        empty = self.folder / "empty.docx"
+        with zipfile.ZipFile(empty, "w") as archive:
+            archive.writestr(
+                "word/comments.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
+            )
+        self.assertEqual(word_comment_count(empty), 0)
+
+        populated = self.folder / "noted.docx"
+        with zipfile.ZipFile(populated, "w") as archive:
+            archive.writestr(
+                "word/comments.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:comment w:id="0" w:author="A"><w:p><w:r><w:t>One</w:t></w:r></w:p></w:comment>'
+                '<w:comment w:id="1" w:author="B"><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:comment>'
+                '</w:comments>',
+            )
+        self.assertEqual(word_comment_count(populated), 2)
+
+        corrupt = self.folder / "corrupt.docx"
+        corrupt.write_bytes(b"not a zip")
+        self.assertEqual(word_comment_count(corrupt), 0)
+        self.assertEqual(word_comment_count(self.folder / "plain.odt"), 0)
+
 
 @unittest.skipUnless(PANDOC, "needs Pandoc")
 class OfficeInputConversions(unittest.TestCase):
@@ -1249,6 +1278,41 @@ class OfficeInputConversions(unittest.TestCase):
         media = list((dest / "media").rglob("*.png"))
         self.assertEqual(len(media), 1)
         self.assertEqual(media[0].read_bytes(), PNG)
+
+    def test_word_comments_emit_named_note_and_mute(self):
+        plain = self.make_office("plain.docx", "# Heading\n\nBody.\n")
+        clean = self.run_pdfmd(plain.name, "--to", "html", "--json")
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        clean_record = json.loads(clean.stdout)
+        self.assertFalse(any(item.get("id") == "office-comments-left-out"
+                             for item in [*clean_record.get("notes", ()), *clean_record.get("warnings", ())]))
+
+        for count, expected in ((1, "1 Word comment left out"), (2, "2 Word comments left out")):
+            with self.subTest(count=count):
+                items = "".join(
+                    f'<w:comment w:id="{i}" w:author="Reviewer"><w:p><w:r><w:t>Note {i}</w:t></w:r></w:p></w:comment>'
+                    for i in range(count)
+                )
+                comments_xml = (
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    f'{items}</w:comments>'
+                ).encode("utf-8")
+                noted = self.folder / f"commented-{count}.docx"
+                _replace_zip_entries(plain, noted, {"word/comments.xml": comments_xml})
+                done = self.run_pdfmd(noted.name, "--to", "html")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn(expected, done.stderr)
+
+                as_json = self.run_pdfmd(noted.name, "--to", "html", "--json")
+                self.assertEqual(as_json.returncode, 0, as_json.stdout + as_json.stderr)
+                record = json.loads(as_json.stdout)
+                all_diags = [*record.get("notes", ()), *record.get("warnings", ()), *record.get("diagnostics", ())]
+                self.assertTrue(any(item.get("id") == "office-comments-left-out" for item in all_diags), record)
+
+        muted = self.run_pdfmd("commented-1.docx", "--to", "html", "--mute", "office-comments-left-out")
+        self.assertEqual(muted.returncode, 0, muted.stdout + muted.stderr)
+        self.assertNotIn("Word comment left out", muted.stderr)
 
 
 if __name__ == "__main__":

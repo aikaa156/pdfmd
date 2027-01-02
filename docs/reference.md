@@ -159,7 +159,8 @@ latex`, `-t typst`, and every other Pandoc target), `.docx`, `.docm`,
 `.doc`, `.odt`, `.ott` and `.rtf` inputs are read and cleaned by Pandoc in a scratch folder (with their
 embedded pictures) and then run through the normal build
 (v3.36.98). Text stays text: nothing written in the file becomes a
-setting, a command, a raw block or pdfmd's own syntax; comments and
+setting, a command, a raw block or pdfmd's own syntax; comments
+(`office-comments-left-out` when a Word file carries any) and
 deleted text of tracked changes are left out, insertions are kept; only `title`,
 `subtitle`, `author`, `date` and `abstract` metadata carry over; a
 single top heading stays a heading; pictures are embedded where the

@@ -1,4 +1,5 @@
 # Design: output routes, engines and pictures (draft 1, public-safe body)
+True as of pdfmd 3.36.181 (2027-01-02, `office-comments-left-out` note on Word inputs with comments).
 True as of pdfmd 3.36.98 (2026-12-30, `.docx`, `.odt` and `.rtf` inputs into every non-PDF format).
 True as of pdfmd 3.36.60 (2026-12-29, marked PDFs kept before rebuild).
 True as of pdfmd 3.36.51 (2026-12-29, Typst errors name the source line).
@@ -289,7 +290,7 @@ Partly built (3.36.98, `lib/pdfmd_routing/office.py`, `lib/pdfmd_lua/office_inpu
 - Rule: the build reads the cleaned document as Pandoc's JSON (`office_tree()`), never as Markdown: a second reading of the text let a file's words become commands, and lost spaces, equations and cells. The Markdown beside it is for `--stop-at markdown` and an import (`office_markdown.lua`): there every sign is escaped, not a list of known syntax, except in ordinary words of prose (`ordinary()`), and empty comments keep neighbours apart.
 - Built: a single top heading stays a heading in every target; Pandoc's Title metadata in `.docx` and bold paragraph in `.odt`/`.rtf` are left as Pandoc gives them.
 - Built: converting to the file's own format is refused with one sentence; damaged and password-protected files give one clear sentence; slides and sheets keep their direct-PDF-only refusal, naming what works.
-- Not built: a line in the run when a Word file has comments, which are left out (`docs/reference.md` says it).
+- Built (3.36.181): a note (`office-comments-left-out`) is emitted when a Word file carries comments in `word/comments.xml`, which Pandoc leaves out (`docs/reference.md` says it).
 - Pandoc 3.13 reads the text between two `^` (and two `~`) twice: `a^\<b\>^` gives raw HTML. Not reported to Pandoc yet.
 - Not built: `pdfmd --import` itself (colophon.md, "Opening a Word file as a project").
 - Built (3.36.100): `.docm` and `.ott` are read as `.docx` and `.odt`; LibreOffice makes a `.docx` of an old `.doc` first (about 1.5 s). Only a file that is Word's old format goes there: LibreOffice takes any bytes named `.doc`, and puts a picture from the disk into the result when an RTF file links to one. `.dot` is left out: Graphviz has that ending.

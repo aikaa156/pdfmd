@@ -1,5 +1,24 @@
 # Changelog — pdfmd.py
 
+## v3.36.181 — 2027-01-02
+
+Pre-edit state: commit `29b149fd`.
+
+Named note when a Word input carries comments that Pandoc omits (`office-comments-left-out`).
+
+- `lib/pdfmd_routing/office.py`: added `word_comment_count()` to count `<w:comment>`
+  entries in `word/comments.xml` (ignoring empty `word/comments.xml` parts such as
+  Pandoc's default reference document) and emitted `NOTE` `office-comments-left-out` in
+  `unpack_to_scratch()` for `.docx`, `.docm` and LibreOffice-converted `.doc` inputs.
+- `lib/pdfmd_result/explain.py`, `docs/reference.md`, `docs/generated/diagnostics.md`,
+  `docs/design/routes.md` and `TODO.md`: documented `office-comments-left-out` and closed
+  the matching TODO item.
+- `tests/test_office_input.py`: added unit tests in `WithoutPandoc` and end-to-end tests
+  for singular/plural notes, `--json` reporting, clean `.docx` silence and `--mute
+  office-comments-left-out`. Verified `test_office_input.WithoutPandoc`,
+  `test_word_comments_emit_named_note_and_mute`, `test_diagnostic_ids` and
+  `test_docs_consistency` (plus `WithoutPandoc` without Pandoc).
+
 ## v3.36.180 — 2027-01-02
 
 Pre-edit state: commit `12fc6dca`.

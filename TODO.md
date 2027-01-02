@@ -203,7 +203,6 @@ is low priority.
 - [ ] Colophon, Convert: take everything pdfmd can read (PDF, ebooks, web pages, LaTeX, sheets, slides), one kind at a time [colophon.md: Convert: everything pdfmd can read]
 - [ ] Colophon, Convert: Undo on Linux [colophon.md: Convert: a result before it is saved, and Undo]
 - [ ] **later** Fix: a Word file built with an old Pandoc (3.1.3) loses tables with wide signs and a paragraph beside an equation; `--stop-at markdown` with `-o` in another folder leaves the pictures behind [routes.md: Word, OpenDocument and Rich Text files into every format]
-- [ ] A line in the run when a Word file has comments, which are left out [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Sheets (`.xlsx`, `.xls`, `.ods`) into every format with pdfmd's own reader, each sheet a heading and a table [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] **later** Slides (`.pptx`, `.ppt`, `.odp`) into every format, with a line that says what is lost [routes.md: Word, OpenDocument and Rich Text files into every format]
 - [ ] Colophon: the preview at the space bar for the rest that pdfmd reads (`.rst`, `.org`, `.kitz` and so on), and in Windows' preview pane [colophon.md: Quick Look extension]

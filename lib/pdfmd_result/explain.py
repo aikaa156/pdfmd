@@ -563,6 +563,9 @@ def catalogue():
     add("office-input",
         "A Word, OpenDocument or Rich Text input was read and cleaned by Pandoc for a non-PDF target.",
         "Use default PDF output for direct LibreOffice conversion, or --mute office-input to silence this line.")
+    add("office-comments-left-out",
+        "The Word input carried margin comments, which Pandoc omits when converting to another format.",
+        "Use PDF or an Office target through LibreOffice to keep comments, or --mute office-comments-left-out to silence this note.")
     add("office-kit-preamble-changed office-kit-preamble-invalid-utf8 "
         "office-kit-preamble-mode-conflict office-kit-preamble-unsettled office-latex-preamble",
         "An Office preamble could not be used consistently.",

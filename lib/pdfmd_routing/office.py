@@ -54,6 +54,32 @@ NO_PICTURE_TARGETS = frozenset({"txt", "plain", "ansi"})
 LIBREOFFICE_TARGETS = frozenset({"docx", "odt", "rtf", "doc", "fodt"})
 
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+COMMENTS_XML = "word/comments.xml"
+
+
+def word_comment_count(path: Path) -> int:
+    """Count `<w:comment>` entries in a `.docx`/`.docm` archive (0 if none, empty, or unreadable)."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    if path.suffix.lower() not in (".docx", ".docm") or not path.is_file():
+        return 0
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            if COMMENTS_XML not in archive.namelist():
+                return 0
+            data = archive.read(COMMENTS_XML)
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return 0
+    if b"comment" not in data:
+        return 0
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return 0
+    tag = f"{{{WORD_NS}}}comment"
+    return sum(1 for elem in root.iter(tag))
 
 
 def _word_binary(source: Path) -> bool:
@@ -350,6 +376,17 @@ def unpack_to_scratch(source: Path, *, verbose: bool = False) -> Path:
     )
     if not linked.wanted():
         linked.report(source, linked.names(source))
+    word_file = scratch / "newer" / (source.stem + ".docx") if source.suffix.lower() == ".doc" else source
+    comments = word_comment_count(word_file)
+    if comments:
+        noun = "comment" if comments == 1 else "comments"
+        emit(
+            "note",
+            "office-comments-left-out",
+            f"NOTE  {core.display_path(source)}: {comments} Word {noun} left out",
+            file=sys.stderr,
+            source=source,
+        )
     core.DISPLAY_ALIAS[markdown] = core.DISPLAY_ALIAS[markdown.resolve()] = source
     return markdown
 

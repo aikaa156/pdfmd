@@ -396,6 +396,7 @@ Literal IDs in diagnostic calls and the Lua warning bridge.
 | `office-build-error` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
 | `office-chem-client` | [lib/pdfmd_office/office.lua](../../lib/pdfmd_office/office.lua) |
 | `office-collect-missing` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
+| `office-comments-left-out` | [lib/pdfmd_routing/office.py](../../lib/pdfmd_routing/office.py) |
 | `office-defaults-timeout` | [lib/pdfmd_config/pandoc_defaults.py](../../lib/pdfmd_config/pandoc_defaults.py), [lib/pdfmd_office/route.py](../../lib/pdfmd_office/route.py) |
 | `office-drawing-failed` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
 | `office-drawing-tool` | [lib/pdfmd_office/build.py](../../lib/pdfmd_office/build.py) |
