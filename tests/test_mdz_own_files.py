@@ -331,6 +331,17 @@ class Rule(unittest.TestCase):
         confine.begin(self.top, self.folder, False)
         self.assertEqual(os.environ["PLANTUML_SECURITY_PROFILE"], "INTERNET")
 
+    def test_openin_any_is_omitted_for_lualatex(self):
+        if os.name == "nt":
+            self.skipTest("openin_any confinement applies on POSIX TeX Live")
+        _, lua_env = confine.command(["pandoc", "--pdf-engine=lualatex", "index.md", "-o", "out.pdf"], {})
+        _, pdf_env = confine.command(["pandoc", "--pdf-engine=pdflatex", "index.md", "-o", "out.pdf"], {})
+        self.assertNotIn("openin_any", lua_env)
+        self.assertEqual(pdf_env.get("openin_any"), "p")
+        self.assertNotIn("openin_any", confine.engine_environment({}, self.folder, engine="lualatex"))
+        self.assertEqual(confine.engine_environment({}, self.folder, engine="pdflatex").get("openin_any"), "p")
+        self.assertEqual(confine.engine_environment({}, self.folder, engine="xelatex").get("openin_any"), "p")
+
 
 class ThroughTheServer(Served):
     """The same build started from the window."""

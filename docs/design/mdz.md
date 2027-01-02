@@ -377,7 +377,7 @@ it goes as there, in two steps that are kept apart:
   filter that runs first, last and after each filter that reads text of its own. What the person's own settings name stays theirs to use; `--trust-embedded` or unpacking the archive ends the rule, and an archive
   that was saved here never had it.
 - **LaTeX from somebody else** waits for the same yes as the filters (3.36.166, decided 2027-01-01; `lib/pdfmd_mdz/latex.py`, `lib/pdfmd_lua/held_tex.lua`), and so do Typst and groff. No reading of
-  a text finds every file that its commands may open, and TeX's own setting for that (`openin_any`) is kept as a second line only. What was weighed: a sandbox around TeX (none that is there on a Mac, on Windows and on
+  a text finds every file that its commands may open, and TeX's own setting for that (`openin_any=p`) is kept as a second line for `pdflatex` and `xelatex` only (TeX Live 2025's `luaotfload-multiscript.lua` opens `ScriptExtensions.txt` by its absolute path with `io.open`, which fails under `openin_any=p`, and TeX Live 2026 made `openin_any` a no-op). What was weighed: a sandbox around TeX (none that is there on a Mac, on Windows and on
   Linux alike), and no LaTeX at all (formulas are LaTeX). So:
   - **A list of what is allowed, not of what is not.** `checked()` reads a piece sign by sign as TeX does and lets it through when every command is one that reads no file, runs nothing and changes what no sign means: the formula names
     that the live view has (`pdfmd_routing/formula_names.py`) and `TEXT`. Names that take a file or a package (`\includegraphics`, `\usepackage`) have a rule of their own. The list stands once, in Python, and is handed to the filter in a file;

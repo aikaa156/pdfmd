@@ -502,6 +502,15 @@ def _for_program(words: list[str], writers: tuple, engines: tuple) -> bool:
     return bool(writer) and re.split(r"[+-]", writer[-1])[0] in writers or bool(engine) and Path(engine[-1]).stem.casefold() in engines
 
 
+def _uses_lualatex(words: list[str]) -> bool:
+    """Whether ``words`` invokes LuaLaTeX: TeX Live 2025's luaotfload-multiscript.lua opens ScriptExtensions.txt by its
+    kpse-resolved absolute path via io.open, which fails with nil under openin_any=p (and TeX Live 2026 made openin_any a no-op)."""
+    from pdfmd_config.pandoc_defaults import option_values
+
+    engine = option_values(words, "--pdf-engine")
+    return bool(engine) and Path(engine[-1]).stem.casefold() == "lualatex"
+
+
 def _for_tex(words: list[str]) -> bool:
     """Whether what this Pandoc command writes is read by TeX."""
     from pdfmd_config.pandoc_defaults import option_values
@@ -636,7 +645,8 @@ def command(words: list, environment: dict, cwd: Path | str | None = None) -> tu
     rule = {"top": places.top, "folder": places.folder, "allowed": places.allowed, "made": places.made, "roots": places.roots, "windows": os.name == "nt",
             "live": LIVE_PROJECT.get() is not None, "held": sorted(set(reached.values())), "own": own}
     if names:
-        environment = {**environment, "TMPDIR": str(private), "openin_any": "p", "TEXMFOUTPUT": str(private),
+        openin = {} if _uses_lualatex(said) else {"openin_any": "p"}
+        environment = {**environment, "TMPDIR": str(private), **openin, "TEXMFOUTPUT": str(private),
                        "PDFMD_MDZ_NAMES": "\n".join(f"{before}\t{now}" for before, now in names)}
     if waits:
         searches_nothing_else([str(word) for word in words], cwd)
@@ -760,7 +770,7 @@ def _place_link(file: Path, place: Path) -> None:
                 shutil.copyfile(file, place)
 
 
-def engine_environment(environment: dict | None, output: Path, text: Path | None = None, cwd: Path | None = None) -> dict | None:
+def engine_environment(environment: dict | None, output: Path, text: Path | None = None, cwd: Path | None = None, engine: str | None = None) -> dict | None:
     """The environment of a TeX engine that pdfmd starts itself, on ``text``, in ``cwd``: in such a build it reads what it finds by name, and by its path only what
     lies in one folder of this run. What a text that pdfmd made names by a path is named by its place there."""
     told = confined()
@@ -780,7 +790,8 @@ def engine_environment(environment: dict | None, output: Path, text: Path | None
             now = re.sub(rf"/[^\n{{}}\"]*?/{Path(name).name}/", lambda _, name=name: name, now.replace(path, name))
         if now != before:
             text.write_text(now, encoding="utf-8")
-    return {**(os.environ if environment is None else environment), "openin_any": "p", "TEXMFOUTPUT": str(folder)}
+    openin = {} if engine and Path(engine).stem.casefold() == "lualatex" else {"openin_any": "p"}
+    return {**(os.environ if environment is None else environment), **openin, "TEXMFOUTPUT": str(folder)}
 
 
 def refused(path: Path) -> str:

@@ -1,5 +1,25 @@
 # Changelog — pdfmd.py
 
+## v3.36.179 — 2027-01-02
+
+Pre-edit state: commit `2b8b088d`.
+
+- **Do not set `openin_any=p` for `lualatex` in `.mdz` confinement
+  (`lib/pdfmd_mdz/confine.py`, `lib/pdfmd_tex/__init__.py`, `lib/pdfmd_labels/seed.py`,
+  `lib/pdfmd_tables/measure.py`, `docs/design/mdz.md`)**: TeX Live 2025's
+  `luaotfload-multiscript.lua` calls `io.open(kpse.find_file("ScriptExtensions.txt"))` on
+  an absolute `texmf-dist` path, which returns `nil` under `openin_any=p` and aborts every
+  `lualatex` build (`attempt to index a nil value (local 'f')`), failing all `lualatex`
+  cases in `test_mdz_own_files` and `test_mdz_hold` on Ubuntu 26.04 CI. TeX Live 2026 made
+  `openin_any` a no-op for the same reason, and `.mdz` builds already rely on
+  `held_tex.lua` and `only_pictures()` for LaTeX confinement. `confine.command()` and
+  `confine.engine_environment(..., engine=...)` now omit `openin_any=p` for `lualatex`
+  while keeping it as a second line for `pdflatex` and `xelatex`, and all four
+  `engine_environment()` callers pass `engine`. Regression test added in
+  `tests/test_mdz_own_files.py`. Verified on macOS (TeX Live 2026) with
+  `tests.test_mdz_own_files.Rule`, `test_a_pdf_is_built_through_the_latex_cache`,
+  `tests.test_mdz_hold.Rule` and `PATH=/usr/bin:/bin`; TeX Live 2025 itself waits for CI.
+
 ## v3.36.178 — 2027-01-02
 
 Pre-edit state: commit `b5ff67b5`.

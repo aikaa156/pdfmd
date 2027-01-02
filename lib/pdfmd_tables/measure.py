@@ -271,7 +271,7 @@ def prepare(command: list[str], engine: str, sources: list[Path], metadata: list
                     folders = dict.fromkeys([str(cwd), *(str(item.parent) for item in sources)])
                     tex_env["TEXINPUTS"] = os.pathsep.join(folders) + os.pathsep + tex_env.get("TEXINPUTS", "")
                     if confine is not None:             # of somebody else's .mdz TeX finds the pictures alone
-                        tex_env = confine.engine_environment(tex_env, scratch / "measure.pdf", source, scratch)
+                        tex_env = confine.engine_environment(tex_env, scratch / "measure.pdf", source, scratch, engine=engine)
                 if engine in ("typst", "tectonic"):
                     result = run(compile_command, cwd, env, verbose)
                 else:

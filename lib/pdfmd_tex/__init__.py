@@ -442,7 +442,7 @@ def run_tex_engine(engine: str, tex_path: Path, output_dir: Path,
         confine = core.load_package("pdfmd_mdz.confine")
         if why := confine.refused(tex_path):
             return False, why
-        env = confine.engine_environment(env, output_dir, tex_path, work_dir)
+        env = confine.engine_environment(env, output_dir, tex_path, work_dir, engine=engine)
     engine_env = core.load_package("pdfmd_tex.repair").engine_env(engine, env)          # TeX self-repair (v3.33.219)
     cmd = latex_engine_command(engine, tex_path, output_dir,
                                [folder for folder in (engine_env or {}).get(core.TECTONIC_SEARCH_ENV, "").split(os.pathsep) if folder],
@@ -597,7 +597,7 @@ def render_plot_requests(requests: dict[str, tuple[str, str, str]], plot_dir: Pa
     from concurrent.futures import ThreadPoolExecutor
     confine = core.load_package("pdfmd_mdz.confine") if "PDFMD_MDZ_CONFINED" in os.environ else None
     if confine is not None:
-        env = confine.engine_environment(env, plot_dir)
+        env = confine.engine_environment(env, plot_dir, engine=engine)
     todo = {key: value for key, value in requests.items()
             if not (plot_dir / f"{key}.dim").exists()}
     if not todo:

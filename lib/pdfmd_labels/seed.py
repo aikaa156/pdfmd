@@ -450,7 +450,7 @@ def build_label_scan(md_path: Path, scratch: Path, font: str, engines: list[str]
                 environment, words = {**os.environ, **(core.tex_search_env(md_path.parent, pandoc_cwd, md_path) or {})}, command
                 if "PDFMD_MDZ_CONFINED" in os.environ:
                     confine = core.load_package("pdfmd_mdz.confine")
-                    environment, words = confine.engine_environment(environment, scratch, tex_path, pandoc_cwd), confine.engine_words(command)
+                    environment, words = confine.engine_environment(environment, scratch, tex_path, pandoc_cwd, engine=draft_engine), confine.engine_words(command)
                 last_run["done"] = pandoc_run(words, cwd=pandoc_cwd, env=environment,
                                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
             except (OSError, subprocess.SubprocessError) as error:
