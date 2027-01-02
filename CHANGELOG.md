@@ -1,5 +1,29 @@
 # Changelog — pdfmd.py
 
+## v3.36.175 — 2027-01-02 — Colophon 0.7.62
+
+Pre-edit state: commit `76f8bdda`.
+
+**Convert several project texts into one ordered file** (pull request 77, commits
+`923bcc0e`, `9cd3990f`).
+
+A `-r`/`--report` build normally sorts its chapters by `chapter:` front-matter metadata.
+The new `--report-in-order` flag (registered in `lib/pdfmd_setup/inventory.py`,
+`lib/pdfmd_help/__init__.py`, `docs/reference.md`, and `docs/generated/`) keeps the
+explicit Markdown file order given on the command line instead, refusing missing,
+duplicate or excluded chapters. In Colophon's Convert tab (`gui/web/js/chapters.js`,
+`gui/web/js/convert.js`, `lib/pdfmd_serve/chapters.py`), two or more selected project
+`.md` files now offer `All in one file` alongside the default `One result each`, numbering
+cards with drag-and-drop and `Alt`+arrow reordering, opening the All Formats picker in
+that mode, naming the output after the first chapter, refreshing the project file list
+after export, and resetting the mode when switching to another file selection.
+
+Tests: `tests/test_ordered_report.py` (with and without Pandoc; added `isolation_support`),
+`tests/test_setup.py` (`Completeness`), `tests/test_gen_reference.py`,
+`tests/test_isolation.py` and `tests/test_colophon_version.py` passed on macOS, plus the
+contributor's Windows Pandoc and headless Edge checks. Not verified: non-plain combined
+formats, native desktop hosts, and mixed outside uploads.
+
 ## v3.36.174 — 2027-01-02 — Colophon 0.7.61
 
 Pre-edit state: commit `18115287`.

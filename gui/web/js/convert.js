@@ -432,6 +432,7 @@
           offerUndo([result.undo]); remember(f);
           status.replaceChildren("✓ ", link(result.path), el("span", "cvSaved", " " + w.saved));
           showWriter(f, result.engine);
+          await ctx.refresh();
           return;
         }
         if (files.length > 1 || outside.has(source)) { await runMany(f, null, linked, only); return; }
@@ -834,7 +835,7 @@
     all.hidden = stop.hidden = true;
     let files = [], anchor = null, stopping = false;
     const order = root.AppChapters.start({ w, el, button, status, busy: () => running || building,
-      refresh: paths => showFiles(paths, [...chosen]) });
+      refresh: (paths, keep) => showFiles(paths, [...chosen], keep) });
     const chosen = new Set(), items = new Map(), results = new Map();
 
     let catalogue, active, waiting, building = false;
@@ -1263,7 +1264,7 @@
       }
     }
 
-    function showFiles(paths, selectedFiles = []) {
+    function showFiles(paths, selectedFiles = [], keepOrder = false) {
       clearSaved();
       cancelHold?.(); leave(); views.hidden = false;
       offerUndo([]); showWriter(); offerLinked([]); status.title = "";
@@ -1273,7 +1274,7 @@
         results.delete(file);
       }
       files = paths;
-      order.reset(); mapView.hidden = false;
+      order.reset(keepOrder); mapView.hidden = false;
       if (!files.length) {
         source = null; views.hidden = false; all.hidden = true;
         items.clear(); results.clear(); chosen.clear(); bar.replaceChildren();

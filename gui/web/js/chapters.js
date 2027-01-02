@@ -19,7 +19,7 @@ window.AppChapters = { start({ w, el, button, status, busy, refresh }) {
     const option = button("", label, () => {
       if (busy()) return;
       joined = !!i;
-      refresh(files);
+      refresh(files, true);
       trigger.focus();
     });
     option.setAttribute("role", "menuitemradio");
@@ -37,9 +37,9 @@ window.AppChapters = { start({ w, el, button, status, busy, refresh }) {
     if (busy() || !joined || from === to || from < 0 || to < 0 || to >= files.length) return;
     const next = files.slice();
     next.splice(to, 0, ...next.splice(from, 1));
-    refresh(next);
+    refresh(next, true);
   }
-  function reset() { toggle(false); box.hidden = true; drag = null; }
+  function reset(keep = false) { toggle(false); box.hidden = true; drag = null; if (!keep) joined = false; }
   reset();
   return { reset, active: () => joined && !box.hidden,
     update(all, selected, items, allowed) {

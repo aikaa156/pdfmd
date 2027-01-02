@@ -5,7 +5,10 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_outside import Core, Folder, command
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/, for isolation_support
+import isolation_support  # noqa: E402,F401
+
+from test_outside import Core, Folder, command  # noqa: E402
 
 
 class Order(Folder):
@@ -25,7 +28,7 @@ class Order(Folder):
             out = self.root / ("custom.txt" if option else "normal.txt")
             run = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "pdfmd.py"),
                                   "--json", "-r", "--to", "plain", *option, "--out=" + str(out), *self.files],
-                                 cwd=self.root, capture_output=True, timeout=90)
+                                 cwd=self.root, capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
             self.assertEqual(run.returncode, 0, run.stderr[-500:])
             text = out.read_text(encoding="utf8")
             self.assertEqual(sorted(self.files, key=text.index), wanted)

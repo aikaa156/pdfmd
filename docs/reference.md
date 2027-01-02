@@ -7111,7 +7111,9 @@ OK    REPORT  book.pdf
 
 `-r` (also spelled `--report` or `--book`) joins every `.md` in the folder
 into a single PDF, in the order of each file's `chapter:` front-matter
-field. An output that pdfmd made from one of these files (the last `-o book.md`, say) is left out with a note; name it to include it.
+field. Pass `--report-in-order` with explicit Markdown files to keep the
+order given on the command line instead of sorting by `chapter:` (refuses
+missing, repeated or excluded files). An output that pdfmd made from one of these files (the last `-o book.md`, say) is left out with a note; name it to include it.
 See [`examples/book/`](https://github.com/aliperdehan/pdfmd/tree/main/examples/book/). `-i FILE` leaves one file
 out, and `--exclude-unnumbered` skips files without a `chapter:`.
 

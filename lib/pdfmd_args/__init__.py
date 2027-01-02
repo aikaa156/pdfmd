@@ -393,7 +393,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "inputs that share a planned destination with a preferred input.")
     parser.add_argument("-r", "--report", "--book", action="store_true",
                         help="combine all Markdown files in PATH into one PDF")
-    parser.add_argument("--report-in-order", action="store_true", help=argparse.SUPPRESS)  # Convert supplies explicit chapters
+    parser.add_argument("--report-in-order", action="store_true",
+                        help="keep the given Markdown file order with -r/--report instead of sorting by chapter metadata")
     parser.add_argument("--recursive", action="store_true",
                         help="include Markdown files in subdirectories (batch and report/book modes; "
                              "off by default, both search the given directory only)")
