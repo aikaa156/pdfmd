@@ -8,8 +8,11 @@ const file='report.md';
 fs.writeFileSync(path.join(project,file),'# Hydrolysis\n\nRates of reaction.');
 fs.writeFileSync(path.join(project,'report.txt'),'keep');
 fs.writeFileSync(path.join(project,'report-2.txt'),'keep too');
-if(process.argv.includes('--copy-picture'))fs.writeFileSync(path.join(project,file),
-  '# The harbour\n\nAralsk was a fishing port, until the water drew back.\n\n![The harbour in 1960](D:\\Photos\\harbour.png)\n\nThe boats stood on the sand.\n');
+if(process.argv.includes('--space-picture'))fs.writeFileSync(path.join(project,file),
+  '# The harbour\n\n![A harbour](<D:\\Photos\\old harbour.png> "The bay")\n');
+else if(process.argv.includes('--copy-picture'))fs.writeFileSync(path.join(project,file),
+  '# The harbour\n\nAralsk was a fishing port, until the water drew back.\n\n![The harbour in 1960](D:\\Photos\\harbour.png)\n\nThe boats stood on the sand.\n' +
+  (process.argv.includes('--repeat-picture') ? '![Again](<D:\\Photos\\harbour.png> "Summer")\n\n`![Example](D:\\Photos\\harbour.png)`\n\n[Ordinary link](D:\\Photos\\harbour.png)\n\n![From reference][photo]\n\n[See also][photo]\n\n[photo]: D:\\Photos\\harbour.png\n' : ''));
 const word=process.argv.includes('--word');
 if(word){
   const dir=path.join(project,'Letters');fs.mkdirSync(dir);

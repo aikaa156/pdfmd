@@ -15,6 +15,36 @@ window.AppOutsidePicture = (() => {
     return outside ? { name: leaf, folder: name.slice(0, -leaf.length - 1) || "/", src } : null;
   }
 
+  // Check the rendered image's own source span. The same address can occur
+  // in a code sample, a normal link or a reference definition elsewhere.
+  function destination(img, src, lines, starts) {
+    const pos = /@(\d+):(\d+)-(\d+):(\d+)$/.exec(img.dataset.pos || "");
+    if (!pos || pos[1] !== pos[3]) return null;
+    const row = Number(pos[1]) - 1, line = lines[row];
+    if (!line) return null;
+    const chars = Array.from(line), prefix = chars.slice(0, Number(pos[2]) - 1).join("");
+    const span = chars.slice(Number(pos[2]) - 1, Number(pos[4]) - 1).join("");
+    if (!span.startsWith("![")) return null;
+    // Keep shared definitions intact. An ordinary link may still use the original.
+    const reference = /^!\[[^\[\]]*\](\[[^\[\]]*\])?$/.exec(span);
+    if (reference) {
+      const to = starts[row] + prefix.length + span.length;
+      const title = img.title ? ' "' + img.title.replace(/[\\"]/g, "\\$&") + '"' : "";
+      return { from: to - (reference[1]?.length || 0), to, reference: true, title };
+    }
+    if (!span.endsWith(")")) return null;
+    const start = span.lastIndexOf("](");
+    if (start < 0) return null;
+    const target = span.slice(start + 2, -1).trimStart();
+    const angle = target.startsWith("<");
+    const raw = angle ? target.slice(1, target.indexOf(">")) : target.split(/\s/, 1)[0];
+    if (!raw || (angle && !target.includes(">"))) return null;
+    try { if (decodeURIComponent(raw) !== decodeURIComponent(src)) return null; }
+    catch { return null; }
+    const from = starts[row] + prefix.length + span.length - 1 - target.length + Number(angle);
+    return { from, to: from + raw.length };
+  }
+
   function start(strip, { state, api, el, setting, added, undoTo }) {
     const words = state.words.outsidePicture;
     let completed, hidden;
@@ -40,15 +70,18 @@ window.AppOutsidePicture = (() => {
       if (!root || state.mdz?.readOnly() || state.project.unsaved) return;
       const editor = state.editor, current = expected => state.cur === path && state.editor === editor &&
         editor.getText() === expected && !state.mdz?.readOnly();
+      const lines = text.split("\n"), starts = [0], ranges = [];
+      for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
       let first;
       for (const img of root.querySelectorAll("img[src]")) {
         const item = local(img.getAttribute("src"), path);
         if (!item) continue;
         img.replaceWith(el("span", { className: "outsideAlt" }, icon(false), img.alt || item.name));
-        if (first || hidden === path + "\n" + item.src) continue;
-        const start = text.indexOf("](" + item.src + ")");
-        if (start < 0 || text.lastIndexOf("](" + item.src + ")") !== start) continue;
-        first = { ...item, from: start + 2 };
+        if ((first && first.src !== item.src) || hidden === path + "\n" + item.src) continue;
+        const range = destination(img, item.src, lines, starts);
+        if (!range || (ranges.length && range.from < ranges[ranges.length - 1].to)) continue;
+        first ||= item;
+        ranges.push(range);
       }
       const close = () => { strip.hidden = true; editor.focus(); };
       if (completed?.path === path && completed.text === text && current(text)) {
@@ -72,10 +105,15 @@ window.AppOutsidePicture = (() => {
           added(saved.path);
           if (!current(text)) throw Error(fill(words.changed, saved));
           const link = saved.link;
-          const next = text.slice(0, first.from) + link + text.slice(first.from + first.src.length);
+          const edits = ranges.map(({ from, to, reference, title }) =>
+            ({ from, to, insert: reference ? "(" + link + title + ")" : link }));
+          let at = 0, next = "";
+          for (const edit of edits) { next += text.slice(at, edit.from) + edit.insert; at = edit.to; }
+          next += text.slice(at);
           completed = { path, text: next, before: text, name: saved.path.split("/").pop(), folder: saved.path.split("/").slice(0,-1).join("/") || "." };
-          editor.change([{ from: first.from, to: first.from + first.src.length, insert: link }]);
-          editor.setSelection(first.from, first.from + link.length);
+          editor.change(edits);
+          const selected = edits[0].from + Number(!!ranges[0].reference);
+          editor.setSelection(selected, selected + link.length);
           show(document.createDocumentFragment(), next, path);
         } catch (e) {
           const message = el("div", { textContent: e.message });
